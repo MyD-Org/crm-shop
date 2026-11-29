@@ -13,7 +13,7 @@
  *
  * Módulo puro (sin React): el Shop no tiene tests de render.
  */
-import { hrefCon, quitarBusqueda, type EstadoCatalogo } from "@/lib/catalogo-url";
+import { hrefCon, ordenPorDefecto, quitarBusqueda, type EstadoCatalogo } from "@/lib/catalogo-url";
 import { limpiarFiltros } from "@/lib/catalogo-vista";
 
 /**
@@ -90,8 +90,9 @@ export function hrefAlAplicar(estado: EstadoCatalogo, borrador: EstadoCatalogo):
     Object.assign(cambios, quitarBusqueda());
     if (borrador.orden !== estado.orden) cambios.orden = borrador.orden;
   }
-  // Las características son de ESTA categoría: si el borrador la cambió, no viajan.
-  if (!mismaLista(estado.categorias, borrador.categorias)) cambios.caracteristicas = [];
+  // Las características del borrador viajan tal cual: al cambiar la categoría,
+  // `borradorAlElegirCategoria` ya descartó las de la anterior, y las que se
+  // tildan después son de la nueva (la hoja las muestra con la vista previa).
   return hrefCon(estado, cambios);
 }
 
@@ -107,9 +108,13 @@ export function borradorAlElegirCategoria(
   return cambiarBorrador(borrador, { categorias, caracteristicas: [] });
 }
 
-/** Borrador después de tocar la X de la búsqueda en la hoja: sin el texto ni su plan. */
+/**
+ * Borrador después de tocar la X de la búsqueda en la hoja: sin el texto ni su plan. "Relevancia"
+ * no existe sin búsqueda: el selector de orden pasa al default (otro orden elegido se conserva).
+ */
 export function borradorSinBusqueda(borrador: EstadoCatalogo): EstadoCatalogo {
-  return cambiarBorrador(borrador, { query: undefined, ia: undefined });
+  const orden = borrador.orden === "relevancia" ? ordenPorDefecto(undefined) : borrador.orden;
+  return cambiarBorrador(borrador, { query: undefined, ia: undefined, orden });
 }
 
 /** Ruta que cuenta un borrador sin navegar (`app/api/shop/catalogo/vista-previa`). */

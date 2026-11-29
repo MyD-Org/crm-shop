@@ -69,6 +69,8 @@ export function CatalogoFiltrosSheet({
 }) {
   const [abierto, setAbierto] = useState(false);
   const [borrador, setBorrador] = useState(estado);
+  // Cada apertura de la hoja es una sesión de vista previa: lo contado en una anterior no se reusa.
+  const [sesion, setSesion] = useState(0);
   // Al salir del catálogo la hoja se cierra (y el borrador se descarta, igual
   // que con la X): al volver, los filtros son los de la URL.
   useAlOcultar(() => setAbierto(false));
@@ -76,6 +78,7 @@ export function CatalogoFiltrosSheet({
 
   const abrir = () => {
     setBorrador(estado);
+    setSesion((n) => n + 1);
     setAbierto(true);
   };
 
@@ -89,7 +92,7 @@ export function CatalogoFiltrosSheet({
   const alElegirCategoria = (categorias: string[]) => setBorrador((b) => borradorAlElegirCategoria(b, categorias));
   const alQuitarBusqueda = () => setBorrador(borradorSinBusqueda);
 
-  const previa = useVistaPrevia(abierto && conVistaPrevia ? urlVistaPrevia(estado, borrador) : null);
+  const previa = useVistaPrevia(abierto && conVistaPrevia ? urlVistaPrevia(estado, borrador) : null, sesion);
   const sinCambios = hrefAlAplicar(estado, borrador) === null;
   const totalBoton = sinCambios ? total : previa.total;
   const otraCategoria = [...borrador.categorias].sort().join("|") !== [...estado.categorias].sort().join("|");

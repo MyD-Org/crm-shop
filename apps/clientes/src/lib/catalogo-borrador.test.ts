@@ -166,7 +166,7 @@ describe("medidas (ids dinámicos de atributo) en la hoja (R6.11)", () => {
   });
 });
 
-describe("características por tipo en la hoja (la categoría en el acto llega en el cambio de mobile)", () => {
+describe("características por tipo en la hoja", () => {
   const conCategoria = { ...base, categorias: ["TERMICAS"] };
 
   it("las características del borrador viajan al aplicar", () => {
@@ -178,9 +178,16 @@ describe("características por tipo en la hoja (la categoría en el acto llega e
     expect(hrefAlAplicar(conCategoria, cambiarBorrador(conCategoria, { caracteristicas: ["polos:2"] }))).not.toBeNull();
   });
 
-  it("si en el borrador cambió la categoría, las características del estado no viajan", () => {
+  it("al elegir otra categoría, las características de la anterior no viajan", () => {
     const estado = { ...conCategoria, caracteristicas: ["polos:2"] };
-    expect(hrefAlAplicar(estado, cambiarBorrador(estado, { categorias: ["LLAVES"] }))).toBe("/catalogo?categoria=LLAVES");
+    expect(hrefAlAplicar(estado, borradorAlElegirCategoria(estado, ["LLAVES"]))).toBe("/catalogo?categoria=LLAVES");
+  });
+
+  it("las características tildadas DESPUÉS de cambiar la categoría sí viajan (las trae la vista previa)", () => {
+    const estado = { ...conCategoria, caracteristicas: ["polos:2"] };
+    const b = cambiarBorrador(borradorAlElegirCategoria(estado, ["LLAVES"]), { caracteristicas: ["polos:4"] });
+    expect(hrefAlAplicar(estado, b)).toBe("/catalogo?categoria=LLAVES&car=polos%3A4");
+    expect(urlVistaPrevia(estado, b)).toBe("/api/shop/catalogo/vista-previa?categoria=LLAVES&car=polos%3A4");
   });
 
   it("limpiar en el borrador y aplicar borra las características de la URL", () => {
@@ -290,6 +297,10 @@ describe("quitar la búsqueda en el borrador (la X de la búsqueda en la hoja)",
   it("respeta un orden elegido en la hoja", () => {
     const b = borradorSinBusqueda(cambiarBorrador(conBusqueda, { orden: "precio-asc" }));
     expect(hrefAlAplicar(conBusqueda, b)).toBe("/catalogo?orden=precio-asc");
+  });
+
+  it("el selector de orden deja «Relevancia» (sin búsqueda no existe)", () => {
+    expect(borradorSinBusqueda(conBusqueda).orden).not.toBe("relevancia");
   });
 
   it("con la búsqueda intacta, aplicar la conserva", () => {

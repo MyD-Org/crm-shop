@@ -1,6 +1,7 @@
 import { Fragment, Suspense, type ReactNode } from "react";
 import { Breadcrumb } from "@myd-org/ui";
 import { linkNext } from "@/components/catalogo/link-next";
+import { GrillaSkeleton } from "@/components/catalogo/CatalogoSkeleton";
 import {
   hrefMarca,
   ordenBloques,
@@ -72,7 +73,13 @@ export function PaginaMarcaVista({
     productos: () =>
       bloque(
         "productos",
-        <Suspense fallback={<div id="productos" className="min-h-[50vh]" />}>
+        <Suspense
+          fallback={
+            <div id="productos" className="mx-auto min-h-[50vh] w-full max-w-contenido px-4 py-8" aria-busy>
+              <GrillaSkeleton cantidad={8} vista="grilla" />
+            </div>
+          }
+        >
           <ProductosMarcaBloque pagina={pagina} titulo={b.productos?.titulo} query={query} linea={estado.linea} />
         </Suspense>,
       ),

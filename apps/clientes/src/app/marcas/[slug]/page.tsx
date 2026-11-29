@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Skeleton } from "@myd-org/ui";
+import { GrillaSkeleton } from "@/components/catalogo/CatalogoSkeleton";
 import { ModoEdicionProvider } from "@/components/home/ModoEdicion";
 import { PaginaMarcaVista } from "@/components/marcas/PaginaMarcaVista";
 import { EdicionMarcaSiAdmin } from "@/components/marcas/edicion/EdicionMarcaSiAdmin";
@@ -41,7 +43,14 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
  */
 export default function PaginaMarcaPage(props: Props) {
   return (
-    <Suspense fallback={<div className="min-h-[120vh] flex-1" />}>
+    <Suspense
+      fallback={
+        <div className="mx-auto min-h-[120vh] w-full max-w-contenido flex-1 px-4 py-8" aria-busy>
+          <Skeleton className="mb-8 h-64 w-full rounded-2xl" />
+          <GrillaSkeleton cantidad={8} vista="grilla" />
+        </div>
+      }
+    >
       <Contenido {...props} />
     </Suspense>
   );

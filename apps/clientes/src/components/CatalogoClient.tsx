@@ -282,6 +282,8 @@ export function CatalogoClient({
                 estado={estadoFiltros}
                 navegar={navegar}
                 navegando={cargando}
+                total={totalVisto}
+                conVistaPrevia
               />
             </div>
             <CatalogoControles estado={estadoVisible} ir={ir} />

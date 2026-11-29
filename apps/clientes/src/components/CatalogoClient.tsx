@@ -192,7 +192,7 @@ export function CatalogoClient({
         onClick?.(e);
         if (!esClicSimple(e)) return;
         e.preventDefault();
-        document.getElementById(ID_RESULTADOS)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById(ID_RESULTADOS)?.scrollIntoView({ block: "start" });
         navegarConCarga(props.href, { scroll: false });
       }}
     />

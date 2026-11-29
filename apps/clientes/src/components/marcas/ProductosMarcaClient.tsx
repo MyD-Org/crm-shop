@@ -71,7 +71,7 @@ export function ProductosMarcaClient({
         onClick?.(e);
         if (!esClicSimple(e)) return;
         e.preventDefault();
-        document.getElementById("productos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById("productos")?.scrollIntoView({ block: "start" });
         navegarConCarga(props.href, { scroll: false });
       }}
     />

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, EmptyState, FadeScroll, Pagination } from "@myd-org/ui";
+import { Button, EmptyState, FadeScroll, Pagination, type RenderLink } from "@myd-org/ui";
 import { CatalogoChips } from "@/components/catalogo/CatalogoChips";
 import { CatalogoControles } from "@/components/catalogo/CatalogoControles";
 import { CatalogoEncabezado } from "@/components/catalogo/CatalogoEncabezado";
@@ -10,7 +11,6 @@ import { CatalogoFiltros } from "@/components/catalogo/CatalogoFiltros";
 import { CatalogoFiltrosSheet } from "@/components/catalogo/CatalogoFiltrosSheet";
 import { CatalogoProductos } from "@/components/catalogo/CatalogoProductos";
 import { CatalogoSinResultados } from "@/components/catalogo/CatalogoSinResultados";
-import { linkNext } from "@/components/catalogo/link-next";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
@@ -41,6 +41,11 @@ import { useChatIa } from "@/hooks/useChatIa";
 import { mejorCuotaProducto, type OpcionCuotas } from "@/lib/cuotas-sin-interes";
 import { sinResultadosPorCategoria, sinResultadosPorLocal } from "@/lib/catalogo-sin-resultados";
 import { useAlOcultar } from "@/lib/use-al-ocultar";
+import { esClicSimple, esDestinoCatalogo } from "@/lib/navegacion-pendiente";
+import { useNavegarConCarga, usePendienteGlobal } from "@/lib/use-navegar-con-carga";
+
+/** Ancla del comienzo de la grilla: al cambiar de página se sube acá antes de cargar la nueva. */
+const ID_RESULTADOS = "resultados";
 
 /**
  * UI del catálogo: encabezado, filtros, productos y paginación, todo
@@ -113,9 +118,14 @@ export function CatalogoClient({
   const [entrada, setEntrada] = useState(0);
   useAlOcultar(() => setEntrada((n) => n + 1));
   const sinCarSiNoHay = (e: EstadoCatalogo) => (conCaracteristicas ? e : sinCar(e));
-  // Navegar es un round-trip al servidor: mientras tanto, la grilla se atenúa
-  // en vez de quedarse muda.
-  const [navegando, startTransition] = useTransition();
+  // Navegar es un round-trip al servidor: mientras tanto, la grilla muestra su silueta y arriba
+  // corre la barra de progreso (ver `use-navegar-con-carga.ts`). También cuando la navegación la
+  // empezó otro componente hacia una grilla: la búsqueda del header, por ejemplo.
+  const { navegar: navegarConCarga, transicion, pendiente: navegando } = useNavegarConCarga();
+  const global = usePendienteGlobal();
+  const otraNavegacionAlCatalogo = global.activo && !!global.destino && esDestinoCatalogo(global.destino);
+  // `router.refresh()` del desfase no tiene destino propio: va en una transición aparte.
+  const [refrescando, startTransition] = useTransition();
 
   // Al destildar una marca o categoría que no es la última de la URL, Next
   // cambia la URL pero reusa la página vieja sin pedirla (ver
@@ -160,14 +170,33 @@ export function CatalogoClient({
     return () => fijarCatalogoParaChat(null);
   }, [estado, total, productos]);
 
-  const navegar = (href: string) => startTransition(() => router.push(href));
-  const ir = (cambios: Partial<EstadoCatalogo>) =>
-    startTransition(() => {
-      const siguiente = estadoConCambios(estadoVisibleRef.current, cambios);
-      estadoVisibleRef.current = siguiente;
+  const navegar = (href: string) => navegarConCarga(href);
+  const ir = (cambios: Partial<EstadoCatalogo>) => {
+    const siguiente = estadoConCambios(estadoVisibleRef.current, cambios);
+    estadoVisibleRef.current = siguiente;
+    const href = hrefCatalogo(siguiente);
+    transicion(href, () => {
       marcar(cambios);
-      router.push(hrefCatalogo(siguiente));
+      router.push(href);
     });
+  };
+  const cargando = navegando || refrescando || desfasado || otraNavegacionAlCatalogo;
+
+  // Paginación: cada página sigue siendo un enlace real (se comparte, se indexa y con cmd/ctrl-clic
+  // se abre en otra pestaña). El clic común sube al comienzo de la grilla —que pasa a silueta— y
+  // navega sin volver a mover el scroll; si no, la silueta quedaba arriba, fuera de la pantalla.
+  const linkPagina: RenderLink = ({ onClick, ...props }) => (
+    <Link
+      {...props}
+      onClick={(e) => {
+        onClick?.(e);
+        if (!esClicSimple(e)) return;
+        e.preventDefault();
+        document.getElementById(ID_RESULTADOS)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        navegarConCarga(props.href, { scroll: false });
+      }}
+    />
+  );
 
   // Precio de la lista privada de la cuenta (cuenta corriente con lista enlazada), superpuesto
   // sobre el catálogo público. Con sesión, un marcador hasta que llega.
@@ -252,7 +281,7 @@ export function CatalogoClient({
                 facetas={facetas}
                 estado={estadoFiltros}
                 navegar={navegar}
-                navegando={navegando || desfasado}
+                navegando={cargando}
               />
             </div>
             <CatalogoControles estado={estadoVisible} ir={ir} />
@@ -297,7 +326,7 @@ export function CatalogoClient({
           <CatalogoFiltros key={entrada} facetas={facetas} estado={estadoFiltros} ir={irFiltros} />
         </FadeScroll>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <div id={ID_RESULTADOS} className="flex min-w-0 flex-1 scroll-mt-20 flex-col gap-6">
           {productosVistos.length === 0 && ofertasVacias(estado) ? (
             // «Solo ofertas» sin nada más que lo explique: no hay campañas vigentes (o ninguna baja
             // el precio). Se dice así y se ofrece el catálogo.
@@ -384,7 +413,7 @@ export function CatalogoClient({
             <CatalogoProductos
               productos={productosCuenta}
               vista={estadoVisible.vista}
-              navegando={navegando || desfasado}
+              cargando={cargando}
               cuotasPorProducto={cuotasPorProducto}
               alElegir={
                 busquedaIa && estado.query
@@ -401,7 +430,7 @@ export function CatalogoClient({
                 page={estado.pagina}
                 totalPages={paginas}
                 hrefFor={(n) => hrefCon(estado, { pagina: n })}
-                renderLink={linkNext}
+                renderLink={linkPagina}
                 labels={{ ariaLabel: "Paginación del catálogo" }}
               />
             </div>

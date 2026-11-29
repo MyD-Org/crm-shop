@@ -27,5 +27,5 @@ export function GrillaProductosMarca({ productos, vista = "grilla" }: { producto
     }
     return m;
   }, [conCuenta]);
-  return <CatalogoProductos productos={conCuenta} vista={vista} navegando={false} cuotasPorProducto={cuotasPorProducto} />;
+  return <CatalogoProductos productos={conCuenta} vista={vista} cargando={false} cuotasPorProducto={cuotasPorProducto} />;
 }

@@ -23,6 +23,7 @@ import { getMarca } from "@/lib/marca";
 import { metadataDeMarca } from "@/lib/metadata-marca";
 import { urlCanonicaDelSitio } from "@/lib/sitio-url";
 import { BarraCarritoMobile } from "@/components/BarraCarritoMobile";
+import { BarraProgresoNavegacion } from "@/components/BarraProgresoNavegacion";
 import "./globals.css";
 
 // Fuentes del diseño aprobado, self-hosted vía next/font; la paleta cálida las
@@ -158,6 +159,7 @@ export default async function RootLayout({
             <Suspense fallback={<main className="min-h-dvh flex-1" />}>{children}</Suspense>
             <SiteFooter />
             <BarraCarritoMobile />
+            <BarraProgresoNavegacion />
             <Suspense fallback={null}>
               <BloqueoFavoritos />
             </Suspense>

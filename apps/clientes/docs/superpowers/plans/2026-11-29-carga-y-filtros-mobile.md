@@ -23,7 +23,7 @@
 2. Respuestas de la vista previa fuera de orden (tildar y destildar rápido): gana la última; la anterior se aborta.
 3. Vista previa caída (500, red): el botón vuelve a "Aplicar" y las facetas quedan las de la URL; aplicar sigue andando.
 4. Barra de progreso que no se apaga si la navegación falla o se cancela: el registro se limpia al desmontar y al terminar la transición.
-5. Página de marca: la vista previa cuenta dentro de la marca, no en todo el catálogo.
+5. Página de marca: sin vista previa, nunca muestra un conteo del catálogo entero.
 
 ---
 
@@ -38,7 +38,7 @@
 - `usePendienteGlobal(): Pendiente`.
 
 - [ ] Test: `iniciar("a","/catalogo?q=x")` → `leer()` = `{activo:true, destino:"/catalogo?q=x"}`; `terminar("a")` → `{activo:false, destino:null}`; dos ids, termina uno → sigue activo con el destino del otro; `terminar` de un id desconocido no rompe; `esDestinoCatalogo("/buscar?q=a")` true, `("/producto/3")` false, `("/marcas/led?linea=x")` true.
-- [ ] Implementar; barra: fija arriba (`z` sobre el header compacto), alto 2–3 px, color `primary`, animación indeterminada en `globals.css`, aparece tras 120 ms (sin parpadeo en navegaciones instantáneas), `role="progressbar"` + `aria-label="Cargando"`.
+- [ ] Implementar; barra: fija arriba (`z` sobre el header compacto), alto 2–3 px, color `accent` (el primario no se distingue sobre la franja de redes), 4 px, animación indeterminada en `globals.css`, entra con demora CSS de 120 ms (`animate-progreso-entrada`, sin estado), `role="progressbar"` + `aria-label="Cargando"`.
 - [ ] `npx vitest run src/lib/navegacion-pendiente.test.ts` pasa; commit.
 
 ### Tarea 2: grilla con esqueleto y paginación con carga
@@ -48,7 +48,7 @@
 - `GrillaSkeleton({ cantidad: number; vista: VistaCatalogo })`: mismas columnas que la grilla, `ProductCardSkeleton` `market`/`soft` según la vista.
 - `CatalogoProductos` recibe `cargando` (reemplaza `navegando`): con `true` muestra `GrillaSkeleton` con `cantidad = productos.length` (mín. 4), `aria-busy`.
 - `CatalogoClient`: `navegar`/`ir` usan `useNavegarConCarga`; `cargando = pendiente || desfasado || (global.activo && esDestinoCatalogo(global.destino))`.
-- Paginación: `renderLink` propio que, en clic simple (`esClicSimple(e)`: botón 0 sin meta/ctrl/shift/alt), hace `preventDefault`, sube al inicio de resultados (`#resultados`, `scroll-mt` para el header compacto) y `navegar(href, { scroll: false })`.
+- Paginación: `renderLink` propio que, en clic simple (`esClicSimple(e)`: botón 0 sin meta/ctrl/shift/alt), hace `preventDefault`, salta (sin animación: el scroll suave no llegaba a arrancar) al inicio de resultados (`#resultados`, `scroll-mt-20` para el header compacto) y `navegar(href, { scroll: false })`.
 - [ ] Test de `esClicSimple` (botón 0 sin teclas → true; con meta/ctrl/shift/alt o botón 1 → false); implementar; tests del catálogo pasan; commit.
 
 ### Tarea 3: búsqueda del header con carga
@@ -61,11 +61,11 @@
 
 - `armarCatalogo(params, { porPagina }): Promise<{ estado, pagina, facetas, filtrosSinBusqueda, contexto, pedido, conBusquedaIa, conCar }>` — todo lo que hoy arma `CatalogoResultados` hasta `facetas` (incluye `completarMarcas`, categorías de la búsqueda y locales). La página lo usa con `PRODUCTOS_POR_PAGINA`; la vista previa con `porPagina: 1`.
 - Ruta: `GET` con los mismos parámetros que `/catalogo` → `{ total: number; facetas: Facetas }`, `no-store`; error → 500 `{ error }`.
-- Borrador: categoría, stock y quitar búsqueda pasan a ser cambios del borrador (`borradorAlElegirCategoria`, `cambiarBorrador`, `quitarBusqueda()`); `hrefAlAplicar` también aplica la búsqueda quitada; se borran `hrefAlElegirCategoria`, `hrefAlCambiarStock`, `hrefAlQuitarBusqueda`.
-- `textoAplicar({ total, cargando }): string` en `catalogo-borrador.ts`: `Ver 1 resultado`, `Ver 1.104 resultados` (separador de miles es-AR), `Sin resultados`; sin total → `Aplicar`.
-- `useVistaPrevia({ abierto, estado, borrador, url })`: si el borrador difiere de la URL, debounce 300 ms, `fetch` con `AbortController`, devuelve `{ total?, facetas?, cargando }`; igual a la URL → total de la página.
+- Borrador: categoría, stock y quitar búsqueda pasan a ser cambios del borrador (`borradorAlElegirCategoria`, `cambiarBorrador`, `borradorSinBusqueda` —que además pasa «Relevancia» al orden default—); `hrefAlAplicar` también aplica la búsqueda quitada y ya no borra las características al cambiar de categoría (las de la anterior las descarta `borradorAlElegirCategoria`; las tildadas después viajan); se borran `hrefAlElegirCategoria`, `hrefAlCambiarStock`, `hrefAlQuitarBusqueda`. `urlVistaPrevia(estado, borrador): string | null`.
+- `textoAplicar(total: number | undefined): string` en `catalogo-borrador.ts`: `Ver 1 resultado`, `Ver 1.104 resultados` (separador de miles es-AR), `Sin resultados`; sin total → `Aplicar`.
+- `useVistaPrevia(url: string | null, sesion: number)`: debounce 300 ms, `fetch` con `AbortController`, devuelve `{ total?, facetas?, cargando }`; mientras recuenta conserva las facetas de la última respuesta de la misma apertura (`sesion`) para que el panel no parpadee; borrador igual a la URL → total de la página (prop `total`).
 - Hoja: `facetas = previa.facetas ?? facetas`; botón con `Spinner` mientras cuenta y `textoAplicar`; "Sin resultados" deshabilita "Aplicar".
-- Marcas: la URL de la vista previa agrega la marca de la página.
+- Marcas: sin vista previa (la hoja recibe `conVistaPrevia` sólo en el catálogo; la de una marca necesitaría su propio armado): el botón dice «Aplicar» y, con otra categoría en el borrador, las características se ocultan hasta aplicar.
 - [ ] Tests: `hrefAlAplicar` con categoría cambiada borra características y conserva la búsqueda; con `query` quitada en el borrador la URL no lleva `q` ni `ia`; `textoAplicar` con 0/1/1104/undefined; la ruta devuelve `{total, facetas}` con `armarCatalogo` simulado y 500 si tira. Typecheck, lint y tests; commit.
 
 ### Tarea 5: esqueleto en la tienda de marca

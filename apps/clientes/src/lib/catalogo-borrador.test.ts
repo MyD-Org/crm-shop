@@ -5,8 +5,6 @@ import {
   borradorSinBusqueda,
   hrefAlAplicar,
   limpiarBorrador,
-  textoAplicar,
-  urlVistaPrevia,
 } from "./catalogo-borrador";
 import { STOCK_SOLO_CON_STOCK, type EstadoCatalogo } from "./catalogo-url";
 
@@ -183,11 +181,10 @@ describe("características por tipo en la hoja", () => {
     expect(hrefAlAplicar(estado, borradorAlElegirCategoria(estado, ["LLAVES"]))).toBe("/catalogo?categoria=LLAVES");
   });
 
-  it("las características tildadas DESPUÉS de cambiar la categoría sí viajan (las trae la vista previa)", () => {
+  it("las características tildadas DESPUÉS de cambiar la categoría sí viajan", () => {
     const estado = { ...conCategoria, caracteristicas: ["polos:2"] };
     const b = cambiarBorrador(borradorAlElegirCategoria(estado, ["LLAVES"]), { caracteristicas: ["polos:4"] });
     expect(hrefAlAplicar(estado, b)).toBe("/catalogo?categoria=LLAVES&car=polos%3A4");
-    expect(urlVistaPrevia(estado, b)).toBe("/api/shop/catalogo/vista-previa?categoria=LLAVES&car=polos%3A4");
   });
 
   it("limpiar en el borrador y aplicar borra las características de la URL", () => {
@@ -305,35 +302,5 @@ describe("quitar la búsqueda en el borrador (la X de la búsqueda en la hoja)",
 
   it("con la búsqueda intacta, aplicar la conserva", () => {
     expect(hrefAlAplicar(conBusqueda, cambiarBorrador(conBusqueda, { marcas: ["DCK"] }))).toContain("q=");
-  });
-});
-
-describe("urlVistaPrevia", () => {
-  it("la URL del borrador, en la ruta de la vista previa", () => {
-    const estado = { ...base, categorias: ["TERMICAS"], marcas: ["GENROD"] };
-    expect(urlVistaPrevia(estado, borradorAlElegirCategoria(estado, ["LLAVES"]))).toBe(
-      "/api/shop/catalogo/vista-previa?categoria=LLAVES&marca=GENROD"
-    );
-  });
-
-  it("sin cambios no hay nada que contar", () => {
-    expect(urlVistaPrevia(base, base)).toBeNull();
-  });
-
-  it("todos los filtros limpios cuentan el catálogo entero", () => {
-    const estado = { ...base, marcas: ["DCK"] };
-    expect(urlVistaPrevia(estado, limpiarBorrador(estado))).toBe("/api/shop/catalogo/vista-previa");
-  });
-});
-
-describe("textoAplicar", () => {
-  it.each([
-    [undefined, "Aplicar"],
-    [0, "Sin resultados"],
-    [1, "Ver 1 resultado"],
-    [24, "Ver 24 resultados"],
-    [1104, "Ver 1.104 resultados"],
-  ])("%s → %s", (total, texto) => {
-    expect(textoAplicar(total)).toBe(texto);
   });
 });

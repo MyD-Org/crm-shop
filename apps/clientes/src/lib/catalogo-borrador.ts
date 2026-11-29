@@ -6,10 +6,9 @@
  * hoja) y se aplican en UNA navegación con "Aplicar" — incluido el orden, que
  * en mobile vive adentro de la hoja. Cerrar sin aplicar descarta el borrador.
  *
- * Todo va al borrador, también la categoría, el stock y quitar la búsqueda: mientras se tilda,
- * la hoja pide en segundo plano una vista previa (`urlVistaPrevia`, total y facetas del borrador)
- * para mostrar "Ver N resultados" y, si cambió la categoría, sus características por tipo, sin
- * navegar. Antes esos tres cambios navegaban en el acto y cada toque recargaba la grilla.
+ * Todo va al borrador, también la categoría, el stock y quitar la búsqueda: antes esos tres
+ * cambios navegaban en el acto y cada toque recargaba la grilla. Sin conteo previo: el botón
+ * dice "Aplicar" (contar el borrador corría la consulta entera de la página en cada toque).
  *
  * Módulo puro (sin React): el Shop no tiene tests de render.
  */
@@ -115,30 +114,4 @@ export function borradorAlElegirCategoria(
 export function borradorSinBusqueda(borrador: EstadoCatalogo): EstadoCatalogo {
   const orden = borrador.orden === "relevancia" ? ordenPorDefecto(undefined) : borrador.orden;
   return cambiarBorrador(borrador, { query: undefined, ia: undefined, orden });
-}
-
-/** Ruta que cuenta un borrador sin navegar (`app/api/shop/catalogo/vista-previa`). */
-const RUTA_VISTA_PREVIA = "/api/shop/catalogo/vista-previa";
-
-/**
- * Dónde pedir el total y las facetas del borrador, o `null` si es igual a la URL vigente (ya se
- * sabe: es lo que se está viendo). Mismos parámetros que la URL que armaría "Aplicar".
- */
-export function urlVistaPrevia(estado: EstadoCatalogo, borrador: EstadoCatalogo): string | null {
-  const href = hrefAlAplicar(estado, borrador);
-  if (href === null) return null;
-  const consulta = href.indexOf("?");
-  return consulta === -1 ? RUTA_VISTA_PREVIA : RUTA_VISTA_PREVIA + href.slice(consulta);
-}
-
-const MILES = new Intl.NumberFormat("es-AR");
-
-/**
- * Texto del botón de la hoja: cuántos resultados va a ver al aplicar ("Ver 1.104 resultados"). Sin
- * el número (todavía no llegó o la vista previa falló) queda "Aplicar".
- */
-export function textoAplicar(total: number | undefined): string {
-  if (total === undefined) return "Aplicar";
-  if (total === 0) return "Sin resultados";
-  return total === 1 ? "Ver 1 resultado" : `Ver ${MILES.format(total)} resultados`;
 }

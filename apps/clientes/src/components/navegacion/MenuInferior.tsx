@@ -125,8 +125,10 @@ export function MenuInferior() {
 
   return (
     <div data-menu-inferior className="lg:hidden">
-      {/* Reserva el alto del menú al final de la página: sin esto tapaba el final del footer. */}
-      <div aria-hidden className="h-[calc(var(--alto-menu-inferior)+env(safe-area-inset-bottom))]" />
+      {/* Reserva el alto del menú (h-16, 4rem = --alto-menu-inferior de globals.css) al final de la
+          página: sin esto tapaba el final del footer. Alto literal y no la variable: si el CSS global
+          llegara sin ella, el menú no se achica. */}
+      <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))]" />
 
       <nav
         aria-label="Menú principal"
@@ -150,7 +152,7 @@ export function MenuInferior() {
             </svg>
           </button>
         ) : null}
-        <ul className="mx-auto grid h-(--alto-menu-inferior) max-w-md grid-cols-4">
+        <ul className="mx-auto grid h-16 max-w-md grid-cols-4">
           {item("inicio", "/", "Inicio")}
           {item("catalogo", HREF_CATALOGO, "Catálogo")}
           {item("carrito", HREF_CARRITO, "Carrito", etiquetaCarrito(unidades))}

@@ -450,7 +450,10 @@ export function SearchAutocomplete({
   // completa ocupan el resto de la pantalla, sin caja.
   const caja = pantallaCompleta
     ? "min-h-0 flex-1 overflow-y-auto overscroll-contain"
-    : "absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-lg border border-border bg-surface shadow-2";
+    : // Desde lg el campo puede ser angosto (barra compacta, pantallas de 1024): el desplegable mide al
+      // menos 26rem para que los nombres de producto y «Ver todos» no se corten. Alineado a la derecha
+      // del campo: en la barra compacta el buscador va pegado a las acciones y no se sale de pantalla.
+      "absolute right-0 top-[calc(100%+6px)] z-50 w-full min-w-[26rem] overflow-hidden rounded-lg border border-border bg-surface shadow-2";
 
   // Una fila del desplegable. Las opciones no son botones (el foco queda en el
   // campo): se tocan con click y se recorren con las flechas desde el campo.

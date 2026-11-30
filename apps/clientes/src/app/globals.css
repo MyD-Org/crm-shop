@@ -130,7 +130,7 @@ html[data-chat-dock="abierto"] .site-header > header + div {
 @media (width < 64rem) {
   :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion]))
     .aichat-drawer.aichat-sheet.aichat-sheet-peek {
-    bottom: calc(var(--alto-menu-inferior) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--alto-menu-inferior, 4rem) + env(safe-area-inset-bottom, 0px));
   }
   :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion])) .aichat-peek {
     min-height: var(--aichat-peek-height, 64px);

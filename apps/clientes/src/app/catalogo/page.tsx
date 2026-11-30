@@ -85,7 +85,7 @@ export async function generateMetadata({
  * la URL: los `searchParams` se esperan dentro del hueco. La navegación por `searchParams` es una transición y el segmento de la
  * página conserva su identidad (Next 16.2.9, `layout-router.js`: la clave
  * del segmento se arma SIN los search params), así que React deja la grilla
- * vigente —atenuada por `CatalogoClient`— en lugar de volver al fallback.
+ * vigente —que `CatalogoClient` cambia por la silueta de la grilla— en lugar de volver al fallback.
  *
  * Plan B si alguna vez el skeleton apareciera al filtrar: sacar el
  * `Suspense` y renderizar `CatalogoResultados` directo (queda sólo el

@@ -4,14 +4,13 @@ import { useState } from "react";
 import { Button, Dialog, Divider, Select } from "@myd-org/ui";
 import type { Facetas } from "@/lib/catalog";
 import {
+  borradorAlElegirCategoria,
+  borradorSinBusqueda,
   cambiarBorrador,
   hrefAlAplicar,
-  hrefAlCambiarStock,
-  hrefAlElegirCategoria,
-  hrefAlQuitarBusqueda,
   limpiarBorrador,
 } from "@/lib/catalogo-borrador";
-import { hrefCatalogo, type EstadoCatalogo } from "@/lib/catalogo-url";
+import type { EstadoCatalogo } from "@/lib/catalogo-url";
 import { esOrden, ordenesPara, contarFiltrosActivos, etiquetaBotonFiltros } from "@/lib/catalogo-vista";
 import { CatalogoFiltros } from "./CatalogoFiltros";
 import { FiltrosIcon } from "./iconos";
@@ -26,18 +25,12 @@ import { useAlOcultar } from "@/lib/use-al-ocultar";
  * Adentro de la hoja los toques no navegan: van a un borrador local,
  * sembrado desde la URL cada vez que se abre, y "Aplicar" hace una sola
  * navegación (ver src/lib/catalogo-borrador.ts). Cerrar con la X, `Escape`
- * o el fondo descarta el borrador. Los conteos y el rango son los de la URL
- * vigente.
+ * o el fondo descarta el borrador. Todo entra en el borrador: también la
+ * categoría, el stock y quitar la búsqueda.
  *
- * Con las facetas por tipo prendidas, elegir o quitar una categoría SÍ se aplica en el acto: los
- * filtros por tipo de producto dependen de ella y hay que traerlos. Navega con el borrador completo
- * (sin las características de la categoría anterior), la hoja sigue abierta con `aria-busy` y, cuando
- * llega el estado nuevo, el borrador se vuelve a sembrar para mostrar los filtros de la categoría
- * nueva sin reabrirla. Con el flag apagado queda como siempre.
- *
- * "Solo con stock" y "Con stock en" también se aplican en el acto, de la misma forma: cambian los
- * conteos de todo el panel (las marcas, las categorías, el precio), y con el borrador no se verían.
- * Lo mismo la X de la búsqueda: la búsqueda no viaja en el borrador ("Aplicar" no la tocaría).
+ * Sin conteo previo: el botón dice "Aplicar" y los conteos del panel son los
+ * de la URL. Si cambió la categoría, las características por tipo se ocultan
+ * hasta aplicar (las de la categoría anterior ya no valen).
  *
  * El foco queda atrapado en la hoja y vuelve a este botón al cerrar (lo
  * resuelve el `Dialog` del DS). En el celular también se cierra arrastrándola
@@ -55,22 +48,13 @@ export function CatalogoFiltrosSheet({
   estado: EstadoCatalogo;
   /** Navega a una URL del catálogo (el padre la envuelve en una transición). */
   navegar: (href: string) => void;
-  /** Hay una navegación en curso (la categoría recién elegida está cargando). */
+  /** Hay una navegación del catálogo en curso: "Aplicar" espera a que termine. */
   navegando?: boolean;
   /** Sin el grupo "Marcas" (ver `CatalogoFiltros`). */
   sinMarcas?: boolean;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [borrador, setBorrador] = useState(estado);
-  // Cuando llega una URL nueva (la de la categoría recién elegida), el borrador se vuelve a sembrar:
-  // ya incluye todo lo que se había tocado en la hoja, y ahora con los filtros de la categoría nueva.
-  // Ajuste de estado durante el render (patrón de React), no en un efecto: sin un cuadro con lo viejo.
-  const claveEstado = hrefCatalogo(estado);
-  const [claveSembrada, setClaveSembrada] = useState(claveEstado);
-  if (claveSembrada !== claveEstado) {
-    setClaveSembrada(claveEstado);
-    setBorrador(estado);
-  }
   // Al salir del catálogo la hoja se cierra (y el borrador se descarta, igual
   // que con la X): al volver, los filtros son los de la URL.
   useAlOcultar(() => setAbierto(false));
@@ -87,19 +71,13 @@ export function CatalogoFiltrosSheet({
     if (href) navegar(href);
   };
 
-  // La hoja sigue abierta: sólo navega (si hay algo que aplicar) y espera la respuesta.
-  const alElegirCategoria = (categorias: string[]) => {
-    const href = hrefAlElegirCategoria(estado, borrador, categorias);
-    if (href) navegar(href);
-  };
+  const cambiar = (cambios: Partial<EstadoCatalogo>) => setBorrador((b) => cambiarBorrador(b, cambios));
+  const alElegirCategoria = (categorias: string[]) => setBorrador((b) => borradorAlElegirCategoria(b, categorias));
+  const alQuitarBusqueda = () => setBorrador(borradorSinBusqueda);
 
-  const alCambiarStock = (cambios: Partial<EstadoCatalogo>) => {
-    const href = hrefAlCambiarStock(estado, borrador, cambios);
-    if (href) navegar(href);
-    else setBorrador((b) => cambiarBorrador(b, cambios));
-  };
-
-  const alQuitarBusqueda = () => navegar(hrefAlQuitarBusqueda(estado, borrador));
+  const otraCategoria = [...borrador.categorias].sort().join("|") !== [...estado.categorias].sort().join("|");
+  // Las características por tipo son de la categoría de la URL: con otra en el borrador no valen.
+  const facetasHoja: Facetas = otraCategoria ? { ...facetas, porClave: undefined } : facetas;
 
   return (
     <>
@@ -138,12 +116,7 @@ export function CatalogoFiltrosSheet({
           </>
         }
       >
-        {/* Mientras carga la categoría elegida el contenido se atenúa y no recibe toques: lo que se
-            tocara se perdería al resembrar el borrador. */}
-        <div
-          className="flex flex-col gap-5 transition-opacity aria-busy:pointer-events-none aria-busy:opacity-60"
-          aria-busy={navegando}
-        >
+        <div className="flex flex-col gap-5">
           {/* El orden vive acá y no afuera: en un teléfono no hay lugar para
               tenerlo al lado de la vista, y cambia los resultados igual que un
               filtro, así que entra en la misma tanda de "Aplicar". No suma al
@@ -156,7 +129,7 @@ export function CatalogoFiltrosSheet({
               options={ordenesPara(borrador)}
               value={borrador.orden}
               onValueChange={(v) => {
-                if (esOrden(v)) setBorrador((b) => cambiarBorrador(b, { orden: v }));
+                if (esOrden(v)) cambiar({ orden: v });
               }}
               aria-label="Ordenar productos"
             />
@@ -164,11 +137,10 @@ export function CatalogoFiltrosSheet({
           <Divider />
           <CatalogoFiltros
             dentroDeSheet
-            facetas={facetas}
+            facetas={facetasHoja}
             estado={borrador}
-            ir={(cambios) => setBorrador((b) => cambiarBorrador(b, cambios))}
+            ir={cambiar}
             alElegirCategoria={alElegirCategoria}
-            alCambiarStock={alCambiarStock}
             alQuitarBusqueda={alQuitarBusqueda}
             sinMarcas={sinMarcas}
           />

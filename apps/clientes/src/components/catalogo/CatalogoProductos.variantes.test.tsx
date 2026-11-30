@@ -28,7 +28,7 @@ const prod = (id: string, over: Partial<Product> = {}): Product => ({
 
 function html(productos: Product[]) {
   return renderToStaticMarkup(
-    <CatalogoProductos productos={productos} vista="grilla" navegando={false} cuotasPorProducto={new Map()} />,
+    <CatalogoProductos productos={productos} vista="grilla" cargando={false} cuotasPorProducto={new Map()} />,
   );
 }
 

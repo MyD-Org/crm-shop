@@ -5,19 +5,14 @@
  * local (un `EstadoCatalogo` completo, sembrado desde la URL al abrir la
  * hoja) y se aplican en UNA navegación con "Aplicar" — incluido el orden, que
  * en mobile vive adentro de la hoja. Cerrar sin aplicar descarta el borrador.
- * Los conteos y el rango que muestra la hoja son los de la URL vigente: no se
- * recalculan con el borrador.
  *
- * Una excepción, con las facetas por tipo prendidas: elegir o quitar una
- * categoría se aplica en el acto (`hrefAlElegirCategoria`), porque los filtros
- * por tipo de producto dependen de ella y hay que traerlos para mostrarlos.
- * Lo mismo con el stock ("Solo con stock" y "Con stock en", `hrefAlCambiarStock`):
- * cambian los conteos de todo el panel. Y con la X de la búsqueda
- * (`hrefAlQuitarBusqueda`): la búsqueda no es parte del borrador.
+ * Todo va al borrador, también la categoría, el stock y quitar la búsqueda: antes esos tres
+ * cambios navegaban en el acto y cada toque recargaba la grilla. Sin conteo previo: el botón
+ * dice "Aplicar" (contar el borrador corría la consulta entera de la página en cada toque).
  *
  * Módulo puro (sin React): el Shop no tiene tests de render.
  */
-import { hrefCon, quitarBusqueda, type EstadoCatalogo } from "@/lib/catalogo-url";
+import { hrefCon, ordenPorDefecto, quitarBusqueda, type EstadoCatalogo } from "@/lib/catalogo-url";
 import { limpiarFiltros } from "@/lib/catalogo-vista";
 
 /**
@@ -64,6 +59,7 @@ function manejaLaHoja(e: EstadoCatalogo): Partial<EstadoCatalogo> {
 
 function sinCambios(a: EstadoCatalogo, b: EstadoCatalogo): boolean {
   return (
+    (a.query ?? "") === (b.query ?? "") &&
     mismaLista(a.categorias, b.categorias) &&
     mismaLista(a.marcas, b.marcas) &&
     mismaLista(a.atributos, b.atributos) &&
@@ -80,15 +76,22 @@ function sinCambios(a: EstadoCatalogo, b: EstadoCatalogo): boolean {
 
 /**
  * URL a la que navega "Aplicar", o `null` si el borrador no cambió nada (se
- * cierra la hoja sin navegar). Parte de la URL vigente: la búsqueda y la vista
- * se conservan y la página vuelve a 1, como con cualquier filtro. El orden sí
- * sale del borrador: se elige adentro de la hoja.
+ * cierra la hoja sin navegar). Parte de la URL vigente: la vista se conserva y
+ * la página vuelve a 1, como con cualquier filtro. El orden sale del borrador
+ * (se elige adentro de la hoja). La búsqueda se conserva salvo que se haya
+ * quitado en la hoja (`borradorSinBusqueda`): entonces se va con su plan y el
+ * orden vuelve al default sin búsqueda, salvo uno elegido en la hoja.
  */
 export function hrefAlAplicar(estado: EstadoCatalogo, borrador: EstadoCatalogo): string | null {
   if (sinCambios(estado, borrador)) return null;
   const cambios = manejaLaHoja(borrador);
-  // Las características son de ESTA categoría: si el borrador la cambió, no viajan.
-  if (!mismaLista(estado.categorias, borrador.categorias)) cambios.caracteristicas = [];
+  if (estado.query && !borrador.query) {
+    Object.assign(cambios, quitarBusqueda());
+    if (borrador.orden !== estado.orden) cambios.orden = borrador.orden;
+  }
+  // Las características del borrador viajan tal cual: al cambiar la categoría,
+  // `borradorAlElegirCategoria` ya descartó las de la anterior, y las que se
+  // tildan después son de la nueva (la hoja las muestra con la vista previa).
   return hrefCon(estado, cambios);
 }
 
@@ -105,39 +108,10 @@ export function borradorAlElegirCategoria(
 }
 
 /**
- * URL a la que navega la hoja al elegir una categoría, sin esperar "Aplicar":
- * lleva el borrador COMPLETO (precio, marcas, orden, etc.) con la categoría
- * nueva y sin características. `null` si no hay nada que aplicar.
+ * Borrador después de tocar la X de la búsqueda en la hoja: sin el texto ni su plan. "Relevancia"
+ * no existe sin búsqueda: el selector de orden pasa al default (otro orden elegido se conserva).
  */
-export function hrefAlElegirCategoria(
-  estado: EstadoCatalogo,
-  borrador: EstadoCatalogo,
-  categorias: string[]
-): string | null {
-  return hrefAlAplicar(estado, borradorAlElegirCategoria(borrador, categorias));
-}
-
-/**
- * URL a la que navega la hoja al cambiar "Solo con stock" o "Con stock en", sin esperar "Aplicar":
- * lleva el borrador COMPLETO con el cambio de stock. `null` si el borrador con el cambio queda igual
- * a la URL vigente (no hay nada que traer).
- */
-export function hrefAlCambiarStock(
-  estado: EstadoCatalogo,
-  borrador: EstadoCatalogo,
-  cambios: Pick<Partial<EstadoCatalogo>, "soloStock" | "retiroEn">
-): string | null {
-  return hrefAlAplicar(estado, cambiarBorrador(borrador, cambios));
-}
-
-/**
- * URL a la que navega la hoja al quitar la búsqueda con su X, sin esperar "Aplicar": lleva el
- * borrador COMPLETO sin el texto ni su plan. El orden vuelve al default sin búsqueda, salvo que se
- * haya elegido otro en la hoja (relevancia sin búsqueda cae al default en `hrefCon`).
- */
-export function hrefAlQuitarBusqueda(estado: EstadoCatalogo, borrador: EstadoCatalogo): string {
-  const cambios = { ...manejaLaHoja(borrador), ...quitarBusqueda() };
-  if (borrador.orden !== estado.orden) cambios.orden = borrador.orden;
-  if (!mismaLista(estado.categorias, borrador.categorias)) cambios.caracteristicas = [];
-  return hrefCon(estado, cambios);
+export function borradorSinBusqueda(borrador: EstadoCatalogo): EstadoCatalogo {
+  const orden = borrador.orden === "relevancia" ? ordenPorDefecto(undefined) : borrador.orden;
+  return cambiarBorrador(borrador, { query: undefined, ia: undefined, orden });
 }

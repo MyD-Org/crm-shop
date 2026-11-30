@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   borradorAlElegirCategoria,
   cambiarBorrador,
+  borradorSinBusqueda,
   hrefAlAplicar,
-  hrefAlCambiarStock,
-  hrefAlElegirCategoria,
-  hrefAlQuitarBusqueda,
   limpiarBorrador,
 } from "./catalogo-borrador";
 import { STOCK_SOLO_CON_STOCK, type EstadoCatalogo } from "./catalogo-url";
@@ -166,7 +164,7 @@ describe("medidas (ids dinámicos de atributo) en la hoja (R6.11)", () => {
   });
 });
 
-describe("características por tipo en la hoja (la categoría en el acto llega en el cambio de mobile)", () => {
+describe("características por tipo en la hoja", () => {
   const conCategoria = { ...base, categorias: ["TERMICAS"] };
 
   it("las características del borrador viajan al aplicar", () => {
@@ -178,9 +176,15 @@ describe("características por tipo en la hoja (la categoría en el acto llega e
     expect(hrefAlAplicar(conCategoria, cambiarBorrador(conCategoria, { caracteristicas: ["polos:2"] }))).not.toBeNull();
   });
 
-  it("si en el borrador cambió la categoría, las características del estado no viajan", () => {
+  it("al elegir otra categoría, las características de la anterior no viajan", () => {
     const estado = { ...conCategoria, caracteristicas: ["polos:2"] };
-    expect(hrefAlAplicar(estado, cambiarBorrador(estado, { categorias: ["LLAVES"] }))).toBe("/catalogo?categoria=LLAVES");
+    expect(hrefAlAplicar(estado, borradorAlElegirCategoria(estado, ["LLAVES"]))).toBe("/catalogo?categoria=LLAVES");
+  });
+
+  it("las características tildadas DESPUÉS de cambiar la categoría sí viajan", () => {
+    const estado = { ...conCategoria, caracteristicas: ["polos:2"] };
+    const b = cambiarBorrador(borradorAlElegirCategoria(estado, ["LLAVES"]), { caracteristicas: ["polos:4"] });
+    expect(hrefAlAplicar(estado, b)).toBe("/catalogo?categoria=LLAVES&car=polos%3A4");
   });
 
   it("limpiar en el borrador y aplicar borra las características de la URL", () => {
@@ -205,7 +209,7 @@ describe("potencia en la hoja", () => {
   });
 });
 
-describe("categoría en el acto en la hoja (spec R13)", () => {
+describe("categoría en el borrador (ya no navega al tocarla)", () => {
   const estado: EstadoCatalogo = {
     ...base,
     marcas: ["GENROD"],
@@ -230,29 +234,29 @@ describe("categoría en el acto en la hoja (spec R13)", () => {
     expect(estado).toEqual(antes);
   });
 
-  it("scenario elegir categoría: navega con esa categoría y sin car", () => {
-    expect(hrefAlElegirCategoria(estado, estado, ["LLAVES"])).toBe(
+  it("al aplicar: una URL con la categoría nueva y sin car", () => {
+    expect(hrefAlAplicar(estado, borradorAlElegirCategoria(estado, ["LLAVES"]))).toBe(
       "/catalogo?categoria=LLAVES&marca=GENROD&orden=precio-asc"
     );
   });
 
-  it("scenario borrador con otros cambios: se aplican categoría y borrador juntos, sin car", () => {
+  it("categoría y el resto del borrador viajan juntos", () => {
     const sinCategoria = { ...base };
     const b = cambiarBorrador(cambiarBorrador(sinCategoria, { precioMin: 500, precioMax: 9000 }), {
       marcas: ["DCK"],
     });
-    expect(hrefAlElegirCategoria(sinCategoria, b, ["TERMICAS"])).toBe(
+    expect(hrefAlAplicar(sinCategoria, borradorAlElegirCategoria(b, ["TERMICAS"]))).toBe(
       "/catalogo?categoria=TERMICAS&marca=DCK&precio_min=500&precio_max=9000"
     );
   });
 
-  it("quitar la última categoría también se aplica en el acto", () => {
-    expect(hrefAlElegirCategoria(estado, estado, [])).toBe("/catalogo?marca=GENROD&orden=precio-asc");
+  it("quitar la última categoría también espera a aplicar", () => {
+    expect(hrefAlAplicar(estado, borradorAlElegirCategoria(estado, []))).toBe("/catalogo?marca=GENROD&orden=precio-asc");
   });
 
-  it("scenario sin cambios: la misma categoría y borrador igual a la URL no navega", () => {
+  it("la misma categoría y el resto igual a la URL no navega", () => {
     const sinCar = { ...estado, caracteristicas: [] };
-    expect(hrefAlElegirCategoria(sinCar, sinCar, ["TERMICAS"])).toBeNull();
+    expect(hrefAlAplicar(sinCar, borradorAlElegirCategoria(sinCar, ["TERMICAS"]))).toBeNull();
   });
 
   it("\"Limpiar filtros\" de la hoja también limpia las características", () => {
@@ -260,43 +264,43 @@ describe("categoría en el acto en la hoja (spec R13)", () => {
   });
 });
 
-describe("hrefAlCambiarStock (el stock se aplica en el acto en la hoja)", () => {
-  it("apagar 'Solo con stock' navega sin esperar Aplicar", () => {
-    expect(hrefAlCambiarStock(base, base, { soloStock: true })).toBe(
-      `/catalogo?stock=${STOCK_SOLO_CON_STOCK}`
-    );
+describe("stock en el borrador", () => {
+  it("prender 'Solo con stock' viaja al aplicar", () => {
+    expect(hrefAlAplicar(base, cambiarBorrador(base, { soloStock: true }))).toBe(`/catalogo?stock=${STOCK_SOLO_CON_STOCK}`);
   });
 
-  it("lleva el borrador completo: lo que ya se había tocado viaja con el cambio de stock", () => {
-    const b = cambiarBorrador(base, { marcas: ["DCK"] });
-    expect(hrefAlCambiarStock(base, b, { soloStock: true })).toBe(
-      `/catalogo?marca=DCK&stock=${STOCK_SOLO_CON_STOCK}`
-    );
+  it("con lo que ya se había tocado", () => {
+    const b = cambiarBorrador(cambiarBorrador(base, { marcas: ["DCK"] }), { soloStock: true });
+    expect(hrefAlAplicar(base, b)).toBe(`/catalogo?marca=DCK&stock=${STOCK_SOLO_CON_STOCK}`);
   });
 
-  it("elegir un local navega con el local", () => {
-    expect(hrefAlCambiarStock(base, base, { retiroEn: "igz", soloStock: false })).toBe("/catalogo?retiro=igz");
-  });
-
-  it("sin cambios respecto de la URL no navega", () => {
-    expect(hrefAlCambiarStock(base, base, { soloStock: false })).toBeNull();
+  it("elegir un local viaja con el local", () => {
+    expect(hrefAlAplicar(base, cambiarBorrador(base, { retiroEn: "igz", soloStock: false }))).toBe("/catalogo?retiro=igz");
   });
 });
 
-describe("hrefAlQuitarBusqueda (la X de la búsqueda en la hoja)", () => {
+describe("quitar la búsqueda en el borrador (la X de la búsqueda en la hoja)", () => {
   const conBusqueda: EstadoCatalogo = { ...base, query: "luz cálida para el living", ia: "1", orden: "relevancia" };
 
   it("quita el texto y el plan, y el orden vuelve al default sin búsqueda", () => {
-    expect(hrefAlQuitarBusqueda(conBusqueda, conBusqueda)).toBe("/catalogo");
+    expect(hrefAlAplicar(conBusqueda, borradorSinBusqueda(conBusqueda))).toBe("/catalogo");
   });
 
   it("lleva lo que ya se había tocado en la hoja", () => {
-    const b = cambiarBorrador(conBusqueda, { marcas: ["DCK"] });
-    expect(hrefAlQuitarBusqueda(conBusqueda, b)).toBe("/catalogo?marca=DCK");
+    const b = borradorSinBusqueda(cambiarBorrador(conBusqueda, { marcas: ["DCK"] }));
+    expect(hrefAlAplicar(conBusqueda, b)).toBe("/catalogo?marca=DCK");
   });
 
   it("respeta un orden elegido en la hoja", () => {
-    const b = cambiarBorrador(conBusqueda, { orden: "precio-asc" });
-    expect(hrefAlQuitarBusqueda(conBusqueda, b)).toBe("/catalogo?orden=precio-asc");
+    const b = borradorSinBusqueda(cambiarBorrador(conBusqueda, { orden: "precio-asc" }));
+    expect(hrefAlAplicar(conBusqueda, b)).toBe("/catalogo?orden=precio-asc");
+  });
+
+  it("el selector de orden deja «Relevancia» (sin búsqueda no existe)", () => {
+    expect(borradorSinBusqueda(conBusqueda).orden).not.toBe("relevancia");
+  });
+
+  it("con la búsqueda intacta, aplicar la conserva", () => {
+    expect(hrefAlAplicar(conBusqueda, cambiarBorrador(conBusqueda, { marcas: ["DCK"] }))).toContain("q=");
   });
 });

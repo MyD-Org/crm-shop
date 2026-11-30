@@ -1,20 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useRef, useEffect, useTransition } from "react";
+import { useOptimistic, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { FadeScroll, Pagination, cn } from "@myd-org/ui";
+import { FadeScroll, Pagination, cn, type RenderLink } from "@myd-org/ui";
 import { CatalogoChips } from "@/components/catalogo/CatalogoChips";
 import { CatalogoControles } from "@/components/catalogo/CatalogoControles";
 import { CatalogoFiltros } from "@/components/catalogo/CatalogoFiltros";
 import { CatalogoFiltrosSheet } from "@/components/catalogo/CatalogoFiltrosSheet";
-import { linkNext } from "@/components/catalogo/link-next";
 import type { Product } from "@/data/products";
 import type { Facetas } from "@/lib/catalog";
 import { estadoConCambios, type EstadoCatalogo } from "@/lib/catalogo-url";
 import type { LineaMarca } from "@/lib/marcas/pagina-marca";
 import { hrefMarcaConEstado, hrefMarcaDesdeCatalogo } from "@/lib/marcas/estado-marca";
 import { GrillaProductosMarca } from "./GrillaProductosMarca";
+import { esClicSimple } from "@/lib/navegacion-pendiente";
+import { useNavegarConCarga } from "@/lib/use-navegar-con-carga";
 
 /**
  * "Todos los productos" de una página de marca con el panel de filtros del catálogo (categoría,
@@ -40,7 +41,8 @@ export function ProductosMarcaClient({
   paginas: number;
 }) {
   const router = useRouter();
-  const [navegando, startTransition] = useTransition();
+  // Mismo patrón que el catálogo: barra de progreso arriba y la grilla en silueta mientras navega.
+  const { navegar: navegarConCarga, transicion, pendiente: navegando } = useNavegarConCarga();
   const [estadoVisible, marcar] = useOptimistic(estado, estadoConCambios);
   // Dos cambios seguidos antes de un render se acumulan (mismo motivo que en CatalogoClient).
   const estadoRef = useRef(estadoVisible);
@@ -48,15 +50,32 @@ export function ProductosMarcaClient({
     estadoRef.current = estadoVisible;
   }, [estadoVisible]);
 
-  const ir = (cambios: Partial<EstadoCatalogo>) =>
-    startTransition(() => {
-      const siguiente = estadoConCambios(estadoRef.current, cambios);
-      estadoRef.current = siguiente;
+  const ir = (cambios: Partial<EstadoCatalogo>) => {
+    const siguiente = estadoConCambios(estadoRef.current, cambios);
+    estadoRef.current = siguiente;
+    const href = hrefMarcaConEstado(slug, siguiente, linea);
+    transicion(href, () => {
       marcar(cambios);
-      router.push(hrefMarcaConEstado(slug, siguiente, linea), { scroll: false });
+      router.push(href, { scroll: false });
     });
+  };
   const navegar = (hrefCatalogo: string) =>
-    startTransition(() => router.push(hrefMarcaDesdeCatalogo(slug, hrefCatalogo, linea), { scroll: false }));
+    navegarConCarga(hrefMarcaDesdeCatalogo(slug, hrefCatalogo, linea), { scroll: false });
+
+  // Paginación: enlaces reales (cmd/ctrl-clic abre otra pestaña); el clic común sube al comienzo de
+  // los productos, donde aparece la silueta, y navega sin volver a mover el scroll.
+  const linkPagina: RenderLink = ({ onClick, ...props }) => (
+    <Link
+      {...props}
+      onClick={(e) => {
+        onClick?.(e);
+        if (!esClicSimple(e)) return;
+        e.preventDefault();
+        document.getElementById("productos")?.scrollIntoView({ block: "start" });
+        navegarConCarga(props.href, { scroll: false });
+      }}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -99,9 +118,9 @@ export function ProductosMarcaClient({
         >
           <CatalogoFiltros facetas={facetas} estado={estadoVisible} ir={ir} sinMarcas />
         </FadeScroll>
-        <div className={cn("flex min-w-0 flex-1 flex-col gap-6 transition-opacity", navegando && "opacity-50")}>
+        <div className="flex min-w-0 flex-1 flex-col gap-6">
           {productos.length > 0 ? (
-            <GrillaProductosMarca productos={productos} vista={estadoVisible.vista} />
+            <GrillaProductosMarca productos={productos} vista={estadoVisible.vista} cargando={navegando} />
           ) : (
             <p className="py-10 text-center text-base text-muted">No hay productos con estos filtros.</p>
           )}
@@ -110,7 +129,7 @@ export function ProductosMarcaClient({
               page={estado.pagina}
               totalPages={paginas}
               hrefFor={(n) => `${hrefMarcaConEstado(slug, { ...estado, pagina: n }, linea)}#productos`}
-              renderLink={linkNext}
+              renderLink={linkPagina}
             />
           ) : null}
         </div>

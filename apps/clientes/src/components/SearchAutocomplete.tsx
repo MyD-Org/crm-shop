@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import { Skeleton } from "@myd-org/ui";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
@@ -21,6 +20,7 @@ import {
 import { CONSULTA_MOBILE, useMediaQuery } from "@/lib/media-query";
 import { EscanearIcon, EscanerCodigo, puedeEscanear } from "./EscanerCodigo";
 import { GuiaBusqueda } from "./GuiaBusqueda";
+import { useNavegarConCarga } from "@/lib/use-navegar-con-carga";
 
 function SearchIcon() {
   return (
@@ -84,7 +84,9 @@ export function SearchAutocomplete({
   query: string;
   setQuery: (texto: string) => void;
 }) {
-  const router = useRouter();
+  // Con carga visible: la barra de arriba corre y, si ya está en el catálogo, la grilla pasa a silueta
+  // (la búsqueda tarda unos segundos; antes se cerraba el buscador y no pasaba nada a la vista).
+  const { navegar } = useNavegarConCarga();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -169,7 +171,7 @@ export function SearchAutocomplete({
     if (!texto.trim()) return;
     setOpen(false);
     // Sólo la consulta: el catálogo aplica su default ("Solo con stock"), como el desplegable.
-    router.push(hrefBusqueda(texto, busquedaIa));
+    navegar(hrefBusqueda(texto, busquedaIa));
   };
 
   const vista = vistaDesplegable({ busquedaIa, abierto: open, texto: query, textoDebounced: debouncedQuery });
@@ -350,7 +352,7 @@ export function SearchAutocomplete({
                 return (
                 <li key={p.id}>
                   <button
-                    onClick={() => { setOpen(false); router.push(`/producto/${p.id}`); }}
+                    onClick={() => { setOpen(false); navegar(`/producto/${p.id}`); }}
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-elevated"
                   >
                     <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-elevated text-muted">

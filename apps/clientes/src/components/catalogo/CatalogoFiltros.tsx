@@ -53,7 +53,6 @@ export function CatalogoFiltros({
   ir,
   dentroDeSheet = false,
   alElegirCategoria,
-  alCambiarStock,
   alQuitarBusqueda,
   sinMarcas = false,
 }: {
@@ -63,18 +62,10 @@ export function CatalogoFiltros({
   dentroDeSheet?: boolean;
   /**
    * Si se pasa, elegir o quitar una categoría llama a esto (con la selección nueva) en vez de `ir`.
-   * La hoja de mobile lo usa, con las facetas por tipo, para aplicar la categoría en el acto.
+   * La hoja de mobile lo usa para descartar, en el borrador, las características de la anterior.
    */
   alElegirCategoria?: (categorias: string[]) => void;
-  /**
-   * Si se pasa, "Solo con stock" y "Con stock en" llaman a esto en vez de `ir`. La hoja de mobile
-   * lo usa para aplicarlos en el acto: cambian los conteos de todo el panel.
-   */
-  alCambiarStock?: Ir;
-  /**
-   * Si se pasa, la X de la búsqueda llama a esto en vez de `ir`. La hoja de mobile lo usa para
-   * quitarla en el acto: la búsqueda no viaja en el borrador.
-   */
+  /** Si se pasa, la X de la búsqueda llama a esto en vez de `ir` (la hoja la quita del borrador). */
   alQuitarBusqueda?: () => void;
   /** Sin el grupo "Marcas": en una página de marca la marca la fija la página. */
   sinMarcas?: boolean;
@@ -82,7 +73,6 @@ export function CatalogoFiltros({
   // useId: el panel se monta dos veces (aside y hoja de mobile).
   const idDisponibilidad = useId();
   const idBusqueda = useId();
-  const irStock = alCambiarStock ?? ir;
   const panel = panelPorTipo(facetas.porClave, estado, facetas.categorias);
   const disponibilidad = (
     <section aria-labelledby={idDisponibilidad} className="flex flex-col gap-3">
@@ -96,7 +86,7 @@ export function CatalogoFiltros({
         label="Solo con stock"
         checked={estado.soloStock || Boolean(estado.retiroEn)}
         // Apagarlo también quita "Con stock en <local>": sin stock no hay local que filtrar.
-        onCheckedChange={(v) => irStock(v ? { soloStock: true } : { soloStock: false, retiroEn: undefined })}
+        onCheckedChange={(v) => ir(v ? { soloStock: true } : { soloStock: false, retiroEn: undefined })}
       />
       {facetas.locales && facetas.locales.length > 1 && (
         <Field label="Con stock en">
@@ -108,7 +98,7 @@ export function CatalogoFiltros({
             ]}
             value={estado.retiroEn ?? TODOS_LOS_LOCALES}
             onValueChange={(v) =>
-              irStock(v === TODOS_LOS_LOCALES ? { retiroEn: undefined } : { retiroEn: v, soloStock: true })
+              ir(v === TODOS_LOS_LOCALES ? { retiroEn: undefined } : { retiroEn: v, soloStock: true })
             }
           />
         </Field>

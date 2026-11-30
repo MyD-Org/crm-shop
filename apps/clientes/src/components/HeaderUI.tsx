@@ -28,6 +28,7 @@ import { altLogo, fuenteLogo, partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { ChipPreciosCliente } from "./ChipPreciosCliente";
 import { BarraAlSubir } from "./navegacion/BarraAlSubir";
+import { CONSULTA_DESKTOP, useMediaQuery } from "@/lib/media-query";
 import { ocultaBarraAlSubir } from "@/lib/menu-inferior";
 
 function UserIcon() {
@@ -220,6 +221,7 @@ function HeaderVista({
   const [busqueda, setBusqueda] = useState("");
   // Hasta dónde llega el header: la barra que vuelve al subir no se muestra antes.
   const refHeader = useRef<HTMLDivElement>(null);
+  const esDesktop = useMediaQuery(CONSULTA_DESKTOP);
   const buscador = (
     <SearchAutocomplete busquedaIa={busquedaIa} extra={<BotonAsistente />} query={busqueda} setQuery={setBusqueda} />
   );
@@ -269,7 +271,13 @@ function HeaderVista({
           contenido administrable); acá solo va el header+nav globales. */}
       <SiteHeader
         brandPlacement="start"
-        compactOnScroll
+        // La barra compacta del DS (buscador + WhatsApp + carrito, fija al pasar el header) es SÓLO
+        // de desktop: en el celular no se monta (antes se ocultaba con CSS y en algunos navegadores
+        // aparecía encima de la barra que vuelve al subir). Sin ella el DS deja el header `sticky`:
+        // `relative` lo devuelve al scroll. En el servidor y al hidratar `esDesktop` es false, así
+        // el HTML nunca trae la compacta y desktop la suma al hidratar (arranca escondida).
+        compactOnScroll={esDesktop}
+        className={esDesktop ? undefined : "relative"}
         compactActions={
           <div className="flex items-center gap-3">
             {whatsapp ? <BotonWhatsapp href={whatsapp} /> : null}

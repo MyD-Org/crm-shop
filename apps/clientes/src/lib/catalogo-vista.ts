@@ -125,6 +125,9 @@ export function tituloCatalogo(estado: EstadoCatalogo): string {
 const productos = (n: number) =>
   `${miles.format(n)} ${n === 1 ? "producto" : "productos"}`;
 
+/** Total de resultados: "8.016 productos" (la fila del catálogo en la barra que vuelve al subir). */
+export const textoProductos = productos;
+
 /** Bajada del título: "2.626 productos · página 2 de 110". */
 export function contadorProductos(total: number, pagina: number, paginas: number): string {
   if (total === 0) return "Sin productos";

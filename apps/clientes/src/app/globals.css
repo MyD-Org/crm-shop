@@ -112,9 +112,29 @@ html[data-chat-dock="abierto"] .site-header > header + div {
    `lg:hidden`) se apoyan encima de ella en vez de quedar tapadas. El chat no
    tiene burbuja flotante: se abre desde el botón "Asistente" del header. */
 @media (width < 64rem) {
-  html[data-chat-peek] [data-barra-compra],
-  html[data-chat-peek] [data-barra-carrito] > button {
+  html[data-chat-peek] [data-barra-compra] {
     bottom: calc(var(--aichat-peek-height, 64px) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Menú inferior del celular (navegacion/MenuInferior.tsx, debajo de `lg`). Un
+   solo alto para la barra, el espaciador que reserva su lugar al final de la
+   página y el chat que se apoya encima. */
+:root {
+  --alto-menu-inferior: 4rem;
+}
+/* Con el menú a la vista, la barra minimizada del chat (peek) se apoya encima
+   del menú en vez de taparlo (al revés que las barras de compra, que suben
+   sobre el chat). La safe-area de abajo ya la cubre el menú: el peek no la
+   suma otra vez. `:root` delante para ganarle a las reglas del widget. */
+@media (width < 64rem) {
+  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion]))
+    .aichat-drawer.aichat-sheet.aichat-sheet-peek {
+    bottom: calc(var(--alto-menu-inferior) + env(safe-area-inset-bottom, 0px));
+  }
+  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion])) .aichat-peek {
+    min-height: var(--aichat-peek-height, 64px);
+    padding-bottom: 0.5rem;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -212,6 +232,17 @@ body {
   }
 }
 
+/* Debajo de lg la barra compacta del DS (fija arriba al pasar el header, con el
+   buscador, el WhatsApp y el carrito) no va: en su lugar está la barra que
+   vuelve al subir (navegacion/BarraAlSubir.tsx), que se esconde al bajar y trae
+   la fila del catálogo. El carrito y la cuenta están en el menú inferior.
+   Nunca dos barras fijas arriba. */
+@media (width < 64rem) {
+  .site-header > header + div {
+    display: none;
+  }
+}
+
 /* Marca ("Led") con un solo color por tema: el acento. El DS la pinta en
    highlight; se alinea acá hasta que el DS lo resuelva.
    - Header (fondo claro): el acento tal cual.
@@ -244,12 +275,26 @@ body:has([data-fondo-piedra]) .footer-global {
   }
 }
 
-/* Barra del carrito del celular (BarraCarritoMobile): no va donde la página ya
-   tiene su barra de compra (ficha, carrito) ni en el checkout. Nunca dos barras
-   fijas abajo. */
-body:has([data-barra-compra]) [data-barra-carrito],
-body:has([data-sin-footer-mobile]) [data-barra-carrito] {
+/* Menú inferior del celular: no va donde la página ya tiene su barra de compra
+   (ficha, carrito) ni en el checkout. Nunca dos barras fijas abajo. El
+   componente ya no se pinta en esas rutas (`ocultaMenuInferior`, lib/menu-inferior.ts);
+   esto es el respaldo para cualquier página nueva que se marque. Tampoco va
+   mientras el admin tiene abierta la barra de edición (home, páginas de marca),
+   que también es fija abajo. */
+body:has([data-barra-compra]) [data-menu-inferior],
+body:has([data-sin-footer-mobile]) [data-menu-inferior],
+body:has([data-barra-edicion]) [data-menu-inferior] {
   display: none;
+}
+
+/* «Volver arriba» del catálogo con scroll infinito (catalogo/VolverArriba.tsx, debajo de `lg`):
+   1rem por encima del menú inferior y su safe-area; con la barra minimizada del chat (que se apoya
+   sobre el menú), por encima de ella también. */
+[data-volver-arriba] {
+  bottom: calc(var(--alto-menu-inferior) + env(safe-area-inset-bottom, 0px) + 1rem);
+}
+html[data-chat-peek] [data-volver-arriba] {
+  bottom: calc(var(--alto-menu-inferior) + var(--aichat-peek-height, 64px) + env(safe-area-inset-bottom, 0px) + 1rem);
 }
 
 /* ==================================================================

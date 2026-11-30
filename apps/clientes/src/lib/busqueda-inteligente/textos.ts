@@ -59,3 +59,20 @@ export const TEXTOS_GUIA = {
   ],
   buscarEjemplo: (ejemplo: string) => `Buscar ${ejemplo}`,
 } as const;
+
+/**
+ * Desplegable del buscador con texto escrito (sugerencias, «Ver todos» y
+ * productos; ver lib/buscador-sugerencias.ts). Vale con y sin el flag.
+ * «Ver todos» va sin número: con el flag el Enter pasa por `/buscar` y su
+ * plan, y el total del desplegable no sería el del Enter.
+ */
+export const TEXTOS_SUGERENCIAS = {
+  lista: "Sugerencias de búsqueda",
+  /** «reflector en **Iluminación**»: lo que va entre la búsqueda y la categoría. */
+  en: "en",
+  etiquetaCategoria: "Categoría",
+  verTodos: (texto: string) => `Ver todos los resultados para «${texto}»`,
+  productos: "Productos",
+  buscando: "Buscando…",
+  sinResultados: (texto: string) => `Sin resultados para «${texto}»`,
+} as const;

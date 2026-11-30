@@ -42,6 +42,8 @@ export function CatalogoFiltrosSheet({
   navegar,
   navegando = false,
   sinMarcas = false,
+  abierto: abiertoControlado,
+  onAbiertoChange,
 }: {
   facetas: Facetas;
   /** Estado vigente (la URL). */
@@ -52,18 +54,35 @@ export function CatalogoFiltrosSheet({
   navegando?: boolean;
   /** Sin el grupo "Marcas" (ver `CatalogoFiltros`). */
   sinMarcas?: boolean;
+  /**
+   * Abierta o no, si la maneja el padre: el catálogo también la abre desde la barra que vuelve al
+   * subir (`BotonFiltros` en la fila del header), y tiene que ser ESTA hoja, con este borrador.
+   * Sin estas props la hoja guarda su propio estado.
+   */
+  abierto?: boolean;
+  onAbiertoChange?: (abierto: boolean) => void;
 }) {
-  const [abierto, setAbierto] = useState(false);
+  const [abiertoPropio, setAbiertoPropio] = useState(false);
+  const abierto = abiertoControlado ?? abiertoPropio;
+  const setAbierto = (a: boolean) => {
+    setAbiertoPropio(a);
+    onAbiertoChange?.(a);
+  };
   const [borrador, setBorrador] = useState(estado);
+  // El borrador se siembra desde la URL cada vez que la hoja se abre, la abra quien la abra (este
+  // botón o el de la barra). En el render y no en un efecto: así la hoja nunca pinta un cuadro con
+  // el borrador de la vez anterior.
+  const [abiertoAntes, setAbiertoAntes] = useState(abierto);
+  if (abierto !== abiertoAntes) {
+    setAbiertoAntes(abierto);
+    if (abierto) setBorrador(estado);
+  }
   // Al salir del catálogo la hoja se cierra (y el borrador se descarta, igual
   // que con la X): al volver, los filtros son los de la URL.
   useAlOcultar(() => setAbierto(false));
   const activos = contarFiltrosActivos(estado);
 
-  const abrir = () => {
-    setBorrador(estado);
-    setAbierto(true);
-  };
+  const abrir = () => setAbierto(true);
 
   const aplicar = () => {
     setAbierto(false);
@@ -81,24 +100,7 @@ export function CatalogoFiltrosSheet({
 
   return (
     <>
-      {/* Relleno y con ícono: es la entrada a los filtros en el celular y tiene que verse al lado de
-          los controles de la grilla. Los activos van en un círculo de contraste. */}
-      <Button
-        variant="primary"
-        size="md"
-        shape="round"
-        onClick={abrir}
-        aria-label={etiquetaBotonFiltros(activos)}
-        aria-haspopup="dialog"
-      >
-        <FiltrosIcon />
-        Filtros
-        {activos > 0 && (
-          <span className="min-w-5 rounded-full bg-on-primary px-1.5 text-center text-xs font-semibold tabular-nums text-primary">
-            {activos}
-          </span>
-        )}
-      </Button>
+      <BotonFiltros activos={activos} onClick={abrir} />
 
       <Dialog
         open={abierto}
@@ -147,5 +149,39 @@ export function CatalogoFiltrosSheet({
         </div>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * Botón "Filtros (n)" que abre la hoja. Relleno y con ícono: es la entrada a los filtros en el
+ * celular y tiene que verse al lado de los controles de la grilla. Los activos van en un círculo de
+ * contraste. Lo usan la hoja y la fila del catálogo en la barra que vuelve al subir.
+ */
+export function BotonFiltros({
+  activos,
+  onClick,
+  size = "md",
+}: {
+  activos: number;
+  onClick: () => void;
+  size?: "sm" | "md";
+}) {
+  return (
+    <Button
+      variant="primary"
+      size={size}
+      shape="round"
+      onClick={onClick}
+      aria-label={etiquetaBotonFiltros(activos)}
+      aria-haspopup="dialog"
+    >
+      <FiltrosIcon />
+      Filtros
+      {activos > 0 && (
+        <span className="min-w-5 rounded-full bg-on-primary px-1.5 text-center text-xs font-semibold tabular-nums text-primary">
+          {activos}
+        </span>
+      )}
+    </Button>
   );
 }

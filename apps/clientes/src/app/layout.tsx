@@ -23,6 +23,7 @@ import { getMarca } from "@/lib/marca";
 import { metadataDeMarca } from "@/lib/metadata-marca";
 import { urlCanonicaDelSitio } from "@/lib/sitio-url";
 import { BarraCarritoMobile } from "@/components/BarraCarritoMobile";
+import { MenuInferiorServidor } from "@/components/navegacion/MenuInferiorServidor";
 import { BarraProgresoNavegacion } from "@/components/BarraProgresoNavegacion";
 import "./globals.css";
 
@@ -158,6 +159,9 @@ export default async function RootLayout({
                 pantalla para que el footer no suba mientras llega. */}
             <Suspense fallback={<main className="min-h-dvh flex-1" />}>{children}</Suspense>
             <SiteFooter />
+            {/* Celular: menú inferior (Inicio, Categorías, Carrito, Cuenta) y la hoja del
+                carrito que abre la ficha. */}
+            <MenuInferiorServidor />
             <BarraCarritoMobile />
             <BarraProgresoNavegacion />
             <Suspense fallback={null}>

@@ -1,9 +1,7 @@
 import { Suspense, type ReactNode } from "react"
 import { connection } from "next/server"
 import type { VisibleOn } from "@myd-org/ui"
-import { dispCatalogo } from "@/lib/zona-servidor"
-import { categoriasNav } from "@/lib/catalogo-publico"
-import { flagsPublicos } from "@/lib/flags-publicos"
+import { categoriasDelMenu } from "@/lib/categorias-menu"
 import { accesoFacturacion } from "@/lib/acceso-facturacion"
 import { busquedaIaHabilitada } from "@/lib/busqueda-ia-flag"
 import { identidadActual } from "@/lib/auth"
@@ -100,15 +98,8 @@ async function HeaderDinamico({
     // nunca Alegra) y sólo con vínculo; compartida por request con Mi cuenta.
     // Si falla, el menú va sin Facturas.
     accesoFacturacion(),
-    flagsPublicos()
-      .then(async ({ soloVisibles, variantes }) => {
-        const disp = await dispCatalogo()
-        return variantes ? categoriasNav(soloVisibles, disp, true) : categoriasNav(soloVisibles, disp)
-      })
-      .catch((err: unknown) => {
-        console.error("[Header] no se pudieron cargar las categorias:", err)
-        return [] as string[]
-      }),
+    // Compartidas por request con la hoja «Categorías» del menú inferior.
+    categoriasDelMenu(),
     // Búsqueda inteligente en el buscador (flag `busqueda-ia`). Si el flag no
     // responde, el buscador de siempre.
     busquedaIaHabilitada().catch(() => false),

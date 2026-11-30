@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ProductCard, cn } from "@myd-org/ui";
+import { ProductCard, ProductCardSkeleton, cn } from "@myd-org/ui";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { AccionOpciones } from "./AccionOpciones";
 import { BotonFavorito } from "@/components/BotonFavorito";
@@ -26,6 +26,7 @@ import { TarjetaConsulte, TarjetaPrecioPendiente } from "@/components/TarjetasPr
 import { LightbulbIcon } from "./iconos";
 import { linkNext } from "./link-next";
 import { GrillaSkeleton } from "./CatalogoSkeleton";
+import { POR_TANDA } from "@/lib/catalogo-infinito";
 
 /** Siluetas mínimas mientras carga (una página con pocos resultados no queda en una sola fila). */
 const MIN_SILUETAS = 4;
@@ -35,8 +36,13 @@ const MIN_SILUETAS = 4;
  * stretched link del DS): el botón de agregar queda fuera del `<a>`.
  *
  * Mientras el server arma la página siguiente (`cargando`), la grilla se
- * reemplaza por su silueta (`GrillaSkeleton`) con la misma cantidad de cards:
+ * reemplaza por su silueta (`GrillaSkeleton`) con la misma cantidad de cards
+ * (hasta una página: con el scroll infinito la grilla puede traer varias):
  * se lee como carga y la página no cambia de alto.
+ *
+ * `siluetasAlFinal`: cards de silueta DENTRO de la grilla, después de los
+ * productos, mientras llega la tanda siguiente del scroll infinito (eso no es
+ * una navegación: la grilla no se reemplaza).
  */
 export function CatalogoProductos({
   productos,
@@ -44,13 +50,15 @@ export function CatalogoProductos({
   cargando,
   cuotasPorProducto,
   alElegir,
+  siluetasAlFinal = 0,
 }: {
   productos: Product[];
   vista: VistaCatalogo;
   cargando: boolean;
   cuotasPorProducto: Map<string, OpcionCuotas>;
-  /** Se llama con el índice (en esta página) del producto cuyo enlace se tocó (telemetría de la búsqueda). */
+  /** Se llama con el índice (en la grilla) del producto cuyo enlace se tocó (telemetría de la búsqueda). */
   alElegir?: (indice: number) => void;
+  siluetasAlFinal?: number;
 }) {
   // La línea de cuotas se reserva sólo si algún producto de la página tiene
   // cuotas: así el precio no baila entre cards de una fila, y sin cuotas en
@@ -66,7 +74,7 @@ export function CatalogoProductos({
   if (cargando) {
     return (
       <div aria-busy>
-        <GrillaSkeleton cantidad={Math.max(productos.length, MIN_SILUETAS)} vista={vista} />
+        <GrillaSkeleton cantidad={Math.min(Math.max(productos.length, MIN_SILUETAS), POR_TANDA)} vista={vista} />
         <p className="sr-only" role="status">
           Cargando productos…
         </p>
@@ -230,6 +238,9 @@ export function CatalogoProductos({
         />
         );
       })}
+      {Array.from({ length: siluetasAlFinal }, (_, i) => (
+        <ProductCardSkeleton key={`silueta-${i}`} variant={market ? "market" : "soft"} layout={market ? "grid" : "list"} />
+      ))}
     </div>
   );
 }

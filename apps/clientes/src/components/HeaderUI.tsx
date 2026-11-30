@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { SignInButton, useAuth } from "@clerk/nextjs";
@@ -27,6 +27,8 @@ import logo from "@/assets/central-led-logo.svg";
 import { altLogo, fuenteLogo, partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { ChipPreciosCliente } from "./ChipPreciosCliente";
+import { BarraAlSubir } from "./navegacion/BarraAlSubir";
+import { ocultaBarraAlSubir } from "@/lib/menu-inferior";
 
 function UserIcon() {
   return (
@@ -212,16 +214,18 @@ function HeaderVista({
   const nombre = cuenta.estado === "resuelta" ? cuenta.nombre : null;
   const esCuentaCorriente = cuenta.estado === "resuelta" && cuenta.esCuentaCorriente;
 
-  // Un solo texto para los dos buscadores (el del header y el de la barra
-  // compacta): si no, al scrollear se veía lo último tipeado en uno y en el
-  // otro, una búsqueda vieja.
+  // Un solo texto para los buscadores (el del header, el de la barra compacta
+  // de desktop y el de la barra que vuelve al subir en el celular): si no, al
+  // scrollear se veía lo último tipeado en uno y en el otro, una búsqueda vieja.
   const [busqueda, setBusqueda] = useState("");
+  // Hasta dónde llega el header: la barra que vuelve al subir no se muestra antes.
+  const refHeader = useRef<HTMLDivElement>(null);
   const buscador = (
     <SearchAutocomplete busquedaIa={busquedaIa} extra={<BotonAsistente />} query={busqueda} setQuery={setBusqueda} />
   );
 
-  // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Va dos veces
-  // (desktop en las acciones, mobile a la izquierda de la marca); CSS muestra una sola.
+  // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Sólo desde lg
+  // (debajo, el ítem Cuenta del menú inferior).
   const cuentaNodo = (alinear: "start" | "end") =>
     conSesion === null ? (
       // Identidad sin resolver: mismo lugar que "Ingresar" (el texto
@@ -260,7 +264,7 @@ function HeaderVista({
     // `site-header` en el wrapper y no en <SiteHeader>: el DS pone className
     // sólo en el <header> y la barra compacta queda afuera. La regla de
     // globals.css le saca la itálica y le da el acento a "Led" en las dos.
-    <div className="site-header bg-bg">
+    <div ref={refHeader} className="site-header bg-bg">
       {/* La barra de anuncio vive en src/app/layout.tsx (global desde e88aec5,
           contenido administrable); acá solo va el header+nav globales. */}
       <SiteHeader
@@ -294,9 +298,9 @@ function HeaderVista({
           </div>
         }
         compactSearch={buscador}
-        // Debajo de lg: cuenta a la izquierda, marca al centro y carrito a la derecha.
+        // Debajo de lg la cuenta y el carrito están en el menú inferior
+        // (navegacion/MenuInferior.tsx): sin `mobileStart`, la marca va a la izquierda.
         // El WhatsApp va en la barra superior (layout), como en desktop.
-        mobileStart={cuentaNodo("start")}
         nav={nav}
         // Marca y nav con next/link: con `<a>` cada clic recargaba la página.
         renderLink={linkNext}
@@ -309,17 +313,22 @@ function HeaderVista({
               </div>
             ) : null}
             {ubicacion ? <div className="hidden lg:flex">{ubicacion}</div> : null}
-            {/* Desde lg; debajo, la cuenta va a la izquierda de la marca (mobileStart). */}
+            {/* Cuenta y carrito sólo desde lg; debajo, en el menú inferior. */}
             <div className="hidden lg:flex">{cuentaNodo("end")}</div>
             {/* Desde lg el WhatsApp va en la barra superior (layout) y, al scrollear, en la compacta. */}
 
-            <CartPreview pathname={pathname} />
+            <div className="hidden lg:flex">
+              <CartPreview pathname={pathname} />
+            </div>
           </>
         }
       />
       {/* Categorías todavía en camino: se reserva el alto de la barra para que
           la home no salte cuando llegan. */}
       {pathname === "/" && categorias === null ? <div aria-hidden className={RESERVA_NAV} /> : null}
+      {/* Debajo de lg, en lugar de la barra compacta del DS (que globals.css oculta ahí): aparece
+          al subir, con el buscador y, en el catálogo, Filtros / Ordenar / total. */}
+      {ocultaBarraAlSubir(pathname) ? null : <BarraAlSubir buscador={buscador} refHeader={refHeader} />}
       <Suspense fallback={null}>
         <SincronizarBusqueda setBusqueda={setBusqueda} />
       </Suspense>

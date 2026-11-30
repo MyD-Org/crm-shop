@@ -3,13 +3,13 @@
 import Image from "next/image";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Skeleton } from "@myd-org/ui";
+import { Badge, Skeleton } from "@myd-org/ui";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
 import { fmtPrecio } from "@/lib/format";
 import { nombreConMarca } from "@/lib/formato-nombre";
-import { formatMarca } from "@/lib/formato-rubro";
+import { formatMarca, formatRubro } from "@/lib/formato-rubro";
 import { LightbulbIcon } from "@/components/catalogo/iconos";
 import {
   INTERVALO_PLACEHOLDER_MS,
@@ -17,6 +17,15 @@ import {
   placeholderBuscador,
   vistaDesplegable,
 } from "@/lib/busqueda-inteligente/descubrimiento";
+import { TEXTOS_SUGERENCIAS } from "@/lib/busqueda-inteligente/textos";
+import {
+  PRODUCTOS_EN_DESPLEGABLE,
+  categoriaSugerida,
+  moverActiva,
+  opcionesBuscador,
+  type NombresCategoria,
+  type OpcionBuscador,
+} from "@/lib/buscador-sugerencias";
 import { CONSULTA_MOBILE, useMediaQuery } from "@/lib/media-query";
 import { EscanearIcon, EscanerCodigo, puedeEscanear } from "./EscanerCodigo";
 import { GuiaBusqueda } from "./GuiaBusqueda";
@@ -36,6 +45,26 @@ function CruzIcon() {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
       <path d="M18 6 6 18" />
       <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
+function GrillaIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </svg>
+  );
+}
+
+function FlechaDerechaIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
     </svg>
   );
 }
@@ -69,6 +98,14 @@ function useDebounced<T>(value: T, delay = 150): T {
  * ejemplos y búsquedas frecuentes (ver GuiaBusqueda). Sin el flag, el de
  * siempre.
  *
+ * Con texto escrito, el desplegable (combobox + listbox) muestra arriba hasta
+ * 4 sugerencias que completan lo escrito (búsquedas frecuentes, con el flag, y
+ * la categoría que más aparece entre los productos encontrados), la fila «Ver
+ * todos los resultados» (el mismo destino que Enter) y 3 productos. Las
+ * flechas recorren esas opciones con el foco quieto en el campo
+ * (`aria-activedescendant`); Enter abre la activa o, sin activa, busca lo
+ * escrito. El armado vive en lib/buscador-sugerencias.ts.
+ *
  * El texto lo guarda quien lo usa: el header monta dos buscadores (el suyo y
  * el de la barra compacta) y los dos muestran el mismo texto. El desplegable y
  * sus sugerencias son de cada uno.
@@ -92,6 +129,10 @@ export function SearchAutocomplete({
   const inputRef = useRef<HTMLInputElement>(null);
   const guiaRef = useRef<HTMLDivElement>(null);
   const idGuia = useId();
+  const idLista = useId();
+  // Opción del desplegable marcada con las flechas (por id: si llegan otras
+  // opciones, una que ya no está cuenta como ninguna). `null` = el campo.
+  const [activa, setActiva] = useState<string | null>(null);
 
   // Escanear el código de barras o el QR de la etiqueta (en el local, para ver precio y ficha).
   // El botón sale sólo si hay cámara que pedir; se decide en el cliente para no romper la hidratación.
@@ -120,8 +161,10 @@ export function SearchAutocomplete({
   const [sugeridas, setSugeridas] = useState<{ q: string; items: Product[] }>({ q: "", items: [] });
   const qVigente = debouncedQuery.trim();
   const results = sugeridas.q === qVigente ? sugeridas.items : [];
-  // Precio de la lista privada de la cuenta (si la tiene) en las sugerencias.
-  const preciosCuenta = usePreciosCuenta(results.map((p) => p.id));
+  // Se piden 8 (mejor muestra para la categoría sugerida) y se muestran 3.
+  const mostrados = results.slice(0, PRODUCTOS_EN_DESPLEGABLE);
+  // Precio de la lista privada de la cuenta (si la tiene) en los productos mostrados.
+  const preciosCuenta = usePreciosCuenta(mostrados.map((p) => p.id));
   const loading = sugeridas.q !== qVigente;
 
   // Búsqueda server-side sobre el catálogo del CRM (misma regla que /catalogo:
@@ -170,6 +213,7 @@ export function SearchAutocomplete({
   const submit = (texto = query) => {
     if (!texto.trim()) return;
     setOpen(false);
+    setActiva(null);
     // Sólo la consulta: el catálogo aplica su default ("Solo con stock"), como el desplegable.
     navegar(hrefBusqueda(texto, busquedaIa));
   };
@@ -178,8 +222,10 @@ export function SearchAutocomplete({
   const showDropdown = vista === "resultados";
   const guiaAbierta = vista === "guia";
 
+  // Con el flag, también al escribir directo (sin pasar por la guía): las
+  // frecuentes son las sugerencias que completan lo escrito. Sin el flag la ruta da 404.
   useEffect(() => {
-    if (!guiaAbierta || pidioFrecuentes.current) return;
+    if (!busquedaIa || !(guiaAbierta || showDropdown) || pidioFrecuentes.current) return;
     pidioFrecuentes.current = true;
     fetch("/api/shop/busquedas-frecuentes")
       .then((r) => (r.ok ? r.json() : { busquedas: [] }))
@@ -187,7 +233,56 @@ export function SearchAutocomplete({
         setFrecuentes(Array.isArray(d.busquedas) ? d.busquedas.filter((x): x is string => typeof x === "string") : []),
       )
       .catch(() => setFrecuentes([]));
-  }, [guiaAbierta]);
+  }, [busquedaIa, guiaAbierta, showDropdown]);
+
+  // Nombres de las categorías propias (lo que filtra `?categoria=`), una vez,
+  // al mostrar sugerencias por primera vez. Sin ellos no se sugiere categoría.
+  const [nombresCategoria, setNombresCategoria] = useState<NombresCategoria>(null);
+  const pidioNombres = useRef(false);
+  useEffect(() => {
+    if (!showDropdown || pidioNombres.current) return;
+    pidioNombres.current = true;
+    fetch("/api/shop/categorias-propias")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { nombres?: unknown } | null) => {
+        const n = d?.nombres;
+        if (n && typeof n === "object" && !Array.isArray(n)) setNombresCategoria(n as Record<string, string>);
+      })
+      .catch(() => {});
+  }, [showDropdown]);
+
+  const vigentes = sugeridas.q === qVigente;
+  const opciones = showDropdown
+    ? opcionesBuscador({
+        texto: query,
+        textoProductos: vigentes ? qVigente : "",
+        frecuentes: busquedaIa ? frecuentes : null,
+        categoria: vigentes ? categoriaSugerida(results, nombresCategoria) : undefined,
+        productos: mostrados,
+        busquedaIa,
+        conVerTodos: loading || results.length > 0,
+      })
+    : [];
+  const indiceActiva = activa == null ? -1 : opciones.findIndex((o) => o.id === activa);
+  const idOpcion = (i: number) => `${idLista}-${i}`;
+
+  // Con las flechas, la opción marcada queda a la vista (la pantalla completa scrollea).
+  useEffect(() => {
+    if (indiceActiva < 0) return;
+    document.getElementById(`${idLista}-${indiceActiva}`)?.scrollIntoView({ block: "nearest" });
+  }, [idLista, indiceActiva]);
+
+  const activar = (o: OpcionBuscador) => {
+    if (o.tipo === "todos") {
+      submit();
+      return;
+    }
+    // Una sugerencia pasa a ser lo buscado (el campo la muestra mientras carga).
+    if (o.tipo === "sugerencia") setQuery(o.texto);
+    setOpen(false);
+    setActiva(null);
+    navegar(o.href);
+  };
 
   const elegirEjemplo = (texto: string) => {
     setQuery(texto);
@@ -224,6 +319,7 @@ export function SearchAutocomplete({
 
   const cerrar = () => {
     setOpen(false);
+    setActiva(null);
     overlayInputRef.current?.blur();
     inputRef.current?.blur();
   };
@@ -240,15 +336,28 @@ export function SearchAutocomplete({
         // En la pantalla completa, la tecla del teclado dice "Buscar".
         enterKeyHint="search"
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiva(null); }}
         ref={ref}
-        onFocus={() => setOpen(true)}
+        onFocus={() => { setOpen(true); setActiva(null); }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-          // ↓ entra a la guía; Escape la cierra.
+          if (e.key === "Enter") {
+            // Con una opción marcada, Enter la abre; si no, busca lo escrito.
+            const o = indiceActiva >= 0 ? opciones[indiceActiva] : undefined;
+            if (o) activar(o);
+            else submit();
+            return;
+          }
+          // ↓ entra a la guía (sus botones toman el foco); Escape la cierra.
           if (e.key === "ArrowDown" && guiaAbierta) {
             e.preventDefault();
             guiaRef.current?.querySelector("button")?.focus();
+            return;
+          }
+          // Con texto, ↑/↓ recorren sugerencias, «Ver todos» y productos sin sacar el foco del campo.
+          if ((e.key === "ArrowDown" || e.key === "ArrowUp") && showDropdown && opciones.length) {
+            e.preventDefault();
+            setActiva(moverActiva(opciones, indiceActiva >= 0 ? activa : null, e.key));
+            return;
           }
           if (e.key === "Escape") cerrar();
         }}
@@ -259,10 +368,12 @@ export function SearchAutocomplete({
         placeholder={placeholderBuscador(busquedaIa, indicePlaceholder)}
         name="q"
         aria-label="Buscar productos"
-        // Con el flag, el campo es un combobox: abre la guía o las sugerencias.
-        role={busquedaIa ? "combobox" : undefined}
-        aria-expanded={busquedaIa ? guiaAbierta || showDropdown : undefined}
-        aria-controls={guiaAbierta ? idGuia : undefined}
+        // Combobox: abre la guía (con el flag) o las sugerencias.
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={guiaAbierta || showDropdown}
+        aria-controls={guiaAbierta ? idGuia : showDropdown && opciones.length > 0 ? idLista : undefined}
+        aria-activedescendant={showDropdown && indiceActiva >= 0 ? idOpcion(indiceActiva) : undefined}
         // El mask difumina el borde derecho: si el placeholder (o lo tipeado)
         // no entra, se desvanece en vez de cortarse a mitad de palabra.
         // 16px en el celular: con menos, iOS hace zoom al enfocar.
@@ -314,6 +425,95 @@ export function SearchAutocomplete({
     ? "min-h-0 flex-1 overflow-y-auto overscroll-contain"
     : "absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-lg border border-border bg-surface shadow-2";
 
+  // Una fila del desplegable. Las opciones no son botones (el foco queda en el
+  // campo): se tocan con click y se recorren con las flechas desde el campo.
+  const productosPorId = new Map(mostrados.map((p) => [p.id, p]));
+  const renderOpcion = (o: OpcionBuscador, i: number) => {
+    const marcada = i === indiceActiva;
+    const comun = {
+      id: idOpcion(i),
+      role: "option" as const,
+      "aria-selected": marcada,
+      onClick: () => activar(o),
+    };
+    if (o.tipo === "sugerencia" || o.tipo === "categoria") {
+      return (
+        <div
+          key={o.id}
+          {...comun}
+          className={`flex min-h-12 cursor-pointer items-center gap-3 pl-4 pr-3 text-base text-text transition-colors hover:bg-elevated lg:min-h-10 lg:text-sm ${marcada ? "bg-elevated" : ""}`}
+        >
+          <span className="shrink-0 text-muted">{o.tipo === "sugerencia" ? <SearchIcon /> : <GrillaIcon />}</span>
+          {o.tipo === "sugerencia" ? (
+            <span className="min-w-0 truncate">
+              {o.escrito}
+              <strong className="font-bold">{o.agregado}</strong>
+            </span>
+          ) : (
+            <>
+              <span className="min-w-0 truncate">
+                {o.texto} {TEXTOS_SUGERENCIAS.en} <strong className="font-bold">{formatRubro(o.categoria)}</strong>
+              </span>
+              <Badge tone="neutral" className="ml-auto shrink-0">{TEXTOS_SUGERENCIAS.etiquetaCategoria}</Badge>
+            </>
+          )}
+        </div>
+      );
+    }
+    if (o.tipo === "todos") {
+      return (
+        <div
+          key={o.id}
+          {...comun}
+          className={`mx-3 my-2 flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl bg-elevated pl-3.5 pr-3 text-base font-bold text-text transition-shadow hover:ring-1 hover:ring-inset hover:ring-border lg:text-sm ${marcada ? "ring-2 ring-inset ring-primary" : ""}`}
+        >
+          <span className="min-w-0 break-words">{TEXTOS_SUGERENCIAS.verTodos(o.texto)}</span>
+          <span className="ml-auto shrink-0 text-muted"><FlechaDerechaIcon /></span>
+        </div>
+      );
+    }
+    const original = productosPorId.get(o.productoId);
+    if (!original) return null;
+    const p = aplicarEstadoPrecio(original, preciosCuenta.get(original.id));
+    // Sólo para mostrar: `p.name` no se toca.
+    const marca = p.brand ? formatMarca(p.brand) : undefined;
+    const { nombre: nombreParaMostrar } = nombreConMarca(p.name, marca);
+    return (
+      <div
+        key={o.id}
+        {...comun}
+        className={`flex cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-elevated ${marcada ? "bg-elevated" : ""}`}
+      >
+        <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-elevated text-muted">
+          {p.images?.[0] ? (
+            <Image
+              src={p.images[0].url}
+              alt={p.images[0].alt ?? nombreParaMostrar}
+              fill
+              sizes="44px"
+              className="object-contain p-1"
+            />
+          ) : (
+            <LightbulbIcon className="h-5 w-5 text-muted/50" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-text">{nombreParaMostrar}</span>
+          <span className="block truncate text-xs text-muted">{marca}</span>
+        </span>
+        <span className="shrink-0 text-sm font-semibold tabular-nums text-text">
+          {p.precioCuenta === "pendiente" ? (
+            <Skeleton className="h-4 w-14" aria-label="Cargando su precio" />
+          ) : p.precioCuenta === "consulte" ? (
+            "Consulte"
+          ) : (
+            fmtPrecio(p.precioFinal ?? p.price)
+          )}
+        </span>
+      </div>
+    );
+  };
+
   const panel = (
     <>
       {guiaAbierta && (
@@ -330,62 +530,31 @@ export function SearchAutocomplete({
       )}
 
       {showDropdown && (
-        // En mobile (iOS) tocar un botón no le da foco: el input pierde el foco
+        // En mobile (iOS) tocar una opción no le da foco: el input pierde el foco
         // con relatedTarget null, el onBlur cierra el desplegable antes del
         // click y el toque no navega. preventDefault deja el foco en el input.
         <div onMouseDown={(e) => e.preventDefault()} className={caja}>
-          {results.length === 0 ? (
-            <div className="px-4 py-3 text-sm text-muted">
-              {loading ? (
-                <p>Buscando…</p>
-              ) : (
-                <p>Sin resultados para &quot;{debouncedQuery}&quot;</p>
+          {opciones.length > 0 && (
+            <div id={idLista} role="listbox" aria-label={TEXTOS_SUGERENCIAS.lista} className="py-1.5">
+              {opciones.map((o, i) => o.tipo === "producto" ? null : renderOpcion(o, i))}
+              {mostrados.length > 0 && (
+                <div role="group" aria-labelledby={`${idLista}-productos`}>
+                  <div
+                    id={`${idLista}-productos`}
+                    role="presentation"
+                    className="px-4 pb-1.5 pt-3.5 text-xs font-extrabold uppercase tracking-wider text-muted"
+                  >
+                    {TEXTOS_SUGERENCIAS.productos}
+                  </div>
+                  {opciones.map((o, i) => (o.tipo === "producto" ? renderOpcion(o, i) : null))}
+                </div>
               )}
             </div>
-          ) : (
-            <ul>
-              {results.map((original) => {
-                const p = aplicarEstadoPrecio(original, preciosCuenta.get(original.id));
-                // Sólo para mostrar: `p.name` no se toca.
-                const marca = p.brand ? formatMarca(p.brand) : undefined;
-                const { nombre: nombreParaMostrar } = nombreConMarca(p.name, marca);
-                return (
-                <li key={p.id}>
-                  <button
-                    onClick={() => { setOpen(false); navegar(`/producto/${p.id}`); }}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-elevated"
-                  >
-                    <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-elevated text-muted">
-                      {p.images?.[0] ? (
-                        <Image
-                          src={p.images[0].url}
-                          alt={p.images[0].alt ?? nombreParaMostrar}
-                          fill
-                          sizes="44px"
-                          className="object-contain p-1"
-                        />
-                      ) : (
-                        <LightbulbIcon className="h-5 w-5 text-muted/50" />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-text">{nombreParaMostrar}</span>
-                      <span className="block truncate text-xs text-muted">{marca}</span>
-                    </span>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-text">
-                      {p.precioCuenta === "pendiente" ? (
-                        <Skeleton className="h-4 w-14" aria-label="Cargando su precio" />
-                      ) : p.precioCuenta === "consulte" ? (
-                        "Consulte"
-                      ) : (
-                        fmtPrecio(p.precioFinal ?? p.price)
-                      )}
-                    </span>
-                  </button>
-                </li>
-                );
-              })}
-            </ul>
+          )}
+          {results.length === 0 && (
+            <div className="px-4 py-3 text-sm text-muted">
+              <p>{loading ? TEXTOS_SUGERENCIAS.buscando : TEXTOS_SUGERENCIAS.sinResultados(debouncedQuery.trim())}</p>
+            </div>
           )}
         </div>
       )}

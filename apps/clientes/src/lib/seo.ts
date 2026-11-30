@@ -31,6 +31,8 @@ export const RUTAS_PRIVADAS = [
   "/carrito",
   "/checkout",
   "/mi-cuenta",
+  // Hub de la cuenta (ítem Cuenta del menú inferior): sin contenido para buscadores.
+  "/cuenta",
   "/ingresar",
   "/registro",
   "/baja-aviso/",

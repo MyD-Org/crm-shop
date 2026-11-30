@@ -287,6 +287,16 @@ body:has([data-barra-edicion]) [data-menu-inferior] {
   display: none;
 }
 
+/* «Volver arriba» del catálogo con scroll infinito (catalogo/VolverArriba.tsx, debajo de `lg`):
+   1rem por encima del menú inferior y su safe-area; con la barra minimizada del chat (que se apoya
+   sobre el menú), por encima de ella también. */
+[data-volver-arriba] {
+  bottom: calc(var(--alto-menu-inferior) + env(safe-area-inset-bottom, 0px) + 1rem);
+}
+html[data-chat-peek] [data-volver-arriba] {
+  bottom: calc(var(--alto-menu-inferior) + var(--aichat-peek-height, 64px) + env(safe-area-inset-bottom, 0px) + 1rem);
+}
+
 /* ==================================================================
    DS (@myd-org/ui) en paleta cálida — las decisiones visuales del diseño
    aprobado viven ACÁ, como tokens, única fuente de verdad. El DS consume

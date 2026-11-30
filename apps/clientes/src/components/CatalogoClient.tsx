@@ -13,6 +13,9 @@ import { CatalogoFiltros } from "@/components/catalogo/CatalogoFiltros";
 import { CatalogoFiltrosSheet } from "@/components/catalogo/CatalogoFiltrosSheet";
 import { CatalogoProductos } from "@/components/catalogo/CatalogoProductos";
 import { CatalogoSinResultados } from "@/components/catalogo/CatalogoSinResultados";
+import { CatalogoMasProductos } from "@/components/catalogo/CatalogoMasProductos";
+import { VolverArriba } from "@/components/catalogo/VolverArriba";
+import { useTandas } from "@/components/catalogo/useTandas";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
@@ -46,9 +49,14 @@ import { useAlOcultar } from "@/lib/use-al-ocultar";
 import { esClicSimple, esDestinoCatalogo } from "@/lib/navegacion-pendiente";
 import { useNavegarConCarga, usePendienteGlobal } from "@/lib/use-navegar-con-carga";
 import { useContenedorBarra } from "@/lib/hueco-barra";
+import { CONSULTA_MOBILE, useMediaQuery } from "@/lib/media-query";
+import { posicionEnPagina } from "@/lib/catalogo-infinito";
 
 /** Ancla del comienzo de la grilla: al cambiar de página se sube acá antes de cargar la nueva. */
 const ID_RESULTADOS = "resultados";
+
+/** Siluetas al final de la grilla mientras llega la tanda siguiente del scroll infinito. */
+const SILUETAS_TANDA = 4;
 
 /**
  * UI del catálogo: encabezado, filtros, productos y paginación, todo
@@ -65,13 +73,17 @@ export function CatalogoClient({
   estado,
   total,
   paginas,
+  hasta,
   filtrosSinBusqueda = false,
   sinStock = 0,
   busquedaIa,
   etapa,
   conCaracteristicas = true,
 }: {
-  /** Sólo la página actual, nunca el catálogo entero. */
+  /**
+   * Sólo la página actual, nunca el catálogo entero (con `?hasta=`, las páginas `estado.pagina..hasta`
+   * juntas: ver `catalogo-infinito.ts`).
+   */
   productos: Product[];
   facetas: Facetas;
   /** Filtros, orden, vista y página vigentes, tal como los leyó el servidor. */
@@ -79,6 +91,8 @@ export function CatalogoClient({
   /** Productos que cumplen los filtros, más allá de esta página. */
   total: number;
   paginas: number;
+  /** Última página incluida en `productos` (sin `?hasta=`, la misma `estado.pagina`). */
+  hasta?: number;
   /**
    * La búsqueda no encontró nada y `facetas` son las del catálogo sin ella
    * (ver catalogo/page.tsx): tocar un filtro también quita la búsqueda.
@@ -185,6 +199,14 @@ export function CatalogoClient({
   };
   const cargando = navegando || refrescando || desfasado || otraNavegacionAlCatalogo;
 
+  // Scroll infinito debajo de `lg` (diseño 3A): al acercarse al final llegan los 24 siguientes del
+  // mismo estado y la grilla acumula; desktop sigue con la paginación. Traer una tanda NO es una
+  // navegación: no prende `cargando` (ni la silueta de la grilla ni la barra de progreso) y la URL
+  // sólo suma `?hasta=N` sin pasar por el router (ver `useTandas`). Qué se ve en cada ancho lo
+  // decide el CSS (`lg:hidden` / `max-lg:hidden`): la media query sólo prende el observador.
+  const movil = useMediaQuery(CONSULTA_MOBILE);
+  const tandas = useTandas({ estado, productos, hastaServidor: hasta ?? estado.pagina, paginas, activo: movil });
+
   // Paginación: cada página sigue siendo un enlace real (se comparte, se indexa y con cmd/ctrl-clic
   // se abre en otra pestaña). El clic común sube al comienzo de la grilla —que pasa a silueta— y
   // navega sin volver a mover el scroll; si no, la silueta quedaba arriba, fuera de la pantalla.
@@ -207,8 +229,8 @@ export function CatalogoClient({
   // paga a su precio de lista, más bajo: no son ofertas para ella).
   const ofertasCuenta = useOfertasCuenta();
   const productosVistos = useMemo(
-    () => (estado.soloOfertas ? filtrarOfertasCuenta(productos, ofertasCuenta) : productos),
-    [productos, ofertasCuenta, estado.soloOfertas],
+    () => (estado.soloOfertas ? filtrarOfertasCuenta(tandas.productos, ofertasCuenta) : tandas.productos),
+    [tandas.productos, ofertasCuenta, estado.soloOfertas],
   );
   const totalVisto = estado.soloOfertas && ofertasCuenta.tipo === "privado" ? productosVistos.length : total;
   const preciosCuenta = usePreciosCuenta(productosVistos.map((p) => p.id));
@@ -439,19 +461,41 @@ export function CatalogoClient({
               vista={estadoVisible.vista}
               cargando={cargando}
               cuotasPorProducto={cuotasPorProducto}
+              siluetasAlFinal={tandas.cargando && !cargando ? SILUETAS_TANDA : 0}
               alElegir={
                 busquedaIa && estado.query
-                  ? (i) => enviarClickResultado(estado.pagina, i, estado.ia === IA_PLAN)
+                  ? (i) => {
+                      // La grilla puede acumular varias páginas: la telemetría quiere página e índice en ella.
+                      const pos = posicionEnPagina(estado.pagina, i);
+                      enviarClickResultado(pos.pagina, pos.indice, estado.ia === IA_PLAN);
+                    }
                   : undefined
               }
             />
           )}
 
-          {/* Cada página es una URL real: se comparte, se abre en otra pestaña y se indexa. */}
+          {/* Debajo de `lg`: «Mostrando N de total» y el enlace real a la página siguiente, que el
+              observador intercepta para traer la tanda acá mismo. */}
+          {productosVistos.length > 0 && !cargando && (
+            <CatalogoMasProductos
+              mostrados={productosVistos.length}
+              total={totalVisto}
+              hrefSiguiente={tandas.hayMas ? hrefCon(estado, { pagina: tandas.hasta + 1 }) : null}
+              cargando={tandas.cargando}
+              error={tandas.error}
+              pedir={tandas.pedir}
+              centinela={tandas.centinela}
+            />
+          )}
+          {movil && tandas.hasta > estado.pagina && <VolverArriba />}
+
+          {/* Cada página es una URL real: se comparte, se abre en otra pestaña y se indexa. En el
+              celular la reemplaza el scroll infinito (los enlaces siguen en el HTML). */}
           {paginas > 1 && (
-            <div className="flex justify-center">
+            <div className="flex justify-center max-lg:hidden">
               <Pagination
-                page={estado.pagina}
+                // Con `?hasta=` la grilla trae varias páginas: «Siguiente» sigue desde la última.
+                page={tandas.hasta}
                 totalPages={paginas}
                 hrefFor={(n) => hrefCon(estado, { pagina: n })}
                 renderLink={linkPagina}
@@ -460,8 +504,9 @@ export function CatalogoClient({
             </div>
           )}
 
-          {/* Sólo para lectores de pantalla: el cambio de página no mueve el foco. */}
-          <p className="sr-only" role="status">
+          {/* Sólo para lectores de pantalla: el cambio de página no mueve el foco. En el celular
+              lo anuncia el «Mostrando N de total» del scroll infinito. */}
+          <p className="sr-only max-lg:hidden" role="status">
             {anuncioResultados(productos.length, total, estado.pagina, paginas)}
           </p>
         </div>

@@ -165,3 +165,21 @@ export function FiltrosIcon() {
     </svg>
   );
 }
+
+/** Ordenar: dos flechas opuestas. */
+export function OrdenarIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3" />
+    </svg>
+  );
+}
+
+/** Tilde de la opción elegida en una lista. */
+export function TildeIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}

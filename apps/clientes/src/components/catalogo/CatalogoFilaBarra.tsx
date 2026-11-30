@@ -1,14 +1,15 @@
 "use client";
 
-import { Select } from "@myd-org/ui";
 import type { EstadoCatalogo } from "@/lib/catalogo-url";
-import { contarFiltrosActivos, esOrden, ordenesPara, textoProductos } from "@/lib/catalogo-vista";
+import { contarFiltrosActivos, textoProductos } from "@/lib/catalogo-vista";
 import { BotonFiltros } from "./CatalogoFiltrosSheet";
+import { BotonOrdenar } from "./BotonOrdenar";
 
 /**
- * Segunda fila de la barra que vuelve al subir (header 1A, debajo de `lg`), sólo en el catálogo:
- * "Filtros (n)" abre la MISMA hoja que el botón del encabezado (el estado `abierto` lo tiene
- * `CatalogoClient`), el orden se elige acá con una sola navegación y a la derecha va el total.
+ * Segunda fila de la barra que vuelve al subir (debajo de `lg`), sólo en el catálogo: Filtros y
+ * Ordenar (las mismas pastillas que arriba de la grilla) y el total a la derecha. "Filtros (n)"
+ * abre la MISMA hoja que el botón de arriba (el estado `abierto` lo tiene `CatalogoClient`).
+ *
  * `CatalogoClient` la manda con un portal al hueco de la barra (lib/hueco-barra.ts).
  */
 export function CatalogoFilaBarra({
@@ -31,17 +32,8 @@ export function CatalogoFilaBarra({
       <div className="shrink-0">
         <BotonFiltros activos={contarFiltrosActivos(estadoFiltros)} onClick={abrirFiltros} />
       </div>
-      <div className="min-w-0 flex-1">
-        <Select
-          options={ordenesPara(estado)}
-          value={estado.orden}
-          onValueChange={(v) => {
-            if (esOrden(v)) ir({ orden: v });
-          }}
-          aria-label="Ordenar productos"
-        />
-      </div>
-      <p className="shrink-0 text-sm tabular-nums text-muted">{textoProductos(total)}</p>
+      <BotonOrdenar estado={estado} ir={ir} />
+      <p className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-muted">{textoProductos(total)}</p>
     </div>
   );
 }

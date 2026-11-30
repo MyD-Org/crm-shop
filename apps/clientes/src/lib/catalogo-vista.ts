@@ -66,6 +66,16 @@ export const ORDENES: { label: string; value: OrdenCatalogo }[] = [
   { label: "Mayor descuento", value: "descuento" },
 ];
 
+/** Etiqueta corta del orden para la pastilla «Ordenar» del celular (la lista completa usa `label`). */
+export const ORDEN_CORTO: Record<OrdenCatalogo, string> = {
+  relevancia: "Relevancia",
+  destacados: "Destacados",
+  nombre: "Nombre",
+  "precio-asc": "Menor precio",
+  "precio-desc": "Mayor precio",
+  descuento: "Descuento",
+};
+
 /** Textos de «Solo ofertas» (usted): chip, título, bajada y la página vacía. */
 export const TEXTOS_OFERTAS = {
   titulo: "Ofertas",

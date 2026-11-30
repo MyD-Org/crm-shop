@@ -172,6 +172,7 @@ export function BotonFiltros({
       size={size}
       shape="round"
       onClick={onClick}
+      className="gap-1.5 px-3.5"
       aria-label={etiquetaBotonFiltros(activos)}
       aria-haspopup="dialog"
     >

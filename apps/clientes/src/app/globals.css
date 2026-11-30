@@ -117,6 +117,10 @@ html[data-chat-dock="abierto"] .site-header > header + div {
   }
 }
 
+/* Las reglas `:has([data-…])` de este archivo miran sólo lo VISIBLE (`:not([style*="display: none"] *)`):
+   Next conserva las páginas recién visitadas ocultas en el DOM (<Activity>, `display: none !important`
+   en línea), y la marca de una ficha ya dejada (`data-barra-compra`) seguía ocultando el menú, el
+   footer y moviendo el chat en las páginas siguientes. */
 /* Menú inferior del celular (navegacion/MenuInferior.tsx, debajo de `lg`). Un
    solo alto para la barra, el espaciador que reserva su lugar al final de la
    página y el chat que se apoya encima. */
@@ -128,11 +132,11 @@ html[data-chat-dock="abierto"] .site-header > header + div {
    sobre el chat). La safe-area de abajo ya la cubre el menú: el peek no la
    suma otra vez. `:root` delante para ganarle a las reglas del widget. */
 @media (width < 64rem) {
-  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion]))
+  :root body:has([data-menu-inferior]:not([style*="display: none"] *)):not(:has([data-barra-compra]:not([style*="display: none"] *), [data-sin-footer-mobile]:not([style*="display: none"] *), [data-barra-edicion]:not([style*="display: none"] *)))
     .aichat-drawer.aichat-sheet.aichat-sheet-peek {
     bottom: calc(var(--alto-menu-inferior, 4rem) + env(safe-area-inset-bottom, 0px));
   }
-  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion])) .aichat-peek {
+  :root body:has([data-menu-inferior]:not([style*="display: none"] *)):not(:has([data-barra-compra]:not([style*="display: none"] *), [data-sin-footer-mobile]:not([style*="display: none"] *), [data-barra-edicion]:not([style*="display: none"] *))) .aichat-peek {
     min-height: var(--aichat-peek-height, 64px);
     padding-bottom: 0.5rem;
   }
@@ -250,7 +254,7 @@ body {
 /* Con la piedra detrás del ingreso: el margen del footer y sus esquinas
    redondeadas dejaban ver una franja clara del <body> entre la piedra y el
    footer. El envoltorio del footer toma el color de la piedra (la Noche). */
-body:has([data-fondo-piedra]) .footer-global {
+body:has([data-fondo-piedra]:not([style*="display: none"] *)) .footer-global {
   background: #0F1E2E;
 }
 
@@ -259,7 +263,7 @@ body:has([data-fondo-piedra]) .footer-global {
    página se marca con `data-sin-footer-mobile`; 64rem = `lg`, el mismo corte
    en el que esas barras desaparecen (`lg:hidden`). */
 @media (width < 64rem) {
-  body:has([data-sin-footer-mobile]) .footer-global {
+  body:has([data-sin-footer-mobile]:not([style*="display: none"] *)) .footer-global {
     display: none;
   }
 }
@@ -270,9 +274,9 @@ body:has([data-fondo-piedra]) .footer-global {
    esto es el respaldo para cualquier página nueva que se marque. Tampoco va
    mientras el admin tiene abierta la barra de edición (home, páginas de marca),
    que también es fija abajo. */
-body:has([data-barra-compra]) [data-menu-inferior],
-body:has([data-sin-footer-mobile]) [data-menu-inferior],
-body:has([data-barra-edicion]) [data-menu-inferior] {
+body:has([data-barra-compra]:not([style*="display: none"] *)) [data-menu-inferior],
+body:has([data-sin-footer-mobile]:not([style*="display: none"] *)) [data-menu-inferior],
+body:has([data-barra-edicion]:not([style*="display: none"] *)) [data-menu-inferior] {
   display: none;
 }
 

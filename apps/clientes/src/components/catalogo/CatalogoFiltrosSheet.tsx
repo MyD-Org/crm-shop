@@ -13,6 +13,7 @@ import {
 import type { EstadoCatalogo } from "@/lib/catalogo-url";
 import { esOrden, ordenesPara, contarFiltrosActivos, etiquetaBotonFiltros } from "@/lib/catalogo-vista";
 import { CatalogoFiltros } from "./CatalogoFiltros";
+import { CatalogoChips } from "./CatalogoChips";
 import { FiltrosIcon } from "./iconos";
 import { useAlOcultar } from "@/lib/use-al-ocultar";
 
@@ -42,6 +43,7 @@ export function CatalogoFiltrosSheet({
   navegar,
   navegando = false,
   sinMarcas = false,
+  conOrden = true,
   abierto: abiertoControlado,
   onAbiertoChange,
 }: {
@@ -54,6 +56,11 @@ export function CatalogoFiltrosSheet({
   navegando?: boolean;
   /** Sin el grupo "Marcas" (ver `CatalogoFiltros`). */
   sinMarcas?: boolean;
+  /**
+   * Con el selector de orden adentro. El catálogo lo saca: el orden ya está en la pastilla
+   * «Ordenar» al lado de Filtros (y en la barra al subir). La tienda de una marca lo conserva.
+   */
+  conOrden?: boolean;
   /**
    * Abierta o no, si la maneja el padre: el catálogo también la abre desde la barra que vuelve al
    * subir (`BotonFiltros` en la fila del header), y tiene que ser ESTA hoja, con este borrador.
@@ -106,7 +113,7 @@ export function CatalogoFiltrosSheet({
         open={abierto}
         onOpenChange={setAbierto}
         placement="sheet"
-        title="Filtros y orden"
+        title={conOrden ? "Filtros y orden" : "Filtros"}
         footer={
           <>
             <Button variant="ghost" onClick={() => setBorrador(limpiarBorrador(borrador))}>
@@ -119,6 +126,22 @@ export function CatalogoFiltrosSheet({
         }
       >
         <div className="flex flex-col gap-5">
+          {/* Lo aplicado (en el borrador) de un vistazo, arriba de todo: antes había que abrir grupo
+              por grupo para saber qué estaba tildado. Cada chip se quita con su ×, también en el
+              borrador (se aplica con «Aplicar», como el resto). */}
+          {contarFiltrosActivos(borrador) > 0 ? (
+            <>
+              <section className="flex flex-col gap-2" aria-labelledby="filtros-aplicados">
+                <h3 id="filtros-aplicados" className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Aplicados
+                </h3>
+                <CatalogoChips enHoja estado={borrador} rango={facetas.precio} locales={facetas.locales} ir={cambiar} />
+              </section>
+              <Divider />
+            </>
+          ) : null}
+          {conOrden ? (
+            <>
           {/* El orden vive acá y no afuera: en un teléfono no hay lugar para
               tenerlo al lado de la vista, y cambia los resultados igual que un
               filtro, así que entra en la misma tanda de "Aplicar". No suma al
@@ -137,6 +160,8 @@ export function CatalogoFiltrosSheet({
             />
           </section>
           <Divider />
+            </>
+          ) : null}
           <CatalogoFiltros
             dentroDeSheet
             facetas={facetasHoja}

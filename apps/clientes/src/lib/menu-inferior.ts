@@ -34,11 +34,12 @@ function bajo(ruta: string, base: string): boolean {
  * `[data-barra-compra]` / `[data-sin-footer-mobile]` en globals.css queda de
  * respaldo para cualquier página nueva con barra propia.
  */
-export function ocultaMenuInferior(pathname: string): boolean {
+export function ocultaMenuInferior(pathname: string, carritoConProductos = true): boolean {
   const ruta = limpiar(pathname);
   return (
     ruta.startsWith("/producto/") ||
-    bajo(ruta, HREF_CARRITO) ||
+    // El carrito sólo tiene su barra de compra con productos: vacío, el menú es la salida.
+    (bajo(ruta, HREF_CARRITO) && carritoConProductos) ||
     bajo(ruta, "/checkout") ||
     ruta.startsWith("/pagar/")
   );
@@ -78,4 +79,27 @@ export function textoContadorCarrito(unidades: number): string | null {
 export function etiquetaCarrito(unidades: number): string {
   if (unidades <= 0) return "Carrito";
   return unidades === 1 ? "Carrito, 1 unidad" : `Carrito, ${unidades} unidades`;
+}
+
+/**
+ * Vistas con la flecha «Volver» en el header del celular: todas menos las que son pestañas del menú
+ * inferior (Inicio, Catálogo y la búsqueda, Carrito, Cuenta), que se recorren con el menú. `null`
+ * (ruta todavía desconocida): sin flecha.
+ */
+export function conFlechaVolver(pathname: string | null): boolean {
+  if (pathname === null) return false;
+  const ruta = limpiar(pathname);
+  return !["/", "/catalogo", "/buscar", HREF_CARRITO, HREF_CUENTA].includes(ruta);
+}
+
+/**
+ * A dónde lleva «Volver» cuando no hay una página anterior de la tienda (se entró directo, por
+ * ejemplo desde Google o un link de WhatsApp): la sección madre de la vista.
+ */
+export function destinoVolver(pathname: string): string {
+  const ruta = limpiar(pathname);
+  if (ruta.startsWith("/producto/") || bajo(ruta, "/marcas") || bajo(ruta, "/ofertas")) return HREF_CATALOGO;
+  if (bajo(ruta, "/mi-cuenta") || bajo(ruta, "/favoritos")) return HREF_CUENTA;
+  if (bajo(ruta, "/checkout")) return HREF_CARRITO;
+  return "/";
 }

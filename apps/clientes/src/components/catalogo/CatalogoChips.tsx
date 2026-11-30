@@ -38,14 +38,20 @@ export function CatalogoChips({
   rango,
   locales,
   ir,
+  enHoja = false,
 }: {
   estado: EstadoCatalogo;
   rango: RangoPrecio | null;
   /** Locales del filtro "Con stock en": ponen el nombre en el chip. */
   locales?: { slug: string; nombre: string }[];
   ir: (cambios: Partial<EstadoCatalogo>) => void;
+  /**
+   * Arriba de la hoja de filtros del celular («Aplicados»): envuelven en varias filas (la hoja
+   * scrollea en vertical) y sin el chip de la búsqueda, que la hoja ya muestra con su ×.
+   */
+  enHoja?: boolean;
 }) {
-  const busqueda = estado.query
+  const busqueda = estado.query && !enHoja
     ? [
         {
           clave: "busqueda",
@@ -59,7 +65,13 @@ export function CatalogoChips({
   if (chips.length === 0) return null;
 
   return (
-    <div className="mt-4 flex items-center gap-2 overflow-x-auto py-1 lg:flex-wrap lg:overflow-visible">
+    <div
+      className={
+        enHoja
+          ? "flex flex-wrap items-center gap-2 py-1"
+          : "mt-4 flex items-center gap-2 overflow-x-auto py-1 lg:flex-wrap lg:overflow-visible"
+      }
+    >
       {chips.map((c) => (
         <div key={c.clave} className="shrink-0">
           {/* Filtro aplicado con el acento del tema (fondo y borde) en vez del gris casi transparente

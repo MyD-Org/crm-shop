@@ -316,6 +316,7 @@ export function CatalogoClient({
                 navegando={cargando}
                 abierto={filtrosAbiertos}
                 onAbiertoChange={setFiltrosAbiertos}
+                conOrden={false}
               />
               <BotonOrdenar estado={estadoVisible} ir={ir} />
             </div>

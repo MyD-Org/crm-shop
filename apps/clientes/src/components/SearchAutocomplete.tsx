@@ -467,7 +467,7 @@ export function SearchAutocomplete({
           {...comun}
           className={`mx-3 my-2 flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl bg-elevated pl-3.5 pr-3 text-base font-bold text-text transition-shadow hover:ring-1 hover:ring-inset hover:ring-border lg:text-sm ${marcada ? "ring-2 ring-inset ring-primary" : ""}`}
         >
-          <span className="min-w-0 truncate">{TEXTOS_SUGERENCIAS.verTodos(o.texto)}</span>
+          <span className="min-w-0 break-words">{TEXTOS_SUGERENCIAS.verTodos(o.texto)}</span>
           <span className="ml-auto shrink-0 text-muted"><FlechaDerechaIcon /></span>
         </div>
       );

@@ -67,7 +67,8 @@ export function ayudaYContacto(ctx: {
   }));
   const redes = ctx.footer.redes.map((r) => ({
     id: `instagram-${r.usuario}`,
-    label: r.nombre ? `Instagram ${r.nombre}` : `Instagram @${r.usuario}`,
+    // Siempre el usuario: el nombre cargado a veces ya es «Instagram» y quedaba «Instagram Instagram».
+    label: `Instagram @${r.usuario}`,
     href: hrefInstagram(r.usuario),
     externo: true,
   }));

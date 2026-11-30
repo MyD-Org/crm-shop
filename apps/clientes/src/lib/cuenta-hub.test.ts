@@ -49,7 +49,7 @@ describe("ayudaYContacto", () => {
       "WhatsApp",
       expect.stringContaining("Calle Falsa 123"),
       "Preguntas frecuentes",
-      "Instagram Centro",
+      "Instagram @tienda.example",
       "Instagram @otra_cuenta",
       "Garantía",
       "Envíos y pagos",
@@ -64,7 +64,7 @@ describe("ayudaYContacto", () => {
     const r = ayudaYContacto({ footer });
     const externos = r.filter((e) => e.externo).map((e) => e.label);
     expect(externos).toContain("WhatsApp");
-    expect(externos).toContain("Instagram Centro");
+    expect(externos).toContain("Instagram @tienda.example");
     expect(externos).toContain("Defensa del Consumidor");
     expect(externos).not.toContain("Envíos y pagos");
     expect(externos).not.toContain("Preguntas frecuentes");

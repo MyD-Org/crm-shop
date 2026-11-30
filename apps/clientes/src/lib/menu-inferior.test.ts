@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   etiquetaCarrito,
-  hrefCategoria,
   itemActivo,
   ocultaBarraAlSubir,
   ocultaMenuInferior,
@@ -12,13 +11,13 @@ describe("itemActivo", () => {
   it.each([
     ["/", "inicio"],
     ["/?utm=x", "inicio"],
-    ["/catalogo", "categorias"],
-    ["/catalogo/", "categorias"],
-    ["/catalogo?categoria=Iluminaci%C3%B3n", "categorias"],
-    ["/buscar?q=reflector", "categorias"],
-    ["/marcas", "categorias"],
-    ["/marcas/una-marca", "categorias"],
-    ["/ofertas", "categorias"],
+    ["/catalogo", "catalogo"],
+    ["/catalogo/", "catalogo"],
+    ["/catalogo?categoria=Iluminaci%C3%B3n", "catalogo"],
+    ["/buscar?q=reflector", "catalogo"],
+    ["/marcas", "catalogo"],
+    ["/marcas/una-marca", "catalogo"],
+    ["/ofertas", "catalogo"],
     ["/carrito", "carrito"],
     ["/cuenta", "cuenta"],
     ["/mi-cuenta", "cuenta"],
@@ -51,12 +50,6 @@ describe("ocultaMenuInferior", () => {
       expect(ocultaMenuInferior(ruta)).toBe(false);
     },
   );
-});
-
-describe("hrefCategoria", () => {
-  it("codifica la categoría como el nav de la home", () => {
-    expect(hrefCategoria("Iluminación & Co")).toBe("/catalogo?categoria=Iluminaci%C3%B3n%20%26%20Co");
-  });
 });
 
 describe("contador del carrito", () => {

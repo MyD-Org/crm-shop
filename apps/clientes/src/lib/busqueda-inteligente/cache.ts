@@ -90,3 +90,40 @@ export async function busquedasFrecuentes(tenantId: string, limite = 6): Promise
     return [];
   }
 }
+
+/** Días hacia atrás que cuentan para completar lo escrito en el buscador. */
+export const DIAS_COMPLETAR = 90;
+
+/**
+ * Búsquedas reales que completan lo escrito (`prefijo`, ya normalizado con `normalizarConsulta`):
+ * empiezan con el texto, dieron resultado y se usaron al menos `MIN_USOS_FRECUENTE` veces en los
+ * últimos `DIAS_COMPLETAR` días; las más usadas primero. Quien llama las filtra con
+ * `esBusquedaPublicable` (nunca se exhibe una consulta rara de una sola persona). Vacío si la
+ * caché no responde.
+ */
+export async function busquedasQueCompletan(tenantId: string, prefijo: string, limite = 30): Promise<string[]> {
+  if (!prefijo) return [];
+  try {
+    const usos = sql<number>`sum(${busquedaInterpretaciones.hits})::int`;
+    const comodin = `${prefijo.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const filas = await getDb()
+      .select({ consulta: busquedaInterpretaciones.consultaNorm, usos })
+      .from(busquedaInterpretaciones)
+      .where(
+        and(
+          eq(busquedaInterpretaciones.tenantId, tenantId),
+          sql`${busquedaInterpretaciones.consultaNorm} like ${comodin}`,
+          gt(busquedaInterpretaciones.lastUsedAt, sql`now() - make_interval(days => ${DIAS_COMPLETAR})`),
+          conResultadoSql,
+        ),
+      )
+      .groupBy(busquedaInterpretaciones.consultaNorm)
+      .having(sql`${usos} >= ${MIN_USOS_FRECUENTE}`)
+      .orderBy(desc(usos), busquedaInterpretaciones.consultaNorm)
+      .limit(limite);
+    return filas.map((f) => f.consulta);
+  } catch (err) {
+    registrarFallo("completar")(err);
+    return [];
+  }
+}

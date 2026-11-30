@@ -35,6 +35,7 @@ describe("copy de la búsqueda inteligente", () => {
     expect(TEXTOS_SIN_RESULTADOS.sinFiltros("luz patio")).toBe("Buscar «luz patio» sin filtros");
     expect(TEXTOS_SIN_RESULTADOS.titulo("x")).toContain('"x"');
     // Sin número (decisión 29/11): el total del desplegable no es el del Enter.
-    expect(TEXTOS_SUGERENCIAS.verTodos("reflector")).toBe("Ver todos los resultados para «reflector»");
+    expect(TEXTOS_SUGERENCIAS.verTodos).toBe("Ver todos");
+    expect(TEXTOS_SUGERENCIAS.enCategoria("Reflectores")).toBe("en Reflectores");
   });
 });

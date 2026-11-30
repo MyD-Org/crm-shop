@@ -5,12 +5,12 @@
  * `next/*` ni DOM): lo usa `components/navegacion/MenuInferior.tsx`.
  */
 
-export type IdItemMenuInferior = "inicio" | "categorias" | "carrito" | "cuenta";
+export type IdItemMenuInferior = "inicio" | "catalogo" | "carrito" | "cuenta";
 
 /** Hub de la cuenta (con y sin sesión). `/mi-cuenta` exige sesión: ver `app/cuenta/page.tsx`. */
 export const HREF_CUENTA = "/cuenta";
 export const HREF_CARRITO = "/carrito";
-/** «Ver todo el catálogo» de la hoja de categorías. */
+/** Ítem «Catálogo»: el catálogo entero (las categorías están en sus filtros). */
 export const HREF_CATALOGO = "/catalogo";
 
 /** Pathname sin query, hash ni barra final ("/" queda "/"). */
@@ -55,22 +55,17 @@ export function ocultaBarraAlSubir(pathname: string | null): boolean {
 }
 
 /**
- * Ítem marcado como página actual. Categorías vale para todo lo que es
+ * Ítem marcado como página actual. Catálogo vale para todo lo que es
  * recorrer el catálogo (catálogo, búsqueda, marcas, ofertas); Cuenta, para el
  * hub, Mi cuenta y el ingreso. Cualquier otra ruta, ninguno.
  */
 export function itemActivo(pathname: string): IdItemMenuInferior | null {
   const ruta = limpiar(pathname);
   if (ruta === "/") return "inicio";
-  if (["/catalogo", "/buscar", "/marcas", "/ofertas"].some((b) => bajo(ruta, b))) return "categorias";
+  if (["/catalogo", "/buscar", "/marcas", "/ofertas"].some((b) => bajo(ruta, b))) return "catalogo";
   if (bajo(ruta, HREF_CARRITO)) return "carrito";
   if ([HREF_CUENTA, "/mi-cuenta", "/ingresar", "/registro"].some((b) => bajo(ruta, b))) return "cuenta";
   return null;
-}
-
-/** Catálogo filtrado por una categoría (el mismo destino que el nav de la home). */
-export function hrefCategoria(categoria: string): string {
-  return `${HREF_CATALOGO}?categoria=${encodeURIComponent(categoria)}`;
 }
 
 /** Número del contador del carrito: unidades, con tope visual. 0 = sin contador. */

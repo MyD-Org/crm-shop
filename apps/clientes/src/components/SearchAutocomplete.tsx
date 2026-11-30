@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Badge, Skeleton } from "@myd-org/ui";
+import { Skeleton } from "@myd-org/ui";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
@@ -25,6 +25,7 @@ import {
   opcionesBuscador,
   type NombresCategoria,
   type OpcionBuscador,
+  type PorNombre,
 } from "@/lib/buscador-sugerencias";
 import { CONSULTA_MOBILE, useMediaQuery } from "@/lib/media-query";
 import { EscanearIcon, EscanerCodigo, puedeEscanear } from "./EscanerCodigo";
@@ -60,11 +61,19 @@ function GrillaIcon() {
   );
 }
 
-function FlechaDerechaIcon() {
+function EtiquetaIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M5 12h14" />
-      <path d="m13 6 6 6-6 6" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3.5 12.6V5a1.5 1.5 0 0 1 1.5-1.5h7.6l8 8a1.5 1.5 0 0 1 0 2.1l-7.1 7.1a1.5 1.5 0 0 1-2.1 0z" />
+      <circle cx="8" cy="8" r="1.3" />
+    </svg>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m9 6 6 6-6 6" />
     </svg>
   );
 }
@@ -166,6 +175,14 @@ export function SearchAutocomplete({
   // Precio de la lista privada de la cuenta (si la tiene) en los productos mostrados.
   const preciosCuenta = usePreciosCuenta(mostrados.map((p) => p.id));
   const loading = sugeridas.q !== qVigente;
+  // Búsquedas que completan lo escrito, categorías y marcas por nombre (`/api/shop/sugerencias`),
+  // también atadas al texto para el que se pidieron.
+  const [porTexto, setPorTexto] = useState<{ q: string; completas: string[]; porNombre: PorNombre }>({
+    q: "",
+    completas: [],
+    porNombre: { categorias: [], marcas: [] },
+  });
+  const porTextoVigente = porTexto.q === qVigente ? porTexto : null;
 
   // Búsqueda server-side sobre el catálogo del CRM (misma regla que /catalogo:
   // por términos, con plurales y relevancia; ver `coincideTexto` en catalog.ts).
@@ -182,6 +199,15 @@ export function SearchAutocomplete({
         setSugeridas({ q, items: [] });
         return;
       }
+      // Las sugerencias por texto van en paralelo y no frenan a los productos.
+      fetch(`/api/shop/sugerencias?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { busquedas?: unknown; categorias?: unknown; marcas?: unknown } | null) => {
+          if (cancelled) return;
+          const lista = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
+          setPorTexto({ q, completas: lista(d?.busquedas), porNombre: { categorias: lista(d?.categorias), marcas: lista(d?.marcas) } });
+        })
+        .catch(() => {});
       try {
         const res = await fetch(
           `/api/shop/catalogo?q=${encodeURIComponent(q)}&limit=8`,
@@ -256,8 +282,9 @@ export function SearchAutocomplete({
     ? opcionesBuscador({
         texto: query,
         textoProductos: vigentes ? qVigente : "",
-        frecuentes: busquedaIa ? frecuentes : null,
+        completas: porTextoVigente?.completas ?? null,
         categoria: vigentes ? categoriaSugerida(results, nombresCategoria) : undefined,
+        porNombre: porTextoVigente?.porNombre ?? null,
         productos: mostrados,
         busquedaIa,
         conVerTodos: loading || results.length > 0,
@@ -423,7 +450,10 @@ export function SearchAutocomplete({
   // completa ocupan el resto de la pantalla, sin caja.
   const caja = pantallaCompleta
     ? "min-h-0 flex-1 overflow-y-auto overscroll-contain"
-    : "absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-lg border border-border bg-surface shadow-2";
+    : // Desde lg el campo puede ser angosto (barra compacta, pantallas de 1024): el desplegable mide al
+      // menos 26rem para que los nombres de producto y «Ver todos» no se corten. Alineado a la derecha
+      // del campo: en la barra compacta el buscador va pegado a las acciones y no se sale de pantalla.
+      "absolute right-0 top-[calc(100%+6px)] z-50 w-full min-w-[26rem] overflow-hidden rounded-lg border border-border bg-surface shadow-2";
 
   // Una fila del desplegable. Las opciones no son botones (el foco queda en el
   // campo): se tocan con click y se recorren con las flechas desde el campo.
@@ -436,41 +466,49 @@ export function SearchAutocomplete({
       "aria-selected": marcada,
       onClick: () => activar(o),
     };
-    if (o.tipo === "sugerencia" || o.tipo === "categoria") {
-      return (
-        <div
-          key={o.id}
-          {...comun}
-          className={`flex min-h-12 cursor-pointer items-center gap-3 pl-4 pr-3 text-base text-text transition-colors hover:bg-elevated lg:min-h-10 lg:text-sm ${marcada ? "bg-elevated" : ""}`}
-        >
-          <span className="shrink-0 text-muted">{o.tipo === "sugerencia" ? <SearchIcon /> : <GrillaIcon />}</span>
-          {o.tipo === "sugerencia" ? (
-            <span className="min-w-0 truncate">
-              {o.escrito}
-              <strong className="font-bold">{o.agregado}</strong>
-            </span>
-          ) : (
-            <>
-              <span className="min-w-0 truncate">
-                {o.texto} {TEXTOS_SUGERENCIAS.en} <strong className="font-bold">{formatRubro(o.categoria)}</strong>
-              </span>
-              <Badge tone="neutral" className="ml-auto shrink-0">{TEXTOS_SUGERENCIAS.etiquetaCategoria}</Badge>
-            </>
-          )}
-        </div>
+    // Filas de texto: ícono a la izquierda, una o dos líneas (la segunda, tenue: dónde lleva).
+    // Nada se corta en el medio de lo importante: el texto ocupa el ancho y sólo se trunca al final.
+    const fila = (icono: ReactNode, principal: ReactNode, secundaria?: ReactNode, derecha?: ReactNode) => (
+      <div
+        key={o.id}
+        {...comun}
+        className={`flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 text-text transition-colors hover:bg-elevated lg:min-h-10 ${marcada ? "bg-elevated" : ""}`}
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-muted">{icono}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-5 lg:text-sm">{principal}</span>
+          {secundaria ? <span className="block truncate text-xs leading-4 text-muted">{secundaria}</span> : null}
+        </span>
+        {derecha}
+      </div>
+    );
+    if (o.tipo === "todos") {
+      return fila(
+        <SearchIcon />,
+        <span className="font-semibold">{o.texto}</span>,
+        undefined,
+        <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-primary">
+          {TEXTOS_SUGERENCIAS.verTodos}
+          <ChevronIcon />
+        </span>,
       );
     }
-    if (o.tipo === "todos") {
-      return (
-        <div
-          key={o.id}
-          {...comun}
-          className={`mx-3 my-2 flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl bg-elevated pl-3.5 pr-3 text-base font-bold text-text transition-shadow hover:ring-1 hover:ring-inset hover:ring-border lg:text-sm ${marcada ? "ring-2 ring-inset ring-primary" : ""}`}
-        >
-          <span className="min-w-0 break-words">{TEXTOS_SUGERENCIAS.verTodos(o.texto)}</span>
-          <span className="ml-auto shrink-0 text-muted"><FlechaDerechaIcon /></span>
-        </div>
+    if (o.tipo === "sugerencia") {
+      return fila(
+        <SearchIcon />,
+        <>
+          {o.escrito}
+          <span className="font-semibold">{o.agregado}</span>
+        </>,
       );
+    }
+    if (o.tipo === "categoria") {
+      return fila(<GrillaIcon />, o.texto, TEXTOS_SUGERENCIAS.enCategoria(formatRubro(o.categoria)));
+    }
+    if (o.tipo === "filtro") {
+      return o.clase === "categoria"
+        ? fila(<GrillaIcon />, formatRubro(o.nombre), TEXTOS_SUGERENCIAS.etiquetaCategoria)
+        : fila(<EtiquetaIcon />, formatMarca(o.nombre), TEXTOS_SUGERENCIAS.etiquetaMarca);
     }
     const original = productosPorId.get(o.productoId);
     if (!original) return null;
@@ -542,7 +580,7 @@ export function SearchAutocomplete({
                   <div
                     id={`${idLista}-productos`}
                     role="presentation"
-                    className="px-4 pb-1.5 pt-3.5 text-xs font-extrabold uppercase tracking-wider text-muted"
+                    className="mt-1 border-t border-border px-4 pt-3 pb-1 text-xs font-semibold text-muted"
                   >
                     {TEXTOS_SUGERENCIAS.productos}
                   </div>

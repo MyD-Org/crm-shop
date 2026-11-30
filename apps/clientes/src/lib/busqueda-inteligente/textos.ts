@@ -69,9 +69,12 @@ export const TEXTOS_GUIA = {
 export const TEXTOS_SUGERENCIAS = {
   lista: "Sugerencias de búsqueda",
   /** «reflector en **Iluminación**»: lo que va entre la búsqueda y la categoría. */
-  en: "en",
+  /** Segunda línea de «x en Categoría»: dónde busca. */
+  enCategoria: (categoria: string) => `en ${categoria}`,
   etiquetaCategoria: "Categoría",
-  verTodos: (texto: string) => `Ver todos los resultados para «${texto}»`,
+  etiquetaMarca: "Marca",
+  /** A la derecha de la primera fila (lo escrito tal cual, el mismo destino que Enter). */
+  verTodos: "Ver todos",
   productos: "Productos",
   buscando: "Buscando…",
   sinResultados: (texto: string) => `Sin resultados para «${texto}»`,

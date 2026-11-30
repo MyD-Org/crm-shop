@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 /** Debajo de `lg` (64rem): el mismo corte que usan el header y las barras fijas. */
 export const CONSULTA_MOBILE = "(width < 64rem)";
+/** Desde `lg`. */
+export const CONSULTA_DESKTOP = "(width >= 64rem)";
 
 /**
  * Si la ventana cumple la media query, y se actualiza al cambiar. En el

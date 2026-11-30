@@ -15,6 +15,7 @@ import { CatalogoProductos } from "@/components/catalogo/CatalogoProductos";
 import { CatalogoSinResultados } from "@/components/catalogo/CatalogoSinResultados";
 import { CatalogoMasProductos } from "@/components/catalogo/CatalogoMasProductos";
 import { VolverArriba } from "@/components/catalogo/VolverArriba";
+import { BotonOrdenar } from "@/components/catalogo/BotonOrdenar";
 import { useTandas } from "@/components/catalogo/useTandas";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
@@ -305,8 +306,9 @@ export function CatalogoClient({
         estado={estado}
         bajada={estado.soloOfertas && totalVisto > 0 ? TEXTOS_OFERTAS.bajada(totalVisto) : undefined}
         acciones={
-          <div className="flex items-center gap-3 max-lg:w-full max-lg:justify-between">
-            <div className="lg:hidden">
+          <div className="flex items-center gap-3 max-lg:w-full max-lg:justify-between max-lg:gap-2">
+            {/* En el celular, Filtros y Ordenar: las mismas pastillas que la barra que vuelve al subir. */}
+            <div className="flex min-w-0 items-center gap-2 lg:hidden">
               <CatalogoFiltrosSheet
                 facetas={facetas}
                 estado={estadoFiltros}
@@ -315,6 +317,7 @@ export function CatalogoClient({
                 abierto={filtrosAbiertos}
                 onAbiertoChange={setFiltrosAbiertos}
               />
+              <BotonOrdenar estado={estadoVisible} ir={ir} />
             </div>
             <CatalogoControles estado={estadoVisible} ir={ir} />
           </div>

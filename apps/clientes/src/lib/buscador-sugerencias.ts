@@ -127,51 +127,84 @@ export function hrefBusquedaEnCategoria(texto: string, categoria: string, busque
 }
 
 export type OpcionBuscador =
+  | { tipo: "todos"; id: string; texto: string; href: string }
   | { tipo: "sugerencia"; id: string; texto: string; href: string; escrito: string; agregado: string }
   | { tipo: "categoria"; id: string; texto: string; categoria: string; href: string }
-  | { tipo: "todos"; id: string; texto: string; href: string }
+  | { tipo: "filtro"; id: string; nombre: string; clase: "categoria" | "marca"; href: string }
   | { tipo: "producto"; id: string; productoId: string; href: string };
 
+/** Categorías y marcas cuyo nombre coincide con lo escrito (`/api/shop/sugerencias`). */
+export interface PorNombre {
+  categorias: readonly string[];
+  marcas: readonly string[];
+}
+
+/** Filas de categoría o marca por nombre, como mucho. */
+export const MAX_FILTROS = 3;
+
 /**
- * Opciones del desplegable en el orden de las flechas: sugerencias (frecuentes
- * y, al final, la categoría; hasta 4), «Ver todos» y los productos.
+ * Opciones del desplegable en el orden de las flechas:
  *
- * - `texto`: lo escrito ahora (las frecuentes y «Ver todos», que es el Enter).
- * - `textoProductos`: para qué texto se buscaron los productos (la categoría
- *   cita ese texto; puede ir un instante detrás de lo escrito).
+ * 1. «Ver todos» (lo escrito tal cual, el mismo destino que Enter): primero, para que quede claro
+ *    que Enter muestra todo.
+ * 2. Búsquedas que completan lo escrito y, al final, la búsqueda dentro de la categoría que más
+ *    aparece entre los productos (hasta `MAX_SUGERENCIAS` entre todas).
+ * 3. Categorías y marcas cuyo nombre coincide (hasta `MAX_FILTROS`): llevan al catálogo filtrado.
+ * 4. Hasta 3 productos.
+ *
+ * - `texto`: lo escrito ahora (las sugerencias y «Ver todos», que es el Enter).
+ * - `textoProductos`: para qué texto se buscaron los productos (la categoría cita ese texto; puede
+ *   ir un instante detrás de lo escrito).
  * - `conVerTodos`: falso cuando la búsqueda ya terminó sin productos.
  */
 export function opcionesBuscador(args: {
   texto: string;
   textoProductos: string;
-  frecuentes: readonly string[] | null;
+  completas: readonly string[] | null;
   categoria?: string;
+  porNombre?: PorNombre | null;
   productos: readonly Pick<Product, "id">[];
   busquedaIa: boolean;
   conVerTodos: boolean;
 }): OpcionBuscador[] {
   const texto = args.texto.trim();
   if (!texto) return [];
-  const conCategoria = !!args.categoria && !!args.textoProductos.trim();
+  const opciones: OpcionBuscador[] = [];
+  if (args.conVerTodos) opciones.push({ tipo: "todos", id: "todos", texto, href: hrefBusqueda(texto, args.busquedaIa) });
+
+  // «x en Categoría» no va si la categoría ya aparece por nombre (llevaría casi al mismo lugar) ni si
+  // lo escrito es una marca («macro en Bulbos» no dice nada: la fila de la marca sí).
+  const porNombreCat = new Set((args.porNombre?.categorias ?? []).map(normalizarConsulta));
+  const esMarca = (args.porNombre?.marcas ?? []).length > 0;
+  const conCategoria =
+    !!args.categoria && !!args.textoProductos.trim() && !esMarca && !porNombreCat.has(normalizarConsulta(args.categoria));
   const lugares = MAX_SUGERENCIAS - (conCategoria ? 1 : 0);
-  const opciones: OpcionBuscador[] = frecuentesQueCompletan(args.frecuentes ?? [], texto, lugares).map((s) => ({
-    tipo: "sugerencia",
-    id: `sugerencia:${normalizarConsulta(s)}`,
-    texto: s,
-    href: hrefBusqueda(s, args.busquedaIa),
-    ...partirSugerencia(s, texto),
-  }));
+  for (const s of frecuentesQueCompletan(args.completas ?? [], texto, lugares)) {
+    opciones.push({ tipo: "sugerencia", id: `sugerencia:${normalizarConsulta(s)}`, texto: s, href: hrefBusqueda(s, args.busquedaIa), ...partirSugerencia(s, texto) });
+  }
   if (conCategoria) {
     const t = args.textoProductos.trim();
-    opciones.push({
-      tipo: "categoria",
-      id: "categoria",
-      texto: t,
-      categoria: args.categoria!,
-      href: hrefBusquedaEnCategoria(t, args.categoria!, args.busquedaIa),
-    });
+    opciones.push({ tipo: "categoria", id: "categoria", texto: t, categoria: args.categoria!, href: hrefBusquedaEnCategoria(t, args.categoria!, args.busquedaIa) });
   }
-  if (args.conVerTodos) opciones.push({ tipo: "todos", id: "todos", texto, href: hrefBusqueda(texto, args.busquedaIa) });
+
+  const filtros: OpcionBuscador[] = [
+    ...(args.porNombre?.categorias ?? []).map((nombre) => ({
+      tipo: "filtro" as const,
+      id: `filtro:categoria:${normalizarConsulta(nombre)}`,
+      nombre,
+      clase: "categoria" as const,
+      href: hrefCatalogo(leerEstado({ categoria: [nombre] })),
+    })),
+    ...(args.porNombre?.marcas ?? []).map((nombre) => ({
+      tipo: "filtro" as const,
+      id: `filtro:marca:${normalizarConsulta(nombre)}`,
+      nombre,
+      clase: "marca" as const,
+      href: hrefCatalogo(leerEstado({ marca: [nombre] })),
+    })),
+  ];
+  opciones.push(...filtros.slice(0, MAX_FILTROS));
+
   for (const p of args.productos.slice(0, PRODUCTOS_EN_DESPLEGABLE)) {
     opciones.push({ tipo: "producto", id: `producto:${p.id}`, productoId: p.id, href: `/producto/${p.id}` });
   }
@@ -190,4 +223,32 @@ export function moverActiva(opciones: readonly Pick<OpcionBuscador, "id">[], act
   if (tecla === "ArrowDown") return opciones[Math.min(i + 1, opciones.length - 1)].id;
   if (i < 0) return opciones[opciones.length - 1].id;
   return i === 0 ? null : opciones[i - 1].id;
+}
+
+/** Categorías o marcas que se sugieren por nombre (como mucho). */
+export const MAX_POR_NOMBRE = 2;
+
+/**
+ * Nombres (de categoría o de marca) que coinciden con lo escrito: cada palabra escrita (desde 2
+ * letras) es el comienzo de alguna palabra del nombre, sin importar tildes ni mayúsculas
+ * («refl» → «Reflectores», «tira led» → «Tiras LED»). Primero los que arrancan con lo escrito y,
+ * entre iguales, los más cortos (lo más general). Sin repetidos.
+ */
+export function coincidenPorNombre(nombres: readonly string[], texto: string, max = MAX_POR_NOMBRE): string[] {
+  const palabras = normalizarConsulta(texto).split(" ").filter((p) => p.length >= 2);
+  if (!palabras.length || max <= 0) return [];
+  const vistos = new Set<string>();
+  const candidatos: { nombre: string; alInicio: boolean }[] = [];
+  for (const nombre of nombres) {
+    const n = normalizarConsulta(nombre);
+    if (!n || vistos.has(n)) continue;
+    const propias = n.split(/[\s/-]+/);
+    if (!palabras.every((p) => propias.some((w) => w.startsWith(p)))) continue;
+    vistos.add(n);
+    candidatos.push({ nombre, alInicio: n.startsWith(palabras[0]) });
+  }
+  return candidatos
+    .sort((a, b) => Number(b.alInicio) - Number(a.alInicio) || a.nombre.length - b.nombre.length || a.nombre.localeCompare(b.nombre, "es"))
+    .slice(0, max)
+    .map((c) => c.nombre);
 }

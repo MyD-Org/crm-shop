@@ -36,12 +36,29 @@ function bloqueada(barra: HTMLElement): boolean {
  * No se monta en desktop (ni en el servidor): ahí está la barra compacta del DS, y como arranca
  * escondida no hay nada que pintar de entrada.
  */
-export function BarraAlSubir({ buscador, refHeader }: { buscador: ReactNode; refHeader: RefObject<HTMLElement | null> }) {
+export function BarraAlSubir({
+  buscador,
+  refHeader,
+  volver,
+}: {
+  buscador: ReactNode;
+  refHeader: RefObject<HTMLElement | null>;
+  /** Flecha «Volver» a la izquierda del buscador, en las vistas anidadas (la ficha). */
+  volver?: ReactNode;
+}) {
   const esMobile = useMediaQuery(CONSULTA_MOBILE);
-  return esMobile ? <Barra buscador={buscador} refHeader={refHeader} /> : null;
+  return esMobile ? <Barra buscador={buscador} refHeader={refHeader} volver={volver} /> : null;
 }
 
-function Barra({ buscador, refHeader }: { buscador: ReactNode; refHeader: RefObject<HTMLElement | null> }) {
+function Barra({
+  buscador,
+  refHeader,
+  volver,
+}: {
+  buscador: ReactNode;
+  refHeader: RefObject<HTMLElement | null>;
+  volver?: ReactNode;
+}) {
   const barraRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -90,7 +107,14 @@ function Barra({ buscador, refHeader }: { buscador: ReactNode; refHeader: RefObj
       className="invisible fixed inset-x-0 top-0 z-40 -translate-y-full border-b border-border bg-bg pt-[env(safe-area-inset-top)] shadow-2 data-[visible]:visible data-[visible]:translate-y-0 motion-safe:transition-[translate,visibility] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] lg:hidden"
     >
       <div className="flex flex-col gap-2 px-4 pt-2 pb-2.5">
-        {buscador}
+        {volver ? (
+          <div className="flex items-center gap-1">
+            {volver}
+            <div className="min-w-0 flex-1">{buscador}</div>
+          </div>
+        ) : (
+          buscador
+        )}
         {/* Hueco de la fila del catálogo (Filtros / Ordenar / total): vacío fuera del catálogo. */}
         <div ref={fijarHuecoBarra} className="empty:hidden" />
       </div>

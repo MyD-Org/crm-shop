@@ -83,7 +83,9 @@ export function MenuInferior() {
   const hidratado = useHidratado();
   const volverArriba = useVolverArribaPedido();
 
-  if (ocultaMenuInferior(pathname)) return null;
+  // En el carrito, hasta saber si tiene productos (el carrito vive en el navegador) no se muestra:
+  // con productos va su barra de compra; vacío, el menú.
+  if (ocultaMenuInferior(pathname, !hidratado || count > 0)) return null;
 
   // El carrito vive en el navegador: hasta hidratar, sin contador (igual que el HTML del servidor).
   const unidades = hidratado ? count : 0;

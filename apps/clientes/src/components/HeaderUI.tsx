@@ -28,8 +28,9 @@ import { altLogo, fuenteLogo, partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { ChipPreciosCliente } from "./ChipPreciosCliente";
 import { BarraAlSubir } from "./navegacion/BarraAlSubir";
+import { BotonVolver, useRegistrarNavegacion } from "./navegacion/BotonVolver";
 import { CONSULTA_DESKTOP, useMediaQuery } from "@/lib/media-query";
-import { ocultaBarraAlSubir } from "@/lib/menu-inferior";
+import { conFlechaVolver, ocultaBarraAlSubir } from "@/lib/menu-inferior";
 
 function UserIcon() {
   return (
@@ -238,6 +239,10 @@ function HeaderVista({
   // Hasta dónde llega el header: la barra que vuelve al subir no se muestra antes.
   const refHeader = useRef<HTMLDivElement>(null);
   const esDesktop = useMediaQuery(CONSULTA_DESKTOP);
+  useRegistrarNavegacion(pathname);
+  // Vistas anidadas (ficha, marca, Mi cuenta…): flecha «Volver» a la izquierda de la marca en el
+  // celular y en la barra que vuelve al subir. En las pestañas del menú inferior, no.
+  const volver = conFlechaVolver(pathname) ? <BotonVolver /> : null;
   const buscador = (
     <SearchAutocomplete
       busquedaIa={busquedaIa}
@@ -330,8 +335,10 @@ function HeaderVista({
         }
         compactSearch={buscador}
         // Debajo de lg la cuenta y el carrito están en el menú inferior
-        // (navegacion/MenuInferior.tsx): sin `mobileStart`, la marca va a la izquierda.
+        // (navegacion/MenuInferior.tsx). En las vistas anidadas, la flecha «Volver» a la izquierda
+        // (y la marca al centro); en las pestañas del menú, la marca a la izquierda.
         // El WhatsApp va en la barra superior (layout), como en desktop.
+        mobileStart={volver ?? undefined}
         nav={nav}
         // Marca y nav con next/link: con `<a>` cada clic recargaba la página.
         renderLink={linkNext}
@@ -359,7 +366,7 @@ function HeaderVista({
       {pathname === "/" && categorias === null ? <div aria-hidden className={RESERVA_NAV} /> : null}
       {/* Debajo de lg, en lugar de la barra compacta del DS (que globals.css oculta ahí): aparece
           al subir, con el buscador y, en el catálogo, Filtros / Ordenar / total. */}
-      {ocultaBarraAlSubir(pathname) ? null : <BarraAlSubir buscador={buscador} refHeader={refHeader} />}
+      {ocultaBarraAlSubir(pathname) ? null : <BarraAlSubir buscador={buscador} refHeader={refHeader} volver={volver} />}
       <Suspense fallback={null}>
         <SincronizarBusqueda setBusqueda={setBusqueda} setAplicada={setAplicada} />
       </Suspense>

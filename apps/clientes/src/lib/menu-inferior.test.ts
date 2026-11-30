@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   etiquetaCarrito,
   itemActivo,
+  conFlechaVolver,
+  destinoVolver,
   ocultaBarraAlSubir,
   ocultaMenuInferior,
   textoContadorCarrito,
@@ -74,5 +76,29 @@ describe("ocultaBarraAlSubir", () => {
     expect(ocultaBarraAlSubir("/producto/3")).toBe(false);
     expect(ocultaBarraAlSubir("/catalogo")).toBe(false);
     expect(ocultaBarraAlSubir(null)).toBe(false);
+  });
+});
+
+describe("ocultaMenuInferior en el carrito", () => {
+  it("con productos lo oculta (está la barra de compra); vacío lo muestra", () => {
+    expect(ocultaMenuInferior("/carrito")).toBe(true);
+    expect(ocultaMenuInferior("/carrito", true)).toBe(true);
+    expect(ocultaMenuInferior("/carrito", false)).toBe(false);
+    expect(ocultaMenuInferior("/producto/3", false)).toBe(true);
+  });
+});
+
+describe("conFlechaVolver / destinoVolver", () => {
+  it("sin flecha en las pestañas del menú; con flecha en lo demás", () => {
+    for (const r of ["/", "/catalogo", "/catalogo?q=led", "/buscar", "/carrito", "/cuenta"]) expect(conFlechaVolver(r)).toBe(false);
+    for (const r of ["/producto/3", "/marcas/led-premium", "/mi-cuenta/pedidos", "/checkout", "/terminos"]) expect(conFlechaVolver(r)).toBe(true);
+    expect(conFlechaVolver(null)).toBe(false);
+  });
+  it("sin página anterior de la tienda, a la sección madre", () => {
+    expect(destinoVolver("/producto/3")).toBe("/catalogo");
+    expect(destinoVolver("/marcas/led-premium")).toBe("/catalogo");
+    expect(destinoVolver("/mi-cuenta/pedidos/7")).toBe("/cuenta");
+    expect(destinoVolver("/checkout")).toBe("/carrito");
+    expect(destinoVolver("/terminos")).toBe("/");
   });
 });

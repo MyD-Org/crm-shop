@@ -53,6 +53,27 @@ export function paginasExtra(pagina: number, hasta: ParamCrudo): number[] {
 }
 
 /**
+ * Junta la página pedida con las de `?hasta=` (`extras`, leídas en paralelo; `null` = falló): sólo
+ * páginas seguidas y tal como se pidieron (la lectura recorta una página de más a la última, que ya
+ * estaría repetida), sin productos repetidos. Corta en la primera que falla o no coincide: lo que
+ * falta vuelve a llegar por tandas. `hasta` es la última página incluida.
+ */
+export function juntarPaginas<P extends { id: string }>(
+  primera: { pagina: number; productos: P[] },
+  extras: readonly number[],
+  siguientes: readonly ({ pagina: number; productos: P[] } | null)[],
+): { productos: P[]; hasta: number } {
+  let hasta = primera.pagina;
+  let productos = primera.productos;
+  for (const [i, s] of siguientes.entries()) {
+    if (!s || s.pagina !== extras[i] || extras[i] !== hasta + 1) break;
+    productos = acumular(productos, s.productos);
+    hasta = s.pagina;
+  }
+  return { productos, hasta };
+}
+
+/**
  * La URL actual con `hasta` puesto (o quitado con `null`), sin tocar el resto de los parámetros: se
  * reemplaza la entrada del historial tal como está, no se reconstruye desde el estado.
  */

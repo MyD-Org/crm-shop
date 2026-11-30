@@ -37,6 +37,7 @@ export function useTandas({
   hastaServidor,
   paginas,
   activo,
+  pausado,
 }: {
   /** Estado que renderizó el servidor (no el optimista). */
   estado: EstadoCatalogo;
@@ -46,6 +47,11 @@ export function useTandas({
   paginas: number;
   /** Debajo de `lg`; en desktop no observa ni pide (sigue la paginación). */
   activo: boolean;
+  /**
+   * Hay una navegación del catálogo en curso (filtros, orden, búsqueda, refresco): el pedido en vuelo
+   * se aborta en el acto —no espera a que lleguen las props nuevas— y no se pide otro.
+   */
+  pausado: boolean;
 }) {
   const { bfcacheId } = useRouter();
   const clave = claveTandas(estado, hastaServidor, bfcacheId);
@@ -62,20 +68,24 @@ export function useTandas({
   });
 
   const enVuelo = useRef<AbortController | null>(null);
-  // Al cambiar de clave o al esconderse la ruta, el pedido en curso se aborta y la fase deja de
-  // "cargar" (si no, al volver quedaría cargando para siempre).
+  // Al empezar una navegación, al cambiar de clave o al esconderse la ruta, el pedido en curso se
+  // aborta (el `catch` de `pedir` saca la fase de "cargando": si no, al volver quedaría así).
+  useEffect(() => {
+    if (!pausado) return;
+    enVuelo.current?.abort();
+    enVuelo.current = null;
+  }, [pausado]);
   useEffect(
     () => () => {
       enVuelo.current?.abort();
       enVuelo.current = null;
-      setGuardado((g) => (g?.cargando ? { ...g, cargando: false } : g));
     },
     [clave],
   );
 
   const pedir = () => {
     const actual = faseRef.current;
-    if (enVuelo.current || !hayMas(actual.hasta, paginas, actual.fin)) return;
+    if (pausado || enVuelo.current || !hayMas(actual.hasta, paginas, actual.fin)) return;
     const pedida = actual.hasta + 1;
     const ctl = new AbortController();
     enVuelo.current = ctl;
@@ -96,7 +106,11 @@ export function useTandas({
         if (window.location.pathname === ruta) anotarHasta(siguiente.hasta > estado.pagina ? siguiente.hasta : null);
       })
       .catch(() => {
-        if (ctl.signal.aborted || enVuelo.current !== ctl) return;
+        if (ctl.signal.aborted) {
+          setGuardado((g) => (g?.clave === actual.clave && g.cargando ? { ...g, cargando: false } : g));
+          return;
+        }
+        if (enVuelo.current !== ctl) return;
         enVuelo.current = null;
         setGuardado({ ...faseRef.current, cargando: false, error: true });
       });
@@ -109,9 +123,9 @@ export function useTandas({
   const [centinela, setCentinela] = useState<HTMLDivElement | null>(null);
   const alVerElFinal = useEffectEvent(() => {
     const f = faseRef.current;
-    if (debePedir({ activo, visible: true, enVuelo: !!enVuelo.current, error: f.error, hasta: f.hasta, paginas, fin: f.fin })) pedir();
+    if (debePedir({ activo: activo && !pausado, visible: true, enVuelo: !!enVuelo.current, error: f.error, hasta: f.hasta, paginas, fin: f.fin })) pedir();
   });
-  const observar = activo && !fase.error && hayMas(fase.hasta, paginas, fase.fin);
+  const observar = activo && !pausado && !fase.error && hayMas(fase.hasta, paginas, fase.fin);
   useEffect(() => {
     const el = centinela;
     if (!observar || !el) return;
@@ -149,12 +163,17 @@ export function useTandas({
  * y el router no se re-renderiza; la entrada del historial conserva el árbol de Next, así que atrás y
  * adelante siguen restaurando la ruta. Si Next vuelve a escribir la URL (un `router.refresh()`),
  * `hasta` se pierde hasta la próxima tanda: una recarga empezaría de nuevo desde `pagina`.
+ *
+ * Sin el estado de Next en la entrada (una entrada que no armó el router), no se escribe: el
+ * `replaceState` despacharía igual. Sólo se pierde la posición al recargar.
  */
 function anotarHasta(hasta: number | null) {
   try {
+    const estadoNext: unknown = window.history.state;
+    if (!estadoNext || typeof estadoNext !== "object" || !("__NA" in estadoNext)) return;
     const url = urlConHasta(window.location.pathname, window.location.search, hasta);
     if (url !== `${window.location.pathname}${window.location.search}`) {
-      window.history.replaceState(window.history.state, "", url);
+      window.history.replaceState(estadoNext, "", url);
     }
   } catch {
     // Sin historial (navegador raro, iframe sandbox): sólo se pierde la posición al recargar.

@@ -205,7 +205,7 @@ export function CatalogoClient({
   // sólo suma `?hasta=N` sin pasar por el router (ver `useTandas`). Qué se ve en cada ancho lo
   // decide el CSS (`lg:hidden` / `max-lg:hidden`): la media query sólo prende el observador.
   const movil = useMediaQuery(CONSULTA_MOBILE);
-  const tandas = useTandas({ estado, productos, hastaServidor: hasta ?? estado.pagina, paginas, activo: movil });
+  const tandas = useTandas({ estado, productos, hastaServidor: hasta ?? estado.pagina, paginas, activo: movil, pausado: cargando });
 
   // Paginación: cada página sigue siendo un enlace real (se comparte, se indexa y con cmd/ctrl-clic
   // se abre en otra pestaña). El clic común sube al comienzo de la grilla —que pasa a silueta— y

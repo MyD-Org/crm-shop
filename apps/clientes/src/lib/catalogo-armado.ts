@@ -2,7 +2,7 @@ import { campaniasVigentes } from "@/lib/campanias/vigentes";
 import { categoriasTotalesPublicas, facetasPublicas, marcasDelCatalogoPublicas } from "@/lib/catalogo-publico";
 import { flagsPublicos } from "@/lib/flags-publicos";
 import { IA_PLAN, filtrosDeEstado, leerEstado, sinBusquedaIa, type ParamCrudo } from "@/lib/catalogo-url";
-import { acumular, paginasExtra } from "@/lib/catalogo-infinito";
+import { juntarPaginas, paginasExtra } from "@/lib/catalogo-infinito";
 import { completarMarcas } from "@/lib/catalogo-vista";
 import { dispCatalogo, dispConStockEn, localesDeRetiro } from "@/lib/zona-servidor";
 import { busquedaIaHabilitada } from "@/lib/busqueda-ia-flag";
@@ -132,15 +132,7 @@ export async function armarCatalogo(params: ParamsCatalogo) {
     // Una página extra que falla no tira la página: se corta ahí y el resto llega por tandas.
     Promise.all(extras.map((n) => buscarEnShop({ ...pedido, pagina: n }, contexto).catch(() => null))),
   ]);
-  // Sólo las páginas que existen tal como se pidieron (la lectura recorta una página de más a la
-  // última, que ya estaría repetida), seguidas y sin productos repetidos.
-  let hasta = pagina.pagina;
-  let productos = pagina.productos;
-  for (const [i, s] of siguientes.entries()) {
-    if (!s || s.pagina !== extras[i] || extras[i] !== hasta + 1) break;
-    productos = acumular(productos, s.productos);
-    hasta = s.pagina;
-  }
+  const { productos, hasta } = juntarPaginas(pagina, extras, siguientes);
   // Una búsqueda sin resultados dejaba el panel de filtros vacío ("Sin
   // categorías…"): sin nada para tocar, la única salida era borrar el texto.
   // En ese caso el panel muestra los filtros sin la búsqueda, y tocar uno la

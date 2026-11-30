@@ -11,6 +11,7 @@ import {
   debePedir,
   hayMas,
   hrefTanda,
+  juntarPaginas,
   leerHasta,
   paginasExtra,
   posicionEnPagina,
@@ -74,6 +75,43 @@ describe("leerHasta y paginasExtra", () => {
     expect(paginasExtra(2, "4")).toEqual([3, 4]);
     expect(paginasExtra(1, undefined)).toEqual([]);
     expect(paginasExtra(1, "99")).toHaveLength(TOPE_PAGINAS_JUNTAS - 1);
+  });
+});
+
+describe("juntarPaginas (recarga con ?hasta=)", () => {
+  const pag = (pagina: number, ...xs: string[]) => ({ pagina, productos: xs.map(p) });
+
+  it("junta pagina..hasta en orden", () => {
+    const r = juntarPaginas(pag(1, "a", "b"), [2, 3], [pag(2, "c"), pag(3, "d")]);
+    expect(ids(r.productos)).toEqual(["a", "b", "c", "d"]);
+    expect(r.hasta).toBe(3);
+  });
+
+  it("sin páginas extra queda la pedida", () => {
+    expect(juntarPaginas(pag(4, "a"), [], [])).toEqual({ productos: [p("a")], hasta: 4 });
+  });
+
+  it("la primera recortada (la URL pedía una página que ya no existe) no suma las extra", () => {
+    const r = juntarPaginas(pag(12, "z"), [100, 101], [pag(12, "z"), pag(12, "z")]);
+    expect(ids(r.productos)).toEqual(["z"]);
+    expect(r.hasta).toBe(12);
+  });
+
+  it("corta en la primera extra que falla: lo de después no se junta salteado", () => {
+    const r = juntarPaginas(pag(1, "a"), [2, 3, 4], [pag(2, "b"), null, pag(4, "d")]);
+    expect(ids(r.productos)).toEqual(["a", "b"]);
+    expect(r.hasta).toBe(2);
+  });
+
+  it("corta en una extra recortada a otra página (el catálogo tiene menos)", () => {
+    const r = juntarPaginas(pag(1, "a"), [2, 3, 4], [pag(2, "b"), pag(2, "b"), pag(2, "b")]);
+    expect(ids(r.productos)).toEqual(["a", "b"]);
+    expect(r.hasta).toBe(2);
+  });
+
+  it("no repite productos que se corrieron de una página a la otra", () => {
+    const r = juntarPaginas(pag(1, "a", "b"), [2], [pag(2, "b", "c")]);
+    expect(ids(r.productos)).toEqual(["a", "b", "c"]);
   });
 });
 

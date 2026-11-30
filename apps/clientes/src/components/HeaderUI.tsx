@@ -220,8 +220,8 @@ function HeaderVista({
     <SearchAutocomplete busquedaIa={busquedaIa} extra={<BotonAsistente />} query={busqueda} setQuery={setBusqueda} />
   );
 
-  // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Va dos veces
-  // (desktop en las acciones, mobile a la izquierda de la marca); CSS muestra una sola.
+  // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Sólo desde lg
+  // (debajo, el ítem Cuenta del menú inferior).
   const cuentaNodo = (alinear: "start" | "end") =>
     conSesion === null ? (
       // Identidad sin resolver: mismo lugar que "Ingresar" (el texto
@@ -294,9 +294,9 @@ function HeaderVista({
           </div>
         }
         compactSearch={buscador}
-        // Debajo de lg: cuenta a la izquierda, marca al centro y carrito a la derecha.
+        // Debajo de lg la cuenta y el carrito están en el menú inferior
+        // (navegacion/MenuInferior.tsx): sin `mobileStart`, la marca va a la izquierda.
         // El WhatsApp va en la barra superior (layout), como en desktop.
-        mobileStart={cuentaNodo("start")}
         nav={nav}
         // Marca y nav con next/link: con `<a>` cada clic recargaba la página.
         renderLink={linkNext}
@@ -309,11 +309,13 @@ function HeaderVista({
               </div>
             ) : null}
             {ubicacion ? <div className="hidden lg:flex">{ubicacion}</div> : null}
-            {/* Desde lg; debajo, la cuenta va a la izquierda de la marca (mobileStart). */}
+            {/* Cuenta y carrito sólo desde lg; debajo, en el menú inferior. */}
             <div className="hidden lg:flex">{cuentaNodo("end")}</div>
             {/* Desde lg el WhatsApp va en la barra superior (layout) y, al scrollear, en la compacta. */}
 
-            <CartPreview pathname={pathname} />
+            <div className="hidden lg:flex">
+              <CartPreview pathname={pathname} />
+            </div>
           </>
         }
       />

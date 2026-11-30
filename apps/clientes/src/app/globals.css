@@ -232,6 +232,17 @@ body {
   }
 }
 
+/* Debajo de lg la barra compacta del DS (fija arriba al pasar el header, con el
+   buscador, el WhatsApp y el carrito) no va: en su lugar está la barra que
+   vuelve al subir (navegacion/BarraAlSubir.tsx), que se esconde al bajar y trae
+   la fila del catálogo. El carrito y la cuenta están en el menú inferior.
+   Nunca dos barras fijas arriba. */
+@media (width < 64rem) {
+  .site-header > header + div {
+    display: none;
+  }
+}
+
 /* Marca ("Led") con un solo color por tema: el acento. El DS la pinta en
    highlight; se alinea acá hasta que el DS lo resuelva.
    - Header (fondo claro): el acento tal cual.

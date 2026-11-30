@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, EmptyState, FadeScroll, Pagination, type RenderLink } from "@myd-org/ui";
 import { CatalogoChips } from "@/components/catalogo/CatalogoChips";
 import { CatalogoControles } from "@/components/catalogo/CatalogoControles";
 import { CatalogoEncabezado } from "@/components/catalogo/CatalogoEncabezado";
+import { CatalogoFilaBarra } from "@/components/catalogo/CatalogoFilaBarra";
 import { CatalogoFiltros } from "@/components/catalogo/CatalogoFiltros";
 import { CatalogoFiltrosSheet } from "@/components/catalogo/CatalogoFiltrosSheet";
 import { CatalogoProductos } from "@/components/catalogo/CatalogoProductos";
@@ -43,6 +45,7 @@ import { sinResultadosPorCategoria, sinResultadosPorLocal } from "@/lib/catalogo
 import { useAlOcultar } from "@/lib/use-al-ocultar";
 import { esClicSimple, esDestinoCatalogo } from "@/lib/navegacion-pendiente";
 import { useNavegarConCarga, usePendienteGlobal } from "@/lib/use-navegar-con-carga";
+import { useContenedorBarra } from "@/lib/hueco-barra";
 
 /** Ancla del comienzo de la grilla: al cambiar de página se sube acá antes de cargar la nueva. */
 const ID_RESULTADOS = "resultados";
@@ -233,6 +236,11 @@ export function CatalogoClient({
     : ir;
   const estadoFiltros = filtrosSinBusqueda ? { ...estadoVisible, query: undefined } : estadoVisible;
 
+  // La hoja de filtros de mobile se abre desde dos lugares: su botón en el encabezado y la fila del
+  // catálogo en la barra que vuelve al subir (header 1A). Es una sola hoja con un solo borrador.
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
+  const contenedorBarra = useContenedorBarra();
+
   const consultaVacia = interpretacionVigente(estado) ?? estado.query;
 
   // Con el filtro de local activo, el sin resultados lo dice y ofrece quitarlo, igual que el
@@ -282,12 +290,28 @@ export function CatalogoClient({
                 estado={estadoFiltros}
                 navegar={navegar}
                 navegando={cargando}
+                abierto={filtrosAbiertos}
+                onAbiertoChange={setFiltrosAbiertos}
               />
             </div>
             <CatalogoControles estado={estadoVisible} ir={ir} />
           </div>
         }
       />
+
+      {/* Filtros, orden y total en la barra que vuelve al subir (sólo debajo de lg; ver HeaderUI). */}
+      {contenedorBarra
+        ? createPortal(
+            <CatalogoFilaBarra
+              estado={estadoVisible}
+              estadoFiltros={estadoFiltros}
+              total={totalVisto}
+              abrirFiltros={() => setFiltrosAbiertos(true)}
+              ir={ir}
+            />,
+            contenedorBarra,
+          )
+        : null}
 
       {/* Los filtros puestos, debajo del encabezado: en mobile son lo único que
           dice qué está aplicado; en desktop destacan el local, que en el panel

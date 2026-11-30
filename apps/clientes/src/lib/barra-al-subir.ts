@@ -1,15 +1,16 @@
 /**
  * Cuándo se ve la barra que vuelve al subir (header 1A, debajo de `lg`): una barra fija arriba con
  * el buscador y, en el catálogo, la fila de Filtros / Ordenar / total. Lógica pura: el componente
- * (HeaderUI.tsx) la llama una vez por cuadro de scroll y sólo toca el DOM cuando cambia `visible`.
+ * (navegacion/BarraAlSubir.tsx) la llama una vez por cuadro de scroll y sólo toca el DOM cuando cambia `visible`.
  *
  * - Mientras el header real está a la vista (`y < inicio`) no se muestra: ya está el header.
  * - Pasado el header, aparece al subir más de `umbral` px y se esconde al bajar más de `umbral` px.
  *   Lo que se compara es el recorrido acumulado desde el `ancla` (el punto donde empezó el tramo
  *   actual), no lo que se movió en un cuadro: arrastrando despacio cada cuadro mueve 1–3 px.
  * - `bloqueada` (buscador con foco, hoja de filtros u otro diálogo abierto, buscador a pantalla
- *   completa): no cambia nada, pero el ancla sigue a la posición; así el teclado o el bloqueo de
- *   scroll no la esconden, y al soltarse no se cuenta como recorrido el salto de ese momento.
+ *   completa): pasado el header no cambia nada, pero el ancla sigue a la posición; así el teclado o
+ *   el bloqueo de scroll no la esconden, y al soltarse no se cuenta como recorrido el salto de ese
+ *   momento. En la zona del header se esconde igual.
  */
 
 /** Recorrido mínimo (px) en un sentido para mostrar o esconder la barra. */
@@ -49,8 +50,10 @@ export function decidirBarra(prev: EstadoBarra, lectura: LecturaScroll): EstadoB
   const con = (visible: boolean, ancla: number): EstadoBarra =>
     visible === prev.visible && ancla === prev.ancla ? prev : { visible, ancla };
 
-  if (lectura.bloqueada) return con(prev.visible, y);
+  // Primero el header: aunque algo tenga el scroll tomado, si una navegación llevó la página arriba
+  // la barra no puede quedar encima del header real (nada la reevaluaría hasta el próximo scroll).
   if (y < lectura.inicio) return con(false, y);
+  if (lectura.bloqueada) return con(prev.visible, y);
 
   if (prev.visible) {
     if (y > prev.ancla + umbral) return con(false, y);

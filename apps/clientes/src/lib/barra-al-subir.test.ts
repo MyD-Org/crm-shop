@@ -72,6 +72,11 @@ describe("decidirBarra", () => {
     expect(recorrer([248], tras).visible).toBe(false);
   });
 
+  it("bloqueada, si la página volvió arriba (una navegación), se esconde igual", () => {
+    const visible = recorrer([600, 900, 880]);
+    expect(recorrer([0], visible, { bloqueada: true })).toEqual({ visible: false, ancla: 0 });
+  });
+
   it("devuelve el mismo objeto si nada cambió", () => {
     const e = recorrer([600, 900]);
     expect(decidirBarra(e, { y: 900, max: MAX, inicio: INICIO })).toBe(e);

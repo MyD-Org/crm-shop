@@ -9,7 +9,7 @@ import {
   opcionesBuscador,
   partirSugerencia,
 } from "./buscador-sugerencias";
-import { estadoDeBusqueda } from "./catalogo-url";
+import { IA_PLAN, estadoDeBusqueda } from "./catalogo-url";
 
 describe("frecuentesQueCompletan", () => {
   const frecuentes = ["reflector led", "Reflector solar", "lámpara led", "reflector", "reflector  LED", "tira led"];
@@ -85,6 +85,13 @@ describe("hrefBusquedaEnCategoria", () => {
     expect(estado.query).toBe("reflector");
     expect(estado.categorias).toEqual(["Iluminación"]);
     expect(estado.orden).toBe("relevancia");
+    expect(estado.ia).toBeUndefined();
+  });
+
+  it("con el flag `busqueda-ia` lleva `ia=1` (la página usa el plan, como el desplegable)", () => {
+    const href = hrefBusquedaEnCategoria("luz para el patio", "Exterior", true);
+    expect(href).toBe("/catalogo?q=luz+para+el+patio&categoria=Exterior&ia=1");
+    expect(estadoDeBusqueda(new URL(href, "https://tienda.example").searchParams).ia).toBe(IA_PLAN);
   });
 });
 
@@ -124,11 +131,11 @@ describe("opcionesBuscador", () => {
     expect(o[5]).toMatchObject({ tipo: "producto", href: "/producto/1" });
   });
 
-  it("con el flag `busqueda-ia` las búsquedas pasan por /buscar (la categoría no: lleva un filtro)", () => {
+  it("con el flag `busqueda-ia` las búsquedas pasan por /buscar; la categoría va al catálogo con el plan (`ia=1`)", () => {
     const o = opcionesBuscador({ ...base, busquedaIa: true });
     expect(o[0].href).toBe("/buscar?q=reflector+led");
     expect(o.find((x) => x.tipo === "todos")?.href).toBe("/buscar?q=reflector");
-    expect(o.find((x) => x.tipo === "categoria")?.href).toMatch(/^\/catalogo\?/);
+    expect(o.find((x) => x.tipo === "categoria")?.href).toBe("/catalogo?q=reflector&categoria=Iluminaci%C3%B3n&ia=1");
   });
 
   it("sin búsquedas frecuentes: sólo la categoría y «Ver todos» arriba", () => {

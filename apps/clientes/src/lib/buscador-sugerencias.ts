@@ -11,7 +11,7 @@
  */
 import type { Product } from "@/data/products";
 import { normalizarTexto } from "./catalogo-atributos";
-import { hrefCatalogo, leerEstado } from "./catalogo-url";
+import { IA_PLAN, hrefCatalogo, leerEstado } from "./catalogo-url";
 import { hrefBusqueda } from "./busqueda-inteligente/descubrimiento";
 
 /** Sugerencias arriba, contando la de categoría. */
@@ -115,10 +115,15 @@ export function categoriaSugerida(
   return mejor;
 }
 
-/** Búsqueda filtrada por una categoría: directo al catálogo (`/buscar` no lleva filtros). */
-export function hrefBusquedaEnCategoria(texto: string, categoria: string): string {
+/**
+ * Búsqueda filtrada por una categoría: directo al catálogo (`/buscar` no lleva
+ * filtros). Con el flag `busqueda-ia` lleva `ia=1`: la página usa el plan de la
+ * consulta (el mismo que usó el desplegable para encontrar los productos), así
+ * una consulta en lenguaje natural no cae en la búsqueda clásica y da 0.
+ */
+export function hrefBusquedaEnCategoria(texto: string, categoria: string, busquedaIa = false): string {
   // Por `leerEstado`, así el orden es el default con búsqueda (relevancia) y no se escribe.
-  return hrefCatalogo(leerEstado({ q: texto, categoria: [categoria] }));
+  return hrefCatalogo(leerEstado({ q: texto, categoria: [categoria], ...(busquedaIa ? { ia: IA_PLAN } : {}) }));
 }
 
 export type OpcionBuscador =
@@ -163,7 +168,7 @@ export function opcionesBuscador(args: {
       id: "categoria",
       texto: t,
       categoria: args.categoria!,
-      href: hrefBusquedaEnCategoria(t, args.categoria!),
+      href: hrefBusquedaEnCategoria(t, args.categoria!, args.busquedaIa),
     });
   }
   if (args.conVerTodos) opciones.push({ tipo: "todos", id: "todos", texto, href: hrefBusqueda(texto, args.busquedaIa) });

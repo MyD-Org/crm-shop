@@ -372,7 +372,7 @@ export function SearchAutocomplete({
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={guiaAbierta || showDropdown}
-        aria-controls={guiaAbierta ? idGuia : showDropdown ? idLista : undefined}
+        aria-controls={guiaAbierta ? idGuia : showDropdown && opciones.length > 0 ? idLista : undefined}
         aria-activedescendant={showDropdown && indiceActiva >= 0 ? idOpcion(indiceActiva) : undefined}
         // El mask difumina el borde derecho: si el placeholder (o lo tipeado)
         // no entra, se desvanece en vez de cortarse a mitad de palabra.

@@ -8,7 +8,7 @@ import { SiteHeader, type VisibleOn } from "@myd-org/ui";
 import type { NavBadgeContent } from "@/data/home-defaults";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 import { destinoSeguro } from "@/lib/ingreso";
-import { busquedaAplicada } from "@/lib/busqueda-header";
+import { busquedaAplicada, hrefSinBusqueda } from "@/lib/busqueda-header";
 import { useHidratado } from "@/lib/hidratado";
 import { MAX_CATEGORIAS_NAV, conBadgeNav } from "@/lib/nav-badge";
 import { formatRubro } from "@/lib/formato-rubro";
@@ -104,15 +104,25 @@ export function HeaderSinRuta(props: PropsHeader) {
  * `busquedaAplicada`): lo tipeado y no enviado se descarta al navegar. Aparte y en su propio
  * Suspense, porque `useSearchParams` suspende en el prerender y el header no espera por esto.
  */
-function SincronizarBusqueda({ setBusqueda }: { setBusqueda: (texto: string) => void }) {
+function SincronizarBusqueda({
+  setBusqueda,
+  setAplicada,
+}: {
+  setBusqueda: (texto: string) => void;
+  setAplicada: (aplicada: BusquedaAplicada) => void;
+}) {
   const pathname = usePathname();
   const params = useSearchParams();
   const url = `${pathname}?${params.toString()}`;
   const texto = busquedaAplicada(pathname, params);
+  const sinBusqueda = hrefSinBusqueda(pathname, params);
   // Por la URL y no por el texto: de una página sin búsqueda a otra el texto aplicado no cambia,
   // pero lo que se haya tipeado en el medio tiene que irse igual.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setBusqueda(texto), [url, setBusqueda]);
+  useEffect(() => {
+    setBusqueda(texto);
+    setAplicada({ texto, sinBusqueda });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, setBusqueda, setAplicada]);
   return null;
 }
 
@@ -134,6 +144,9 @@ function BotonWhatsapp({ href }: { href: string }) {
     </a>
   );
 }
+
+/** Búsqueda aplicada en la URL y a dónde lleva quitarla (`null` sin búsqueda). */
+type BusquedaAplicada = { texto: string; sinBusqueda: string | null };
 
 /** Destino tras ingresar: la ruta actual (sin ruta todavía, la del navegador). */
 function destinoIngreso(pathname: string | null) {
@@ -219,11 +232,21 @@ function HeaderVista({
   // de desktop y el de la barra que vuelve al subir en el celular): si no, al
   // scrollear se veía lo último tipeado en uno y en el otro, una búsqueda vieja.
   const [busqueda, setBusqueda] = useState("");
+  // La búsqueda que filtra la página (la de la URL): el campo vuelve a ella si se cierra sin buscar, y
+  // mientras la muestra ofrece la × para quitarla.
+  const [aplicada, setAplicada] = useState<BusquedaAplicada>({ texto: "", sinBusqueda: null });
   // Hasta dónde llega el header: la barra que vuelve al subir no se muestra antes.
   const refHeader = useRef<HTMLDivElement>(null);
   const esDesktop = useMediaQuery(CONSULTA_DESKTOP);
   const buscador = (
-    <SearchAutocomplete busquedaIa={busquedaIa} extra={<BotonAsistente />} query={busqueda} setQuery={setBusqueda} />
+    <SearchAutocomplete
+      busquedaIa={busquedaIa}
+      extra={<BotonAsistente />}
+      query={busqueda}
+      setQuery={setBusqueda}
+      aplicada={aplicada.texto}
+      hrefSinBusqueda={aplicada.sinBusqueda}
+    />
   );
 
   // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Sólo desde lg
@@ -338,7 +361,7 @@ function HeaderVista({
           al subir, con el buscador y, en el catálogo, Filtros / Ordenar / total. */}
       {ocultaBarraAlSubir(pathname) ? null : <BarraAlSubir buscador={buscador} refHeader={refHeader} />}
       <Suspense fallback={null}>
-        <SincronizarBusqueda setBusqueda={setBusqueda} />
+        <SincronizarBusqueda setBusqueda={setBusqueda} setAplicada={setAplicada} />
       </Suspense>
     </div>
   );

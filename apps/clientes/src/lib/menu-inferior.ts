@@ -45,6 +45,16 @@ export function ocultaMenuInferior(pathname: string): boolean {
 }
 
 /**
+ * Rutas sin la barra que vuelve al subir: el checkout y el pago por enlace son un embudo (sin
+ * buscador que distraiga del pago). `null` = ruta todavía desconocida (shell): se muestra.
+ */
+export function ocultaBarraAlSubir(pathname: string | null): boolean {
+  if (pathname === null) return false;
+  const ruta = limpiar(pathname);
+  return bajo(ruta, "/checkout") || ruta.startsWith("/pagar/");
+}
+
+/**
  * Ítem marcado como página actual. Categorías vale para todo lo que es
  * recorrer el catálogo (catálogo, búsqueda, marcas, ofertas); Cuenta, para el
  * hub, Mi cuenta y el ingreso. Cualquier otra ruta, ninguno.

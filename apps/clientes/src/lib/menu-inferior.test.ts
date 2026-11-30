@@ -3,6 +3,7 @@ import {
   etiquetaCarrito,
   hrefCategoria,
   itemActivo,
+  ocultaBarraAlSubir,
   ocultaMenuInferior,
   textoContadorCarrito,
 } from "./menu-inferior";
@@ -69,5 +70,16 @@ describe("contador del carrito", () => {
     expect(textoContadorCarrito(150)).toBe("99+");
     expect(etiquetaCarrito(1)).toBe("Carrito, 1 unidad");
     expect(etiquetaCarrito(150)).toBe("Carrito, 150 unidades");
+  });
+});
+
+describe("ocultaBarraAlSubir", () => {
+  it("checkout y pago por enlace van sin barra; el resto (ficha incluida) la tiene", () => {
+    expect(ocultaBarraAlSubir("/checkout")).toBe(true);
+    expect(ocultaBarraAlSubir("/checkout?pedido=1")).toBe(true);
+    expect(ocultaBarraAlSubir("/pagar/abc")).toBe(true);
+    expect(ocultaBarraAlSubir("/producto/3")).toBe(false);
+    expect(ocultaBarraAlSubir("/catalogo")).toBe(false);
+    expect(ocultaBarraAlSubir(null)).toBe(false);
   });
 });

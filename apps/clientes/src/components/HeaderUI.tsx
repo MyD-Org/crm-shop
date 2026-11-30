@@ -28,6 +28,7 @@ import { altLogo, fuenteLogo, partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { ChipPreciosCliente } from "./ChipPreciosCliente";
 import { BarraAlSubir } from "./navegacion/BarraAlSubir";
+import { ocultaBarraAlSubir } from "@/lib/menu-inferior";
 
 function UserIcon() {
   return (
@@ -327,7 +328,7 @@ function HeaderVista({
       {pathname === "/" && categorias === null ? <div aria-hidden className={RESERVA_NAV} /> : null}
       {/* Debajo de lg, en lugar de la barra compacta del DS (que globals.css oculta ahí): aparece
           al subir, con el buscador y, en el catálogo, Filtros / Ordenar / total. */}
-      <BarraAlSubir buscador={buscador} refHeader={refHeader} />
+      {ocultaBarraAlSubir(pathname) ? null : <BarraAlSubir buscador={buscador} refHeader={refHeader} />}
       <Suspense fallback={null}>
         <SincronizarBusqueda setBusqueda={setBusqueda} />
       </Suspense>

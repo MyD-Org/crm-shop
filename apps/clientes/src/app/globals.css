@@ -128,11 +128,11 @@ html[data-chat-dock="abierto"] .site-header > header + div {
    sobre el chat). La safe-area de abajo ya la cubre el menú: el peek no la
    suma otra vez. `:root` delante para ganarle a las reglas del widget. */
 @media (width < 64rem) {
-  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile]))
+  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion]))
     .aichat-drawer.aichat-sheet.aichat-sheet-peek {
     bottom: calc(var(--alto-menu-inferior) + env(safe-area-inset-bottom, 0px));
   }
-  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile])) .aichat-peek {
+  :root body:has([data-menu-inferior]):not(:has([data-barra-compra], [data-sin-footer-mobile], [data-barra-edicion])) .aichat-peek {
     min-height: var(--aichat-peek-height, 64px);
     padding-bottom: 0.5rem;
   }
@@ -267,9 +267,12 @@ body:has([data-fondo-piedra]) .footer-global {
 /* Menú inferior del celular: no va donde la página ya tiene su barra de compra
    (ficha, carrito) ni en el checkout. Nunca dos barras fijas abajo. El
    componente ya no se pinta en esas rutas (`ocultaMenuInferior`, lib/menu-inferior.ts);
-   esto es el respaldo para cualquier página nueva que se marque. */
+   esto es el respaldo para cualquier página nueva que se marque. Tampoco va
+   mientras el admin tiene abierta la barra de edición (home, páginas de marca),
+   que también es fija abajo. */
 body:has([data-barra-compra]) [data-menu-inferior],
-body:has([data-sin-footer-mobile]) [data-menu-inferior] {
+body:has([data-sin-footer-mobile]) [data-menu-inferior],
+body:has([data-barra-edicion]) [data-menu-inferior] {
   display: none;
 }
 

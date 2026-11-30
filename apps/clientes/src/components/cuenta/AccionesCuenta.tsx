@@ -38,7 +38,11 @@ export function IngresoCuenta() {
   );
 }
 
-/** Cerrar sesión desde el hub: el mismo cierre que el menú del header (vacía el carrito local). */
+/**
+ * Cerrar sesión desde el hub: el mismo cierre que el menú del header y Mi
+ * cuenta (vacía el carrito local y la cookie del CRM) y, como ellos, vuelve al
+ * inicio.
+ */
 export function CerrarSesionCuenta() {
   const clerk = useClerk();
   return (
@@ -47,7 +51,7 @@ export function CerrarSesionCuenta() {
       onClick={() =>
         void cerrarSesion({
           vaciarCarrito: prepararCierreDeSesion,
-          signOut: () => clerk.signOut({ redirectUrl: HREF_CUENTA }),
+          signOut: () => clerk.signOut({ redirectUrl: "/" }),
         })
       }
       className="flex min-h-13 w-full items-center px-4 text-left text-[15px] font-semibold text-danger transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"

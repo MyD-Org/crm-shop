@@ -124,11 +124,17 @@ export function SearchAutocomplete({
   extra,
   query,
   setQuery,
+  aplicada = "",
+  hrefSinBusqueda = null,
 }: {
   busquedaIa?: boolean;
   extra?: ReactNode;
   query: string;
   setQuery: (texto: string) => void;
+  /** Búsqueda que filtra la página (la de la URL): el campo vuelve a ella al cerrarse sin buscar. */
+  aplicada?: string;
+  /** Catálogo sin la búsqueda aplicada (la × del campo); `null` sin búsqueda aplicada. */
+  hrefSinBusqueda?: string | null;
 }) {
   // Con carga visible: la barra de arriba corre y, si ya está en el catálogo, la grilla pasa a silueta
   // (la búsqueda tarda unos segundos; antes se cerraba el buscador y no pasaba nada a la vista).
@@ -227,14 +233,32 @@ export function SearchAutocomplete({
     };
   }, [debouncedQuery, open]);
 
+  // Cerrar SIN buscar (flecha, Escape, tocar afuera, perder el foco): lo escrito y no enviado se
+  // descarta y el campo vuelve a la búsqueda que filtra la página. Si no, quedaba el campo vacío (o con
+  // otro texto) y la búsqueda vieja aplicada, sin forma de saber qué filtraba. Sólo si ESTE buscador
+  // estaba abierto: el header monta dos y comparten el texto.
+  const abiertoRef = useRef(open);
+  const aplicadaRef = useRef(aplicada);
+  useEffect(() => {
+    abiertoRef.current = open;
+    aplicadaRef.current = aplicada;
+  }, [open, aplicada]);
+  const cerrarSinBuscar = useCallback(() => {
+    if (!abiertoRef.current) return;
+    abiertoRef.current = false;
+    setOpen(false);
+    setActiva(null);
+    setQuery(aplicadaRef.current);
+  }, [setQuery]);
+
   useEffect(() => {
     function onMouseDown(e: MouseEvent) {
       const t = e.target as Node;
-      if (!containerRef.current?.contains(t) && !overlayRef.current?.contains(t)) setOpen(false);
+      if (!containerRef.current?.contains(t) && !overlayRef.current?.contains(t)) cerrarSinBuscar();
     }
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
-  }, []);
+  }, [cerrarSinBuscar]);
 
   const submit = (texto = query) => {
     if (!texto.trim()) return;
@@ -345,8 +369,7 @@ export function SearchAutocomplete({
   }, [pantallaCompleta]);
 
   const cerrar = () => {
-    setOpen(false);
-    setActiva(null);
+    cerrarSinBuscar();
     overlayInputRef.current?.blur();
     inputRef.current?.blur();
   };
@@ -414,6 +437,22 @@ export function SearchAutocomplete({
           className="flex shrink-0 items-center px-2 text-muted transition-colors hover:text-text"
         >
           <CruzIcon />
+        </button>
+      ) : null}
+      {ref === inputRef && hrefSinBusqueda && aplicada && query === aplicada && !open ? (
+        // La búsqueda que se ve es la que filtra la página: la × la quita (con el resto de los filtros).
+        <button
+          type="button"
+          onClick={() => {
+            setQuery("");
+            navegar(hrefSinBusqueda);
+          }}
+          aria-label={`Quitar la búsqueda «${aplicada}»`}
+          className="flex shrink-0 items-center px-2 text-muted transition-colors hover:text-text"
+        >
+          <span className="flex size-6 items-center justify-center rounded-full bg-elevated">
+            <CruzIcon />
+          </span>
         </button>
       ) : null}
       {conCamara ? (
@@ -609,7 +648,7 @@ export function SearchAutocomplete({
       // por acá.
       onBlur={(e) => {
         if (pantallaCompleta) return;
-        if (!dentro(e.relatedTarget as Node | null)) setOpen(false);
+        if (!dentro(e.relatedTarget as Node | null)) cerrarSinBuscar();
       }}
       className="relative flex w-full max-w-2xl"
     >

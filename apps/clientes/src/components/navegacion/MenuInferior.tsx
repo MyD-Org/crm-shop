@@ -72,7 +72,8 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  * Diseño «isla flotante» (elegido el 30/11): una cápsula carbón (`primary`) separada de los bordes
  * y del pie, que flota sobre los productos. La sección activa se enciende en dorado sodio
  * (`--color-encendido`) con su nombre; las demás van sólo con el ícono en claro. 60 px de alto,
- * pastillas de 48 px (área táctil holgada).
+ * pastillas de 48 px (área táctil holgada). Un filo claro (`ring-on-primary/15`) la separa del
+ * footer, que es del mismo carbón, cuando flota sobre él al final de la página.
  *
  * Gesto: deslizar el dedo sobre la isla lleva el dorado de pastilla en pastilla (con su nombre) y
  * al soltar entra a esa sección; un toque sigue siendo un toque. La isla deja el eje vertical al
@@ -188,8 +189,10 @@ export function MenuInferior() {
     <div data-menu-inferior className="lg:hidden">
       {/* Reserva el lugar de la isla (5,25rem = --alto-menu-inferior de globals.css) al final de la
           página: sin esto tapaba el final del footer. Alto literal y no la variable: si el CSS global
-          llegara sin ella, el menú no se achica. */}
-      <div aria-hidden className="h-[calc(5.25rem+env(safe-area-inset-bottom))]" />
+          llegara sin ella, el menú no se achica. Va del color del footer (siempre está justo antes:
+          las páginas sin footer en el celular tampoco tienen menú), así el footer sigue hasta el
+          borde de la pantalla y la isla flota sobre él, sin una franja clara abajo. */}
+      <div aria-hidden className="h-[calc(5.25rem+env(safe-area-inset-bottom))] bg-primary" />
 
       {/* Isla flotante: cápsula carbón separada de los bordes, sobre el contenido. */}
       <nav
@@ -217,7 +220,7 @@ export function MenuInferior() {
         <ul
           ref={listaRef}
           {...gesto}
-          className="flex h-15 touch-pan-y gap-1 rounded-full bg-primary p-1.5 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none]"
+          className="flex h-15 touch-pan-y gap-1 rounded-full bg-primary p-1.5 ring-1 ring-on-primary/15 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none]"
         >
           {items.map((it) => item(it.id === "carrito" ? { ...it, ariaLabel: etiquetaCarrito(unidades) } : it))}
         </ul>

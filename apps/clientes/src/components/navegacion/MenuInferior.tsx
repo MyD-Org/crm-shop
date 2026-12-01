@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
@@ -8,6 +8,7 @@ import { useHidratado } from "@/lib/hidratado";
 import { useVolverArribaPedido } from "@/lib/volver-arriba";
 import { TEXTOS_INFINITO } from "@/lib/catalogo-infinito";
 import { indiceBajoDedo } from "@/lib/gestos";
+import { alFinal, decidirIsla, estadoInicialIsla, type EstadoIsla } from "@/lib/isla-minimizada";
 import { useGesto, vibrarApenas } from "@/lib/use-gesto";
 import {
   CRECE_ENCENDIDA,
@@ -85,6 +86,12 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  * el ícono elegido hace un rebote mínimo y el contador del carrito hace «pop» al cambiar. Al tocar,
  * el dorado sale enseguida (no espera a la navegación). Con «reducir movimiento», todo quieto.
  *
+ * Minimizada (como la barra de pestañas de iOS 26): al bajar la página la isla se contrae con el
+ * resorte a una cápsula chica con la sección actual y el carrito, y «Volver arriba» baja a su
+ * misma línea. Vuelve al subir un poco, al tocar la sección o al llegar al final de la página
+ * (`lib/isla-minimizada.ts`). Debajo, un desvanecido con desenfoque hace que los productos pasen
+ * por detrás en vez de cortarse contra la isla (fuera al final de la página, donde está el footer).
+ *
  * Gesto: deslizar el dedo sobre la isla lleva el dorado pegado al dedo (un poco levantado, con
  * resistencia en los extremos) y al soltar se asienta en la pastilla más cercana y entra a esa
  * sección; un toque sigue siendo un toque. La isla deja el eje vertical al
@@ -96,6 +103,16 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  * el footer y el contenido no queden tapados, y la barra minimizada del chat se apoya encima
  * (regla de `[data-menu-inferior]` en globals.css).
  */
+/** Algo tiene el scroll tomado (diálogo o hoja del DS, buscador a pantalla completa, chat): la isla no cambia. */
+function scrollTomado(): boolean {
+  if (document.body.hasAttribute("data-scroll-locked")) return true;
+  if (document.documentElement.style.overflow === "hidden" || document.body.style.overflow === "hidden") return true;
+  return document.querySelector('[aria-modal="true"]') !== null;
+}
+
+/** Medidas de la isla minimizada: 48 px de alto, pastillas de 48 × 36 px. */
+const PASTILLA_MINI = 48;
+
 export function MenuInferior() {
   const pathname = usePathname();
   const router = useRouter();
@@ -110,6 +127,43 @@ export function MenuInferior() {
   if (rutaPrevia !== pathname) {
     setRutaPrevia(pathname);
     setApuntada(null);
+  }
+
+  // Isla minimizada al bajar (y si la página está en su final, para el desvanecido de abajo).
+  const [minimizada, setMinimizada] = useState(false);
+  const [enElFinal, setEnElFinal] = useState(false);
+  const estadoIsla = useRef<EstadoIsla | null>(null);
+  if (rutaPrevia !== pathname && minimizada) setMinimizada(false);
+
+  useEffect(() => {
+    // Página nueva: arranca abierta, con el ancla en la posición actual.
+    estadoIsla.current = estadoInicialIsla(window.scrollY);
+    let cuadro = 0;
+    // Una lectura por cuadro; React no vuelve a pintar si el valor no cambió.
+    const leer = () => {
+      cuadro = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const y = window.scrollY;
+      const siguiente = decidirIsla(estadoIsla.current ?? estadoInicialIsla(y), { y, max, bloqueada: scrollTomado() });
+      estadoIsla.current = siguiente;
+      setMinimizada(siguiente.minimizada);
+      setEnElFinal(alFinal(y, max));
+    };
+    const alScroll = () => {
+      if (!cuadro) cuadro = requestAnimationFrame(leer);
+    };
+    window.addEventListener("scroll", alScroll, { passive: true });
+    alScroll();
+    return () => {
+      window.removeEventListener("scroll", alScroll);
+      if (cuadro) cancelAnimationFrame(cuadro);
+    };
+  }, [pathname]);
+
+  /** Tocar la isla minimizada la abre; desde ahí hay que volver a bajar 24 px para minimizarla. */
+  function abrirIsla() {
+    estadoIsla.current = estadoInicialIsla(window.scrollY);
+    setMinimizada(false);
   }
 
   // Mientras el dedo arrastra: dónde está (px desde el borde de la isla) y el ancho de la isla.
@@ -190,17 +244,26 @@ export function MenuInferior() {
   // El dorado: una sola pastilla debajo de los íconos. Quieto, se ubica con `calc` sobre el ancho
   // útil de la isla (6 px de relleno a cada lado y 4 px entre pastillas) y viaja con resorte; bajo
   // el dedo va en px, sin transición en `left` (lo mueve el dedo) y apenas levantado.
+  // Minimizada quedan la sección encendida y el carrito (en su orden); las demás se pliegan.
   const RELLENO = 6;
   const HUECO = 4;
-  const huecos = RELLENO * 2 + HUECO * (items.length - 1);
+  const huecos = RELLENO * 2 + HUECO * items.length;
+  const quedan = items
+    .map((it, i) => ({ id: it.id, i }))
+    .filter(({ id, i }) => id === "carrito" || i === iEncendido)
+    .map(({ i }) => i);
+  const anchoMini = RELLENO * 2 + quedan.length * (PASTILLA_MINI + HUECO);
   let dorado: { left: string; width: string } | null = null;
-  if (dedo) {
+  if (minimizada) {
+    const k = quedan.indexOf(iEncendido);
+    if (k >= 0) dorado = { left: `${RELLENO + HUECO / 2 + k * (PASTILLA_MINI + HUECO)}px`, width: `${PASTILLA_MINI}px` };
+  } else if (dedo) {
     const ancho = ((dedo.ancho - huecos) * CRECE_ENCENDIDA) / (items.length - 1 + CRECE_ENCENDIDA);
-    dorado = { left: `${izquierdaBajoDedo(dedo.x, dedo.ancho, ancho, RELLENO)}px`, width: `${ancho}px` };
+    dorado = { left: `${izquierdaBajoDedo(dedo.x, dedo.ancho, ancho, RELLENO + HUECO / 2)}px`, width: `${ancho}px` };
   } else if (iEncendido >= 0) {
     const { inicio, ancho } = geometria[iEncendido];
     dorado = {
-      left: `calc(${RELLENO}px + (100% - ${huecos}px) * ${inicio} + ${HUECO * iEncendido}px)`,
+      left: `calc(${RELLENO + HUECO / 2}px + (100% - ${huecos}px) * ${inicio} + ${HUECO * iEncendido}px)`,
       width: `calc((100% - ${huecos}px) * ${ancho})`,
     };
   }
@@ -212,6 +275,8 @@ export function MenuInferior() {
   const item = ({ id, href, label, ariaLabel }: (typeof items)[number], i: number) => {
     // `encendido` es lo que se ve (sigue al dedo); `aria-current` sigue siendo la página real.
     const esActivo = encendido === id;
+    const plegado = minimizada && !quedan.includes(i);
+    const conNombre = esActivo && !minimizada;
     const badge =
       id === "carrito" && contador ? (
         <span
@@ -228,8 +293,14 @@ export function MenuInferior() {
       <li
         key={id}
         data-item=""
-        style={{ flexGrow: esActivo ? CRECE_ENCENDIDA : 1 }}
-        className="relative flex h-full min-w-0 basis-0 motion-safe:transition-[flex-grow] motion-safe:duration-[600ms] motion-safe:ease-resorte"
+        // Plegado: sin ancho, sin margen y transparente (fuera del orden del teclado con `inert`).
+        inert={plegado || undefined}
+        style={
+          minimizada
+            ? { flexGrow: 0, flexBasis: plegado ? 0 : PASTILLA_MINI, marginInline: plegado ? 0 : HUECO / 2, opacity: plegado ? 0 : 1 }
+            : { flexGrow: esActivo ? CRECE_ENCENDIDA : 1, flexBasis: 0, marginInline: HUECO / 2 }
+        }
+        className="relative flex h-full min-w-0 shrink-0 motion-safe:transition-[flex-grow,flex-basis,margin,opacity] motion-safe:duration-[600ms] motion-safe:ease-resorte"
       >
         <Link
           href={href}
@@ -238,6 +309,12 @@ export function MenuInferior() {
           onClick={(e) => {
             // Un toque enciende enseguida (el dorado sale ya, sin esperar a la página).
             if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            // Minimizada, tocar la sección la abre (el carrito sí lleva al carrito).
+            if (minimizada && id !== "carrito") {
+              e.preventDefault();
+              abrirIsla();
+              return;
+            }
             setUso(true);
             setApuntada(i);
           }}
@@ -256,14 +333,14 @@ export function MenuInferior() {
               texto que entra con retraso; al apagarse se va en 100 ms mientras la columna se cierra. */}
           <span
             className={`grid motion-safe:transition-[grid-template-columns] motion-safe:duration-[600ms] motion-safe:ease-resorte ${
-              esActivo ? "grid-cols-[1fr]" : "grid-cols-[0fr]"
+              conNombre ? "grid-cols-[1fr]" : "grid-cols-[0fr]"
             }`}
           >
             <span className="min-w-0 overflow-hidden">
               <span
                 aria-hidden
                 className={`block whitespace-nowrap pl-2 ${
-                  esActivo ? "motion-safe:animate-nombre-entra" : "opacity-0 motion-safe:transition-opacity motion-safe:duration-100"
+                  conNombre ? "motion-safe:animate-nombre-entra" : "opacity-0 motion-safe:transition-opacity motion-safe:duration-100"
                 }`}
               >
                 {label}
@@ -284,6 +361,15 @@ export function MenuInferior() {
           borde de la pantalla y la isla flota sobre él, sin una franja clara abajo. */}
       <div aria-hidden className="h-[calc(5.25rem+env(safe-area-inset-bottom))] bg-primary" />
 
+      {/* Borde de abajo como iOS 26: lo que pasa por detrás de la isla se desenfoca y se desvanece en
+          vez de cortarse. Al final de la página no va (ahí está el footer, oscuro). */}
+      <div
+        aria-hidden
+        className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(6.5rem+env(safe-area-inset-bottom))] bg-linear-to-t from-bg/80 to-transparent backdrop-blur-[3px] [mask-image:linear-gradient(to_top,#000_45%,transparent)] motion-safe:transition-opacity motion-safe:duration-300 ${
+          enElFinal ? "opacity-0" : "opacity-100"
+        }`}
+      />
+
       {/* Isla flotante: cápsula carbón separada de los bordes, sobre el contenido. */}
       <nav
         aria-label="Menú principal"
@@ -300,7 +386,9 @@ export function MenuInferior() {
               const reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
               window.scrollTo({ top: 0, behavior: reducir ? "auto" : "smooth" });
             }}
-            className="absolute right-1 bottom-full mb-3 flex size-11 items-center justify-center rounded-full border border-border bg-bg/95 text-text shadow-2 backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            // Con la isla minimizada baja a su misma línea (centrado en sus 48 px), como el
+            // reproductor de Música junto a la barra de pestañas de iOS 26.
+            className={`absolute right-1 ${minimizada ? "bottom-0.5 mb-0" : "bottom-full mb-3"} flex size-11 items-center justify-center rounded-full border border-border bg-bg/95 text-text shadow-2 backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-[bottom,margin,scale] motion-safe:duration-[600ms] motion-safe:ease-resorte`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M12 19V5M6 11l6-6 6 6" />
@@ -309,8 +397,9 @@ export function MenuInferior() {
         ) : null}
         <ul
           ref={listaRef}
-          {...gesto}
-          className="relative flex h-15 touch-pan-y gap-1 rounded-full bg-primary p-1.5 ring-1 ring-on-primary/15 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none]"
+          {...(minimizada ? {} : gesto)}
+          style={{ width: minimizada ? anchoMini : "100%", height: minimizada ? PASTILLA_MINI : 60 }}
+          className="relative flex touch-pan-y rounded-full bg-primary p-1.5 ring-1 ring-on-primary/15 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none] motion-safe:transition-[width,height] motion-safe:duration-[600ms] motion-safe:ease-resorte"
         >
           {dorado ? (
             <li

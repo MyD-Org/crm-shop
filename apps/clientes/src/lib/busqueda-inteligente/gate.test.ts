@@ -18,7 +18,7 @@ describe("pareceCodigo", () => {
       },
     );
 
-    it.each(["DL-18W", "TM-2x16", "XQ-4471B", "C479056476B7", "NXB-125", "c16", "100", "7791234567890", "4471b", "220/12", "2x20", "60x60", "4x16a"])(
+    it.each(["DL-18W", "TM-2x16", "XQ-4471B", "C479056476B7", "NXB-125", "c16", "100", "7791234567890", "4471b", "220/12", "2x20", "4x16a"])(
       "%s sigue siendo código",
       (q) => {
         expect(pareceCodigo(q)).toBe(true);
@@ -29,8 +29,12 @@ describe("pareceCodigo", () => {
       expect(pareceCodigo(q)).toBe(true);
     });
 
-    it("NxM sin contexto ('2x20', '60x60') no es medida: el parser no la emite, así que sigue siendo código", () => {
-      for (const q of ["2x20", "60x60", "4x16a"]) expect(pareceCodigo(q), q).toBe(true);
+    it("el formato del panel de cielorraso solo ('60x60', '600x600', '595x595') es una medida", () => {
+      for (const q of ["60x60", "600x600", "595x595", "600x600mm", "60x60cm"]) expect(pareceCodigo(q), q).toBe(false);
+    });
+
+    it("NxM sin contexto ('2x20', '40x40') no es medida: el parser no la emite, así que sigue siendo código", () => {
+      for (const q of ["2x20", "40x40", "4x16a"]) expect(pareceCodigo(q), q).toBe(true);
     });
 
     it("un número de 3 o más cifras sin unidad es código aunque sea un valor posible", () => {

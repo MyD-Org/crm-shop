@@ -291,7 +291,7 @@ export async function calcularMedidas(plan: PlanBusqueda, consultaCruda: string,
     const id = idDeMedida({ clave: m.clave, op: m.op, valor: m.valor, min: m.min, max: m.max });
     if (!id) continue;
     registrar(id);
-    // medidas_mm: el valor y cada lectura alternativa (cm o mm) ordenan, nunca filtran.
+    // medidas_mm: el valor y cada lectura alternativa (cm o mm, 600 o 595 en un panel LED) ordenan, nunca filtran.
     for (const alternativa of m.alternativas ?? []) {
       const idAlt = idDeMedida({ clave: m.clave, op: "eq", valor: alternativa });
       if (idAlt) {

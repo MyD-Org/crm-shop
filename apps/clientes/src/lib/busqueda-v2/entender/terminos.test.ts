@@ -138,6 +138,28 @@ describe("frases que resuelven un sustantivo ambiguo", () => {
     expect(peso("campana industrial", "industrial")).toBe(PESO_CONTEXTO);
   });
 
+  it("base de carga: busca cargadores y la frase entera, no «base» ni «carga» sueltas", () => {
+    for (const q of ["base de carga", "bases de carga", "base de carga 20v"]) {
+      expect(peso(q, "cargador")).toBe(PESO_EXPANSION);
+      expect(peso(q, "base de carga")).toBe(PESO_EXPANSION);
+      expect(peso(q, "base") ?? peso(q, "bases")).toBe(PESO_CONTEXTO);
+      expect(peso(q, "carga")).toBe(PESO_CONTEXTO);
+    }
+    expect(peso("cargador", "cargador")).toBe(1);
+    expect(peso("cargadores", "base de carga")).toBe(PESO_EXPANSION);
+    expect(peso("descargador", "base de carga")).toBeUndefined();
+    expect(peso("base cargador", "base")).toBe(PESO_CONTEXTO);
+    expect(peso("base cargador", "cargador")).toBe(1);
+    expect(peso("base fusible", "base")).toBe(1);
+    expect(peso("base fusible", "cargador")).toBeUndefined();
+    expect(peso("velador con base de carga", "velador")).toBe(1);
+  });
+
+  it("el formato de panel solo es un único término, con o sin espacios", () => {
+    for (const q of ["600x600", "600 x 600", "600 x 600 mm"]) expect(terminosDe(q)).toEqual([{ texto: "600x600", peso: PESO_MEDIDA }]);
+    expect(terminosDe("60 x 60")).toEqual([{ texto: "60x60", peso: PESO_MEDIDA }]);
+  });
+
   it("luz de galpón: el galpón sigue siendo lugar pero suma galponeras", () => {
     for (const q of ["luz de galpon", "luces para el galpon", "iluminacion para galpones"]) {
       expect(peso(q, "galponera")).toBe(PESO_EXPANSION);

@@ -34,7 +34,15 @@
  *   240 W;
  * - con stock +200: un escalón por encima de todo lo textual (los sin stock se muestran, pero después) y por
  *   debajo de la medida discreta: el que cumple la medida pedida va antes aunque no tenga stock, y entre los que
- *   la cumplen (o entre los sin dato) primero los que tienen. Con el filtro "Solo con stock" todos lo suman.
+ *   la cumplen (o entre los sin dato) primero los que tienen. Con el filtro "Solo con stock" todos lo suman;
+ * - consulta que empieza pidiendo un accesorio que otros productos traen incluido ("cargador de batería"): el que
+ *   ES el accesorio +300, un escalón por encima del stock. Primero los cargadores con stock, después los
+ *   cargadores sin stock y al final las herramientas que "incluyen cargador";
+ * - panel LED con medida ("panel 60x60"): el que la cumple (en cualquiera de sus lecturas: 600x600 o 595x595)
+ *   +300, una sola vez: el tamaño decide la compra, así que va antes que un panel de otro tamaño con stock. No
+ *   resta nada a los demás (muchos no tienen el dato). Dentro de esos, +250 al que cumple la medida tal cual se la
+ *   escribió: todos los 600x600 y después los 595x595 (o al revés si se pide 595). Igual con la medida sola ("600x600") y con "panel para
+ *   oficina" (el de 60x60).
  *
  * Los empates los desempata catalog.ts (`ordenDe`): más stock primero, después
  * el nombre.
@@ -43,7 +51,8 @@ import { sql, type SQL } from "drizzle-orm";
 import { normalizarConsulta } from "../busqueda-inteligente/normalizar";
 import { raizPlural } from "../catalogo-busqueda";
 import { PESO_ORDEN_ESTRICTO, esMedidaDiscreta } from "../catalogo-atributos-medida";
-import { expansiones } from "./entender/sinonimos";
+import { formatoPanelSuelto, medidasDeConsulta, pidePanelLed } from "./entender/medidas";
+import { ACCESORIO_EN_NOMBRE, expansiones, pideAccesorioIncluido } from "./entender/sinonimos";
 import { patronFrase, patronInicio, patronTermino, type CriterioPlan, type PiezasBusqueda } from "./piezas";
 
 export const PUNTOS = {
@@ -59,6 +68,12 @@ export const PUNTOS = {
   atributo: 3,
   /** Escalón del stock: mayor que la suma de las partes textuales, menor que la medida discreta. */
   stock: 200,
+  /** Escalón de lo que ES el accesorio pedido, no lo que lo trae incluido: mayor que el stock más lo textual. */
+  accesorio: 300,
+  /** Escalón de la medida pedida en un panel LED: mayor que el stock más lo textual. */
+  medidaPanel: 300,
+  /** Lo que cumple EXACTAMENTE la medida escrita, antes que la otra lectura del mismo panel: mayor que el stock. */
+  medidaPanelExacta: 250,
   /** Lo industrial o de alta potencia en una consulta de la casa (se resta). */
   industrialEnCasa: 2,
   /** Escalón del orden estricto de las medidas discretas: mayor que toda la suma de las demás partes, con holgura. */
@@ -133,6 +148,9 @@ export function puntajeBusqueda(plan: CriterioPlan, p: PiezasBusqueda, opciones:
   }
   const consulta = normalizarConsulta(plan.consulta);
   if (consulta) partes.push(si(sql`${p.codigo} = ${consulta}`, n(PUNTOS.codigoExacto)));
+  if (consulta && pideAccesorioIncluido(consulta)) {
+    partes.push(si(sql`${p.nombre} ~ ${ACCESORIO_EN_NOMBRE}`, n(PUNTOS.accesorio)));
+  }
   const originales = plan.blandos.terminos.filter((t) => t.peso >= 1).map((t) => t.texto);
   const grupos = gruposDeOriginales(originales, plan.blandos.terminos);
   if (originales.length) {
@@ -160,6 +178,20 @@ export function puntajeBusqueda(plan: CriterioPlan, p: PiezasBusqueda, opciones:
       const contradice = p.contradiceAtributo(a.id);
       if (contradice) partes.push(sql`(case when ${contradice} then -${n(PUNTOS.contradiceMedida)} when ${cumple} then ${n(PUNTOS.medidaDiscreta)} else 0 end)`);
     }
+  }
+  const suelto = formatoPanelSuelto(plan.consulta) !== null;
+  if (suelto || (consulta && pidePanelLed(consulta))) {
+    const cumplen = plan.blandos.atributos
+      .filter((a) => a.id.startsWith("medidas_mm:"))
+      .map((a) => p.cumpleAtributo(a.id))
+      .filter((c): c is SQL => c !== undefined);
+    // Con la medida sola ("600x600") también la cumplen gabinetes y tapas: primero los paneles.
+    const esPanel = suelto ? sql` and ${p.nombre} ~ ${patronTermino("panel")}` : sql``;
+    if (cumplen.length) partes.push(si(sql`(${sql.join(cumplen, sql` or `)})${esPanel}`, n(PUNTOS.medidaPanel)));
+    // Primero la medida que se escribió ("600x600"), después la otra lectura del mismo panel ("595x595"), y al revés.
+    const principal = medidasDeConsulta(plan.consulta).find((m) => m.clave === "medidas_mm" && typeof m.valor === "string")?.valor;
+    const cumplePrincipal = principal ? p.cumpleAtributo(`medidas_mm:${principal}`) : undefined;
+    if (cumplePrincipal) partes.push(si(sql`${cumplePrincipal}${esPanel}`, n(PUNTOS.medidaPanelExacta)));
   }
   if (esConsultaDeCasa(plan.consulta)) {
     const potente = p.potencia ? sql` or coalesce(${p.potencia}, 0) > ${n(POTENCIA_NO_DOMESTICA_W)}` : sql``;

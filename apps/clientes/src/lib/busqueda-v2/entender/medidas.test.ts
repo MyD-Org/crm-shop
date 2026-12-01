@@ -132,15 +132,43 @@ describe("R1.3 NxM por contexto", () => {
   });
 
   it("panel: centímetros con alternativa, o literal según la unidad explícita", () => {
-    expect(medidasDeConsulta("panel 60x60")[0]).toMatchObject({ valor: "600x600", alternativas: ["60x60"], confianza: "media" });
+    expect(medidasDeConsulta("panel 60x60")[0]).toMatchObject({ valor: "600x600", alternativas: ["60x60", "595x595"], confianza: "media" });
     expect(medidasDeConsulta("panel 60x60cm")[0]).toMatchObject({ valor: "600x600", confianza: "media" });
-    expect(medidasDeConsulta("panel 60x60cm")[0].alternativas).toBeUndefined();
+    expect(medidasDeConsulta("panel 60x60cm")[0].alternativas).toEqual(["595x595"]);
     expect(leer("panel 60x60mm")).toEqual([eq("medidas_mm", "60x60", "media")]);
     expect(leer("gabinete 30x40x20")[0]).toMatchObject({ valor: "300x400x200" });
   });
 
+  it("panel LED: el módulo del cielorraso y la medida real (5 mm menos por lado) son el mismo formato", () => {
+    const alt = (q: string) => medidasDeConsulta(q)[0]?.alternativas;
+    expect(alt("panel led 600x600")).toEqual(["595x595"]);
+    expect(alt("paneles 595x595mm")).toEqual(["600x600"]);
+    expect(alt("panel 60 x 60")).toContain("595x595");
+    expect(alt("panel 120x30cm")).toEqual(["1195x295"]);
+    expect(alt("panel 295x1195")).toEqual(["300x1200"]);
+    for (const q of ["gabinete 600x600", "caja 600x600", "panel solar 600x600", "panel 400x400"]) expect(alt(q), q).toBeUndefined();
+  });
+
+  it("el formato del panel de cielorraso solo, con o sin espacios, se lee igual que con «panel»", () => {
+    for (const q of ["600x600", "600 x 600", "600X600", "600×600", "600 x 600 mm"]) {
+      expect(medidasDeConsulta(q)[0], q).toMatchObject({ valor: "600x600", alternativas: ["595x595"] });
+    }
+    for (const q of ["595x595", "595 x 595"]) expect(medidasDeConsulta(q)[0], q).toMatchObject({ valor: "595x595", alternativas: ["600x600"] });
+    for (const q of ["60x60", "60 x 60"]) expect(medidasDeConsulta(q)[0], q).toMatchObject({ valor: "600x600", alternativas: ["60x60", "595x595"] });
+  });
+
+  it("panel para (o de) oficina: el de 60x60, salvo otra medida, forma o montaje", () => {
+    for (const q of ["panel para oficina", "panel de oficina", "paneles led para oficinas", "Panel oficina 48w"]) {
+      expect(medidasDeConsulta(q).find((x) => x.clave === "medidas_mm"), q).toMatchObject({ valor: "600x600", alternativas: ["595x595"], confianza: "media" });
+    }
+    for (const q of ["panel redondo para oficina", "panel plafon para oficina", "lampara para oficina", "panel solar para oficina", "panel para cocina"]) {
+      expect(medidasDeConsulta(q).some((x) => x.clave === "medidas_mm"), q).toBe(false);
+    }
+    expect(medidasDeConsulta("panel 120x30 para oficina").map((x) => x.valor)).not.toContain("600x600");
+  });
+
   it("sin contexto no se interpreta", () => {
-    for (const q of ["2x20", "60x60", "2 x 20", "led 2x20"]) expect(leer(q), q).toEqual([]);
+    for (const q of ["2x20", "40x40", "2 x 20", "led 2x20", "led 60x60", "rack 600x600", "60x60mm", "600x595"]) expect(leer(q), q).toEqual([]);
   });
 
   it("número suelto: protección media, lámpara baja, resto nada", () => {
@@ -334,7 +362,7 @@ describe("esTokenMedida (lo decide el parser: forma + rango; NxM sin contexto no
     expect(esTokenMedida(t)).toBe(true);
   });
 
-  it.each(["DL-18W", "TM-2x16", "XQ-4471B", "C479056476B7", "NXB-125", "c16", "100", "7791234567890", "12000k", "ip70", "9999999w", "4471b", "2x20", "60x60", "4x16a", "220/12", "", "  ", "termica", "9w/m", "lampara 9w"])("%s sigue siendo código o texto", (t) => {
+  it.each(["DL-18W", "TM-2x16", "XQ-4471B", "C479056476B7", "NXB-125", "c16", "100", "7791234567890", "12000k", "ip70", "9999999w", "4471b", "2x20", "40x40", "4x16a", "220/12", "", "  ", "termica", "9w/m", "lampara 9w"])("%s sigue siendo código o texto", (t) => {
     expect(esTokenMedida(t)).toBe(false);
   });
 

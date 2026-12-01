@@ -50,7 +50,7 @@ export interface Medida {
   /** Trozos de la consulta (ya normalizados) de los que salió la medida. */
   tokens: string[];
   texto: string;
-  /** Otras lecturas posibles del mismo valor (medidas_mm: centímetros o milímetros). */
+  /** Otras lecturas posibles del mismo valor (medidas_mm: centímetros o milímetros, y la medida real de un panel LED). */
   alternativas?: string[];
 }
 
@@ -126,10 +126,62 @@ const RE_CTX_SENSIBILIDAD = /(?<![a-z0-9])(?:diferencial|disyuntor|rcd|dif|sensi
 /** Telecom / datos: "4P" son pares y "CAT 6A" no son amperes. */
 const RE_CTX_TELECOM = /(?<![a-z0-9])(?:utp|ftp|sftp|rj ?\d+|cat ?[5-8]|coaxil|hdmi|usb)(?![a-z0-9])/;
 
+/**
+ * ¿Pide un panel LED (de cielorraso)? No un gabinete, una caja o un panel solar, donde 600 y 595 mm son
+ * productos distintos. `texto`: en minúsculas y sin tildes.
+ */
+export function pidePanelLed(texto: string): boolean {
+  return /(?<![a-z0-9])panel(?:es)?(?![a-z0-9])/.test(texto) && !/(?<![a-z0-9])(?:solar|gabinete|caja|bandeja|tablero|rack)(?:es|s)?(?![a-z0-9])/.test(texto);
+}
+
+/**
+ * El panel LED se nombra por el módulo del cielorraso y el fabricante publica el módulo o la medida real, que
+ * es 5 mm menor por lado: «60x60» es 600x600 o 595x595; «120x30», 1200x300 o 1195x295. Vale en los dos sentidos.
+ */
+const FORMATOS_PANEL: readonly (readonly [string, string])[] = [
+  ["600x600", "595x595"],
+  ["1200x300", "1195x295"],
+  ["300x1200", "295x1195"],
+];
+const equivalenteDePanel = (valor: string): string | undefined => {
+  const par = FORMATOS_PANEL.find((p) => p.includes(valor));
+  return par && (par[0] === valor ? par[1] : par[0]);
+};
+
+/**
+ * La consulta ENTERA es el formato clásico del panel LED de cielorraso ("60x60", "600 x 600", "595x595 mm",
+ * "60 x 60 cm"): se busca como medida aunque no diga «panel», y no como código. Devuelve lo escrito sin
+ * espacios ni unidad ("600x600"), o `null`. Es el único `NxM` que se interpreta sin contexto.
+ */
+export function formatoPanelSuelto(consulta: string): string | null {
+  const g = /^(?:(60) ?x ?60(?: ?cm)?|(600|595) ?x ?\2(?: ?mm)?)$/.exec(preparar(consulta));
+  const lado = g && (g[1] ?? g[2]);
+  return lado ? `${lado}x${lado}` : null;
+}
+
+/**
+ * «Panel para oficina» es el panel de cielorraso de 60x60, salvo que se pida otra forma o montaje (redondo,
+ * plafón, de aplicar).
+ */
+const RE_OFICINA = /(?<![a-z0-9])oficinas?(?![a-z0-9])/;
+const RE_OTRO_PANEL = /(?<![a-z0-9])(?:redond[oa]s?|circular(?:es)?|plafon(?:es)?|mini|aplicar)(?![a-z0-9])/;
+function leerPanelDeOficina(est: Estado, t: string): void {
+  if (!est.ctx.panelLed || est.explicitas.has("medidas_mm") || RE_NXM_ALGUNO.test(t)) return;
+  const oficina = RE_OFICINA.exec(t);
+  if (!oficina || RE_OTRO_PANEL.test(t)) return;
+  agregar(est, {
+    clave: "medidas_mm", op: "eq", valor: "600x600", confianza: "media", origen: "contexto",
+    pos: oficina.index, tokens: [oficina[0]], alternativas: ["595x595"],
+  });
+}
+/** Alguna medida AxB escrita, aunque el parser no la haya podido leer ("30x120"): no se adivina otra. */
+const RE_NXM_ALGUNO = /\d ?x ?\d/;
+
 interface Contextos {
   proteccion: boolean;
   cable: boolean;
   panel: boolean;
+  panelLed: boolean;
   luminaria: boolean;
   sensibilidad: boolean;
   telecom: boolean;
@@ -460,6 +512,8 @@ function leerNxM(est: Estado): void {
     else return;
     const enLimite = valor.split("x").every((d) => Number(d) >= DIMENSION_MM[0] && Number(d) <= DIMENSION_MM[1]);
     if (!enLimite) return;
+    const equivalente = ctx.panelLed ? equivalenteDePanel(valor) : undefined;
+    if (equivalente) alternativas = [...(alternativas ?? []), equivalente];
     est.explicitas.add("medidas_mm");
     agregar(est, { clave: "medidas_mm", op: "eq", valor, confianza: "media", origen: "nxm-panel", pos, tokens, alternativas });
   });
@@ -546,12 +600,14 @@ export function medidasDeConsulta(consultaCruda: string): Medida[] {
   try {
     const t = preparar(consultaCruda);
     if (!t) return [];
+    const suelto = formatoPanelSuelto(t) !== null;
     const est: Estado = {
       resto: t,
       ctx: {
         proteccion: RE_CTX_PROTECCION.test(t),
         cable: RE_CTX_CABLE.test(t),
-        panel: RE_CTX_PANEL.test(t),
+        panel: suelto || RE_CTX_PANEL.test(t),
+        panelLed: suelto || pidePanelLed(t),
         luminaria: RE_CTX_LUMINARIA.test(t),
         sensibilidad: RE_CTX_SENSIBILIDAD.test(t),
         telecom: RE_CTX_TELECOM.test(t),
@@ -565,6 +621,7 @@ export function medidasDeConsulta(consultaCruda: string): Medida[] {
     leerRangos(est);
     leerUnidades(est);
     leerNxM(est);
+    leerPanelDeOficina(est, t);
     leerPolos(est);
     leerCorrienteYLargo(est);
     leerSueltos(est);
@@ -582,9 +639,10 @@ export function medidasDeConsulta(consultaCruda: string): Medida[] {
 
 /**
  * ¿Este token suelto ES una medida y no un código de producto? ("20a", "ip65", "e27", "9w").
- * Lo decide el parser (forma + rango): "12000k", "ip70" y "9999999w" siguen siendo código. "2x20" y
- * "60x60" también: sin contexto ("termica", "panel") el parser no emite medida, así que una palabra
- * sola de ese estilo queda como código. Lo que tiene guion, barra o un prefijo de letras ("DL-18W",
+ * Lo decide el parser (forma + rango): "12000k", "ip70" y "9999999w" siguen siendo código. "2x20"
+ * también: sin contexto ("termica", "panel") el parser no emite medida, así que una palabra sola de ese
+ * estilo queda como código. La excepción es el formato del panel de cielorraso ("60x60", "600x600",
+ * "595x595"; ver `formatoPanelSuelto`). Lo que tiene guion, barra o un prefijo de letras ("DL-18W",
  * "TM-2x16", "XQ-4471B", "c16") nunca es medida.
  *
  * Lo usa `pareceCodigo` (gate.ts): un token que es medida deja de contar como código.

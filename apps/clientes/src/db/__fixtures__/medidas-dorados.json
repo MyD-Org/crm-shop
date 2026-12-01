@@ -403,7 +403,8 @@
           "valor": "600x600",
           "confianza": "media",
           "alternativas": [
-            "60x60"
+            "60x60",
+            "595x595"
           ]
         }
       ],
@@ -660,8 +661,20 @@
     {
       "id": "G35",
       "consulta": "60x60",
-      "esperado": [],
-      "paridad": true
+      "esperado": [
+        {
+          "clave": "medidas_mm",
+          "op": "eq",
+          "valor": "600x600",
+          "confianza": "media",
+          "alternativas": [
+            "60x60",
+            "595x595"
+          ]
+        }
+      ],
+      "paridad": false,
+      "nota": "El formato del panel de cielorraso (60x60, 600x600, 595x595) es el unico NxM que el Shop lee sin contexto. El admin no lo lee."
     },
     {
       "id": "G36",
@@ -955,11 +968,14 @@
           "clave": "medidas_mm",
           "op": "eq",
           "valor": "600x600",
-          "confianza": "media"
+          "confianza": "media",
+          "alternativas": [
+            "595x595"
+          ]
         }
       ],
       "paridad": true,
-      "nota": "Con cm explicito no hay alternativa."
+      "nota": "Con cm explicito no hay lectura en mm; queda la medida real del panel de cielorraso (5 mm menos por lado)."
     },
     {
       "id": "E09",

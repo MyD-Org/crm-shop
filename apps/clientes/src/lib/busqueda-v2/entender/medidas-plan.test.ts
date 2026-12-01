@@ -460,10 +460,10 @@ describe("aplicarMedidas: potencia y ordenamiento (R6.5)", () => {
     expect((await aplicarMedidas(plan("termica hasta 32a", ["termica"]), "termica hasta 32a", deps())).duros.atributos).toEqual([]);
   });
 
-  it("panel 60x60: medidas_mm sólo blando, con el valor y la alternativa", async () => {
+  it("panel 60x60: medidas_mm sólo blando, con el valor, la lectura en mm y la medida real", async () => {
     const r = await aplicarMedidas(plan("panel 60x60", ["panel"], {}, ["60x60"]), "panel 60x60", deps());
     expect(r.duros.atributos).toEqual([]);
-    expect(blandosDe(r)).toEqual({ "medidas_mm:600x600": 0.9, "medidas_mm:60x60": 0.9 });
+    expect(blandosDe(r)).toEqual({ "medidas_mm:600x600": 0.9, "medidas_mm:60x60": 0.9, "medidas_mm:595x595": 0.9 });
   });
 
   it("tope de blandos de medida", async () => {

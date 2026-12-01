@@ -3,6 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { acotarPorDeducidas, condicionRecuperar, terminosQueRecuperan } from "./recuperar";
 import { POTENCIA_NO_DOMESTICA_W, PUNTOS, esConsultaDeCasa, gruposDeOriginales, puntajeBusqueda } from "./ordenar";
+import { ACCESORIO_EN_NOMBRE } from "./entender/sinonimos";
 import { patronFrase, patronInicio, patronPalabra, patronTermino, type CriterioPlan, type PiezasBusqueda } from "./piezas";
 
 const dialecto = new PgDialect();
@@ -311,14 +312,58 @@ describe("orden de las medidas discretas: el que cumple, antes que el que contra
   });
 
   it("la penalidad y el premio superan por mucho cualquier otra parte del puntaje", () => {
-    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
     expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.stock + 10 * otras);
   });
 
   it("el stock es un escalón entre lo textual y la medida: con stock primero, salvo que el otro cumpla la medida", () => {
-    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
     expect(PUNTOS.stock).toBeGreaterThan(3 * otras);
     expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.stock + 3 * otras);
+  });
+
+  it("lo que ES el accesorio pedido va antes que lo que lo trae incluido, con o sin stock", () => {
+    const sqlDe = (q: string) => render(puntajeBusqueda(plan({ terminos: [{ texto: "cargador", peso: 1 }] }, q), piezas));
+    const escalon = `then ${PUNTOS.accesorio} else 0 end`;
+    for (const q of ["cargador", "Cargadores", "cargador de baterías", "base de carga", "bases de carga 20v", "base cargador"]) {
+      expect(sqlDe(q).sql).toContain(escalon);
+      expect(sqlDe(q).params).toContain(ACCESORIO_EN_NOMBRE);
+    }
+    for (const q of ["velador con cargador", "taladro con base de carga", "descargador", "base fusible"]) {
+      expect(sqlDe(q).sql).not.toContain(escalon);
+    }
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    expect(PUNTOS.accesorio).toBeGreaterThan(PUNTOS.stock + otras);
+    expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.accesorio + PUNTOS.stock + otras);
+    const esAccesorio = new RegExp(ACCESORIO_EN_NOMBRE);
+    expect(esAccesorio.test("cargador de baterias li-ion")).toBe(true);
+    expect(esAccesorio.test("base de carga para veladores")).toBe(true);
+    expect(esAccesorio.test("modulo cargador usb")).toBe(true);
+    expect(esAccesorio.test("taladro percutor 20v incluye cargador")).toBe(false);
+  });
+
+  it("panel LED con medida: cumplir cualquiera de sus lecturas es un solo escalón por encima del stock, sin restar", () => {
+    const atributos = [{ id: "medidas_mm:600x600", peso: 0.9 }, { id: "medidas_mm:595x595", peso: 0.9 }];
+    const sqlDe = (q: string, a = atributos) => render(puntajeBusqueda(plan({ atributos: a }, q), piezas)).sql;
+    const escalon = `(case when (ATRIBUTO_medidas_mm:600x600 or ATRIBUTO_medidas_mm:595x595) then ${PUNTOS.medidaPanel} else 0 end)`;
+    expect(sqlDe("panel 60x60").split(escalon)).toHaveLength(2);
+    expect(sqlDe("Paneles LED 60x60")).toContain(escalon);
+    expect(sqlDe("panel para oficina")).toContain(escalon);
+    // Lo escrito antes que su otra lectura: 600 → 595; 595 → 600; y por encima del stock, no de la medida discreta.
+    const exacta = (m: string) => `(case when ATRIBUTO_medidas_mm:${m} then ${PUNTOS.medidaPanelExacta} else 0 end)`;
+    for (const q of ["panel 60x60", "panel 600 x 600", "panel para oficina"]) expect(sqlDe(q)).toContain(exacta("600x600"));
+    expect(sqlDe("panel 595x595")).toContain(exacta("595x595"));
+    expect(sqlDe("panel 595x595")).not.toContain(exacta("600x600"));
+    expect(sqlDe("gabinete 60x60")).not.toContain("medidaPanelExacta");
+    expect(PUNTOS.medidaPanelExacta).toBeGreaterThan(PUNTOS.stock);
+    expect(PUNTOS.medidaPanelExacta).toBeLessThan(PUNTOS.medidaPanel);
+    // La medida sola: el escalón es para los paneles, no para un gabinete de esa medida.
+    expect(sqlDe("600 x 600")).toMatch(/\(ATRIBUTO_medidas_mm:600x600 or ATRIBUTO_medidas_mm:595x595\) and NOMBRE ~ \$\d+ then 300/);
+    expect(sqlDe("panel 60x60")).not.toContain("CONTRADICE");
+    for (const q of ["gabinete 60x60", "panel solar 60x60", "caja panel 60x60"]) expect(sqlDe(q)).not.toContain(escalon);
+    expect(sqlDe("panel 24w", [])).not.toContain(`then ${PUNTOS.medidaPanel} else 0 end`);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((s, [, v]) => s + v, 0);
+    expect(PUNTOS.medidaPanel).toBeGreaterThan(PUNTOS.stock + otras);
   });
 
   it("contradecir una clave pesa más que cumplir las cuatro discretas: sin contradicción primero, como orden", () => {

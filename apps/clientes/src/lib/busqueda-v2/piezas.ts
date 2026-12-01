@@ -59,6 +59,15 @@ export function patronTermino(termino: string): string {
   return `(^|[^a-z0-9])(${formasEscapadas(termino)})`;
 }
 
+/**
+ * El término como PALABRA ENTERA (alguna de sus formas, también en plural): "pila" encuentra
+ * "pilas" pero no "pilastra". Para contar los productos que se llaman como una consulta de una
+ * sola palabra, donde el comienzo de palabra traería de más.
+ */
+export function patronPalabra(termino: string): string {
+  return `(^|[^a-z0-9])(${formasEscapadas(termino)})(s|es)?([^a-z0-9]|$)`;
+}
+
 /** El texto EMPIEZA con el término (alguna de sus formas). */
 export function patronInicio(termino: string): string {
   return `^(${formasEscapadas(termino)})`;

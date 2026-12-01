@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { raizPlural } from "../../catalogo-busqueda";
-import { SINONIMOS, expansiones } from "./sinonimos";
+import { SINONIMOS, compactoDeFrase, expansiones } from "./sinonimos";
 
 describe("sinónimos", () => {
   it("claves normalizadas, en singular y sin marcas ni códigos", () => {
@@ -36,6 +36,19 @@ describe("sinónimos", () => {
     expect(expansiones(["foco", "celu"], "foco para usar desde el celu")).toEqual(
       expect.arrayContaining(["lampara", "bulbo", "wifi", "smart", "inteligente"]),
     );
+  });
+
+  it("frases en plural o con otra preposición cuentan igual", () => {
+    expect(compactoDeFrase("campanas para el galpon")).toBe("campana galpon");
+    expect(expansiones(["campana"], "campanas para el galpon")).toEqual(["galponera", "higbay"]);
+    expect(expansiones(["llave", "luz"], "llave para luz")).toEqual(expect.arrayContaining(["interruptor", "tecla"]));
+  });
+
+  it("high bay y engrapadora: como lo escribe la calle y como lo escribe el catálogo", () => {
+    expect(expansiones(["high", "bay"], "high bay")).toEqual(["galponera", "higbay"]);
+    expect(expansiones(["highbay"], "highbay")).toEqual(["galponera", "higbay", "high"]);
+    expect(expansiones(["engrampadora"], "engrampadora")).toEqual(["engrap", "abroch"]);
+    expect(expansiones(["abrochadora"], "abrochadora")).toEqual(["engramp", "engrap"]);
   });
 
   it("«deco» (línea de teclas) no expande ni es destino: no arrastra interruptores a «decorativa»", () => {

@@ -3,7 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { acotarPorDeducidas, condicionRecuperar, terminosQueRecuperan } from "./recuperar";
 import { POTENCIA_NO_DOMESTICA_W, PUNTOS, esConsultaDeCasa, gruposDeOriginales, puntajeBusqueda } from "./ordenar";
-import { patronFrase, patronInicio, patronTermino, type CriterioPlan, type PiezasBusqueda } from "./piezas";
+import { patronFrase, patronInicio, patronPalabra, patronTermino, type CriterioPlan, type PiezasBusqueda } from "./piezas";
 
 const dialecto = new PgDialect();
 const render = (s: SQL) => dialecto.sqlToQuery(s);
@@ -34,6 +34,15 @@ describe("patrones de término", () => {
     expect(re.test("extractor de olor")).toBe(true);
     expect(re.test("color blanco")).toBe(false);
     expect(new RegExp(patronTermino("toma")).test("automatismo")).toBe(false);
+  });
+
+  it("palabra entera: acepta el plural pero no una palabra más larga", () => {
+    const pila = new RegExp(patronPalabra("pila"));
+    expect(pila.test("pila alcalina aa")).toBe(true);
+    expect(pila.test("pack de pilas aaa")).toBe(true);
+    expect(pila.test("pilastra de jardin")).toBe(false);
+    expect(new RegExp(patronPalabra("aspiradora")).test("sopladora aspiradora inalambrica")).toBe(true);
+    expect(new RegExp(patronPalabra("aspiradoras")).test("aspiradora 1200w")).toBe(true);
   });
 });
 

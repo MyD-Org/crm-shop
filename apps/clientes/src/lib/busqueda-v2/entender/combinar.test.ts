@@ -140,11 +140,20 @@ describe("combinar: la categoría dura no deja afuera lo que se llama como se pi
     expect(contar).toHaveBeenCalledTimes(3);
   });
 
-  it("una sola palabra significativa no es una frase: no se hacen los conteos de más", async () => {
-    const contar = conteo(0, 7);
-    const p = await combinar(base({ ...consulta, consulta: "lampara", terminos: [{ texto: "lampara", peso: 1 }], contar }));
-    expect(p.duros.categorias).toEqual(["Lámparas"]);
-    expect(contar).toHaveBeenCalledTimes(1);
+  it("una sola palabra: también se cuenta, como palabra entera, y si hay afuera queda blanda", async () => {
+    const sola = { ...consulta, consulta: "lampara", consultaNorm: "lampara", terminos: [{ texto: "lampara", peso: 1 }] };
+    const contar = conteo(3, 8);
+    const p = await combinar(base({ ...sola, contar }));
+    expect(p.duros.categorias).toEqual([]);
+    expect(p.blandos.categorias[0]).toEqual({ nombre: "Lámparas", peso: 0.95 });
+    expect(contar).toHaveBeenCalledWith({ categorias: [], atributos: [], nombreConTodos: ["lampara"], palabraEntera: true });
+    expect(contar).toHaveBeenCalledWith({ categorias: ["Lámparas"], atributos: [], nombreConTodos: ["lampara"], palabraEntera: true });
+    expect(contar).toHaveBeenCalledTimes(3);
+  });
+
+  it("una sola palabra con todos los que se llaman así adentro: sigue dura", async () => {
+    const sola = { ...consulta, consulta: "lampara", consultaNorm: "lampara", terminos: [{ texto: "lampara", peso: 1 }] };
+    expect((await combinar(base({ ...sola, contar: conteo(5, 0) }))).duros.categorias).toEqual(["Lámparas"]);
   });
 
   it("el contexto de pedido no cuenta como parte de la frase; un lugar sí", async () => {
@@ -152,8 +161,10 @@ describe("combinar: la categoría dura no deja afuera lo que se llama como se pi
       { texto: "lampara", peso: 1 },
       { texto: "quiero", peso: 0.3 },
     ];
-    const contar = conteo(0, 7);
+    // "quiero" queda fuera: la frase es sólo "lampara" (palabra entera), y si todas están adentro sigue dura.
+    const contar = conteo(5, 0);
     expect((await combinar(base({ ...consulta, terminos: pedido, contar }))).duros.categorias).toEqual(["Lámparas"]);
+    expect(contar).toHaveBeenCalledWith({ categorias: [], atributos: [], nombreConTodos: ["lampara"], palabraEntera: true });
     const lugar = [
       { texto: "lampara", peso: 1 },
       { texto: "jardin", peso: 0.3 },
@@ -299,7 +310,9 @@ describe("combinar: atributos e intención", () => {
       }),
     );
     expect(p.duros).toEqual({ categorias: ["Reflectores"], atributos: ["tono-calido"] });
-    expect(contar).toHaveBeenCalledTimes(1);
+    // Además de los conteos por nombre (¿se llaman así fuera de la categoría?), uno solo.
+    const sinNombre = (contar.mock.calls as unknown as [{ nombreConTodos?: string[] }][]).filter(([f]) => !f.nombreConTodos);
+    expect(sinNombre).toHaveLength(1);
   });
 
   it("tono y ambiente de Jev siempre blandos; lo escrito le gana a Jev en el mismo grupo", async () => {

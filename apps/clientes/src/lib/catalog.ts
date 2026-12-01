@@ -112,7 +112,7 @@ import { elegirFacetas, type FacetaClave } from "./catalogo-facetas-registro";
 import { universoAcotado } from "./busqueda-v2/universo-acotado";
 import { acotarPorDeducidas, condicionAmplia, condicionRecuperar, terminosQueRecuperan } from "./busqueda-v2/recuperar";
 import { puntajeBusqueda } from "./busqueda-v2/ordenar";
-import { patronTermino, type CriterioPlan, type PiezasBusqueda } from "./busqueda-v2/piezas";
+import { patronPalabra, patronTermino, type CriterioPlan, type PiezasBusqueda } from "./busqueda-v2/piezas";
 
 // Debajo de STOCK_BAJO, el stock se muestra como "bajo" («Queda 1»): sólo la última unidad.
 import { STOCK_BAJO } from "./stock-bajo";
@@ -1276,6 +1276,8 @@ export interface FiltrosCatalogo {
    * se pidió (busqueda-v2/entender/combinar.ts).
    */
   nombreConTodos?: string[];
+  /** Con `nombreConTodos`: cada palabra entera (`patronPalabra`) en vez de al comienzo de palabra. */
+  nombrePalabraEntera?: boolean;
   /**
    * Sólo facetas: no calcular la de atributos (flag `busqueda-ia` apagado: el
    * panel queda como siempre y no se paga esa consulta). Sale `atributos: []`.
@@ -1838,7 +1840,9 @@ function condicionesDe(
     aplicar.categorias ? filtroLineaSql(filtros.linea) : undefined,
     aplicar.atributos ? filtroAtributosSql(contextoAtributos(filtros), filtros.atributos) : undefined,
     aplicar.atributos ? filtroConClavesSql(filtros) : undefined,
-    nombre && filtros.nombreConTodos ? and(...filtros.nombreConTodos.map((t) => sql`${nombre} ~ ${patronTermino(t)}`)) : undefined,
+    nombre && filtros.nombreConTodos
+      ? and(...filtros.nombreConTodos.map((t) => sql`${nombre} ~ ${filtros.nombrePalabraEntera ? patronPalabra(t) : patronTermino(t)}`))
+      : undefined,
     aplicar.potencia && filtros.atributosEstructurados
       ? filtroPotenciaSql(filtros.potenciaMin, filtros.potenciaMax)
       : undefined,

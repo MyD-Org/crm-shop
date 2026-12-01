@@ -82,7 +82,8 @@ Las claves de `SINONIMOS` van normalizadas y en singular ("tecla", no "teclas"; 
 | tubo LED, tubo, T8, fluorescente | tubo LED (T8, G13) | completo | parcial (fluorescente → tubo) |
 | equipo, listón, regleta (de tubo), estanco | luminaria para tubo / listón LED / estanco | relacionado | no |
 | reflector, proyector, foco de exterior | reflector LED | completo | sí (ida y vuelta) |
-| campana, campana LED, high bay, "la de galpón" | campana industrial | completo (ambiguo: ver confusiones) | no |
+| campana LED/industrial/UFO/de galpón, high bay, highbay, "la de galpón" | campana industrial (el catálogo dice "galponera" o "higbay") | completo (ambiguo: ver confusiones) | sí, por frase: la frase resuelve "campana" (→ galponera, higbay); "campana" sola no expande |
+| luz/iluminación de galpón | galponera | relacionado | sí, por frase (galpón sigue siendo lugar; los reflectores los propone la categoría) |
 | tira LED, cinta LED, manguera LED, neón LED | tira LED / neón flex | completo | sí (cinta led → tira; manguera led → neon, tira) |
 | driver, fuente, transformador (para LED), "trafo" | fuente/driver | completo | sí (fuente ↔ driver, trafo ↔ transformador) |
 | perfil (de aluminio para tira) | perfil de aluminio | relacionado con tira | no |
@@ -107,3 +108,4 @@ Las claves de `SINONIMOS` van normalizadas y en singular ("tecla", no "teclas"; 
 | timbre, campanilla | timbre | completo | no |
 | portero, portero eléctrico | portero eléctrico | completo | no |
 | mecha, broca | mecha | completo | sí |
+| engrampadora, engrapadora, abrochadora | engrapadora (pistola o clavadora) | completo | sí (las tres entre sí) |

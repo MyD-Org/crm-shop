@@ -95,7 +95,8 @@ describe("aplicarCupon con costo de envío", () => {
 describe("aplicadorDeCupon: mínimo y envioGratisAplica", () => {
   it("pasa envioGratisAplica al contexto", async () => {
     const aplicar = aplicadorDeCupon({
-      cupon: { promo: promo({ pct: null, envioGratis: true }), motivoCuenta: null, verificado: true },
+      // El aplicador usa la hora real: el cupón tiene que estar vigente hoy, no sólo en `ctx.ahora`.
+      cupon: { promo: promo({ pct: null, envioGratis: true, fin: "2099-12-31T00:00:00-03:00" }), motivoCuenta: null, verificado: true },
       entrega: ctx.entrega,
       totalListaGeneral: async () => 0,
       envioGratisAplica: false,

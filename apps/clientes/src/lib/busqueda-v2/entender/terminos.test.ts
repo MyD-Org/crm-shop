@@ -134,10 +134,14 @@ describe("frases que resuelven un sustantivo ambiguo", () => {
     }
   });
 
-  it("luz de galpón: el galpón sigue siendo lugar pero suma galponeras y reflectores", () => {
+  it("«campana industrial»: tampoco «industrial» busca por su cuenta", () => {
+    expect(peso("campana industrial", "industrial")).toBe(PESO_CONTEXTO);
+  });
+
+  it("luz de galpón: el galpón sigue siendo lugar pero suma galponeras", () => {
     for (const q of ["luz de galpon", "luces para el galpon", "iluminacion para galpones"]) {
       expect(peso(q, "galponera")).toBe(PESO_EXPANSION);
-      expect(peso(q, "reflector")).toBe(PESO_EXPANSION);
+      expect(peso(q, "galpon") ?? peso(q, "galpones")).toBe(PESO_CONTEXTO);
     }
     expect(peso("tablero para galpon", "galponera")).toBeUndefined();
   });

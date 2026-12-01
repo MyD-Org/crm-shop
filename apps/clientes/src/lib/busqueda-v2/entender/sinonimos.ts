@@ -51,9 +51,10 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   highbay: ["galponera", "higbay", "high"],
   higbay: ["galponera", "high"],
   galponera: ["higbay"],
-  // «Galpón» es un lugar (contexto), pero junto a «luz» pide galponeras y reflectores.
-  "luz galpon": ["galponera", "reflector"],
-  "iluminacion galpon": ["galponera", "reflector"],
+  // «Galpón» es un lugar (contexto), pero junto a «luz» pide galponeras (los reflectores ya los propone la
+  // categoría de la luz para un lugar).
+  "luz galpon": ["galponera"],
+  "iluminacion galpon": ["galponera"],
   arana: ["colgante"],
   suspension: ["colgante"],
   "lampara de pie": ["velador", "pie"],
@@ -190,7 +191,7 @@ export const FRASES_QUE_RESUELVEN: Readonly<Record<string, readonly string[]>> =
   "llave termica": ["llave"],
   // La campana industrial (galponera): «campana» deja de traer colgantes y campanas de cocina.
   "campana led": ["campana"],
-  "campana industrial": ["campana"],
+  "campana industrial": ["campana", "industrial"],
   "campana ufo": ["campana"],
   "campana galpon": ["campana"],
 };

@@ -8,9 +8,10 @@
  * - Categoría DURA sólo si Jev la elige con confianza ≥ 0,9 Y (el diccionario
  *   la tenía como candidata O la subcategoría también sale ≥ 0,9) Y el conteo
  *   con ese filtro (más los atributos duros) es > 0 Y no deja afuera productos
- *   cuyo nombre contiene todas las palabras de la frase pedida (una frase de
- *   dos palabras o más: "lampara de escritorio" no puede quedar en "Lámparas" si
- *   esos productos están en "Veladores"). Si no, blanda con peso = confianza.
+ *   cuyo nombre contiene todas las palabras de la frase pedida ("lampara de
+ *   escritorio" no puede quedar en "Lámparas" si esos productos están en
+ *   "Veladores"; con una sola palabra, como palabra entera). Si no, blanda con
+ *   peso = confianza.
  * - Atributo DURO sólo si el usuario lo pidió explícitamente y el conteo con
  *   él es ≥ 3. Tono y ambiente inferidos por Jev, siempre blandos.
  * - Intención `pregunta` (≥ 0,7): sin duros.
@@ -71,6 +72,8 @@ export type Contar = (filtros: {
   terminos?: string[];
   /** Además, que el NOMBRE del producto tenga TODAS estas palabras (al comienzo de palabra). */
   nombreConTodos?: string[];
+  /** Con `nombreConTodos`: palabra entera ("pila" no cuenta "pilastra"), no comienzo de palabra. */
+  palabraEntera?: boolean;
 }) => Promise<number>;
 
 /** Arranque de pregunta: interrogativos y "sirve", "conviene", "se puede". */
@@ -174,11 +177,16 @@ export async function combinar(entrada: EntradaCombinar): Promise<PlanBusqueda> 
             : undefined;
     const terminos = e.terminos.filter((t) => t.peso >= PESO_MINIMO_RECUPERAR).map((t) => t.texto);
     if (candidata) {
-      // Frase de dos palabras o más: ¿hay productos que se llaman así FUERA de la categoría? Si el
-      // total (sin categoría) supera al de la categoría, el filtro los excluiría: queda blanda.
+      // ¿Hay productos que se llaman así FUERA de la categoría? Si el total (sin categoría) supera al
+      // de la categoría, el filtro los excluiría: queda blanda. Una frase cuenta sus palabras al
+      // comienzo de palabra; una sola palabra, como palabra entera: "aspiradora" no puede quedar en
+      // una subcategoría que tiene sólo algunas, pero "pila" no se ablanda por una "pilastra".
       const frase = terminosDeFrase(e.terminos);
+      const palabraEntera = frase.length === 1;
       const conFrase = (categorias: string[]) =>
-        frase.length >= 2 ? e.contar({ categorias, atributos: atributosDuros, nombreConTodos: frase }) : Promise.resolve(0);
+        frase.length >= 1
+          ? e.contar({ categorias, atributos: atributosDuros, nombreConTodos: frase, ...(palabraEntera ? { palabraEntera } : {}) })
+          : Promise.resolve(0);
       const [enCategoria, conFraseEnTodos, conFraseEnCategoria] = await Promise.all([
         e.contar({ categorias: [candidata], atributos: atributosDuros, terminos }),
         conFrase([]),

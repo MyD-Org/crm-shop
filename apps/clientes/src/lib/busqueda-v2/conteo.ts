@@ -26,7 +26,7 @@ export function contador(base: {
    */
   positivos?: boolean;
 }): ContarConClaves {
-  return ({ categorias, atributos, terminos, nombreConTodos, conClaves }) =>
+  return ({ categorias, atributos, terminos, nombreConTodos, palabraEntera, conClaves }) =>
     contarCatalogo({
       soloVisibles: base.soloVisibles,
       ...(base.agrupar ? { agrupar: true } : {}),
@@ -38,7 +38,7 @@ export function contador(base: {
         ...(base.estructurados ? { atributosEstructurados: true } : {}),
         ...(base.positivos ? { medidasPositivas: true } : {}),
         ...(conClaves?.length ? { conClaves } : {}),
-        ...(nombreConTodos?.length ? { nombreConTodos } : {}),
+        ...(nombreConTodos?.length ? { nombreConTodos, ...(palabraEntera ? { nombrePalabraEntera: true } : {}) } : {}),
         // Los términos recuperan como en la página (comienzo de palabra, OR).
         ...(terminos?.length
           ? { texto: { q: "", plan: { consulta: terminos.join(" "), blandos: { categorias: [], atributos: [], terminos: terminos.map((texto) => ({ texto, peso: 1 })) } } } }

@@ -41,6 +41,44 @@
       transform: translateX(300%);
     }
   }
+  /* Resorte tipo iOS (amortiguación 0,78, sin rebote visible: pasa un 2 % y se asienta) para el
+     menú inferior: el dorado que viaja entre ítems, el ancho de las pastillas y el nombre. Es la
+     curva de un resorte muestreada en `linear()`; dura 600 ms pero llega al 99 % a los ~280 ms. */
+  --ease-resorte: linear(0, 0.034, 0.117, 0.226, 0.345, 0.464, 0.574, 0.672, 0.757, 0.826, 0.882, 0.926, 0.959, 0.983, 0.999, 1.01, 1.016, 1.019, 1.02, 1.019, 1.017, 1.015, 1.013, 1.011, 1.008, 1.006, 1.005, 1.003, 1.002, 1.001, 1);
+  /* Menú inferior: el nombre del ítem elegido entra 60 ms después del dorado, con un leve
+     desenfoque que se aclara. */
+  --animate-nombre-entra: nombre-entra 260ms cubic-bezier(0.23, 1, 0.32, 1) 60ms backwards;
+  @keyframes nombre-entra {
+    from {
+      opacity: 0;
+      transform: translateX(-4px);
+      filter: blur(3px);
+    }
+  }
+  /* Menú inferior: el ícono elegido hace un rebote mínimo (como las pestañas de iOS). */
+  --animate-rebote-icono: rebote-icono 420ms cubic-bezier(0.23, 1, 0.32, 1);
+  @keyframes rebote-icono {
+    35% {
+      transform: scale(1.12);
+    }
+  }
+  /* Contador del carrito: el circulito hace «pop» y el número nuevo sube desde abajo. */
+  --animate-pop-contador: pop-contador 380ms cubic-bezier(0.23, 1, 0.32, 1);
+  @keyframes pop-contador {
+    0% {
+      transform: scale(0.6);
+    }
+    45% {
+      transform: scale(1.12);
+    }
+  }
+  --animate-sube-digito: sube-digito 300ms cubic-bezier(0.23, 1, 0.32, 1);
+  @keyframes sube-digito {
+    from {
+      opacity: 0;
+      transform: translateY(70%);
+    }
+  }
   /* Hoja que sube desde abajo (carrito en el celular). */
   --animate-subir: subir 240ms cubic-bezier(0.23, 1, 0.32, 1);
   @keyframes subir {

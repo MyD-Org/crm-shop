@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  geometriaPastillas,
+  izquierdaBajoDedo,
   etiquetaCarrito,
   itemActivo,
   conFlechaVolver,
@@ -100,5 +102,30 @@ describe("conFlechaVolver / destinoVolver", () => {
     expect(destinoVolver("/mi-cuenta/pedidos/7")).toBe("/cuenta");
     expect(destinoVolver("/checkout")).toBe("/carrito");
     expect(destinoVolver("/terminos")).toBe("/");
+  });
+});
+
+describe("geometriaPastillas", () => {
+  it("con la segunda encendida, reparte 1 + 1,7 + 1 + 1", () => {
+    const g = geometriaPastillas(4, 1);
+    const suma = 4.7;
+    expect(g[0]).toEqual({ inicio: 0, ancho: 1 / suma });
+    expect(g[1].inicio).toBeCloseTo(1 / suma);
+    expect(g[1].ancho).toBeCloseTo(1.7 / suma);
+    expect(g[2].inicio).toBeCloseTo(2.7 / suma);
+    expect(g[3].inicio + g[3].ancho).toBeCloseTo(1);
+  });
+  it("sin encendida, partes iguales", () => {
+    expect(geometriaPastillas(4, -1).map((p) => p.ancho)).toEqual([0.25, 0.25, 0.25, 0.25]);
+  });
+});
+
+describe("izquierdaBajoDedo", () => {
+  it("centra el dorado bajo el dedo", () => {
+    expect(izquierdaBajoDedo(150, 350, 100, 6)).toBe(100);
+  });
+  it("pasado un extremo, resiste (un cuarto)", () => {
+    expect(izquierdaBajoDedo(16, 350, 100, 6)).toBe(6 - 40 * 0.25);
+    expect(izquierdaBajoDedo(384, 350, 100, 6)).toBe(244 + 90 * 0.25);
   });
 });

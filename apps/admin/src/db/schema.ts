@@ -2329,6 +2329,8 @@ export const telegramSalida = pgTable(
     intentos: integer("intentos").notNull().default(0),
     ultimoError: text("ultimo_error"),
     escaladaAt: timestamp("escalada_at", { withTimezone: true }),
+    // Lease de la entrega: una corrida "toma" el mensaje antes de mandarlo.
+    tomadaAt: timestamp("tomada_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     enviadaAt: timestamp("enviada_at", { withTimezone: true }),
   },

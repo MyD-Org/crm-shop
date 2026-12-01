@@ -9,7 +9,7 @@ import {
   encolar,
   marcarEnvio,
   migrarChat,
-  pendientesDe,
+  tomarPendientes,
   personaActiva,
   vincularGrupo,
 } from "@/lib/telegram/repo"
@@ -70,14 +70,16 @@ describe("destinos", () => {
 })
 
 describe("bandeja de salida", () => {
-  it("la misma clave se encola una sola vez y lo enviado deja de estar pendiente", async () => {
+  it("la misma clave se encola una sola vez, lo tomado no se toma dos veces y lo enviado deja de estar pendiente", async () => {
     const { destinoId } = await vincularGrupo(botId, -1001, "Ventas")
     expect(await encolar(destinoId, "venta:x", "hola")).toBe(true)
     expect(await encolar(destinoId, "venta:x", "hola")).toBe(false)
-    const pend = await pendientesDe(T, { desde: new Date(0), limite: 10 })
+    const pend = await tomarPendientes(T, { desde: new Date(0), limite: 10 })
     expect(pend).toHaveLength(1)
+    // Tomado: otra corrida a la vez no lo ve (no se manda dos veces).
+    expect(await tomarPendientes(T, { desde: new Date(0), limite: 10 })).toEqual([])
     await marcarEnvio(pend[0].id, { ok: true }, "enviada", 1)
-    expect(await pendientesDe(T, { desde: new Date(0), limite: 10 })).toEqual([])
+    expect(await tomarPendientes(T, { desde: new Date(0), limite: 10 })).toEqual([])
     expect(await getDb().select().from(telegramSalida)).toHaveLength(1)
   })
 })

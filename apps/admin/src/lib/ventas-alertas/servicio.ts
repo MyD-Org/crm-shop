@@ -18,7 +18,8 @@ import {
   destinosPara,
   encolarEnTx,
   marcarEnvio,
-  pendientesDe,
+  soltarSalida,
+  tomarPendientes,
   tieneBotActivo,
   type Destino,
   type Tx,
@@ -52,6 +53,8 @@ const MAX_INTENTOS_FACTURA = 5
 /** Carrera de "Emitir": la factura existe en Alegra antes de que el pedido guarde su id. */
 const ESPERA_FACTURA_MS = 5_000
 const LEASE_FACTURA_MIN = 2
+/** Con una emisión en curso en el panel, una factura sin pedido se re-evalúa hasta este tiempo. */
+const ESPERA_EMISION_MS = 60_000
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -111,7 +114,7 @@ type FilaCola = { id: string; cuenta: string; alegraId: string; evento: string; 
 
 async function tomarCola(tenantId: string, limite: number): Promise<FilaCola[]> {
   const filas = await getDb().execute(sql`
-    UPDATE alertas_factura_cola SET tomada_at = now(), intentos = intentos + 1
+    UPDATE alertas_factura_cola SET tomada_at = now()
     WHERE id IN (
       SELECT id FROM alertas_factura_cola
       WHERE tenant_id = ${tenantId} AND intentos < ${MAX_INTENTOS_FACTURA}
@@ -131,8 +134,22 @@ async function tomarCola(tenantId: string, limite: number): Promise<FilaCola[]> 
   }))
 }
 
-async function soltarCola(id: string): Promise<void> {
-  await getDb().update(alertasFacturaCola).set({ tomadaAt: null }).where(eq(alertasFacturaCola.id, id))
+/** Suelta el lease. Con `fallo`, suma un intento (sólo las fallas reales gastan intentos). */
+async function soltarCola(id: string, fallo = false): Promise<void> {
+  await getDb()
+    .update(alertasFacturaCola)
+    .set({ tomadaAt: null, ...(fallo ? { intentos: sql`${alertasFacturaCola.intentos} + 1` } : {}) })
+    .where(eq(alertasFacturaCola.id, id))
+}
+
+/** Hay un pedido con la reserva de "Emitir" puesta: su factura puede llegar antes que el vínculo. */
+async function hayEmisionEnCurso(c: Tx, tenantId: string): Promise<boolean> {
+  const [p] = await c
+    .select({ id: shopOrders.id })
+    .from(shopOrders)
+    .where(and(eq(shopOrders.tenantId, tenantId), eq(shopOrders.facturaAlegraId, RESERVA_EMISION_SENTINEL)))
+    .limit(1)
+  return !!p
 }
 
 /** Pedido web cuya factura es ésta (misma cuenta), o null. */
@@ -208,6 +225,15 @@ export async function evaluarFacturasPendientes(
           pedidoId,
           ahora: ahora(),
         })
+        // Carrera de "Emitir": la factura ya está en Alegra pero el pedido todavía no guardó su id.
+        // Se re-evalúa en la próxima corrida en vez de avisarla como venta de mostrador.
+        if (
+          a.tipo === "venta_mostrador" &&
+          ahora().getTime() - f.createdAt.getTime() < ESPERA_EMISION_MS &&
+          (await hayEmisionEnCurso(tx, config.id))
+        ) {
+          return { tipo: "esperar" as const }
+        }
         const dia = hoyBA(ahora())
         if ((a.tipo === "venta_mostrador" || a.tipo === "de_pedido") && factura && destinos.length > 0) {
           const nueva = await registrarVenta(tx, {
@@ -239,11 +265,16 @@ export async function evaluarFacturasPendientes(
         await tx.delete(alertasFacturaCola).where(eq(alertasFacturaCola.id, f.id))
         return a
       })
+      if (accion.tipo === "esperar") {
+        await soltarCola(f.id)
+        log({ tenant: config.id, cuenta: cuenta.slug, evento: f.evento, accion: "espera_emision" })
+        continue
+      }
       evaluadas++
       if (accion.tipo === "venta_mostrador") alertadas++
       log({ tenant: config.id, cuenta: cuenta.slug, evento: f.evento, accion: accion.tipo === "nada" ? accion.motivo : accion.tipo })
     } catch (err) {
-      await soltarCola(f.id).catch(() => {})
+      await soltarCola(f.id, true).catch(() => {})
       console.error(`[ventas-alertas] tenant=${config.id} cuenta=${f.cuenta} evento=${f.evento} accion=error error=${motivoError(err)}`)
     }
   }
@@ -375,6 +406,11 @@ export async function revisarPedidosRecientes(
       LEFT JOIN alertas_venta v ON v.tenant_id = o.tenant_id AND v.clave = 'pedido:' || o.id::text
       WHERE o.tenant_id = ${tenantId}
         AND o.sucursal IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM telegram_destinos d JOIN telegram_bots b ON b.id = d.bot_id
+          WHERE b.tenant_id = o.tenant_id AND b.activo AND d.activo
+            AND 'venta' = ANY(d.alertas) AND o.sucursal = ANY(d.sucursales)
+        )
         AND o.updated_at > now() - make_interval(hours => ${horas})
         AND (
           (v.id IS NULL AND o.estado <> 'cancelado' AND (o.pago_estado = 'pagado' OR ${real}))
@@ -409,13 +445,14 @@ export async function entregarPendientes(
   deps: Deps = {},
 ): Promise<{ enviadas: number; fallidas: number; pendientes: number }> {
   const desde = new Date(Date.now() - 24 * 60 * 60 * 1000)
-  const mensajes = await pendientesDe(tenantId, { desde, limite: opts.limite ?? 10 })
+  const mensajes = await tomarPendientes(tenantId, { desde, limite: opts.limite ?? 10 })
   return entregar(
     mensajes,
     {
       enviar: deps.enviar ?? ((token, chatId, texto) => enviarMensaje(token, chatId, texto)),
       marcar: marcarEnvio,
       desactivarDestino,
+      soltar: soltarSalida,
     },
     { deadline: opts.deadline, maxIntentos: MAX_INTENTOS },
   )
@@ -457,6 +494,9 @@ export async function trasCambioPedido(tenantId: string, pedidoId: string, deps:
   const deadline = Date.now() + 15_000
   try {
     await sincronizarPedido(tenantId, pedidoId, deps)
+    // La factura de "Emitir" pudo quedar esperando el vínculo: ahora ya lo tiene.
+    const config = await getTenantByIdFromDb(tenantId)
+    if (config) await evaluarFacturasPendientes(config, { deadline }, deps)
     await entregarPendientes(tenantId, { deadline }, deps)
   } catch (err) {
     console.error(`[ventas-alertas] tenant=${tenantId} accion=error_pedido error=${motivoError(err)}`)

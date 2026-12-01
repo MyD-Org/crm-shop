@@ -15,6 +15,7 @@ import {
   type Deps,
 } from "@/lib/ventas-alertas/servicio"
 import { totalHoy } from "@/lib/ventas-alertas/libro"
+import { RESERVA_EMISION_SENTINEL } from "@/lib/pedidos-repo"
 import { hoyBA } from "@/lib/ventas-alertas/mensajes"
 import { seedShopOrder, seedTenant, truncateAll } from "./helpers"
 
@@ -123,6 +124,16 @@ describe("ventas de mostrador (facturas de Alegra)", () => {
     await avisoDeFactura("mdp", "delete-invoice", "503")
     expect(enviados[1]).toContain("Se anuló la factura 0003-503")
     expect(await totalHoy(db(), T, { cuentas: ["mdp"], sucursales: [] }, hoyBA(new Date()))).toEqual({ cantidad: 0, total: 0 })
+  })
+
+  it("con una emisión en curso, una factura sin pedido espera en vez de avisarse como mostrador", async () => {
+    await seedShopOrder(T, { sucursal: "mdp", facturaAlegraId: RESERVA_EMISION_SENTINEL })
+    facturas["505"] = factura("505")
+    await avisoDeFactura("mdp", "new-invoice", "505")
+    expect(enviados).toEqual([])
+    const cola = await db().select().from(alertasFacturaCola)
+    expect(cola).toHaveLength(1)
+    expect(cola[0].intentos).toBe(0)
   })
 
   it("la factura de un pedido web no se avisa como mostrador", async () => {

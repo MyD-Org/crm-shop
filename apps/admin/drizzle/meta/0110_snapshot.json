@@ -1,5 +1,5 @@
 {
-  "id": "84be1b3d-e035-4d40-bad7-e02bfdfa59d8",
+  "id": "d5030566-71c1-4021-9362-43b8ed57b2cd",
   "prevId": "a5157789-807c-48b6-9dda-c2e75d3e3bf0",
   "version": "7",
   "dialect": "postgresql",
@@ -10339,6 +10339,12 @@
         },
         "escalada_at": {
           "name": "escalada_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tomada_at": {
+          "name": "tomada_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

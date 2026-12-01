@@ -9,7 +9,7 @@
  */
 import { shopTenantId } from "./tenant";
 
-const TIMEOUT_MS = 4_000;
+const TIMEOUT_MS = 2_500;
 
 export async function avisarVentaAlCrm(pedidoId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   const base = process.env.CRM_ADMIN_URL?.trim().replace(/\/+$/, "");

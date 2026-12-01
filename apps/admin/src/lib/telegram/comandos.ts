@@ -1,3 +1,5 @@
+import { escaparHtml } from "./api"
+
 // Qué pidió un update de Telegram (https://core.telegram.org/bots/api#update). Puro: no decide
 // permisos ni responde; eso lo hace la ruta con el repo.
 
@@ -59,9 +61,9 @@ export function interpretar(update: unknown): Comando {
   }
 }
 
-// Textos que ve el usuario del bot (usted, ver CLAUDE.md).
+// Textos que ve el usuario del bot (usted, ver CLAUDE.md). Van con parse_mode HTML: lo variable se escapa.
 export const TEXTOS = {
-  altaOk: (nombre: string) => `Listo, ${nombre}. Desde ahora puede recibir avisos de este bot.`,
+  altaOk: (nombre: string) => `Listo, ${escaparHtml(nombre)}. Desde ahora puede recibir avisos de este bot.`,
   grupoVinculado: "Grupo vinculado. Falta configurar qué ventas se avisan acá.",
   baja: "Se dio de baja. Ya no va a recibir avisos.",
   ayuda:

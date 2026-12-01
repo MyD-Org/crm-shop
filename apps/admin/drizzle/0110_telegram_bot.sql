@@ -5,7 +5,8 @@
 -- - `telegram_bots`: un bot por fila (token de @BotFather + secreto del webhook). Secretos.
 -- - `telegram_personas` / `telegram_codigos_alta`: quién puede hablarle (alta por código de un uso).
 -- - `telegram_destinos`: chats que reciben avisos, con qué alertas y de qué cuentas/sucursales.
--- - `telegram_salida`: bandeja de salida (mensaje armado por destino, clave única).
+-- - `telegram_salida`: bandeja de salida (mensaje armado por destino, clave única; `tomada_at` es el
+--   lease de la entrega: dos corridas a la vez no mandan el mismo mensaje).
 -- - `alertas_factura_cola`: avisos de factura de Alegra por evaluar (se escriben antes del 200).
 -- - `alertas_venta`: libro de ventas avisadas (dedupe, "Hoy", anulaciones).
 --
@@ -85,6 +86,7 @@ CREATE TABLE "telegram_salida" (
 	"intentos" integer DEFAULT 0 NOT NULL,
 	"ultimo_error" text,
 	"escalada_at" timestamp with time zone,
+	"tomada_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"enviada_at" timestamp with time zone,
 	CONSTRAINT "telegram_salida_estado_chk" CHECK ("estado" IN ('pendiente', 'enviada', 'fallida'))

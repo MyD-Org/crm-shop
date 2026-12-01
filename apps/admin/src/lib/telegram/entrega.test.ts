@@ -54,10 +54,12 @@ describe("entregar", () => {
     expect(r.fallidas).toBe(1)
   })
 
-  it("con el deadline vencido no envía nada", async () => {
-    const d = deps([])
+  it("con el deadline vencido no envía nada y suelta lo tomado", async () => {
+    const soltar = vi.fn(async () => {})
+    const d = { ...deps([]), soltar }
     const r = await entregar([msg("a"), msg("b")], d, { deadline: Date.now() - 1, maxIntentos: 5 })
     expect(d.enviar).not.toHaveBeenCalled()
+    expect(soltar).toHaveBeenCalledWith(["a", "b"])
     expect(r).toEqual({ enviadas: 0, fallidas: 0, pendientes: 2 })
   })
 })

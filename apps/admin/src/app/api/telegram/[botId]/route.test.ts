@@ -11,7 +11,7 @@ const repo = vi.hoisted(() => ({
 }))
 const enviarMensaje = vi.hoisted(() => vi.fn(async () => ({ ok: true })))
 vi.mock("@/lib/telegram/repo", () => repo)
-vi.mock("@/lib/telegram/api", () => ({ enviarMensaje }))
+vi.mock("@/lib/telegram/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/telegram/api")>()), enviarMensaje }))
 
 import { POST } from "./route"
 

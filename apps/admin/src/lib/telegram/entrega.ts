@@ -21,6 +21,8 @@ export interface DepsEntrega {
   /** `intentos` = total acumulado después de esta corrida. */
   marcar: (id: string, r: ResultadoEnvio, estado: EstadoFinal, intentos: number) => Promise<void>
   desactivarDestino: (destinoId: string) => Promise<void>
+  /** Suelta el lease de los mensajes que no se llegaron a intentar (deadline). */
+  soltar?: (ids: string[]) => Promise<void>
   esperar?: (ms: number) => Promise<void>
 }
 
@@ -40,10 +42,12 @@ export async function entregar(
   let enviadas = 0
   let fallidas = 0
   let pendientes = 0
+  const sinIntentar: string[] = []
 
   for (const m of mensajes) {
     if (Date.now() >= opts.deadline) {
       pendientes++
+      sinIntentar.push(m.id)
       continue
     }
     let ultimo: ResultadoEnvio = { ok: false, motivo: "otro" }
@@ -72,5 +76,6 @@ export async function entregar(
       pendientes++
     }
   }
+  if (sinIntentar.length > 0 && deps.soltar) await deps.soltar(sinIntentar)
   return { enviadas, fallidas, pendientes }
 }

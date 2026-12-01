@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { and, arrayContains, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm"
+import { and, arrayContains, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { telegramBots, telegramCodigosAlta, telegramDestinos, telegramPersonas, telegramSalida } from "@/db/schema"
 import type { ResultadoEnvio } from "./api"
@@ -179,12 +179,38 @@ export function encolar(destinoId: string, clave: string, texto: string): Promis
   return encolarEnTx(getDb(), destinoId, clave, texto)
 }
 
-/** Mensajes pendientes (del tenant, o de todos con `null`), lo más nuevo primero. */
-export async function pendientesDe(
+/** Un mensaje tomado y no marcado (la función murió) vuelve a estar disponible después de esto. */
+const LEASE_SALIDA_MIN = 2
+
+/**
+ * TOMA los mensajes pendientes (del tenant, o de todos con `null`), lo más nuevo primero: les pone
+ * `tomada_at` en la misma sentencia (FOR UPDATE SKIP LOCKED), así dos corridas a la vez (dos
+ * webhooks, el cron) nunca mandan el mismo mensaje. `marcarEnvio` libera el lease.
+ */
+export async function tomarPendientes(
   tenantId: string | null,
-  opts: { desde: Date; limite: number; hasta?: Date },
+  opts: { desde: Date; limite: number },
 ): Promise<MensajeSalida[]> {
-  const filas = await getDb()
+  const filtroTenant = tenantId ? sql`AND b.tenant_id = ${tenantId}` : sql``
+  const tomadas = await getDb().execute(sql`
+    UPDATE telegram_salida SET tomada_at = now()
+    WHERE id IN (
+      SELECT s.id FROM telegram_salida s
+      JOIN telegram_destinos d ON d.id = s.destino_id
+      JOIN telegram_bots b ON b.id = d.bot_id
+      WHERE s.estado = 'pendiente'
+        AND s.created_at >= ${opts.desde.toISOString()}::timestamptz
+        AND (s.tomada_at IS NULL OR s.tomada_at < now() - make_interval(mins => ${LEASE_SALIDA_MIN}))
+        AND d.activo AND b.activo ${filtroTenant}
+      ORDER BY s.created_at DESC
+      LIMIT ${opts.limite}
+      FOR UPDATE OF s SKIP LOCKED
+    )
+    RETURNING id
+  `)
+  const ids = (tomadas as unknown as { id: string }[]).map((f) => String(f.id))
+  if (ids.length === 0) return []
+  return getDb()
     .select({
       id: telegramSalida.id,
       destinoId: telegramSalida.destinoId,
@@ -196,19 +222,14 @@ export async function pendientesDe(
     .from(telegramSalida)
     .innerJoin(telegramDestinos, eq(telegramDestinos.id, telegramSalida.destinoId))
     .innerJoin(telegramBots, eq(telegramBots.id, telegramDestinos.botId))
-    .where(
-      and(
-        eq(telegramSalida.estado, "pendiente"),
-        gte(telegramSalida.createdAt, opts.desde),
-        ...(opts.hasta ? [lt(telegramSalida.createdAt, opts.hasta)] : []),
-        eq(telegramDestinos.activo, true),
-        eq(telegramBots.activo, true),
-        ...(tenantId ? [eq(telegramBots.tenantId, tenantId)] : []),
-      ),
-    )
+    .where(inArray(telegramSalida.id, ids))
     .orderBy(desc(telegramSalida.createdAt))
-    .limit(opts.limite)
-  return filas
+}
+
+/** Suelta mensajes tomados que no se llegaron a intentar (deadline). */
+export async function soltarSalida(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  await getDb().update(telegramSalida).set({ tomadaAt: null }).where(inArray(telegramSalida.id, ids))
 }
 
 export async function marcarEnvio(id: string, r: ResultadoEnvio, estado: EstadoFinal, intentos: number): Promise<void> {
@@ -218,6 +239,7 @@ export async function marcarEnvio(id: string, r: ResultadoEnvio, estado: EstadoF
       estado,
       intentos,
       ultimoError: r.ok ? null : r.motivo,
+      tomadaAt: null,
       ...(estado === "enviada" ? { enviadaAt: new Date() } : {}),
     })
     .where(eq(telegramSalida.id, id))

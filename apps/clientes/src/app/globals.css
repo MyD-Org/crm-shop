@@ -59,6 +59,7 @@
    hace con sus propios --color-*, y valga lo que cada [data-theme] redefina. */
 @theme inline {
   --color-success-sobre-oscuro: var(--color-success-sobre-oscuro);
+  --color-encendido: var(--color-encendido);
 }
 
 /* viewport-fit=cover (layout.tsx): en horizontal, con muesca, el contenido no
@@ -125,7 +126,12 @@ html[data-chat-dock="abierto"] .site-header > header + div {
    solo alto para la barra, el espaciador que reserva su lugar al final de la
    página y el chat que se apoya encima. */
 :root {
-  --alto-menu-inferior: 4rem;
+  /* Isla flotante: 3,75rem de alto + 0,75rem de aire abajo + 0,75rem por encima del contenido. */
+  --alto-menu-inferior: 5.25rem;
+  /* «Lo que se enciende» de la marca (guía de Luz Atlántica: el dorado sodio sólo para lo que se
+     prende): el ítem activo del menú inferior. Un tema puede redefinirlo. Sobre él va el texto en
+     --color-primary (carbón), con contraste de sobra. */
+  --color-encendido: #ffb547;
 }
 /* Con el menú a la vista, la barra minimizada del chat (peek) se apoya encima
    del menú en vez de taparlo (al revés que las barras de compra, que suben
@@ -134,7 +140,7 @@ html[data-chat-dock="abierto"] .site-header > header + div {
 @media (width < 64rem) {
   :root body:has([data-menu-inferior]:not([style*="display: none"] *)):not(:has([data-barra-compra]:not([style*="display: none"] *), [data-sin-footer-mobile]:not([style*="display: none"] *), [data-barra-edicion]:not([style*="display: none"] *)))
     .aichat-drawer.aichat-sheet.aichat-sheet-peek {
-    bottom: calc(var(--alto-menu-inferior, 4rem) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--alto-menu-inferior, 5.25rem) + env(safe-area-inset-bottom, 0px));
   }
   :root body:has([data-menu-inferior]:not([style*="display: none"] *)):not(:has([data-barra-compra]:not([style*="display: none"] *), [data-sin-footer-mobile]:not([style*="display: none"] *), [data-barra-edicion]:not([style*="display: none"] *))) .aichat-peek {
     min-height: var(--aichat-peek-height, 64px);

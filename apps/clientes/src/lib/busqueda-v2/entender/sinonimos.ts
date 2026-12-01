@@ -153,6 +153,12 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   abrochadora: ["engramp", "engrap"],
   mecha: ["broca"],
   broca: ["mecha"],
+  // La base de carga de una batería de herramienta figura como «cargador»; la de un velador, como «base de
+  // carga». La frase entera es también su propia expansión: «base» y «carga» sueltas no buscan (ver
+  // FRASES_QUE_RESUELVEN).
+  "base de carga": ["cargador", "base de carga"],
+  "base cargador": ["base de carga"],
+  cargador: ["base de carga"],
   pila: ["bateria"],
   bateria: ["pila"],
   linterna: ["linterna", "farol"],
@@ -194,7 +200,24 @@ export const FRASES_QUE_RESUELVEN: Readonly<Record<string, readonly string[]>> =
   "campana industrial": ["campana", "industrial"],
   "campana ufo": ["campana"],
   "campana galpon": ["campana"],
+  // «base» sola trae bases de fusible o de relé y «carga», la «carga máxima» de escaleras y bolsos.
+  "base de carga": ["base", "carga"],
+  "base cargador": ["base"],
 };
+
+/**
+ * Accesorios que otros productos traen incluidos («taladro … incluye cargador»): quien EMPIEZA pidiendo el
+ * accesorio lo busca a él, no la herramienta que lo trae. Son comienzos en forma compacta (`compactoDeFrase`)
+ * de la consulta. `ACCESORIO_EN_NOMBRE`: cómo empieza el nombre de un producto que ES ese accesorio.
+ */
+const ACCESORIOS_INCLUIDOS = ["cargador", "base carga", "base cargador"];
+export const ACCESORIO_EN_NOMBRE = "^(modulo )?(cargador|base de carga)";
+
+/** ¿La consulta normalizada empieza pidiendo el accesorio? («cargador de batería» sí; «velador con cargador» no). */
+export function pideAccesorioIncluido(consultaNorm: string): boolean {
+  const compacto = `${compactoDeFrase(consultaNorm)} `;
+  return ACCESORIOS_INCLUIDOS.some((a) => compacto.startsWith(`${a} `));
+}
 
 /** Palabras (en singular) que la consulta usa sólo como calificador por una de `FRASES_QUE_RESUELVEN`. */
 export function resueltasPorFrase(tokensSingular: readonly string[]): Set<string> {

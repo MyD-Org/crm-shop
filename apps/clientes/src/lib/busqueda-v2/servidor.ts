@@ -67,8 +67,10 @@ export interface PlanObtenido {
  *     se reconocen en plural y con otra preposición.
  * v8: una consulta de UNA palabra tampoco queda dura si hay productos que se llaman así (palabra entera) fuera
  *     de la categoría ("aspiradora" no queda en una subcategoría que tiene sólo algunas).
+ * v9: "base de carga" busca también cargadores (y al revés), y "base" y "carga" sueltas dejan de buscar;
+ *     "60x60", "600 x 600" y "595x595" solos se buscan como una medida.
  */
-export const VERSION_REGLAS_PLAN = 8;
+export const VERSION_REGLAS_PLAN = 9;
 
 /**
  * Clave del plan en la caché: el árbol activo, el flag `catalogo-solo-visibles`, el flag

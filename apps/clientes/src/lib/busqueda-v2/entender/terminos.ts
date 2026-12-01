@@ -23,6 +23,7 @@
 import { raizPlural } from "../../catalogo-busqueda";
 import { PALABRAS_VACIAS } from "../../busqueda-inteligente/residuo";
 import { tokensDe } from "../../busqueda-inteligente/deterministico";
+import { formatoPanelSuelto } from "./medidas";
 import { PESO_EXPANSION, expansiones, resueltasPorFrase } from "./sinonimos";
 
 export const PESO_CONTEXTO = 0.3;
@@ -111,6 +112,9 @@ export interface Termino {
  * mayor), en el orden de la consulta y después las expansiones.
  */
 export function terminosDe(consultaNorm: string, absorbidos: ReadonlySet<string> = new Set()): Termino[] {
+  // "600 x 600" es una sola medida: "600" suelto traería todo lo que tenga ese número.
+  const formato = formatoPanelSuelto(consultaNorm);
+  if (formato) return [{ texto: formato, peso: PESO_MEDIDA }];
   const tokens = tokensDe(consultaNorm);
   // «llave térmica»: la llave es sólo calificador (no recupera llaves de luz ni de ajuste).
   const resueltas = resueltasPorFrase(tokens.map(raizPlural));

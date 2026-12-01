@@ -1,3 +1,5 @@
+import { trasCambioPedido } from "@/lib/ventas-alertas/servicio"
+import { despues } from "@/lib/ventas-alertas/despues"
 import {
   AlegraRateLimitError,
   buscarFacturasPorNumero,
@@ -246,6 +248,8 @@ export async function POST(req: Request, { params }: IdParams) {
       aviso = await enviarFacturaPedido({ tenantId: guard.tenantId, pedido: result.pedido })
       logAvisoFactura(ctx, aviso)
     }
+    // Alertas de venta (bot de Telegram): el pedido se reconcilia con lo ya avisado.
+    despues(() => trasCambioPedido(guard.tenantId, id))
   }
   return respuestaResultado(result, puedeVerCostos(guard.user), aviso)
 }

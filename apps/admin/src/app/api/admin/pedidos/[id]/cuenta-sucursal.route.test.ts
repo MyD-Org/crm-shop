@@ -17,6 +17,9 @@ const enviarFacturaPedido = vi.fn()
 const vincularFactura = vi.fn()
 const vincularRemito = vi.fn()
 
+// Las alertas de venta (bot de Telegram) no son parte de este test.
+vi.mock("@/lib/ventas-alertas/servicio", () => ({ trasCambioPedido: async () => {} }))
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: () => {} }))
 vi.mock("@/lib/admin-route-guard", () => ({
   adminNotFoundResponse: () => new Response(null, { status: 404 }),
   requireSeccion: async () => ({ ok: true, tenantId: "tenant-a", user: { id: "u1", name: "Ana", email: "ana@cliente.example", role: "admin" } }),

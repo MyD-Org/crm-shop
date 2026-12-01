@@ -1,3 +1,5 @@
+import { trasCambioPedido } from "@/lib/ventas-alertas/servicio"
+import { despues } from "@/lib/ventas-alertas/despues"
 import {
   AlegraHttpError,
   AlegraRateLimitError,
@@ -496,6 +498,9 @@ export async function POST(req: Request, { params }: IdParams) {
   } catch (err) {
     console.error("[admin/pedidos/factura/emitir] no se pudo registrar la cuenta de la factura", { ...ctx, cuenta: cuenta.slug, err })
   }
+
+  // Alertas de venta (bot de Telegram): el pedido se reconcilia con lo ya avisado.
+  despues(() => trasCambioPedido(guard.tenantId, id))
 
   const aviso = await enviarFacturaPedido({ tenantId: guard.tenantId, pedido: result.pedido })
   logAvisoFactura(ctx, aviso)

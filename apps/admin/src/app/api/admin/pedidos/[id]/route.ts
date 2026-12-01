@@ -1,3 +1,5 @@
+import { trasCambioPedido } from "@/lib/ventas-alertas/servicio"
+import { despues } from "@/lib/ventas-alertas/despues"
 import { adminNotFoundResponse, requireSeccion } from "@/lib/admin-route-guard"
 import { avisarCambioEstadoPedido, logAviso } from "@/lib/pedido-estado-aviso"
 import { cambiarEstado, getEntregaTipoPedido, getPedido, toPedidoDetalleDto } from "@/lib/pedidos-repo"
@@ -173,6 +175,8 @@ export async function PATCH(req: Request, { params }: IdParams) {
     now,
   })
   logAviso("estado", { tenant: guard.tenantId, orderId: id }, aviso)
+  // Alertas de venta (bot de Telegram): el pedido se reconcilia con lo ya avisado.
+  despues(() => trasCambioPedido(guard.tenantId, id))
 
   return Response.json(toPedidoDetalleDto(result.pedido, result.items, result.listaPrecios, result.historial, result.remito, { incluirCosto: puedeVerCostos(guard.user), pagoManual: result.pagoManual, pagos: result.pagos, comprobantes: result.comprobantes, intentos: result.intentos,
     }), {

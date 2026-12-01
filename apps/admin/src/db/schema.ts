@@ -2242,3 +2242,144 @@ export const compraRecepcionItems = pgTable(
     }).onDelete("cascade"),
   ],
 )
+
+// ── Bot de Telegram del tenant y alertas de venta (migración 0110) ──
+// Spec: platform docs/superpowers/specs/2026-11-30-bot-telegram-empresa-design.md. El token y el
+// secreto del webhook son secretos: nunca se imprimen ni se loguean.
+
+export const telegramBots = pgTable(
+  "telegram_bots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull().references(() => tenants.id),
+    nombre: text("nombre").notNull(),
+    // Sin "@". Lo devuelve getMe al configurar; arma el link de alta.
+    username: text("username").notNull(),
+    token: text("token").notNull(),
+    secretoWebhook: text("secreto_webhook").notNull(),
+    // A dónde avisar si hay mensajes que no se pudieron entregar ('' = a nadie).
+    emailAvisos: text("email_avisos").notNull().default(""),
+    activo: boolean("activo").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("telegram_bots_tenant_username_uniq").on(t.tenantId, t.username)],
+)
+
+export const telegramPersonas = pgTable(
+  "telegram_personas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => telegramBots.id, { onDelete: "cascade" }),
+    telegramUserId: bigint("telegram_user_id", { mode: "number" }).notNull(),
+    nombre: text("nombre").notNull(),
+    // socio | vendedor (CHECK en SQL)
+    rol: text("rol").notNull(),
+    chatIdPrivado: bigint("chat_id_privado", { mode: "number" }).notNull(),
+    activo: boolean("activo").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("telegram_personas_bot_usuario_uniq").on(t.botId, t.telegramUserId)],
+)
+
+export const telegramCodigosAlta = pgTable("telegram_codigos_alta", {
+  codigo: text("codigo").primaryKey(),
+  botId: uuid("bot_id")
+    .notNull()
+    .references(() => telegramBots.id, { onDelete: "cascade" }),
+  rol: text("rol").notNull(),
+  nombre: text("nombre").notNull(),
+  venceAt: timestamp("vence_at", { withTimezone: true }).notNull(),
+  usadoAt: timestamp("usado_at", { withTimezone: true }),
+})
+
+export const telegramDestinos = pgTable(
+  "telegram_destinos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => telegramBots.id, { onDelete: "cascade" }),
+    chatId: bigint("chat_id", { mode: "number" }).notNull(),
+    nombre: text("nombre").notNull(),
+    alertas: text("alertas").array().notNull().default(sql`'{venta}'::text[]`),
+    // Slugs de `alegra_cuentas` y de `sucursales` cuyas ventas recibe. Vacíos = ninguna.
+    cuentas: text("cuentas").array().notNull().default(sql`'{}'::text[]`),
+    sucursales: text("sucursales").array().notNull().default(sql`'{}'::text[]`),
+    activo: boolean("activo").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("telegram_destinos_bot_chat_uniq").on(t.botId, t.chatId)],
+)
+
+// Bandeja de salida: un mensaje ya armado por destino. La clave evita mandar dos veces lo mismo.
+export const telegramSalida = pgTable(
+  "telegram_salida",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    destinoId: uuid("destino_id")
+      .notNull()
+      .references(() => telegramDestinos.id, { onDelete: "cascade" }),
+    clave: text("clave").notNull(),
+    texto: text("texto").notNull(),
+    // pendiente | enviada | fallida (CHECK en SQL)
+    estado: text("estado").notNull().default("pendiente"),
+    intentos: integer("intentos").notNull().default(0),
+    ultimoError: text("ultimo_error"),
+    escaladaAt: timestamp("escalada_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    enviadaAt: timestamp("enviada_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("telegram_salida_destino_clave_uniq").on(t.destinoId, t.clave),
+    index("telegram_salida_estado_idx").on(t.estado, t.createdAt),
+  ],
+)
+
+// Avisos de factura de Alegra por evaluar. Se escriben ANTES de responder el webhook: si la
+// función muere después, la próxima corrida los encuentra.
+export const alertasFacturaCola = pgTable(
+  "alertas_factura_cola",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull(),
+    cuenta: text("cuenta").notNull(),
+    alegraId: text("alegra_id").notNull(),
+    evento: text("evento").notNull(),
+    tomadaAt: timestamp("tomada_at", { withTimezone: true }),
+    intentos: integer("intentos").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("alertas_factura_cola_tenant_idx").on(t.tenantId, t.createdAt)],
+)
+
+// Libro de ventas avisadas: decide qué es nuevo, qué suma en "Hoy" y qué se anuló.
+export const alertasVenta = pgTable(
+  "alertas_venta",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull(),
+    // factura:<cuenta>:<alegraId> | pedido:<orderId>
+    clave: text("clave").notNull(),
+    // factura | pedido (CHECK en SQL)
+    tipo: text("tipo").notNull(),
+    cuenta: text("cuenta"),
+    sucursal: text("sucursal"),
+    // Factura de un pedido web: no suma (la venta es la fila del pedido).
+    pedidoId: uuid("pedido_id"),
+    numero: text("numero"),
+    total: numeric("total", { precision: 14, scale: 2 }).notNull(),
+    cliente: text("cliente"),
+    // Día (Buenos Aires) en que se registró.
+    fecha: date("fecha").notNull(),
+    anuladaAt: timestamp("anulada_at", { withTimezone: true }),
+    facturadoAvisadoAt: timestamp("facturado_avisado_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("alertas_venta_tenant_clave_uniq").on(t.tenantId, t.clave),
+    index("alertas_venta_tenant_fecha_idx").on(t.tenantId, t.fecha),
+  ],
+)

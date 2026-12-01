@@ -67,9 +67,10 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  * unidades) y Cuenta (`/cuenta`). Reemplaza a la píldora «Ver carrito» y a la cuenta y el carrito
  * del header en el celular.
  *
- * Diseño: barra clara y liviana (fondo translúcido con desenfoque y una línea fina arriba). El
- * ítem activo se marca con el color primario y una pastilla suave detrás del ícono; los demás van
- * en gris. Etiquetas cortas de 11 px, área táctil de toda la columna.
+ * Diseño «isla flotante» (elegido el 30/11): una cápsula carbón (`primary`) separada de los bordes
+ * y del pie, que flota sobre los productos. La sección activa se enciende en dorado sodio
+ * (`--color-encendido`) con su nombre; las demás van sólo con el ícono en claro. 60 px de alto,
+ * pastillas de 48 px (área táctil holgada).
  *
  * No se pinta en la ficha, el carrito y el checkout (`ocultaMenuInferior`): ahí la página tiene su
  * barra fija abajo. De respaldo, globals.css lo oculta en cualquier página marcada con
@@ -92,34 +93,37 @@ export function MenuInferior() {
   const contador = textoContadorCarrito(unidades);
   const activo = itemActivo(pathname);
 
+  // Cada ítem es una pastilla dentro de la isla. La activa se enciende (dorado sodio, carbón encima)
+  // y muestra su nombre; las demás, sólo el ícono en claro (el nombre va en `aria-label`). La activa
+  // crece (`flex-grow`) con una transición corta: el cambio de sección se ve, sin rebotes.
   const item = (id: IdItemMenuInferior, href: string, label: string, ariaLabel?: string) => {
     const esActivo = activo === id;
+    const badge =
+      id === "carrito" && contador ? (
+        <span
+          aria-hidden
+          className={`absolute -top-1 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ${
+            esActivo ? "bg-primary text-encendido ring-encendido" : "bg-encendido text-primary ring-primary"
+          }`}
+        >
+          {contador}
+        </span>
+      ) : null;
     return (
-      <li className="h-full">
+      <li className={`flex h-full min-w-0 motion-safe:transition-[flex-grow] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] ${esActivo ? "grow-[1.7]" : "grow"}`}>
         <Link
           href={href}
           aria-current={esActivo ? "page" : undefined}
-          aria-label={ariaLabel}
-          className={`group flex h-full w-full flex-col items-center justify-center gap-1 text-[11px] leading-none tracking-[0.01em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring ${
-            esActivo ? "font-semibold text-primary" : "font-medium text-muted active:text-text"
+          aria-label={ariaLabel ?? label}
+          className={`flex h-full w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold leading-none motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-encendido ${
+            esActivo ? "bg-encendido text-primary" : "text-on-primary/70 active:bg-on-primary/10 active:text-on-primary"
           }`}
         >
-          <span
-            className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${
-              esActivo ? "bg-primary-soft" : "group-active:bg-elevated"
-            }`}
-          >
+          <span className="relative flex shrink-0">
             <Icono activo={esActivo}>{ICONOS[id]}</Icono>
-            {id === "carrito" && contador ? (
-              <span
-                aria-hidden
-                className="absolute top-0 right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold tabular-nums text-on-primary ring-2 ring-bg"
-              >
-                {contador}
-              </span>
-            ) : null}
+            {badge}
           </span>
-          {label}
+          {esActivo ? <span className="truncate">{label}</span> : null}
         </Link>
       </li>
     );
@@ -127,14 +131,15 @@ export function MenuInferior() {
 
   return (
     <div data-menu-inferior className="lg:hidden">
-      {/* Reserva el alto del menú (h-16, 4rem = --alto-menu-inferior de globals.css) al final de la
+      {/* Reserva el lugar de la isla (5,25rem = --alto-menu-inferior de globals.css) al final de la
           página: sin esto tapaba el final del footer. Alto literal y no la variable: si el CSS global
           llegara sin ella, el menú no se achica. */}
-      <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))]" />
+      <div aria-hidden className="h-[calc(5.25rem+env(safe-area-inset-bottom))]" />
 
+      {/* Isla flotante: cápsula carbón separada de los bordes, sobre el contenido. */}
       <nav
         aria-label="Menú principal"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-bg/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-md"
+        className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
       >
         {volverArriba ? (
           // Pegado encima del menú, a la derecha: un círculo chico con la flecha (el texto va en el
@@ -147,14 +152,14 @@ export function MenuInferior() {
               const reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
               window.scrollTo({ top: 0, behavior: reducir ? "auto" : "smooth" });
             }}
-            className="absolute right-4 bottom-full mb-3 flex size-11 items-center justify-center rounded-full border border-border bg-bg/95 text-text shadow-2 backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="absolute right-1 bottom-full mb-3 flex size-11 items-center justify-center rounded-full border border-border bg-bg/95 text-text shadow-2 backdrop-blur-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M12 19V5M6 11l6-6 6 6" />
             </svg>
           </button>
         ) : null}
-        <ul className="mx-auto grid h-16 max-w-md grid-cols-4">
+        <ul className="flex h-15 gap-1 rounded-full bg-primary p-1.5 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)]">
           {item("inicio", "/", "Inicio")}
           {item("catalogo", HREF_CATALOGO, "Catálogo")}
           {item("carrito", HREF_CARRITO, "Carrito", etiquetaCarrito(unidades))}

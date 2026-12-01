@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { and, arrayContains, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
+import { and, arrayContains, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm"
 import { getDb } from "@/db"
 import { telegramBots, telegramCodigosAlta, telegramDestinos, telegramPersonas, telegramSalida } from "@/db/schema"
 import type { ResultadoEnvio } from "./api"
@@ -272,5 +272,11 @@ export async function tenantsConBot(): Promise<string[]> {
   return filas.map((f) => f.tenantId)
 }
 
-/** Para `sql` en otros módulos que necesiten la expresión del día en Buenos Aires. */
-export const hoyBASql = sql`(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`
+export async function tieneBotActivo(tenantId: string): Promise<boolean> {
+  const [b] = await getDb()
+    .select({ id: telegramBots.id })
+    .from(telegramBots)
+    .where(and(eq(telegramBots.tenantId, tenantId), eq(telegramBots.activo, true)))
+    .limit(1)
+  return !!b
+}

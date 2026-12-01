@@ -12,6 +12,10 @@ const state = vi.hoisted(() => ({
   inmediatos: [] as { tenant: string; ids: string[]; antesDeDrenar: boolean }[],
   resultado: { accion: "encolado", docId: "10", items: 2, encolados: 2, ids: ["5", "7"] } as Record<string, unknown>,
   falla: false,
+  // Alertas de venta: sin bot por defecto (la ruta no agrega su `after`).
+  conBot: false,
+  alertas: [] as { tenant: string; cuenta: string | null; evento: string }[],
+  trasAviso: [] as string[],
 }))
 
 vi.mock("next/server", () => ({
@@ -41,6 +45,16 @@ vi.mock("@/lib/alegra-stock-cola", () => ({
   drenarTenant: async (config: { id: string }, opts: { deadline: number }) => {
     state.drenados.push({ tenant: config.id, deadline: opts.deadline })
     return { leidos: 2, inactivos: 0, errores: 0, requests: 2, pendientes: 0, corte: "vacia" }
+  },
+}))
+
+vi.mock("@/lib/ventas-alertas/servicio", () => ({
+  prepararAlertas: async (tenant: string, cuenta: string | null, evento: string) => {
+    state.alertas.push({ tenant, cuenta, evento })
+    return state.conBot
+  },
+  trasAvisoAlegra: async (config: { id: string }) => {
+    state.trasAviso.push(config.id)
   },
 }))
 
@@ -82,6 +96,9 @@ beforeEach(() => {
   state.registrados = []
   state.drenados = []
   state.inmediatos = []
+  state.conBot = false
+  state.alertas = []
+  state.trasAviso = []
   state.falla = false
   state.resultado = { accion: "encolado", docId: "10", items: 2, encolados: 2, ids: ["5", "7"] }
   state.tenant = { id: "tenant-a", alegraMock: false, alegraToken: "token-de-prueba" }
@@ -209,5 +226,28 @@ describe("POST /api/webhooks/alegra/stock/[tenant]/[evento]/[token]", () => {
     expect((await GET(new Request("https://tenant-a.plataforma.example/x"), params(token))).status).toBe(200)
     expect((await GET(new Request("https://tenant-a.plataforma.example/x"), params("otro"))).status).toBe(404)
     expect(state.registrados).toHaveLength(0)
+  })
+
+  it("alertas de venta: con bot, prepara antes de responder y evalúa en su propio after", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {})
+    state.conBot = true
+    const token = tokenWebhookStock("tenant-a")!
+    const res = await llamar("tenant-a", "new-invoice", token, aviso)
+    expect(res.status).toBe(200)
+    expect(state.alertas).toEqual([{ tenant: "tenant-a", cuenta: null, evento: "new-invoice" }])
+    expect(state.trasAviso).toEqual([])
+    // El after del stock y el de las alertas.
+    expect(state.pendientes).toHaveLength(2)
+    await correrAfter()
+    expect(state.trasAviso).toEqual(["tenant-a"])
+  })
+
+  it("alertas de venta: si falla el registro del stock no se preparan", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    state.conBot = true
+    state.falla = true
+    const token = tokenWebhookStock("tenant-a")!
+    expect((await llamar("tenant-a", "new-invoice", token, aviso)).status).toBe(500)
+    expect(state.alertas).toEqual([])
   })
 })

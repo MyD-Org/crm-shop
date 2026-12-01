@@ -1,12 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useHidratado } from "@/lib/hidratado";
 import { useVolverArribaPedido } from "@/lib/volver-arriba";
 import { TEXTOS_INFINITO } from "@/lib/catalogo-infinito";
+import { indiceBajoDedo } from "@/lib/gestos";
+import { useGesto, vibrarApenas } from "@/lib/use-gesto";
 import {
   HREF_CARRITO,
   HREF_CATALOGO,
@@ -72,6 +74,10 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  * (`--color-encendido`) con su nombre; las demás van sólo con el ícono en claro. 60 px de alto,
  * pastillas de 48 px (área táctil holgada).
  *
+ * Gesto: deslizar el dedo sobre la isla lleva el dorado de pastilla en pastilla (con su nombre) y
+ * al soltar entra a esa sección; un toque sigue siendo un toque. La isla deja el eje vertical al
+ * navegador (`touch-pan-y`): un scroll que empieza encima del menú sigue siendo scroll.
+ *
  * No se pinta en la ficha, el carrito y el checkout (`ocultaMenuInferior`): ahí la página tiene su
  * barra fija abajo. De respaldo, globals.css lo oculta en cualquier página marcada con
  * `data-barra-compra` o `data-sin-footer-mobile`. El espaciador del final reserva su alto para que
@@ -80,9 +86,56 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  */
 export function MenuInferior() {
   const pathname = usePathname();
+  const router = useRouter();
   const { count } = useCart();
   const hidratado = useHidratado();
   const volverArriba = useVolverArribaPedido();
+  const listaRef = useRef<HTMLUListElement>(null);
+  // La pastilla que el dedo está señalando mientras desliza (o la elegida, hasta que llega la
+  // navegación); `null` = la de la ruta.
+  const [apuntada, setApuntada] = useState<number | null>(null);
+  const [rutaPrevia, setRutaPrevia] = useState(pathname);
+  if (rutaPrevia !== pathname) {
+    setRutaPrevia(pathname);
+    setApuntada(null);
+  }
+
+  const items: { id: IdItemMenuInferior; href: string; label: string; ariaLabel?: string }[] = [
+    { id: "inicio", href: "/", label: "Inicio" },
+    { id: "catalogo", href: HREF_CATALOGO, label: "Catálogo" },
+    { id: "carrito", href: HREF_CARRITO, label: "Carrito" },
+    { id: "cuenta", href: HREF_CUENTA, label: "Cuenta" },
+  ];
+
+  function bajoDedo(x: number): number {
+    const lis = listaRef.current ? Array.from(listaRef.current.children) : [];
+    return indiceBajoDedo(
+      x,
+      lis.map((li) => li.getBoundingClientRect()),
+    );
+  }
+
+  function apuntar(i: number) {
+    if (i < 0 || i === apuntada) return;
+    setApuntada(i);
+    vibrarApenas();
+  }
+
+  const gesto = useGesto({
+    eje: "x",
+    alEmpezar: ({ x }) => apuntar(bajoDedo(x)),
+    alMover: ({ x }) => apuntar(bajoDedo(x)),
+    alSoltar: ({ x }) => {
+      const i = bajoDedo(x);
+      const destino = items[i];
+      // La pastilla queda encendida en el destino hasta que cambia la ruta (sin volver a la vieja).
+      if (destino && destino.id !== itemActivo(pathname)) {
+        setApuntada(i);
+        router.push(destino.href);
+      } else setApuntada(null);
+    },
+    alCancelar: () => setApuntada(null),
+  });
 
   // En el carrito, hasta saber si tiene productos (el carrito vive en el navegador) no se muestra:
   // con productos va su barra de compra; vacío, el menú.
@@ -92,12 +145,14 @@ export function MenuInferior() {
   const unidades = hidratado ? count : 0;
   const contador = textoContadorCarrito(unidades);
   const activo = itemActivo(pathname);
+  const encendido = apuntada != null ? items[apuntada]?.id : activo;
 
   // Cada ítem es una pastilla dentro de la isla. La activa se enciende (dorado sodio, carbón encima)
   // y muestra su nombre; las demás, sólo el ícono en claro (el nombre va en `aria-label`). La activa
   // crece (`flex-grow`) con una transición corta: el cambio de sección se ve, sin rebotes.
-  const item = (id: IdItemMenuInferior, href: string, label: string, ariaLabel?: string) => {
-    const esActivo = activo === id;
+  const item = ({ id, href, label, ariaLabel }: (typeof items)[number]) => {
+    // `encendido` es lo que se ve (sigue al dedo); `aria-current` sigue siendo la página real.
+    const esActivo = encendido === id;
     const badge =
       id === "carrito" && contador ? (
         <span
@@ -110,10 +165,10 @@ export function MenuInferior() {
         </span>
       ) : null;
     return (
-      <li className={`flex h-full min-w-0 motion-safe:transition-[flex-grow] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] ${esActivo ? "grow-[1.7]" : "grow"}`}>
+      <li key={id} className={`flex h-full min-w-0 motion-safe:transition-[flex-grow] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] ${esActivo ? "grow-[1.7]" : "grow"}`}>
         <Link
           href={href}
-          aria-current={esActivo ? "page" : undefined}
+          aria-current={activo === id ? "page" : undefined}
           aria-label={ariaLabel ?? label}
           className={`flex h-full w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold leading-none motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-encendido ${
             esActivo ? "bg-encendido text-primary" : "text-on-primary/70 active:bg-on-primary/10 active:text-on-primary"
@@ -159,11 +214,12 @@ export function MenuInferior() {
             </svg>
           </button>
         ) : null}
-        <ul className="flex h-15 gap-1 rounded-full bg-primary p-1.5 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)]">
-          {item("inicio", "/", "Inicio")}
-          {item("catalogo", HREF_CATALOGO, "Catálogo")}
-          {item("carrito", HREF_CARRITO, "Carrito", etiquetaCarrito(unidades))}
-          {item("cuenta", HREF_CUENTA, "Cuenta")}
+        <ul
+          ref={listaRef}
+          {...gesto}
+          className="flex h-15 touch-pan-y gap-1 rounded-full bg-primary p-1.5 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none]"
+        >
+          {items.map((it) => item(it.id === "carrito" ? { ...it, ariaLabel: etiquetaCarrito(unidades) } : it))}
         </ul>
       </nav>
     </div>

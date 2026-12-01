@@ -1,5 +1,6 @@
 "use client";
 
+import { LineaDeslizable } from "./carrito/LineaDeslizable";
 import { textoFaltanPorCantidad } from "@/lib/campanias/textos";
 import { frasePrecio } from "@/lib/promociones/promo";
 import { useEffect, useRef, useState } from "react";
@@ -440,143 +441,145 @@ export function CarritoClient({
                       la sombra de la tarjeta (y la de hover, que baja 24 px). */}
                   <div className={`min-h-0 ${seVa ? "overflow-hidden" : ""}`}>
                     <div className="pb-3">
-                      <article
-                        className={`grid grid-cols-[72px_minmax(0,1fr)_40px] gap-x-4 gap-y-3 rounded-[22px] bg-surface p-4 shadow-[var(--shadow-1)] transition-[box-shadow,translate] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-px hover:shadow-[0_8px_20px_-10px_var(--color-border-strong)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 lg:grid-cols-[104px_minmax(0,1fr)_40px] lg:gap-x-5 lg:p-[18px] ${
-                          linea?.problema ? "outline-2 outline-highlight" : ""
-                        }`}
-                      >
-                        <Link
-                          href={`/producto/${item.id}`}
-                          tabIndex={-1}
-                          aria-hidden="true"
-                          className="relative flex h-[72px] w-[72px] shrink-0 items-center self-start justify-center overflow-hidden rounded-2xl bg-elevated lg:row-span-2 lg:h-[104px] lg:w-[104px]"
+                      <LineaDeslizable onQuitar={() => quitarConDeshacer(item, nombreParaMostrar)} deshabilitada={seVa}>
+                        <article
+                          className={`grid grid-cols-[72px_minmax(0,1fr)_40px] gap-x-4 gap-y-3 rounded-[22px] bg-surface p-4 shadow-[var(--shadow-1)] transition-[box-shadow,translate] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-px hover:shadow-[0_8px_20px_-10px_var(--color-border-strong)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 lg:grid-cols-[104px_minmax(0,1fr)_40px] lg:gap-x-5 lg:p-[18px] ${
+                            linea?.problema ? "outline-2 outline-highlight" : ""
+                          }`}
                         >
-                          {item.image ? (
-                            <Image src={item.image} alt="" fill sizes="104px" className="object-contain p-2" />
-                          ) : (
-                            <LightbulbIcon className="h-10 w-10 text-accent" />
-                          )}
-                        </Link>
-
-                        <div className="flex min-w-0 flex-col gap-1.5">
-                          {marca && (
-                            <p className="text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-accent">
-                              {formatMarca(marca)}
-                            </p>
-                          )}
                           <Link
                             href={`/producto/${item.id}`}
-                            className="break-words text-[15px] font-extrabold leading-snug text-text underline-offset-[3px] hover:text-accent hover:underline lg:text-[17px]"
+                            tabIndex={-1}
+                            aria-hidden="true"
+                            className="relative flex h-[72px] w-[72px] shrink-0 items-center self-start justify-center overflow-hidden rounded-2xl bg-elevated lg:row-span-2 lg:h-[104px] lg:w-[104px]"
                           >
-                            {nombreParaMostrar}
-                          </Link>
-                          {item.variant && <p className="text-xs text-muted">{item.variant}</p>}
-                          {/* Campaña de precios: el unitario normal tachado y la campaña (ahorro en verde). */}
-                          {campania && (
-                            <p className="text-xs tabular-nums">
-                              <span className="text-muted line-through">{fmtPrecio(campania.normalFinal)}</span>{" "}
-                              <span className="font-semibold text-success">{frasePrecio(campania.etiqueta, true)}</span>
-                            </p>
-                          )}
-                          {/* Mobile: el unitario va acá; al lado del stepper no entra con el total. */}
-                          {/* Con 1 unidad el unitario es el total: no se repite. */}
-                          {precio && item.qty > 1 && (
-                            <p className="text-[13px] tabular-nums text-muted lg:hidden">
-                              {item.qty} × {fmtPrecio(precio.unitario)}
-                            </p>
-                          )}
-                          {!linea?.problema &&
-                            !linea?.aceptaSinStock &&
-                            linea?.stockDisponible != null &&
-                            item.qty >= linea.stockDisponible && (
-                              <p className="text-xs font-semibold text-muted">Stock máximo disponible</p>
+                            {item.image ? (
+                              <Image src={item.image} alt="" fill sizes="104px" className="object-contain p-2" />
+                            ) : (
+                              <LightbulbIcon className="h-10 w-10 text-accent" />
                             )}
-                          {/* Venta sin stock: la línea va a pedido con el texto de su modalidad. */}
-                          {linea?.ventaSinStock && (
-                            <p className="text-xs font-semibold text-muted" data-testid="linea-a-pedido">
-                              {linea.ventaSinStock.texto}
-                            </p>
-                          )}
-                          {/* Descuento por cantidad todavía no alcanzado (se suman las líneas de la regla). */}
-                          {!linea?.problema && linea?.porCantidad && (
-                            <p className="text-xs font-semibold text-accent" data-testid="linea-por-cantidad">
-                              {textoFaltanPorCantidad(linea.porCantidad)}
-                            </p>
-                          )}
-                          {linea?.problema && (
-                            <p className="flex items-center gap-1.5 rounded-xl bg-warning-soft px-3 py-2 text-[12.5px] font-bold text-warning">
-                              <AlertIcon />
-                              {linea.detalle}
-                            </p>
-                          )}
-                          {/* Flag `disponibilidad-sucursal`: el detalle por local va una sola vez en el
-                              resumen; acá sólo el aviso de que no se puede de ninguna forma. */}
-                          {!linea?.problema &&
-                            cotizacion?.disponibilidad?.productos[item.id] &&
-                            sinEntregaPosible(cotizacion.disponibilidad.productos[item.id]) && (
+                          </Link>
+
+                          <div className="flex min-w-0 flex-col gap-1.5">
+                            {marca && (
+                              <p className="text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-accent">
+                                {formatMarca(marca)}
+                              </p>
+                            )}
+                            <Link
+                              href={`/producto/${item.id}`}
+                              className="break-words text-[15px] font-extrabold leading-snug text-text underline-offset-[3px] hover:text-accent hover:underline lg:text-[17px]"
+                            >
+                              {nombreParaMostrar}
+                            </Link>
+                            {item.variant && <p className="text-xs text-muted">{item.variant}</p>}
+                            {/* Campaña de precios: el unitario normal tachado y la campaña (ahorro en verde). */}
+                            {campania && (
+                              <p className="text-xs tabular-nums">
+                                <span className="text-muted line-through">{fmtPrecio(campania.normalFinal)}</span>{" "}
+                                <span className="font-semibold text-success">{frasePrecio(campania.etiqueta, true)}</span>
+                              </p>
+                            )}
+                            {/* Mobile: el unitario va acá; al lado del stepper no entra con el total. */}
+                            {/* Con 1 unidad el unitario es el total: no se repite. */}
+                            {precio && item.qty > 1 && (
+                              <p className="text-[13px] tabular-nums text-muted lg:hidden">
+                                {item.qty} × {fmtPrecio(precio.unitario)}
+                              </p>
+                            )}
+                            {!linea?.problema &&
+                              !linea?.aceptaSinStock &&
+                              linea?.stockDisponible != null &&
+                              item.qty >= linea.stockDisponible && (
+                                <p className="text-xs font-semibold text-muted">Stock máximo disponible</p>
+                              )}
+                            {/* Venta sin stock: la línea va a pedido con el texto de su modalidad. */}
+                            {linea?.ventaSinStock && (
+                              <p className="text-xs font-semibold text-muted" data-testid="linea-a-pedido">
+                                {linea.ventaSinStock.texto}
+                              </p>
+                            )}
+                            {/* Descuento por cantidad todavía no alcanzado (se suman las líneas de la regla). */}
+                            {!linea?.problema && linea?.porCantidad && (
+                              <p className="text-xs font-semibold text-accent" data-testid="linea-por-cantidad">
+                                {textoFaltanPorCantidad(linea.porCantidad)}
+                              </p>
+                            )}
+                            {linea?.problema && (
                               <p className="flex items-center gap-1.5 rounded-xl bg-warning-soft px-3 py-2 text-[12.5px] font-bold text-warning">
                                 <AlertIcon />
-                                Sin stock para retiro ni envío
+                                {linea.detalle}
                               </p>
                             )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => quitarConDeshacer(item, nombreParaMostrar)}
-                          disabled={seVa}
-                          className="-mr-1.5 -mt-1.5 flex h-10 w-10 items-center justify-center self-start rounded-xl text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
-                          aria-label={`Quitar ${nombreParaMostrar} del carrito`}
-                        >
-                          <TrashIcon />
-                        </button>
-
-                        {/* Cantidad y total en una fila propia: así el nombre sólo
-                            comparte el ancho con la papelera, no con el total. En
-                            mobile ocupa todo el ancho de la tarjeta. */}
-                        <div className="col-span-3 flex items-center justify-between gap-x-3.5 lg:col-span-2 lg:col-start-2">
-                          <div className="flex items-center gap-3.5">
-                            <QuantityStepper
-                              name="cantidad"
-                              aria-label="Cantidad"
-                              value={item.qty}
-                              onValueChange={(qty) => updateQty(item.id, qty)}
-                              min={1}
-                              max={topeCantidad(linea ?? { stockDisponible: null })}
-                              // El contador de todo el sitio. Sin tacho: quitar
-                              // tiene su propio botón, con Deshacer.
-                              tone="soft"
-                            />
-                            {precio ? (
-                              <span className="hidden text-[13px] tabular-nums text-muted lg:inline">
-                                {item.qty} × {fmtPrecio(precio.unitario)}
-                              </span>
-                            ) : (
-                              estado === "cargando" && <span className="text-[13px] text-muted">Calculando…</span>
-                            )}
-                          </div>
-                          {precio && (
-                            <div className="ml-auto min-w-0 text-right">
-                              <p
-                                className={`font-display text-base font-semibold tabular-nums lg:text-xl ${
-                                  linea?.problema ? "text-muted line-through" : "text-text"
-                                }`}
-                              >
-                                {fmtPrecio(precio.total)}
-                              </p>
-                              {pagoTransferencia && (
-                                <p className="text-[12px] leading-tight text-muted">con transferencia</p>
-                              )}
-                              {generalMayor && (
-                                <p className="mt-0.5 text-[12px] leading-tight tabular-nums text-muted">
-                                  <span className="whitespace-nowrap">{fmtPrecio(generalMayor.total)}</span>{" "}
-                                  <span className="whitespace-nowrap">con otros medios</span>
+                            {/* Flag `disponibilidad-sucursal`: el detalle por local va una sola vez en el
+                                resumen; acá sólo el aviso de que no se puede de ninguna forma. */}
+                            {!linea?.problema &&
+                              cotizacion?.disponibilidad?.productos[item.id] &&
+                              sinEntregaPosible(cotizacion.disponibilidad.productos[item.id]) && (
+                                <p className="flex items-center gap-1.5 rounded-xl bg-warning-soft px-3 py-2 text-[12.5px] font-bold text-warning">
+                                  <AlertIcon />
+                                  Sin stock para retiro ni envío
                                 </p>
                               )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => quitarConDeshacer(item, nombreParaMostrar)}
+                            disabled={seVa}
+                            className="-mr-1.5 -mt-1.5 flex h-10 w-10 items-center justify-center self-start rounded-xl text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                            aria-label={`Quitar ${nombreParaMostrar} del carrito`}
+                          >
+                            <TrashIcon />
+                          </button>
+
+                          {/* Cantidad y total en una fila propia: así el nombre sólo
+                              comparte el ancho con la papelera, no con el total. En
+                              mobile ocupa todo el ancho de la tarjeta. */}
+                          <div className="col-span-3 flex items-center justify-between gap-x-3.5 lg:col-span-2 lg:col-start-2">
+                            <div className="flex items-center gap-3.5">
+                              <QuantityStepper
+                                name="cantidad"
+                                aria-label="Cantidad"
+                                value={item.qty}
+                                onValueChange={(qty) => updateQty(item.id, qty)}
+                                min={1}
+                                max={topeCantidad(linea ?? { stockDisponible: null })}
+                                // El contador de todo el sitio. Sin tacho: quitar
+                                // tiene su propio botón, con Deshacer.
+                                tone="soft"
+                              />
+                              {precio ? (
+                                <span className="hidden text-[13px] tabular-nums text-muted lg:inline">
+                                  {item.qty} × {fmtPrecio(precio.unitario)}
+                                </span>
+                              ) : (
+                                estado === "cargando" && <span className="text-[13px] text-muted">Calculando…</span>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      </article>
+                            {precio && (
+                              <div className="ml-auto min-w-0 text-right">
+                                <p
+                                  className={`font-display text-base font-semibold tabular-nums lg:text-xl ${
+                                    linea?.problema ? "text-muted line-through" : "text-text"
+                                  }`}
+                                >
+                                  {fmtPrecio(precio.total)}
+                                </p>
+                                {pagoTransferencia && (
+                                  <p className="text-[12px] leading-tight text-muted">con transferencia</p>
+                                )}
+                                {generalMayor && (
+                                  <p className="mt-0.5 text-[12px] leading-tight tabular-nums text-muted">
+                                    <span className="whitespace-nowrap">{fmtPrecio(generalMayor.total)}</span>{" "}
+                                    <span className="whitespace-nowrap">con otros medios</span>
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </article>
+                      </LineaDeslizable>
                     </div>
                   </div>
                 </li>

@@ -63,8 +63,10 @@ export interface PlanObtenido {
  * v4: contexto de humedad (baño, ducha, lavadero), lugares exteriores nuevos y duro que deja 0 → blando.
  * v5: un lugar que es también un producto ("escalera chica") pesa como producto si no hay otra palabra de producto ni de luz.
  * v6: "luz" + lugar sin otra palabra de producto ("luz para el patio") propone la categoría de la luz (y la luminaria exterior).
+ * v7: campana industrial (campana led/industrial/de galpón), luz de galpón, high bay y engrapadora; las frases
+ *     se reconocen en plural y con otra preposición.
  */
-export const VERSION_REGLAS_PLAN = 6;
+export const VERSION_REGLAS_PLAN = 7;
 
 /**
  * Clave del plan en la caché: el árbol activo, el flag `catalogo-solo-visibles`, el flag

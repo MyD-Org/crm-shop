@@ -118,4 +118,27 @@ describe("frases que resuelven un sustantivo ambiguo", () => {
     expect(peso("llave de luz", "llave")).toBe(1);
     expect(peso("termica llave", "llave")).toBe(1);
   });
+
+  it("campana industrial: la palabra que acompaña resuelve «campana» hacia la galponera", () => {
+    for (const q of ["campana led", "campana industrial", "campana ufo", "campanas para galpon", "campana de galpon"]) {
+      expect(peso(q, "campana") ?? peso(q, "campanas")).toBe(PESO_CONTEXTO);
+      expect(peso(q, "galponera")).toBe(PESO_EXPANSION);
+    }
+    expect(peso("campana ufo", "ufo")).toBe(1);
+  });
+
+  it("«campana» sola, de cocina o colgante sigue siendo campana (sin galponeras)", () => {
+    for (const q of ["campana", "campana extractora", "colgante campana", "campana de cocina"]) {
+      expect(peso(q, "campana")).toBe(1);
+      expect(peso(q, "galponera")).toBeUndefined();
+    }
+  });
+
+  it("luz de galpón: el galpón sigue siendo lugar pero suma galponeras y reflectores", () => {
+    for (const q of ["luz de galpon", "luces para el galpon", "iluminacion para galpones"]) {
+      expect(peso(q, "galponera")).toBe(PESO_EXPANSION);
+      expect(peso(q, "reflector")).toBe(PESO_EXPANSION);
+    }
+    expect(peso("tablero para galpon", "galponera")).toBeUndefined();
+  });
 });

@@ -20,6 +20,9 @@
  * - Nada de marcas ni de códigos.
  */
 
+import { PALABRAS_VACIAS } from "../../busqueda-inteligente/residuo";
+import { raizPlural } from "../../catalogo-busqueda";
+
 /** Peso de un término que sale de un sinónimo (el original pesa 1). */
 export const PESO_EXPANSION = 0.7;
 
@@ -37,6 +40,20 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   proyector: ["reflector"],
   reflector: ["proyector"],
   fluorescente: ["tubo"],
+  // Campana industrial: «campana» sola es ambigua (colgante campana, campana de cocina) y la resuelve la
+  // palabra que la acompaña (ver FRASES_QUE_RESUELVEN). El catálogo la llama «galponera» y a veces la
+  // escribe «higbay».
+  "campana led": ["galponera", "higbay"],
+  "campana industrial": ["galponera", "higbay"],
+  "campana ufo": ["galponera"],
+  "campana galpon": ["galponera", "higbay"],
+  "high bay": ["galponera", "higbay"],
+  highbay: ["galponera", "higbay", "high"],
+  higbay: ["galponera", "high"],
+  galponera: ["higbay"],
+  // «Galpón» es un lugar (contexto), pero junto a «luz» pide galponeras y reflectores.
+  "luz galpon": ["galponera", "reflector"],
+  "iluminacion galpon": ["galponera", "reflector"],
   arana: ["colgante"],
   suspension: ["colgante"],
   "lampara de pie": ["velador", "pie"],
@@ -129,6 +146,10 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   ajustar: ["destornill", "atornill"],
   ajustador: ["destornill", "atornill"],
   apretar: ["destornill", "atornill"],
+  // Engrampadora (como se dice en la calle), engrapadora y abrochadora: la misma herramienta.
+  engrampadora: ["engrap", "abroch"],
+  engrapadora: ["engramp", "abroch"],
+  abrochadora: ["engramp", "engrap"],
   mecha: ["broca"],
   broca: ["mecha"],
   pila: ["bateria"],
@@ -139,10 +160,25 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
 const CLAVES_FRASE = Object.keys(SINONIMOS).filter((k) => k.includes(" "));
 
 /**
- * Expansiones de una consulta normalizada: por cada clave presente (palabra
- * en singular o frase), sus términos del catálogo, sin repetir lo que ya está
- * en la consulta. En el orden de la consulta.
+ * Forma compacta de un texto para comparar frases: palabras en singular y sin palabras vacías.
+ * «campanas para el galpón» y «campana galpon» quedan iguales.
  */
+export function compactoDeFrase(texto: string): string {
+  return texto
+    .split(/\s+/)
+    .filter((t) => t && !PALABRAS_VACIAS.has(t))
+    .map(raizPlural)
+    .join(" ");
+}
+
+/**
+ * ¿La frase está en la consulta? Tal cual («llave de luz») o en su forma compacta, así una frase
+ * escrita con otra preposición o en plural también cuenta («campanas para galpón» = «campana galpon»).
+ */
+function tieneFrase(texto: string, compacto: string, frase: string): boolean {
+  return texto.includes(` ${frase} `) || compacto.includes(` ${compactoDeFrase(frase)} `);
+}
+
 /**
  * Frases en las que un sustantivo AMBIGUO (ver `diccionario.ts`) queda resuelto por la palabra que lo
  * acompaña y deja de nombrar su propia familia: en «llave térmica» la llave es la termomagnética, no la de
@@ -152,22 +188,35 @@ const CLAVES_FRASE = Object.keys(SINONIMOS).filter((k) => k.includes(" "));
  */
 export const FRASES_QUE_RESUELVEN: Readonly<Record<string, readonly string[]>> = {
   "llave termica": ["llave"],
+  // La campana industrial (galponera): «campana» deja de traer colgantes y campanas de cocina.
+  "campana led": ["campana"],
+  "campana industrial": ["campana"],
+  "campana ufo": ["campana"],
+  "campana galpon": ["campana"],
 };
 
 /** Palabras (en singular) que la consulta usa sólo como calificador por una de `FRASES_QUE_RESUELVEN`. */
 export function resueltasPorFrase(tokensSingular: readonly string[]): Set<string> {
-  const texto = ` ${tokensSingular.join(" ")} `;
+  const unidos = tokensSingular.join(" ");
+  const texto = ` ${unidos} `;
+  const compacto = ` ${compactoDeFrase(unidos)} `;
   const salida = new Set<string>();
   for (const [frase, palabras] of Object.entries(FRASES_QUE_RESUELVEN)) {
-    if (texto.includes(` ${frase} `)) for (const p of palabras) salida.add(p);
+    if (tieneFrase(texto, compacto, frase)) for (const p of palabras) salida.add(p);
   }
   return salida;
 }
 
+/**
+ * Expansiones de una consulta normalizada: por cada clave presente (palabra
+ * en singular o frase), sus términos del catálogo, sin repetir lo que ya está
+ * en la consulta. En el orden de la consulta.
+ */
 export function expansiones(tokensSingular: readonly string[], consultaNorm: string): string[] {
   const texto = ` ${consultaNorm} `;
+  const compacto = ` ${compactoDeFrase(consultaNorm)} `;
   const claves = [
-    ...CLAVES_FRASE.filter((k) => texto.includes(` ${k} `)),
+    ...CLAVES_FRASE.filter((k) => tieneFrase(texto, compacto, k)),
     ...tokensSingular.filter((t) => Object.hasOwn(SINONIMOS, t)),
   ];
   const propios = new Set(tokensSingular);

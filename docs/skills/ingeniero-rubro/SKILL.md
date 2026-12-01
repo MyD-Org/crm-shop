@@ -36,7 +36,8 @@ productos parecidos?*
   1, sinónimo `PESO_EXPANSION` 0,7, medida/número 0,4, contexto (lugares, "luz", "led", verbos de
   pedido, unidades) 0,3. Una palabra de producto metida por error en `LUGARES`/`CONTEXTO` deja de
   buscar (p. ej. "taller" en "cable taller").
-- **Sinónimos** (`sinonimos.ts`): claves normalizadas en SINGULAR (o frases); valores = COMIENZOS de
+- **Sinónimos** (`sinonimos.ts`): claves normalizadas en SINGULAR (o frases; una frase también se reconoce en
+  plural y sin las palabras vacías: "campanas para el galpón" = "campana galpon"); valores = COMIENZOS de
   palabra del catálogo ("termomagnet"). Son blandos: suman candidatos, nunca filtran. Sin marcas ni
   códigos. Unidireccionales salvo que se escriba la vuelta.
 - **Diccionario** (`diccionario.ts`): propone categorías candidatas (todas las palabras o el sustantivo

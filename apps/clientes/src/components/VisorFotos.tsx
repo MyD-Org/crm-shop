@@ -7,6 +7,8 @@ import { partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { VideoFacade } from "./producto/VideoFacade";
 import { claveItem, debeMontarIframe, etiquetaVisor, reproduccionInicial, type ItemGaleria } from "./galeria-items";
+import { debeCerrarVisor, progresoCierre } from "@/lib/gestos";
+import { useGesto } from "@/lib/use-gesto";
 
 /**
  * Visor de fotos y videos a pantalla completa de la ficha (como el de Mercado Libre):
@@ -29,6 +31,11 @@ import { claveItem, debeMontarIframe, etiquetaVisor, reproduccionInicial, type I
  * slide activo o se cierra el visor. El iframe queda centrado en 16:9 dentro de un slide con
  * márgenes (que sí desplazan la pista) y, con un video activo, Anterior/Siguiente se ven en
  * cualquier ancho, fuera del iframe, junto al contador.
+ *
+ * En el celular, deslizar la foto hacia abajo la cierra (como la galería del teléfono): la foto
+ * baja con el dedo, se achica un poco y el fondo se desvanece hasta dejar ver la ficha. Si no
+ * llega al umbral, vuelve a su lugar. La pista deja al navegador sólo el eje horizontal
+ * (`touch-pan-x`) y el pellizco de zoom.
  *
  * Va por portal al `<body>`: dentro de la ficha, cualquier ancestro con
  * transform u overflow lo recortaría.
@@ -58,6 +65,31 @@ export function VisorFotos({
   );
   const varias = items.length > 1;
   const itemActivo = items[activa];
+  // Deslizar hacia abajo para cerrar: cuánto bajó el dedo y si lo está arrastrando ahora.
+  const [bajada, setBajada] = useState(0);
+  const [arrastrando, setArrastrando] = useState(false);
+  const alto = () => (typeof window === "undefined" ? 800 : window.innerHeight);
+  const gestoCerrar = useGesto({
+    eje: "y",
+    alEmpezar: () => setArrastrando(true),
+    // Hacia arriba no se mueve (sólo un poco, con resistencia: se nota que ese lado no va).
+    alMover: ({ dy }) => setBajada(dy > 0 ? dy : dy / 6),
+    alSoltar: ({ dy, vy }) => {
+      setArrastrando(false);
+      if (debeCerrarVisor(dy, alto(), vy)) onCerrar(activaRef.current);
+      else setBajada(0);
+    },
+    alCancelar: () => {
+      setArrastrando(false);
+      setBajada(0);
+    },
+  });
+  const progreso = progresoCierre(bajada, alto());
+  // Mientras baja: el fondo se vuelve transparente (se ve la ficha detrás), la foto se achica hasta
+  // un 85 % y la barra de arriba y el contador se desvanecen el doble de rápido.
+  const fondo = progreso > 0 ? { backgroundColor: `color-mix(in srgb, var(--color-surface) ${Math.round((1 - progreso) * 100)}%, transparent)` } : undefined;
+  const transicion = arrastrando ? "" : "motion-safe:transition-[transform,opacity] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)]";
+  const cromo = bajada !== 0 ? { opacity: Math.max(0, 1 - progreso * 2) } : undefined;
 
   // Al salir del slide del video que suena (dedo, flecha, teclado o botón) se desmonta el iframe:
   // al volver se ve otra vez el poster.
@@ -119,7 +151,8 @@ export function VisorFotos({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] overscroll-contain bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:flex md:items-center md:justify-center md:bg-text/60 md:p-8"
+      style={fondo}
+      className={`${arrastrando ? "" : "motion-safe:transition-colors motion-safe:duration-300"} fixed inset-0 z-[100] overscroll-contain bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:flex md:items-center md:justify-center md:bg-text/60 md:p-8`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onCerrar(activa);
       }}
@@ -128,9 +161,10 @@ export function VisorFotos({
         role="dialog"
         aria-modal="true"
         aria-label={etiquetaVisor(items, nombre)}
-        className="flex h-full w-full flex-col bg-surface md:h-[min(85vh,56rem)] md:max-w-5xl md:overflow-hidden md:rounded-[24px] md:shadow-2"
+        style={fondo}
+        className={`${arrastrando ? "" : "motion-safe:transition-colors motion-safe:duration-300"} flex h-full w-full flex-col bg-surface md:h-[min(85vh,56rem)] md:max-w-5xl md:overflow-hidden md:rounded-[24px] md:shadow-2`}
       >
-        <div className="flex shrink-0 items-center justify-between px-4 py-3 md:px-6">
+        <div style={cromo} className={`flex shrink-0 items-center justify-between px-4 py-3 md:px-6 ${transicion}`}>
           <span className="font-display text-xl font-semibold tracking-tight text-text" aria-hidden="true">
             {acento ? (
               <>
@@ -162,11 +196,15 @@ export function VisorFotos({
           </button>
         </div>
 
-        <div className="relative min-h-0 flex-1">
+        <div
+          {...gestoCerrar}
+          style={bajada !== 0 ? { transform: `translateY(${bajada}px) scale(${1 - progreso * 0.15})` } : undefined}
+          className={`relative min-h-0 flex-1 ${transicion}`}
+        >
           <div
             ref={pistaRef}
             onScroll={varias ? alDesplazar : undefined}
-            className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+            className="no-scrollbar flex h-full touch-pan-x touch-pinch-zoom snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
           >
             {items.map((item, i) =>
               item.tipo === "video" ? (
@@ -211,7 +249,9 @@ export function VisorFotos({
           )}
         </div>
 
-        <PieVisor items={items} activa={activa} onIr={irA} />
+        <div style={cromo} className={transicion}>
+          <PieVisor items={items} activa={activa} onIr={irA} />
+        </div>
       </div>
     </div>,
     document.body,

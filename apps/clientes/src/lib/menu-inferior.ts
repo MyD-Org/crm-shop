@@ -103,3 +103,39 @@ export function destinoVolver(pathname: string): string {
   if (bajo(ruta, "/checkout")) return HREF_CARRITO;
   return "/";
 }
+
+/** Cuánto más ancha es la pastilla encendida que las demás (`flex-grow`, con `flex-basis: 0`). */
+export const CRECE_ENCENDIDA = 1.7;
+
+/**
+ * Dónde está cada pastilla de la isla, como fracción del ancho útil (la isla sin su relleno ni los
+ * huecos entre pastillas): `inicio` cuenta las pastillas anteriores, `ancho` es la propia. Con
+ * `flex-basis: 0` el reparto depende sólo del `flex-grow`, así que el dorado se ubica con CSS
+ * (`calc`) sin medir nada, desde el HTML del servidor. `encendida` -1 = ninguna crecida.
+ */
+export function geometriaPastillas(total: number, encendida: number): { inicio: number; ancho: number }[] {
+  const crece = (i: number) => (i === encendida ? CRECE_ENCENDIDA : 1);
+  let suma = 0;
+  for (let i = 0; i < total; i++) suma += crece(i);
+  const res: { inicio: number; ancho: number }[] = [];
+  let antes = 0;
+  for (let i = 0; i < total; i++) {
+    res.push({ inicio: antes / suma, ancho: crece(i) / suma });
+    antes += crece(i);
+  }
+  return res;
+}
+
+/**
+ * Posición del dorado mientras el dedo lo arrastra (px desde el borde izquierdo de la isla):
+ * centrado bajo el dedo, y pasado un extremo avanza a un cuarto de lo que se mueve el dedo
+ * (resistencia, como al estirar una lista en iOS).
+ */
+export function izquierdaBajoDedo(dedoX: number, anchoIsla: number, anchoDorado: number, margen: number): number {
+  const deseada = dedoX - anchoDorado / 2;
+  const min = margen;
+  const max = anchoIsla - margen - anchoDorado;
+  if (deseada < min) return min - (min - deseada) * 0.25;
+  if (deseada > max) return max + (deseada - max) * 0.25;
+  return deseada;
+}

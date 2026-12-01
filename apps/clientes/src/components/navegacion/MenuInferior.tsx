@@ -10,20 +10,24 @@ import { TEXTOS_INFINITO } from "@/lib/catalogo-infinito";
 import { indiceBajoDedo } from "@/lib/gestos";
 import { useGesto, vibrarApenas } from "@/lib/use-gesto";
 import {
+  CRECE_ENCENDIDA,
   HREF_CARRITO,
   HREF_CATALOGO,
   HREF_CUENTA,
   etiquetaCarrito,
+  geometriaPastillas,
   itemActivo,
+  izquierdaBajoDedo,
   ocultaMenuInferior,
   textoContadorCarrito,
   type IdItemMenuInferior,
 } from "@/lib/menu-inferior";
 
 /** Íconos de trazo fino (1.75) a 24 px: el activo engrosa el trazo, no cambia de dibujo. */
-function Icono({ activo, children }: { activo: boolean; children: ReactNode }) {
+function Icono({ activo, rebota, children }: { activo: boolean; rebota: boolean; children: ReactNode }) {
   return (
     <svg
+      className={rebota ? "motion-safe:animate-rebote-icono" : undefined}
       width="24"
       height="24"
       viewBox="0 0 24 24"
@@ -75,8 +79,15 @@ const ICONOS: Record<IdItemMenuInferior, ReactNode> = {
  * pastillas de 48 px (área táctil holgada). Un filo claro (`ring-on-primary/15`) la separa del
  * footer, que es del mismo carbón, cuando flota sobre él al final de la página.
  *
- * Gesto: deslizar el dedo sobre la isla lleva el dorado de pastilla en pastilla (con su nombre) y
- * al soltar entra a esa sección; un toque sigue siendo un toque. La isla deja el eje vertical al
+ * Movimiento (tipo iOS, 30/11): un solo dorado que viaja de una pastilla a otra con resorte
+ * (`ease-resorte`, globals.css) mientras las pastillas cambian de ancho con la misma curva; el nombre
+ * nuevo entra 60 ms después (fundido, 4 px y desenfoque que se aclara) y el viejo se va en 100 ms;
+ * el ícono elegido hace un rebote mínimo y el contador del carrito hace «pop» al cambiar. Al tocar,
+ * el dorado sale enseguida (no espera a la navegación). Con «reducir movimiento», todo quieto.
+ *
+ * Gesto: deslizar el dedo sobre la isla lleva el dorado pegado al dedo (un poco levantado, con
+ * resistencia en los extremos) y al soltar se asienta en la pastilla más cercana y entra a esa
+ * sección; un toque sigue siendo un toque. La isla deja el eje vertical al
  * navegador (`touch-pan-y`): un scroll que empieza encima del menú sigue siendo scroll.
  *
  * No se pinta en la ficha, el carrito y el checkout (`ocultaMenuInferior`): ahí la página tiene su
@@ -101,6 +112,22 @@ export function MenuInferior() {
     setApuntada(null);
   }
 
+  // Mientras el dedo arrastra: dónde está (px desde el borde de la isla) y el ancho de la isla.
+  const [dedo, setDedo] = useState<{ x: number; ancho: number } | null>(null);
+  // El rebote del ícono sólo después de que la persona usó el menú (no al cargar la página).
+  const [uso, setUso] = useState(false);
+
+  // El carrito vive en el navegador: hasta hidratar, sin contador (igual que el HTML del servidor).
+  const unidades = hidratado ? count : 0;
+  const contador = textoContadorCarrito(unidades);
+  // «Pop» del contador cuando cambia de verdad (no al hidratar): cada cambio remonta el circulito.
+  const [contadorPrevio, setContadorPrevio] = useState({ contador, hidratado });
+  const [pops, setPops] = useState(0);
+  if (contadorPrevio.contador !== contador || contadorPrevio.hidratado !== hidratado) {
+    if (contadorPrevio.hidratado && contador) setPops((n) => n + 1);
+    setContadorPrevio({ contador, hidratado });
+  }
+
   const items: { id: IdItemMenuInferior; href: string; label: string; ariaLabel?: string }[] = [
     { id: "inicio", href: "/", label: "Inicio" },
     { id: "catalogo", href: HREF_CATALOGO, label: "Catálogo" },
@@ -109,7 +136,7 @@ export function MenuInferior() {
   ];
 
   function bajoDedo(x: number): number {
-    const lis = listaRef.current ? Array.from(listaRef.current.children) : [];
+    const lis = listaRef.current ? Array.from(listaRef.current.querySelectorAll(":scope > [data-item]")) : [];
     return indiceBajoDedo(
       x,
       lis.map((li) => li.getBoundingClientRect()),
@@ -122,11 +149,21 @@ export function MenuInferior() {
     vibrarApenas();
   }
 
+  function seguirDedo(x: number) {
+    const isla = listaRef.current?.getBoundingClientRect();
+    if (isla) setDedo({ x: x - isla.left, ancho: isla.width });
+    apuntar(bajoDedo(x));
+  }
+
   const gesto = useGesto({
     eje: "x",
-    alEmpezar: ({ x }) => apuntar(bajoDedo(x)),
-    alMover: ({ x }) => apuntar(bajoDedo(x)),
+    alEmpezar: ({ x }) => {
+      setUso(true);
+      seguirDedo(x);
+    },
+    alMover: ({ x }) => seguirDedo(x),
     alSoltar: ({ x }) => {
+      setDedo(null);
       const i = bajoDedo(x);
       const destino = items[i];
       // La pastilla queda encendida en el destino hasta que cambia la ruta (sin volver a la vieja).
@@ -135,51 +172,104 @@ export function MenuInferior() {
         router.push(destino.href);
       } else setApuntada(null);
     },
-    alCancelar: () => setApuntada(null),
+    alCancelar: () => {
+      setDedo(null);
+      setApuntada(null);
+    },
   });
 
   // En el carrito, hasta saber si tiene productos (el carrito vive en el navegador) no se muestra:
   // con productos va su barra de compra; vacío, el menú.
   if (ocultaMenuInferior(pathname, !hidratado || count > 0)) return null;
 
-  // El carrito vive en el navegador: hasta hidratar, sin contador (igual que el HTML del servidor).
-  const unidades = hidratado ? count : 0;
-  const contador = textoContadorCarrito(unidades);
   const activo = itemActivo(pathname);
   const encendido = apuntada != null ? items[apuntada]?.id : activo;
+  const iEncendido = items.findIndex((it) => it.id === encendido);
+  const geometria = geometriaPastillas(items.length, iEncendido);
 
-  // Cada ítem es una pastilla dentro de la isla. La activa se enciende (dorado sodio, carbón encima)
-  // y muestra su nombre; las demás, sólo el ícono en claro (el nombre va en `aria-label`). La activa
-  // crece (`flex-grow`) con una transición corta: el cambio de sección se ve, sin rebotes.
-  const item = ({ id, href, label, ariaLabel }: (typeof items)[number]) => {
+  // El dorado: una sola pastilla debajo de los íconos. Quieto, se ubica con `calc` sobre el ancho
+  // útil de la isla (6 px de relleno a cada lado y 4 px entre pastillas) y viaja con resorte; bajo
+  // el dedo va en px, sin transición en `left` (lo mueve el dedo) y apenas levantado.
+  const RELLENO = 6;
+  const HUECO = 4;
+  const huecos = RELLENO * 2 + HUECO * (items.length - 1);
+  let dorado: { left: string; width: string } | null = null;
+  if (dedo) {
+    const ancho = ((dedo.ancho - huecos) * CRECE_ENCENDIDA) / (items.length - 1 + CRECE_ENCENDIDA);
+    dorado = { left: `${izquierdaBajoDedo(dedo.x, dedo.ancho, ancho, RELLENO)}px`, width: `${ancho}px` };
+  } else if (iEncendido >= 0) {
+    const { inicio, ancho } = geometria[iEncendido];
+    dorado = {
+      left: `calc(${RELLENO}px + (100% - ${huecos}px) * ${inicio} + ${HUECO * iEncendido}px)`,
+      width: `calc((100% - ${huecos}px) * ${ancho})`,
+    };
+  }
+
+  // Cada ítem es una pastilla dentro de la isla, sobre el dorado. La encendida muestra su nombre y
+  // el ícono en carbón; las demás, sólo el ícono en claro (el nombre va en `aria-label`). El ancho
+  // de cada pastilla sale de `flex-grow` con `flex-basis: 0` (igual que `geometriaPastillas`) y
+  // cambia con el mismo resorte que el dorado.
+  const item = ({ id, href, label, ariaLabel }: (typeof items)[number], i: number) => {
     // `encendido` es lo que se ve (sigue al dedo); `aria-current` sigue siendo la página real.
     const esActivo = encendido === id;
     const badge =
       id === "carrito" && contador ? (
         <span
+          key={pops}
           aria-hidden
-          className={`absolute -top-1 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ${
+          className={`absolute -top-1 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center overflow-hidden rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 motion-safe:transition-colors motion-safe:duration-200 ${
             esActivo ? "bg-primary text-encendido ring-encendido" : "bg-encendido text-primary ring-primary"
-          }`}
+          } ${pops > 0 ? "motion-safe:animate-pop-contador" : ""}`}
         >
-          {contador}
+          <span className={pops > 0 ? "motion-safe:animate-sube-digito" : undefined}>{contador}</span>
         </span>
       ) : null;
     return (
-      <li key={id} className={`flex h-full min-w-0 motion-safe:transition-[flex-grow] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] ${esActivo ? "grow-[1.7]" : "grow"}`}>
+      <li
+        key={id}
+        data-item=""
+        style={{ flexGrow: esActivo ? CRECE_ENCENDIDA : 1 }}
+        className="relative flex h-full min-w-0 basis-0 motion-safe:transition-[flex-grow] motion-safe:duration-[600ms] motion-safe:ease-resorte"
+      >
         <Link
           href={href}
           aria-current={activo === id ? "page" : undefined}
           aria-label={ariaLabel ?? label}
-          className={`flex h-full w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold leading-none motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-encendido ${
-            esActivo ? "bg-encendido text-primary" : "text-on-primary/70 active:bg-on-primary/10 active:text-on-primary"
+          onClick={(e) => {
+            // Un toque enciende enseguida (el dorado sale ya, sin esperar a la página).
+            if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            setUso(true);
+            setApuntada(i);
+          }}
+          className={`group flex h-full w-full items-center justify-center rounded-full text-[13px] font-semibold leading-none motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-encendido ${
+            esActivo ? "text-primary" : "text-on-primary/70 active:text-on-primary"
           }`}
         >
-          <span className="relative flex shrink-0">
-            <Icono activo={esActivo}>{ICONOS[id]}</Icono>
+          {/* Al apoyar el dedo el ícono se achica un poco: responde antes de soltar. */}
+          <span className="relative flex shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out group-active:scale-[0.92]">
+            <Icono activo={esActivo} rebota={esActivo && uso && !dedo}>
+              {ICONOS[id]}
+            </Icono>
             {badge}
           </span>
-          {esActivo ? <span className="truncate">{label}</span> : null}
+          {/* El nombre: una columna que se abre con el resorte (el ícono se corre a la par) y un
+              texto que entra con retraso; al apagarse se va en 100 ms mientras la columna se cierra. */}
+          <span
+            className={`grid motion-safe:transition-[grid-template-columns] motion-safe:duration-[600ms] motion-safe:ease-resorte ${
+              esActivo ? "grid-cols-[1fr]" : "grid-cols-[0fr]"
+            }`}
+          >
+            <span className="min-w-0 overflow-hidden">
+              <span
+                aria-hidden
+                className={`block whitespace-nowrap pl-2 ${
+                  esActivo ? "motion-safe:animate-nombre-entra" : "opacity-0 motion-safe:transition-opacity motion-safe:duration-100"
+                }`}
+              >
+                {label}
+              </span>
+            </span>
+          </span>
         </Link>
       </li>
     );
@@ -220,9 +310,21 @@ export function MenuInferior() {
         <ul
           ref={listaRef}
           {...gesto}
-          className="flex h-15 touch-pan-y gap-1 rounded-full bg-primary p-1.5 ring-1 ring-on-primary/15 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none]"
+          className="relative flex h-15 touch-pan-y gap-1 rounded-full bg-primary p-1.5 ring-1 ring-on-primary/15 shadow-[0_10px_30px_-8px_rgba(8,9,11,0.45),0_2px_6px_rgba(8,9,11,0.2)] select-none [-webkit-touch-callout:none]"
         >
-          {items.map((it) => item(it.id === "carrito" ? { ...it, ariaLabel: etiquetaCarrito(unidades) } : it))}
+          {dorado ? (
+            <li
+              aria-hidden
+              role="presentation"
+              style={dorado}
+              className={`pointer-events-none absolute top-1.5 bottom-1.5 rounded-full bg-encendido ${
+                dedo
+                  ? "scale-[1.04] shadow-[0_4px_14px_-4px_rgba(255,181,71,0.55)] motion-safe:transition-[width,transform,box-shadow] motion-safe:duration-200"
+                  : "motion-safe:transition-[left,width,transform,box-shadow] motion-safe:duration-[600ms] motion-safe:ease-resorte"
+              }`}
+            />
+          ) : null}
+          {items.map((it, i) => item(it.id === "carrito" ? { ...it, ariaLabel: etiquetaCarrito(unidades) } : it, i))}
         </ul>
       </nav>
     </div>

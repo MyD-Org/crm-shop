@@ -5,6 +5,7 @@ import {
   TEXTOS_FRANJA,
   TEXTOS_GUIA,
   TEXTOS_SIN_RESULTADOS,
+  TEXTOS_SUGERENCIAS,
   placeholderDe,
 } from "./textos";
 
@@ -18,6 +19,7 @@ function todos(): string[] {
     ...valores(TEXTOS_FRANJA),
     ...valores(TEXTOS_SIN_RESULTADOS),
     ...valores(TEXTOS_GUIA),
+    ...valores(TEXTOS_SUGERENCIAS),
     ...EJEMPLOS_PLACEHOLDER.map(placeholderDe),
   ];
 }
@@ -32,5 +34,8 @@ describe("copy de la búsqueda inteligente", () => {
     expect(TEXTOS_FRANJA.texto("luz patio")).toBe("Búsqueda: «luz patio»");
     expect(TEXTOS_SIN_RESULTADOS.sinFiltros("luz patio")).toBe("Buscar «luz patio» sin filtros");
     expect(TEXTOS_SIN_RESULTADOS.titulo("x")).toContain('"x"');
+    // Sin número (decisión 29/11): el total del desplegable no es el del Enter.
+    expect(TEXTOS_SUGERENCIAS.verTodos).toBe("Ver todos");
+    expect(TEXTOS_SUGERENCIAS.enCategoria("Reflectores")).toBe("en Reflectores");
   });
 });

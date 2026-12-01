@@ -20,14 +20,6 @@ function LightbulbIcon() {
   );
 }
 
-function ChevronArribaIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="m6 15 6-6 6 6" />
-    </svg>
-  );
-}
-
 function CruzIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -37,28 +29,27 @@ function CruzIcon() {
   );
 }
 
-/**
- * Carrito al alcance del pulgar en el celular (debajo de `lg`): una barra fija
- * abajo con la cantidad y el total, que abre una hoja con los productos y
- * "Iniciar compra" sin salir de la página (patrón de Rappi o Shopify).
- *
- * Sólo aparece con productos en el carrito. Las páginas que ya tienen su
- * propia barra de compra (ficha, carrito: `data-barra-compra`) o que van sin
- * footer en mobile (checkout: `data-sin-footer-mobile`) la ocultan por CSS
- * (`[data-barra-carrito]` en globals.css): nunca dos barras fijas.
- *
- * La barra no muestra plata: el precio guardado en el carrito es el neto, sin
- * IVA, y cotizar en cada página sería un pedido a Alegra por visita. La hoja sí
- * cotiza (como /carrito), y sólo mientras está abierta.
- */
 /** Evento con el que otra parte de la página (la barra de la ficha) abre la hoja. */
 const EVENTO_ABRIR_HOJA = "carrito:abrir-hoja";
 
-/** Abre la hoja del carrito desde fuera de la barra (la ficha no muestra la barra). */
+/** Abre la hoja del carrito (botón «Ver carrito» de la barra de compra de la ficha). */
 export function abrirHojaCarrito() {
   window.dispatchEvent(new Event(EVENTO_ABRIR_HOJA));
 }
 
+/**
+ * Hoja del carrito del celular (debajo de `lg`): los productos y "Iniciar
+ * compra" sin salir de la página (patrón de Rappi o Shopify). La abre el botón
+ * «Ver carrito» de la barra de compra de la ficha (`abrirHojaCarrito`).
+ *
+ * Antes había además una píldora flotante «Ver carrito» abajo; desde la tanda 2
+ * de navegación mobile el carrito está en el menú inferior
+ * (`navegacion/MenuInferior.tsx`) y la píldora ya no existe: nunca dos barras
+ * fijas abajo.
+ *
+ * La hoja cotiza (como /carrito) sólo mientras está abierta: el neto guardado
+ * en el carrito no se muestra.
+ */
 export function BarraCarritoMobile() {
   const carrito = useCart();
   const hidratado = useHidratado();
@@ -80,7 +71,7 @@ export function BarraCarritoMobile() {
     const html = document.documentElement;
     const antes = html.style.overflow;
     html.style.overflow = "hidden";
-    // Al cerrar, el foco vuelve a lo que la abrió (la barra o el botón de la ficha).
+    // Al cerrar, el foco vuelve a lo que la abrió (el botón de la ficha).
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     cerrarRef.current?.focus();
     function onKey(e: KeyboardEvent) {
@@ -97,40 +88,9 @@ export function BarraCarritoMobile() {
   // Si se vacía con la hoja abierta, se cierra.
   if (abierta && count === 0) setAbierta(false);
 
-  if (count === 0) return null;
+  if (!abierta || count === 0) return null;
 
-  // La hoja va fuera de `data-barra-carrito`: en la ficha la barra se oculta por
-  // CSS, pero la hoja se abre igual desde su botón «Ver carrito».
-  return (
-    <>
-    <div data-barra-carrito className="lg:hidden">
-      {/* Reserva el alto de la barra al final de la página: sin esto tapaba el
-          final del footer. */}
-      <div aria-hidden className="h-[calc(5.5rem+env(safe-area-inset-bottom))]" />
-
-      <button
-        type="button"
-        onClick={() => setAbierta(true)}
-        aria-haspopup="dialog"
-        aria-expanded={abierta}
-        className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex h-14 items-center justify-between rounded-xl bg-primary px-4 text-on-primary shadow-lg transition-transform active:scale-[0.98] motion-safe:animate-aparecer"
-      >
-        <span className="flex items-center gap-2.5 text-[15px] font-semibold">
-          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-surface px-1.5 text-[13px] font-extrabold tabular-nums text-primary">
-            {count}
-          </span>
-          Ver carrito
-        </span>
-        <span className="flex items-center gap-1 text-sm font-semibold">
-          Comprar
-          <ChevronArribaIcon />
-        </span>
-      </button>
-    </div>
-
-    {abierta && <HojaCarrito count={count} cerrarRef={cerrarRef} onCerrar={() => setAbierta(false)} />}
-    </>
-  );
+  return <HojaCarrito count={count} cerrarRef={cerrarRef} onCerrar={() => setAbierta(false)} />;
 }
 
 /**

@@ -19,7 +19,7 @@ describe("reglasRobots", () => {
     expect(robots.sitemap).toBe("https://tienda.cliente.example/sitemap.xml");
     expect(robots.rules).toMatchObject({ userAgent: "*", allow: "/" });
     const { disallow } = robots.rules as { disallow: string[] };
-    expect(disallow).toEqual(expect.arrayContaining(["/api/", "/checkout", "/mi-cuenta", "/carrito"]));
+    expect(disallow).toEqual(expect.arrayContaining(["/api/", "/checkout", "/mi-cuenta", "/cuenta", "/carrito"]));
     expect(disallow).not.toContain("/producto");
   });
 

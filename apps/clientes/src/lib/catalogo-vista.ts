@@ -66,6 +66,16 @@ export const ORDENES: { label: string; value: OrdenCatalogo }[] = [
   { label: "Mayor descuento", value: "descuento" },
 ];
 
+/** Etiqueta corta del orden para la pastilla «Ordenar» del celular (la lista completa usa `label`). */
+export const ORDEN_CORTO: Record<OrdenCatalogo, string> = {
+  relevancia: "Relevancia",
+  destacados: "Destacados",
+  nombre: "Nombre",
+  "precio-asc": "Menor precio",
+  "precio-desc": "Mayor precio",
+  descuento: "Descuento",
+};
+
 /** Textos de «Solo ofertas» (usted): chip, título, bajada y la página vacía. */
 export const TEXTOS_OFERTAS = {
   titulo: "Ofertas",
@@ -124,6 +134,9 @@ export function tituloCatalogo(estado: EstadoCatalogo): string {
 
 const productos = (n: number) =>
   `${miles.format(n)} ${n === 1 ? "producto" : "productos"}`;
+
+/** Total de resultados: "8.016 productos" (la fila del catálogo en la barra que vuelve al subir). */
+export const textoProductos = productos;
 
 /** Bajada del título: "2.626 productos · página 2 de 110". */
 export function contadorProductos(total: number, pagina: number, paginas: number): string {

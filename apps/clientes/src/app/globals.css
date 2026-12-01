@@ -23,6 +23,62 @@
       transform: none;
     }
   }
+  /* Barra de progreso de navegación (BarraProgresoNavegacion): un tercio que cruza de izquierda a
+     derecha. Con `prefers-reduced-motion` queda quieta (se ve igual que hay carga). */
+  --animate-progreso-indeterminado: progreso-indeterminado 1.1s ease-in-out infinite;
+  /* Entrada de la barra: aparece recién a los 120 ms (una navegación instantánea no la muestra). */
+  --animate-progreso-entrada: progreso-entrada 1ms linear 120ms forwards;
+  @keyframes progreso-entrada {
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes progreso-indeterminado {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+  /* Resorte tipo iOS (amortiguación 0,78, sin rebote visible: pasa un 2 % y se asienta) para el
+     menú inferior: el dorado que viaja entre ítems, el ancho de las pastillas y el nombre. Es la
+     curva de un resorte muestreada en `linear()`; dura 600 ms pero llega al 99 % a los ~280 ms. */
+  --ease-resorte: linear(0, 0.034, 0.117, 0.226, 0.345, 0.464, 0.574, 0.672, 0.757, 0.826, 0.882, 0.926, 0.959, 0.983, 0.999, 1.01, 1.016, 1.019, 1.02, 1.019, 1.017, 1.015, 1.013, 1.011, 1.008, 1.006, 1.005, 1.003, 1.002, 1.001, 1);
+  /* Menú inferior: el nombre del ítem elegido entra 60 ms después del dorado, con un leve
+     desenfoque que se aclara. */
+  --animate-nombre-entra: nombre-entra 260ms cubic-bezier(0.23, 1, 0.32, 1) 60ms backwards;
+  @keyframes nombre-entra {
+    from {
+      opacity: 0;
+      transform: translateX(-4px);
+      filter: blur(3px);
+    }
+  }
+  /* Menú inferior: el ícono elegido hace un rebote mínimo (como las pestañas de iOS). */
+  --animate-rebote-icono: rebote-icono 420ms cubic-bezier(0.23, 1, 0.32, 1);
+  @keyframes rebote-icono {
+    35% {
+      transform: scale(1.12);
+    }
+  }
+  /* Contador del carrito: el circulito hace «pop» y el número nuevo sube desde abajo. */
+  --animate-pop-contador: pop-contador 380ms cubic-bezier(0.23, 1, 0.32, 1);
+  @keyframes pop-contador {
+    0% {
+      transform: scale(0.6);
+    }
+    45% {
+      transform: scale(1.12);
+    }
+  }
+  --animate-sube-digito: sube-digito 300ms cubic-bezier(0.23, 1, 0.32, 1);
+  @keyframes sube-digito {
+    from {
+      opacity: 0;
+      transform: translateY(70%);
+    }
+  }
   /* Hoja que sube desde abajo (carrito en el celular). */
   --animate-subir: subir 240ms cubic-bezier(0.23, 1, 0.32, 1);
   @keyframes subir {
@@ -41,6 +97,7 @@
    hace con sus propios --color-*, y valga lo que cada [data-theme] redefina. */
 @theme inline {
   --color-success-sobre-oscuro: var(--color-success-sobre-oscuro);
+  --color-encendido: var(--color-encendido);
 }
 
 /* viewport-fit=cover (layout.tsx): en horizontal, con muesca, el contenido no
@@ -94,9 +151,38 @@ html[data-chat-dock="abierto"] .site-header > header + div {
    `lg:hidden`) se apoyan encima de ella en vez de quedar tapadas. El chat no
    tiene burbuja flotante: se abre desde el botón "Asistente" del header. */
 @media (width < 64rem) {
-  html[data-chat-peek] [data-barra-compra],
-  html[data-chat-peek] [data-barra-carrito] > button {
+  html[data-chat-peek] [data-barra-compra] {
     bottom: calc(var(--aichat-peek-height, 64px) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Las reglas `:has([data-…])` de este archivo miran sólo lo VISIBLE (`:not([style*="display: none"] *)`):
+   Next conserva las páginas recién visitadas ocultas en el DOM (<Activity>, `display: none !important`
+   en línea), y la marca de una ficha ya dejada (`data-barra-compra`) seguía ocultando el menú, el
+   footer y moviendo el chat en las páginas siguientes. */
+/* Menú inferior del celular (navegacion/MenuInferior.tsx, debajo de `lg`). Un
+   solo alto para la barra, el espaciador que reserva su lugar al final de la
+   página y el chat que se apoya encima. */
+:root {
+  /* Isla flotante: 3,75rem de alto + 0,75rem de aire abajo + 0,75rem por encima del contenido. */
+  --alto-menu-inferior: 5.25rem;
+  /* «Lo que se enciende» de la marca (guía de Luz Atlántica: el dorado sodio sólo para lo que se
+     prende): el ítem activo del menú inferior. Un tema puede redefinirlo. Sobre él va el texto en
+     --color-primary (carbón), con contraste de sobra. */
+  --color-encendido: #ffb547;
+}
+/* Con el menú a la vista, la barra minimizada del chat (peek) se apoya encima
+   del menú en vez de taparlo (al revés que las barras de compra, que suben
+   sobre el chat). La safe-area de abajo ya la cubre el menú: el peek no la
+   suma otra vez. `:root` delante para ganarle a las reglas del widget. */
+@media (width < 64rem) {
+  :root body:has([data-menu-inferior]:not([style*="display: none"] *)):not(:has([data-barra-compra]:not([style*="display: none"] *), [data-sin-footer-mobile]:not([style*="display: none"] *), [data-barra-edicion]:not([style*="display: none"] *)))
+    .aichat-drawer.aichat-sheet.aichat-sheet-peek {
+    bottom: calc(var(--alto-menu-inferior, 5.25rem) + env(safe-area-inset-bottom, 0px));
+  }
+  :root body:has([data-menu-inferior]:not([style*="display: none"] *)):not(:has([data-barra-compra]:not([style*="display: none"] *), [data-sin-footer-mobile]:not([style*="display: none"] *), [data-barra-edicion]:not([style*="display: none"] *))) .aichat-peek {
+    min-height: var(--aichat-peek-height, 64px);
+    padding-bottom: 0.5rem;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -212,7 +298,7 @@ body {
 /* Con la piedra detrás del ingreso: el margen del footer y sus esquinas
    redondeadas dejaban ver una franja clara del <body> entre la piedra y el
    footer. El envoltorio del footer toma el color de la piedra (la Noche). */
-body:has([data-fondo-piedra]) .footer-global {
+body:has([data-fondo-piedra]:not([style*="display: none"] *)) .footer-global {
   background: #0F1E2E;
 }
 
@@ -221,16 +307,26 @@ body:has([data-fondo-piedra]) .footer-global {
    página se marca con `data-sin-footer-mobile`; 64rem = `lg`, el mismo corte
    en el que esas barras desaparecen (`lg:hidden`). */
 @media (width < 64rem) {
-  body:has([data-sin-footer-mobile]) .footer-global {
+  body:has([data-sin-footer-mobile]:not([style*="display: none"] *)) .footer-global {
     display: none;
   }
 }
 
-/* Barra del carrito del celular (BarraCarritoMobile): no va donde la página ya
-   tiene su barra de compra (ficha, carrito) ni en el checkout. Nunca dos barras
-   fijas abajo. */
-body:has([data-barra-compra]) [data-barra-carrito],
-body:has([data-sin-footer-mobile]) [data-barra-carrito] {
+/* Menú inferior del celular: no va donde la página ya tiene su barra de compra
+   (ficha, carrito) ni en el checkout. Nunca dos barras fijas abajo. El
+   componente ya no se pinta en esas rutas (`ocultaMenuInferior`, lib/menu-inferior.ts);
+   esto es el respaldo para cualquier página nueva que se marque. Tampoco va
+   mientras el admin tiene abierta la barra de edición (home, páginas de marca),
+   que también es fija abajo. */
+body:has([data-barra-compra]:not([style*="display: none"] *)) [data-menu-inferior],
+body:has([data-sin-footer-mobile]:not([style*="display: none"] *)) [data-menu-inferior],
+body:has([data-barra-edicion]:not([style*="display: none"] *)) [data-menu-inferior] {
+  display: none;
+}
+
+/* Con la barra minimizada del chat (que se apoya sobre el menú inferior) «Volver arriba» se
+   esconde: no hay lugar para los dos y el chat lo abrió la persona. */
+html[data-chat-peek] [data-volver-arriba] {
   display: none;
 }
 

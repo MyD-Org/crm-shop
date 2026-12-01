@@ -7,6 +7,7 @@ import {
   anuncioResultados,
   chipsActivos,
   contadorProductos,
+  textoProductos,
   contarFiltrosActivos,
   etiquetaBotonFiltros,
   etiquetaStock,
@@ -96,6 +97,14 @@ describe("contadorProductos", () => {
     expect(contadorProductos(1, 1, 1)).toBe("1 producto");
     expect(contadorProductos(0, 1, 0)).toBe("Sin productos");
     expect(contadorProductos(24, 1, 1)).toBe("24 productos");
+  });
+});
+
+describe("textoProductos", () => {
+  it("total con separador de miles y singular", () => {
+    expect(textoProductos(8016)).toBe("8.016 productos");
+    expect(textoProductos(1)).toBe("1 producto");
+    expect(textoProductos(0)).toBe("0 productos");
   });
 });
 

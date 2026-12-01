@@ -1,6 +1,7 @@
 "use client";
 
-import { Breadcrumb, Card, ProductCardSkeleton, Skeleton } from "@myd-org/ui";
+import { Breadcrumb, Card, ProductCardSkeleton, Skeleton, cn } from "@myd-org/ui";
+import type { VistaCatalogo } from "@/lib/catalogo-url";
 import { linkNext } from "./link-next";
 
 /** Las dos primeras migas, comunes a cualquier URL del catálogo. */
@@ -50,16 +51,44 @@ export function CatalogoSkeleton() {
           </div>
         </header>
 
-        <div className="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-3 md:gap-5 xl:grid-cols-4">
-          {Array.from({ length: CARDS }, (_, i) => (
-            <ProductCardSkeleton key={i} variant="soft" layout="grid" />
-          ))}
-        </div>
+        <GrillaSkeleton cantidad={CARDS} vista="grilla" />
 
         <p className="sr-only" role="status">
           Cargando productos…
         </p>
       </div>
     </main>
+  );
+}
+
+/**
+ * Silueta de la grilla de productos: mismas columnas y separaciones que `CatalogoProductos` (grilla o
+ * lista). La usan la primera carga del catálogo y, mientras navega, la grilla del catálogo y la de
+ * la tienda de una marca. El `role="status"` lo pone quien la use.
+ */
+export function GrillaSkeleton({
+  cantidad,
+  vista,
+  className,
+}: {
+  cantidad: number;
+  vista: VistaCatalogo;
+  className?: string;
+}) {
+  const lista = vista === "lista";
+  return (
+    <div
+      className={cn(
+        lista
+          ? "flex flex-col gap-2 sm:gap-3"
+          : "grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-3 md:gap-5 xl:grid-cols-4",
+        className
+      )}
+      aria-hidden
+    >
+      {Array.from({ length: cantidad }, (_, i) => (
+        <ProductCardSkeleton key={i} variant={lista ? "soft" : "market"} layout={lista ? "list" : "grid"} />
+      ))}
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ProductCard, cn } from "@myd-org/ui";
+import { ProductCard, ProductCardSkeleton, cn } from "@myd-org/ui";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { AccionOpciones } from "./AccionOpciones";
 import { BotonFavorito } from "@/components/BotonFavorito";
@@ -25,27 +25,40 @@ import { badgeCampania, badgePorCantidad, badgePromo, useInfoPromo, propsCardCam
 import { TarjetaConsulte, TarjetaPrecioPendiente } from "@/components/TarjetasPrecioCuenta";
 import { LightbulbIcon } from "./iconos";
 import { linkNext } from "./link-next";
+import { GrillaSkeleton } from "./CatalogoSkeleton";
+import { POR_TANDA } from "@/lib/catalogo-infinito";
+
+/** Siluetas mínimas mientras carga (una página con pocos resultados no queda en una sola fila). */
+const MIN_SILUETAS = 4;
 
 /**
  * Grilla o lista de productos. Cada card es UN enlace a la ficha (patrón
  * stretched link del DS): el botón de agregar queda fuera del `<a>`.
  *
- * Mientras el server arma la página siguiente (`navegando`), la vigente se
- * atenúa y queda `aria-busy`.
+ * Mientras el server arma la página siguiente (`cargando`), la grilla se
+ * reemplaza por su silueta (`GrillaSkeleton`) con la misma cantidad de cards
+ * (hasta una página: con el scroll infinito la grilla puede traer varias):
+ * se lee como carga y la página no cambia de alto.
+ *
+ * `siluetasAlFinal`: cards de silueta DENTRO de la grilla, después de los
+ * productos, mientras llega la tanda siguiente del scroll infinito (eso no es
+ * una navegación: la grilla no se reemplaza).
  */
 export function CatalogoProductos({
   productos,
   vista,
-  navegando,
+  cargando,
   cuotasPorProducto,
   alElegir,
+  siluetasAlFinal = 0,
 }: {
   productos: Product[];
   vista: VistaCatalogo;
-  navegando: boolean;
+  cargando: boolean;
   cuotasPorProducto: Map<string, OpcionCuotas>;
-  /** Se llama con el índice (en esta página) del producto cuyo enlace se tocó (telemetría de la búsqueda). */
+  /** Se llama con el índice (en la grilla) del producto cuyo enlace se tocó (telemetría de la búsqueda). */
   alElegir?: (indice: number) => void;
+  siluetasAlFinal?: number;
 }) {
   // La línea de cuotas se reserva sólo si algún producto de la página tiene
   // cuotas: así el precio no baila entre cards de una fila, y sin cuotas en
@@ -58,19 +71,26 @@ export function CatalogoProductos({
   // Grilla: card `market` (la foto manda, el "+" va sobre la foto y el precio con medio, p. ej.
   // transferencia, va primero). La lista sigue con `soft`.
   const market = vista !== "lista";
+  if (cargando) {
+    return (
+      <div aria-busy>
+        <GrillaSkeleton cantidad={Math.min(Math.max(productos.length, MIN_SILUETAS), POR_TANDA)} vista={vista} />
+        <p className="sr-only" role="status">
+          Cargando productos…
+        </p>
+      </div>
+    );
+  }
   return (
     <div
       // 2/3/4 columnas: 24 productos por página entran justo en las tres
       // grillas, sin filas huérfanas. En mobile el gap es chico (8 px): con
       // dos columnas de ~170 px, cada px de gap se lo come el ancho de la card.
       className={cn(
-        "transition-opacity",
         vista === "lista"
           ? "flex flex-col gap-2 sm:gap-3"
-          : "grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-3 md:gap-5 xl:grid-cols-4",
-        navegando && "opacity-50"
+          : "grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-3 md:gap-5 xl:grid-cols-4"
       )}
-      aria-busy={navegando}
       // Delegado: la card del DS no expone su clic; se lee el enlace a la ficha que se tocó.
       onClickCapture={
         alElegir
@@ -218,6 +238,9 @@ export function CatalogoProductos({
         />
         );
       })}
+      {Array.from({ length: siluetasAlFinal }, (_, i) => (
+        <ProductCardSkeleton key={`silueta-${i}`} variant={market ? "market" : "soft"} layout={market ? "grid" : "list"} />
+      ))}
     </div>
   );
 }

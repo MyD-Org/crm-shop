@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { SignInButton, useAuth } from "@clerk/nextjs";
@@ -8,7 +8,7 @@ import { SiteHeader, type VisibleOn } from "@myd-org/ui";
 import type { NavBadgeContent } from "@/data/home-defaults";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 import { destinoSeguro } from "@/lib/ingreso";
-import { busquedaAplicada } from "@/lib/busqueda-header";
+import { busquedaAplicada, hrefSinBusqueda } from "@/lib/busqueda-header";
 import { useHidratado } from "@/lib/hidratado";
 import { MAX_CATEGORIAS_NAV, conBadgeNav } from "@/lib/nav-badge";
 import { formatRubro } from "@/lib/formato-rubro";
@@ -27,6 +27,10 @@ import logo from "@/assets/central-led-logo.svg";
 import { altLogo, fuenteLogo, partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { ChipPreciosCliente } from "./ChipPreciosCliente";
+import { BarraAlSubir } from "./navegacion/BarraAlSubir";
+import { BotonVolver, useRegistrarNavegacion } from "./navegacion/BotonVolver";
+import { CONSULTA_DESKTOP, useMediaQuery } from "@/lib/media-query";
+import { conFlechaVolver, ocultaBarraAlSubir } from "@/lib/menu-inferior";
 
 function UserIcon() {
   return (
@@ -101,15 +105,25 @@ export function HeaderSinRuta(props: PropsHeader) {
  * `busquedaAplicada`): lo tipeado y no enviado se descarta al navegar. Aparte y en su propio
  * Suspense, porque `useSearchParams` suspende en el prerender y el header no espera por esto.
  */
-function SincronizarBusqueda({ setBusqueda }: { setBusqueda: (texto: string) => void }) {
+function SincronizarBusqueda({
+  setBusqueda,
+  setAplicada,
+}: {
+  setBusqueda: (texto: string) => void;
+  setAplicada: (aplicada: BusquedaAplicada) => void;
+}) {
   const pathname = usePathname();
   const params = useSearchParams();
   const url = `${pathname}?${params.toString()}`;
   const texto = busquedaAplicada(pathname, params);
+  const sinBusqueda = hrefSinBusqueda(pathname, params);
   // Por la URL y no por el texto: de una página sin búsqueda a otra el texto aplicado no cambia,
   // pero lo que se haya tipeado en el medio tiene que irse igual.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setBusqueda(texto), [url, setBusqueda]);
+  useEffect(() => {
+    setBusqueda(texto);
+    setAplicada({ texto, sinBusqueda });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, setBusqueda, setAplicada]);
   return null;
 }
 
@@ -131,6 +145,9 @@ function BotonWhatsapp({ href }: { href: string }) {
     </a>
   );
 }
+
+/** Búsqueda aplicada en la URL y a dónde lleva quitarla (`null` sin búsqueda). */
+type BusquedaAplicada = { texto: string; sinBusqueda: string | null };
 
 /** Destino tras ingresar: la ruta actual (sin ruta todavía, la del navegador). */
 function destinoIngreso(pathname: string | null) {
@@ -212,16 +229,33 @@ function HeaderVista({
   const nombre = cuenta.estado === "resuelta" ? cuenta.nombre : null;
   const esCuentaCorriente = cuenta.estado === "resuelta" && cuenta.esCuentaCorriente;
 
-  // Un solo texto para los dos buscadores (el del header y el de la barra
-  // compacta): si no, al scrollear se veía lo último tipeado en uno y en el
-  // otro, una búsqueda vieja.
+  // Un solo texto para los buscadores (el del header, el de la barra compacta
+  // de desktop y el de la barra que vuelve al subir en el celular): si no, al
+  // scrollear se veía lo último tipeado en uno y en el otro, una búsqueda vieja.
   const [busqueda, setBusqueda] = useState("");
+  // La búsqueda que filtra la página (la de la URL): el campo vuelve a ella si se cierra sin buscar, y
+  // mientras la muestra ofrece la × para quitarla.
+  const [aplicada, setAplicada] = useState<BusquedaAplicada>({ texto: "", sinBusqueda: null });
+  // Hasta dónde llega el header: la barra que vuelve al subir no se muestra antes.
+  const refHeader = useRef<HTMLDivElement>(null);
+  const esDesktop = useMediaQuery(CONSULTA_DESKTOP);
+  useRegistrarNavegacion(pathname);
+  // Vistas anidadas (ficha, marca, Mi cuenta…): flecha «Volver» a la izquierda de la marca en el
+  // celular y en la barra que vuelve al subir. En las pestañas del menú inferior, no.
+  const volver = conFlechaVolver(pathname) ? <BotonVolver /> : null;
   const buscador = (
-    <SearchAutocomplete busquedaIa={busquedaIa} extra={<BotonAsistente />} query={busqueda} setQuery={setBusqueda} />
+    <SearchAutocomplete
+      busquedaIa={busquedaIa}
+      extra={<BotonAsistente />}
+      query={busqueda}
+      setQuery={setBusqueda}
+      aplicada={aplicada.texto}
+      hrefSinBusqueda={aplicada.sinBusqueda}
+    />
   );
 
-  // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Va dos veces
-  // (desktop en las acciones, mobile a la izquierda de la marca); CSS muestra una sola.
+  // Cuenta: ingresar, avatar con menú o el lugar neutro mientras se resuelve. Sólo desde lg
+  // (debajo, el ítem Cuenta del menú inferior).
   const cuentaNodo = (alinear: "start" | "end") =>
     conSesion === null ? (
       // Identidad sin resolver: mismo lugar que "Ingresar" (el texto
@@ -260,12 +294,18 @@ function HeaderVista({
     // `site-header` en el wrapper y no en <SiteHeader>: el DS pone className
     // sólo en el <header> y la barra compacta queda afuera. La regla de
     // globals.css le saca la itálica y le da el acento a "Led" en las dos.
-    <div className="site-header bg-bg">
+    <div ref={refHeader} className="site-header bg-bg">
       {/* La barra de anuncio vive en src/app/layout.tsx (global desde e88aec5,
           contenido administrable); acá solo va el header+nav globales. */}
       <SiteHeader
         brandPlacement="start"
-        compactOnScroll
+        // La barra compacta del DS (buscador + WhatsApp + carrito, fija al pasar el header) es SÓLO
+        // de desktop: en el celular no se monta (antes se ocultaba con CSS y en algunos navegadores
+        // aparecía encima de la barra que vuelve al subir). Sin ella el DS deja el header `sticky`:
+        // `relative` lo devuelve al scroll. En el servidor y al hidratar `esDesktop` es false, así
+        // el HTML nunca trae la compacta y desktop la suma al hidratar (arranca escondida).
+        compactOnScroll={esDesktop}
+        className={esDesktop ? undefined : "relative"}
         compactActions={
           <div className="flex items-center gap-3">
             {whatsapp ? <BotonWhatsapp href={whatsapp} /> : null}
@@ -294,9 +334,11 @@ function HeaderVista({
           </div>
         }
         compactSearch={buscador}
-        // Debajo de lg: cuenta a la izquierda, marca al centro y carrito a la derecha.
+        // Debajo de lg la cuenta y el carrito están en el menú inferior
+        // (navegacion/MenuInferior.tsx). En las vistas anidadas, la flecha «Volver» a la izquierda
+        // (y la marca al centro); en las pestañas del menú, la marca a la izquierda.
         // El WhatsApp va en la barra superior (layout), como en desktop.
-        mobileStart={cuentaNodo("start")}
+        mobileStart={volver ?? undefined}
         nav={nav}
         // Marca y nav con next/link: con `<a>` cada clic recargaba la página.
         renderLink={linkNext}
@@ -309,19 +351,24 @@ function HeaderVista({
               </div>
             ) : null}
             {ubicacion ? <div className="hidden lg:flex">{ubicacion}</div> : null}
-            {/* Desde lg; debajo, la cuenta va a la izquierda de la marca (mobileStart). */}
+            {/* Cuenta y carrito sólo desde lg; debajo, en el menú inferior. */}
             <div className="hidden lg:flex">{cuentaNodo("end")}</div>
             {/* Desde lg el WhatsApp va en la barra superior (layout) y, al scrollear, en la compacta. */}
 
-            <CartPreview pathname={pathname} />
+            <div className="hidden lg:flex">
+              <CartPreview pathname={pathname} />
+            </div>
           </>
         }
       />
       {/* Categorías todavía en camino: se reserva el alto de la barra para que
           la home no salte cuando llegan. */}
       {pathname === "/" && categorias === null ? <div aria-hidden className={RESERVA_NAV} /> : null}
+      {/* Debajo de lg, en lugar de la barra compacta del DS (que globals.css oculta ahí): aparece
+          al subir, con el buscador y, en el catálogo, Filtros / Ordenar / total. */}
+      {ocultaBarraAlSubir(pathname) ? null : <BarraAlSubir buscador={buscador} refHeader={refHeader} volver={volver} />}
       <Suspense fallback={null}>
-        <SincronizarBusqueda setBusqueda={setBusqueda} />
+        <SincronizarBusqueda setBusqueda={setBusqueda} setAplicada={setAplicada} />
       </Suspense>
     </div>
   );

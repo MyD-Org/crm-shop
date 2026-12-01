@@ -13,7 +13,16 @@ import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
  * `/catalogo` (precio de la lista privada de la cuenta, cuotas, favoritos,
  * agregar al carrito), sin el panel de filtros.
  */
-export function GrillaProductosMarca({ productos, vista = "grilla" }: { productos: Product[]; vista?: VistaCatalogo }) {
+export function GrillaProductosMarca({
+  productos,
+  vista = "grilla",
+  cargando = false,
+}: {
+  productos: Product[];
+  vista?: VistaCatalogo;
+  /** Navegando a otra página o filtro: la grilla pasa a silueta, como en el catálogo. */
+  cargando?: boolean;
+}) {
   const preciosCuenta = usePreciosCuenta(productos.map((p) => p.id));
   const conCuenta = useMemo(
     () => productos.map((p) => aplicarEstadoPrecio(p, preciosCuenta.get(p.id))),
@@ -27,5 +36,5 @@ export function GrillaProductosMarca({ productos, vista = "grilla" }: { producto
     }
     return m;
   }, [conCuenta]);
-  return <CatalogoProductos productos={conCuenta} vista={vista} navegando={false} cuotasPorProducto={cuotasPorProducto} />;
+  return <CatalogoProductos productos={conCuenta} vista={vista} cargando={cargando} cuotasPorProducto={cuotasPorProducto} />;
 }

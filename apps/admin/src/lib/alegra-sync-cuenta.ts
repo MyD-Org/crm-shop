@@ -22,6 +22,7 @@ import {
   listasDeLaPrincipal,
 } from "./catalogo-union-repo"
 import { avisarShop } from "./aviso-shop"
+import { inactivarPreciosNoVistos, upsertPreciosCuenta } from "./alegra-precios-cuenta-repo"
 import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
 
 // Sync de una cuenta de Alegra SECUNDARIA (change `sucursales-igz-mdp`, rebanada D, design D3).
@@ -318,6 +319,17 @@ export async function syncCuentaSecundaria(
       runStart,
     )
 
+    // ── Espejo de precios de la cuenta (0111): TODOS los ítems leídos (pareados, propios,
+    // duplicados, sin código, padres), sin requests extra. Best-effort: si falla (p. ej. migración
+    // sin aplicar) no se tira la sync del catálogo ni del stock.
+    let espejoOk = true
+    try {
+      await upsertPreciosCuenta(tenantId, cuenta.id, items, runStart)
+    } catch (err) {
+      espejoOk = false
+      console.warn(`[alegra-sync-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} espejo de precios falló: ${err instanceof Error ? err.name : "error"}`)
+    }
+
     // ── Guarda de corrida incompleta (base propia de esta cuenta) ──
     const guarda = evaluarCorrida({ items: items.length, categorias: categorias.length }, baseCorrida, opts)
     if (guarda.parcial) {
@@ -348,6 +360,14 @@ export async function syncCuentaSecundaria(
           AND synced_at < ${runStart.toISOString()}::timestamptz
       `)
       await empujarNoVendiblesDeCuenta(tenantId, cuenta.id)
+      // Espejo de precios: lo que la lectura completa no vio queda inactivo (nunca con lectura parcial).
+      if (espejoOk) {
+        try {
+          await inactivarPreciosNoVistos(tenantId, cuenta.id, runStart)
+        } catch (err) {
+          console.warn(`[alegra-sync-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} cierre del espejo de precios falló: ${err instanceof Error ? err.name : "error"}`)
+        }
+      }
     }
 
     // ── Resumen ──

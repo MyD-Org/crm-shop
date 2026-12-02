@@ -215,6 +215,26 @@ export const TEXTOS = {
     coefInvalido: (lista: string) => `El coeficiente de ${lista} debe ser un número de 1 o más, con hasta 4 decimales.`,
     remiteListas: "Para ajustar muchos productos a la vez, selecciónelos en la solapa Productos y use Ajustar porcentajes.",
   },
+  fuente: {
+    titulo: "Lista de Alegra por tienda",
+    ayuda:
+      "Indique de qué lista de Alegra de cada cuenta tomará esta lista su precio cuando la tienda pase a usar los precios de Alegra. Por ahora no cambia ningún precio publicado.",
+    cuentaPrincipal: "Cuenta principal",
+    seleccione: "Seleccione una lista de Alegra",
+    sinListas: "No hay listas de Alegra disponibles en esta cuenta.",
+    quitar: "Quitar",
+    guardado: "Vínculo guardado.",
+    errorCarga: "No se pudieron cargar las listas de Alegra de las tiendas. Inténtelo nuevamente.",
+    errorGuardar: "No se pudo guardar el vínculo. Inténtelo nuevamente.",
+    avisoListas: (cuentas: string[]) => `No se pudieron leer las listas de Alegra de: ${cuentas.join(", ")}. Inténtelo nuevamente en unos minutos.`,
+    sitiosTitulo: "Sitio de cada tienda",
+    sitiosAyuda: "Dirección del sitio web que vende con los precios de cada cuenta de Alegra (por ejemplo, https://tienda.cliente.example).",
+    sitio: (cuenta: string) => `Sitio de ${cuenta}`,
+    sitioPrincipalAyuda: "Vacío = el sitio principal de la tienda.",
+    guardarSitio: "Guardar sitio",
+    sitioGuardado: "Sitio guardado.",
+    modoAlegra: "Usa los precios de Alegra",
+  },
   tipoCambio: {
     lista_alta: "Lista creada",
     lista_edicion: "Lista modificada",
@@ -230,6 +250,9 @@ export const TEXTOS = {
     revertir: "Reversión",
     costo_aprobado: "Costo aprobado",
     costo_rechazado: "Costo rechazado",
+    fuente_vinculo: "Lista de Alegra por tienda",
+    fuente_modo: "Fuente de precios de una tienda",
+    fuente_informe_aprobado: "Informe de comparación aprobado",
   } as Record<string, string>,
 } as const
 

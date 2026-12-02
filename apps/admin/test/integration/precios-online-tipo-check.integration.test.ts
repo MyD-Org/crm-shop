@@ -3,13 +3,14 @@ import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { seedTenant, truncateAll } from "./helpers"
 
-// R5.1: el CHECK de tipos del historial de precios online (reescrito completo en la 0103) acepta
-// 'ajuste_lote' y todos los tipos anteriores, y rechaza uno inventado.
+// R5.1: el CHECK de tipos del historial de precios online (reescrito completo en la 0103 y en la
+// 0111) acepta 'ajuste_lote', los 'fuente_*' de la 0111 y todos los tipos anteriores, y rechaza uno inventado.
 
 const T = "tenant-chk"
 const TIPOS = [
   "lista_alta", "lista_edicion", "lista_baja", "referencia", "override_alta", "override_edicion", "override_baja",
   "umbral", "condicion", "revertir", "costo_aprobado", "costo_rechazado", "mapeo", "campania", "cupon", "ajuste_lote",
+  "fuente_modo", "fuente_vinculo", "fuente_informe_aprobado",
 ]
 
 beforeEach(async () => {

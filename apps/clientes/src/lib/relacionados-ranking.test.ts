@@ -66,4 +66,16 @@ describe("ordenarRelacionados", () => {
     const sinPrecio = { ...origen, price: 0 };
     expect(ordenarRelacionados(sinPrecio, [c("g2", "Generador X", 1), c("t1", "Tablero", 400_000)], 8)).toEqual(["g2"]);
   });
+
+  it("para completar con hermanas, un producto de otro tipo entra sólo por precio (hasta 3 veces) y los que comparten palabra van primero", () => {
+    const o = { id: "a1", name: "Aspersor oscilante 15 boquillas", brand: "M", price: 40_000 };
+    const hermanas = [
+      c("h1", "Manguera de riego 15m", 38_000),
+      c("h2", "Pico de jardín", 90_000),
+      c("h3", "Aspersores de jardín dobles", 70_000),
+      c("h4", "Motosierra a nafta", 900_000),
+    ];
+    expect(ordenarRelacionados(o, hermanas, 8)).toEqual(["h3"]);
+    expect(ordenarRelacionados(o, hermanas, 8, { sinPalabraComun: true, factorPrecio: 3 })).toEqual(["h3", "h1", "h2"]);
+  });
 });

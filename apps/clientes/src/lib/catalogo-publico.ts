@@ -42,6 +42,7 @@ import {
   getCatalogo,
   getProductosPorSkus,
   getCandidatosCategoria,
+  getCandidatosHermanas,
   getCategoriaExacta,
   getCategorias,
   getProductosPorIds,
@@ -59,7 +60,7 @@ import {
   type PaginaCatalogo,
 } from "./catalog";
 import { conRespaldoSinCache } from "./cache-respaldo";
-import { ordenarRelacionados } from "./relacionados-ranking";
+import { MINIMO_RELACIONADOS, ordenarRelacionados } from "./relacionados-ranking";
 import { TAG_CATALOGO } from "./cache-tags";
 import { esMedidaId } from "./catalogo-atributos-medida";
 import { leerIdCar } from "./catalogo-car";
@@ -691,6 +692,26 @@ async function candidatosCategoria(
   }
 }
 
+async function candidatosHermanas(
+  categoriaId: string,
+  soloVisibles: boolean,
+  agrupar: boolean,
+  disp?: ContextoDisponibilidad,
+) {
+  "use cache: remote";
+  cacheTag(TAG_CATALOGO);
+  console.info("[cache] categoria-hermanas miss");
+  try {
+    const r = await getCandidatosHermanas({ categoriaId, soloVisibles, ...conAgrupar(agrupar), disp });
+    cacheLife("catalogo");
+    return r;
+  } catch (err) {
+    console.error("[catalogo-publico] no se pudieron cargar las categorías hermanas de relacionados:", err);
+    cacheLife("degradado");
+    return null;
+  }
+}
+
 async function productosPorIdsCacheados(
   ids: string[],
   soloVisibles: boolean,
@@ -773,7 +794,21 @@ export async function relacionadosProducto(args: {
       () => getCandidatosCategoria({ categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
     );
     if (lista) {
-      const ids = ordenarRelacionados(origen, lista.candidatos, args.cantidad);
+      let ids = ordenarRelacionados(origen, lista.candidatos, args.cantidad);
+      if (ids.length < MINIMO_RELACIONADOS) {
+        // Pocos parecidos en su categoría: se completan con los de las categorías hermanas (mismo padre),
+        // con el mismo criterio de parecido. Si esa lectura falla, se queda con lo que hay.
+        const hermanas = await conRespaldoSinCache(
+          "categoria-hermanas",
+          () => candidatosHermanas(categoriaPropiaId, soloVisibles, agrupar, disp),
+          () => getCandidatosHermanas({ categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
+        );
+        if (hermanas) {
+          const yaEstan = new Set(ids);
+          const extra = ordenarRelacionados(origen, hermanas.candidatos, MINIMO_RELACIONADOS - ids.length, { sinPalabraComun: true, factorPrecio: 3 }).filter((id) => !yaEstan.has(id));
+          ids = [...ids, ...extra];
+        }
+      }
       if (ids.length === 0) return { categoria: lista.nombre, productos: [] };
       const destacado = args.destacado ?? null;
       const cuotas = args.cuotas ?? null;

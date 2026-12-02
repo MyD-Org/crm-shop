@@ -12,6 +12,7 @@ const { cat, cacheTagMock, cacheLifeMock } = vi.hoisted(() => ({
   cat: {
     getCatalogo: vi.fn(),
     getCandidatosCategoria: vi.fn(),
+    getCandidatosHermanas: vi.fn(),
     getCategoriaExacta: vi.fn(),
     getCategorias: vi.fn(),
     getFacetas: vi.fn(),
@@ -401,5 +402,46 @@ describe("relacionadosProducto: por parecido (con `origen`)", () => {
     cat.getCategoriaExacta.mockResolvedValue({ nombre: "Herramientas", productos: [prod("x1", "X1")] });
     const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "g1", cantidad: 8, soloVisibles: false });
     expect(r?.productos.map((p) => p.id)).toEqual(["x1"]);
+  });
+});
+
+describe("relacionadosProducto: completar con categorías hermanas", () => {
+  const origen = { id: "a1", name: "Aspersor oscilante 15 boquillas", brand: "M", price: 40_000 };
+  const cand = (id: string, name: string, price: number) => ({ id, name, brand: "M", price });
+
+  it("si su categoría da menos de 4 parecidos, suma los de las hermanas hasta 4", async () => {
+    cat.getCandidatosCategoria.mockResolvedValue({ nombre: "Jardinería", candidatos: [cand("a2", "Aspersor giratorio", 35_000)] });
+    cat.getCandidatosHermanas.mockResolvedValue({
+      candidatos: [
+        cand("h1", "Manguera de riego 15m", 38_000),
+        cand("h2", "Pico regador de jardín", 30_000),
+        cand("h3", "Pistola de riego de jardín", 36_000),
+        cand("h4", "Motosierra a nafta", 900_000),
+      ],
+    });
+    cat.getProductosPorIds.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
+    const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "a1", cantidad: 8, soloVisibles: false });
+    expect(cat.getProductosPorIds.mock.calls[0][0].length).toBe(4);
+    expect(cat.getProductosPorIds.mock.calls[0][0][0]).toBe("a2");
+    expect(cat.getProductosPorIds.mock.calls[0][0]).not.toContain("h4"); // 900.000 está fuera de la banda de precio
+    expect(r?.productos).toHaveLength(4);
+  });
+
+  it("si su categoría ya da 4 o más, no lee las hermanas", async () => {
+    cat.getCandidatosCategoria.mockResolvedValue({
+      nombre: "Jardinería",
+      candidatos: ["Aspersor A", "Aspersor B", "Aspersor C", "Aspersor D"].map((n, i) => cand(`b${i}`, n, 40_000)),
+    });
+    cat.getProductosPorIds.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
+    await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "a1", cantidad: 8, soloVisibles: false });
+    expect(cat.getCandidatosHermanas).not.toHaveBeenCalled();
+  });
+
+  it("si falla la lectura de las hermanas, se queda con los de su categoría", async () => {
+    cat.getCandidatosCategoria.mockResolvedValue({ nombre: "Jardinería", candidatos: [cand("a2", "Aspersor giratorio", 35_000)] });
+    cat.getCandidatosHermanas.mockRejectedValue(new Error("db"));
+    cat.getProductosPorIds.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
+    const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "a1", cantidad: 8, soloVisibles: false });
+    expect(r?.productos.map((p) => p.id)).toEqual(["a2"]);
   });
 });

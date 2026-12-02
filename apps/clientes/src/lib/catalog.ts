@@ -832,7 +832,7 @@ export async function getCandidatosCategoria(opts: {
   soloVisibles: boolean;
   agrupar?: boolean;
   disp?: ContextoDisponibilidad;
-}): Promise<{ nombre: string; candidatos: { id: string; name: string; brand: string; price: number }[] } | null> {
+}): Promise<{ nombre: string; candidatos: CandidatoCategoria[] } | null> {
   const [categoria] = await getDb()
     .select({ nombre: crmCategorias.nombre })
     .from(crmCategorias)
@@ -845,7 +845,59 @@ export async function getCandidatosCategoria(opts: {
     )
     .limit(1);
   if (!categoria) return null;
+  return { nombre: categoria.nombre, candidatos: await leerCandidatos([opts.categoriaId], opts) };
+}
 
+/**
+ * Lo mismo que `getCandidatosCategoria` pero de las categorías HERMANAS (mismo padre, sin la propia):
+ * para completar los similares de un producto cuya categoría tiene pocos parecidos. null si la
+ * categoría no existe, está inactiva o es de primer nivel (no tiene hermanas que valgan).
+ */
+export async function getCandidatosHermanas(opts: {
+  categoriaId: string;
+  soloVisibles: boolean;
+  agrupar?: boolean;
+  disp?: ContextoDisponibilidad;
+}): Promise<{ candidatos: CandidatoCategoria[] } | null> {
+  const [categoria] = await getDb()
+    .select({ parentId: crmCategorias.parentId })
+    .from(crmCategorias)
+    .where(
+      and(
+        eq(crmCategorias.id, opts.categoriaId),
+        eq(crmCategorias.tenantId, shopTenantId()),
+        eq(crmCategorias.activa, true),
+      ),
+    )
+    .limit(1);
+  if (!categoria?.parentId) return null;
+  const hermanas = await getDb()
+    .select({ id: crmCategorias.id })
+    .from(crmCategorias)
+    .where(
+      and(
+        eq(crmCategorias.parentId, categoria.parentId),
+        eq(crmCategorias.tenantId, shopTenantId()),
+        eq(crmCategorias.activa, true),
+      ),
+    );
+  const ids = hermanas.map((h) => h.id).filter((id) => id !== opts.categoriaId);
+  if (ids.length === 0) return null;
+  return { candidatos: await leerCandidatos(ids, opts) };
+}
+
+export interface CandidatoCategoria {
+  id: string;
+  name: string;
+  brand: string;
+  price: number;
+}
+
+/** Id, nombre, marca y precio general de los productos publicados y con stock de esas categorías. */
+async function leerCandidatos(
+  categoriaIds: string[],
+  opts: { soloVisibles: boolean; agrupar?: boolean; disp?: ContextoDisponibilidad },
+): Promise<CandidatoCategoria[]> {
   const modalidades = await modalidadesActivas();
   const filas = await getDb()
     .select({
@@ -866,22 +918,18 @@ export async function getCandidatosCategoria(opts: {
         conPrecioSql,
         soloVisiblesSql(opts.soloVisibles),
         visibleEnZonaSql(opts.disp),
-        eq(crmOverlay.categoriaId, opts.categoriaId),
+        inArray(crmOverlay.categoriaId, categoriaIds),
         conStock(opts.disp, modalidades),
       ),
     )
     .orderBy(asc(crmCatalogo.name))
     .limit(TOPE_CANDIDATOS_CATEGORIA);
-
-  return {
-    nombre: categoria.nombre,
-    candidatos: filas.map((f) => ({
-      id: f.id,
-      name: f.name,
-      brand: f.brand ?? "",
-      price: precioGeneral(mapPrecios(f.prices)),
-    })),
-  };
+  return filas.map((f) => ({
+    id: f.id,
+    name: f.name,
+    brand: f.brand ?? "",
+    price: precioGeneral(mapPrecios(f.prices)),
+  }));
 }
 
 /**

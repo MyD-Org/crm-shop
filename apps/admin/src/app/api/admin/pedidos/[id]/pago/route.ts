@@ -1,3 +1,5 @@
+import { trasCambioPedido } from "@/lib/ventas-alertas/servicio"
+import { despues } from "@/lib/ventas-alertas/despues"
 import { adminNotFoundResponse, requireSeccion } from "@/lib/admin-route-guard"
 import { avisarClientePedido, logAviso } from "@/lib/pedido-estado-aviso"
 import { validarPagoManual } from "@/lib/pedido-pago-validacion"
@@ -79,6 +81,8 @@ async function mover(req: Request, { params }: IdParams, pagado: boolean): Promi
       const aviso = await avisarClientePedido({ tenantId: guard.tenantId, pedido: result.pedido, aviso: "pago_recibido", now })
       logAviso("pago_recibido", ctx, aviso)
     }
+    // Alertas de venta (bot de Telegram): el pedido se reconcilia con lo ya avisado.
+    despues(() => trasCambioPedido(guard.tenantId, id))
   }
 
   return Response.json(toPedidoDetalleDto(result.pedido, result.items, result.listaPrecios, result.historial, result.remito, { incluirCosto: puedeVerCostos(guard.user), pagoManual: result.pagoManual, pagos: result.pagos, comprobantes: result.comprobantes, intentos: result.intentos,

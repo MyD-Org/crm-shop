@@ -743,6 +743,13 @@
       "when": 1795286400000,
       "tag": "0109_campania_reglas_minimo_unidades",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1795372800000,
+      "tag": "0110_telegram_bot",
+      "breakpoints": true
     }
   ]
 }

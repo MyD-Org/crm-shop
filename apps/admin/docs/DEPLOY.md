@@ -50,6 +50,7 @@ openssl rand -hex 32      # ALEGRA_WEBHOOK_SECRET
 | `SESSION_SECRET` | Nuevo (firma sesiones y los `crm_token` del agente) |
 | `CRON_SECRET` | Nuevo (protege los endpoints de cron) |
 | `ALEGRA_WEBHOOK_SECRET` | Nuevo (deriva el token de las URLs de webhooks de contactos de Alegra; cambiarlo obliga a recrear las suscripciones con `scripts/alegra-webhooks-contactos.ts`) |
+| `VENTAS_AVISO_SECRET` | Opcional. Bearer con el que el Shop avisa al CRM que cambió el cobro en línea de un pedido (`/api/internal/ventas/pedido`, alertas de venta del bot de Telegram). El **mismo** valor va en el proyecto del Shop. Sin la var el endpoint responde 401 y las ventas web las recupera la red del webhook de Alegra y el cron diario (`openssl rand -hex 32`) |
 | `OTP_SECRET` | Opcional. Clave del HMAC con el que se guardan los códigos de acceso al portal (`portal_otps`). Sin la var se usa `SESSION_SECRET`; cargar una propia permite rotarla aparte (`openssl rand -hex 32`) |
 
 ### Secretos — reutilizar los de `.env.local`
@@ -222,3 +223,29 @@ Para pasarla a enforcing:
    exige Report-Only), mergear a `staging`, repetir el recorrido en Preview y promover a `main`.
 
 Rollback: volver el header a `Content-Security-Policy-Report-Only` y redeployar.
+
+## Bot de Telegram y alertas de venta
+
+Spec: `platform` → `docs/superpowers/specs/2026-11-30-bot-telegram-empresa-design.md`. Avisa en un
+grupo de Telegram cada venta de mostrador (factura nueva en Alegra) y cada venta web (pedido pagado
+o facturado), de las cuentas y sucursales que se configuren.
+
+Orden del primer despliegue:
+
+1. Aplicar la migración `0110_telegram_bot` a la base de producción (ver el AGENTS.md de la app).
+2. Cargar `VENTAS_AVISO_SECRET` (mismo valor) en los proyectos del CRM y del Shop. Desplegar.
+3. Crear el bot con @BotFather y guardar el token fuera del repo.
+4. Configurarlo (pide escribir SI en una base remota; el token NUNCA va como argumento):
+   ```bash
+   CRM_DATABASE_URL="<conexión de prod>" TELEGRAM_BOT_TOKEN="<token>" \
+     npx tsx --env-file-if-exists=.env.local scripts/telegram-bot.ts configurar \
+     --tenant <tenant-id> --nombre "Ventas" --base-url https://<tenant>.plataforma.example --email <avisos@…>
+   ```
+5. Un link de alta por persona (`codigo --bot <id> --rol socio --nombre "…"`); cada una lo abre y toca Iniciar.
+6. Crear el grupo, sumar al bot y escribir `/vincular` (un socio). Ver el id del destino con `listar`.
+7. Elegir qué ventas recibe: `destino --id <destino-id> --cuentas <slug cuenta Alegra> --sucursales <slug sucursal>`.
+   Un destino sin filtros no recibe nada.
+
+Requisitos: las suscripciones de webhooks de stock de Alegra (`scripts/alegra-webhooks-stock.ts`)
+activas en cada cuenta que deba avisar. Cron diario `/api/cron/ventas-alertas` (vercel.json):
+reintenta lo pendiente y, si quedan avisos sin entregar, manda un email a `--email`.

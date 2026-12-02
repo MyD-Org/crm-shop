@@ -6,6 +6,7 @@ import { getTenantByIdFromDb } from "@/lib/tenants"
 import { esEventoStock, registrarAviso, tokenWebhookStockCuentaValido } from "@/lib/alegra-stock-webhook"
 import { drenarTenant, leerAlInstante } from "@/lib/alegra-stock-cola"
 import { leerCuerpo, loguearClavesUnaVez, motivoError } from "@/lib/alegra-webhook-comun"
+import { prepararAlertas, trasAvisoAlegra } from "@/lib/ventas-alertas/servicio"
 
 // POST /api/webhooks/alegra/stock-cuenta/<cuentaId>/<evento>/<token>
 //
@@ -95,6 +96,10 @@ export async function POST(req: Request, ctx: { params: Promise<Params> }) {
       }
     })
   }
+
+  // Alertas de venta (bot de Telegram): el aviso de factura queda encolado ANTES de responder y se
+  // evalúa en su propio `after()`. Nunca cambia la respuesta ni el flujo de stock.
+  if (await prepararAlertas(config.id, cuenta.slug, evento, payload)) after(() => trasAvisoAlegra(config))
 
   return Response.json({ ok: true })
 }

@@ -52,6 +52,7 @@ import {
   type PagoMetodo,
 } from "./envio";
 import { avisarCobro } from "./pedido-avisos";
+import { avisarVentaAlCrm } from "./aviso-crm-venta";
 import { esPagoEnLinea, slugsPagoEnLinea } from "./medios-pago";
 import { shopTenantId } from "./tenant";
 import { shopCuentaAlegra } from "./cuenta-alegra";
@@ -1539,6 +1540,11 @@ export async function registrarCobro(
       reversion: Boolean(cobro.reversion),
       referencia: cobro.referencia,
     });
+  }
+  // Alertas de venta del CRM (bot de Telegram): el pedido entró o salió de "pagado", con o sin mail
+  // (una reversión no avisa al comprador pero sí tiene que llegar al CRM). Nunca lanza.
+  if (resultado.cambioPedido && (resultado.cambioPedido.antes === "pagado" || resultado.cambioPedido.despues === "pagado")) {
+    await avisarVentaAlCrm(pedidoId);
   }
   return resultado.cambio;
 }

@@ -45,7 +45,7 @@ import {
   type FotoCrm,
   type VideoCrm,
 } from "@/db/crm";
-import { mapPrecios, precioDeLista } from "./alegra";
+import { mapPrecios, precioDeLista, precioGeneral } from "./alegra";
 import { esIdProducto } from "./id-producto";
 import { activoSql, preciosSql, stockSql } from "./stock-disponible";
 import { enListado, enTenantCatalogo, joinCategoriasAlegra } from "./catalogo-fuente";
@@ -816,6 +816,120 @@ export async function getCategoriaExacta(opts: {
     nombre: categoria.nombre,
     productos: filas.map((f) => mapFilaToProduct(f, undefined, undefined, undefined, medios, modalidades)),
   };
+}
+
+/** Tope de productos que se leen de una categoría para ordenarlos por parecido (alcanza con holgura). */
+const TOPE_CANDIDATOS_CATEGORIA = 3000;
+
+/**
+ * Listado LIVIANO de una categoría exacta (id, nombre, marca y precio general de cada producto) para
+ * ordenar los "Productos similares" por parecido (`relacionados-ranking.ts`). Mismos filtros que
+ * `getCategoriaExacta` (publicado, con precio, con stock, visible en la zona) pero sin armar el
+ * producto: una categoría de miles de ítems pesa unos pocos KB. null si no existe o está inactiva.
+ */
+export async function getCandidatosCategoria(opts: {
+  categoriaId: string;
+  soloVisibles: boolean;
+  agrupar?: boolean;
+  disp?: ContextoDisponibilidad;
+}): Promise<{ nombre: string; candidatos: CandidatoCategoria[] } | null> {
+  const [categoria] = await getDb()
+    .select({ nombre: crmCategorias.nombre })
+    .from(crmCategorias)
+    .where(
+      and(
+        eq(crmCategorias.id, opts.categoriaId),
+        eq(crmCategorias.tenantId, shopTenantId()),
+        eq(crmCategorias.activa, true),
+      ),
+    )
+    .limit(1);
+  if (!categoria) return null;
+  return { nombre: categoria.nombre, candidatos: await leerCandidatos([opts.categoriaId], opts) };
+}
+
+/**
+ * Lo mismo que `getCandidatosCategoria` pero de las categorías HERMANAS (mismo padre, sin la propia):
+ * para completar los similares de un producto cuya categoría tiene pocos parecidos. null si la
+ * categoría no existe, está inactiva o es de primer nivel (no tiene hermanas que valgan).
+ */
+export async function getCandidatosHermanas(opts: {
+  categoriaId: string;
+  soloVisibles: boolean;
+  agrupar?: boolean;
+  disp?: ContextoDisponibilidad;
+}): Promise<{ candidatos: CandidatoCategoria[] } | null> {
+  const [categoria] = await getDb()
+    .select({ parentId: crmCategorias.parentId })
+    .from(crmCategorias)
+    .where(
+      and(
+        eq(crmCategorias.id, opts.categoriaId),
+        eq(crmCategorias.tenantId, shopTenantId()),
+        eq(crmCategorias.activa, true),
+      ),
+    )
+    .limit(1);
+  if (!categoria?.parentId) return null;
+  const hermanas = await getDb()
+    .select({ id: crmCategorias.id })
+    .from(crmCategorias)
+    .where(
+      and(
+        eq(crmCategorias.parentId, categoria.parentId),
+        eq(crmCategorias.tenantId, shopTenantId()),
+        eq(crmCategorias.activa, true),
+      ),
+    );
+  const ids = hermanas.map((h) => h.id).filter((id) => id !== opts.categoriaId);
+  if (ids.length === 0) return null;
+  return { candidatos: await leerCandidatos(ids, opts) };
+}
+
+export interface CandidatoCategoria {
+  id: string;
+  name: string;
+  brand: string;
+  price: number;
+}
+
+/** Id, nombre, marca y precio general de los productos publicados y con stock de esas categorías. */
+async function leerCandidatos(
+  categoriaIds: string[],
+  opts: { soloVisibles: boolean; agrupar?: boolean; disp?: ContextoDisponibilidad },
+): Promise<CandidatoCategoria[]> {
+  const modalidades = await modalidadesActivas();
+  const filas = await getDb()
+    .select({
+      id: crmCatalogo.alegraId,
+      name: sql<string>`${nombreExhibidoSql}`,
+      brand: crmCatalogo.brand,
+      prices: crmCatalogo.preciosAlegra,
+    })
+    .from(crmCatalogo)
+    .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())
+    .leftJoin(crmOverlay, joinOverlay(opts.agrupar ?? false))
+    .leftJoin(...joinStock(opts.disp))
+    .where(
+      and(
+        enTenantCatalogo(),
+        activoSql,
+        enListado(opts.agrupar ?? false),
+        conPrecioSql,
+        soloVisiblesSql(opts.soloVisibles),
+        visibleEnZonaSql(opts.disp),
+        inArray(crmOverlay.categoriaId, categoriaIds),
+        conStock(opts.disp, modalidades),
+      ),
+    )
+    .orderBy(asc(crmCatalogo.name))
+    .limit(TOPE_CANDIDATOS_CATEGORIA);
+  return filas.map((f) => ({
+    id: f.id,
+    name: f.name,
+    brand: f.brand ?? "",
+    price: precioGeneral(mapPrecios(f.prices)),
+  }));
 }
 
 /**

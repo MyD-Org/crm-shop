@@ -99,10 +99,14 @@ describe("migración 0111: precios por cuenta desde Alegra (DB real)", () => {
     expect(await comoShopApp(`DELETE FROM public.${tabla}`)).toEqual(SIN_PERMISO)
   })
 
-  it("ninguna vista del esquema public expone las tablas nuevas", async () => {
+  it("ninguna vista del esquema public expone las tablas nuevas, salvo las dos vistas por cuenta de la 0112", async () => {
+    // 0112: `catalog_products_shop_cuenta` y `..._privados_cuenta` leen el modo y la sombra para
+    // elegir qué precio mostrar; no exponen vínculos ni el espejo (columnas fijas, test aparte).
+    const POR_CUENTA = ["catalog_products_shop_cuenta", "catalog_products_shop_privados_cuenta"]
+    const PERMITIDAS: Record<string, string[]> = { precios_fuente_cuenta: POR_CUENTA, catalog_precios_web_alegra: POR_CUENTA }
     for (const t of TABLAS) {
-      const vistas = await sql`SELECT viewname FROM pg_views WHERE schemaname = 'public' AND definition ILIKE ${"%" + t + "%"}`
-      expect(vistas, t).toHaveLength(0)
+      const vistas = await sql`SELECT viewname FROM pg_views WHERE schemaname = 'public' AND definition ILIKE ${"%" + t + "%"} ORDER BY viewname`
+      expect(vistas.map((v) => v.viewname), t).toEqual(PERMITIDAS[t] ?? [])
     }
   })
 

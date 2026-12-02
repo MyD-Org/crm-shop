@@ -178,6 +178,16 @@ export async function recalcularGrupos(
   // campañas por categoría o por producto del modelo se recalculan en el momento.
   if (g.length > 0) await recalcularCampanias(ej, tenantId, null)
 
+  // Precios desde Alegra (0112): cada cuenta configurada tiene su propio representante por modelo;
+  // si cambió un grupo o un representante acá, se recalculan también los de la sombra.
+  if (g.length + r.length + o.length > 0) {
+    await ej.execute(sql`
+      SELECT representantes_precios_alegra(f.tenant_id, f.cuenta_id, NULL::text[])
+      FROM precios_fuente_cuenta f
+      WHERE f.tenant_id = ${tenantId}
+    `)
+  }
+
   return { grupos: n, cambiados: g.length + r.length + o.length }
 }
 

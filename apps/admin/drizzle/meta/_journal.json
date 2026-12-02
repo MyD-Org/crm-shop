@@ -743,6 +743,13 @@
       "when": 1795286400000,
       "tag": "0109_campania_reglas_minimo_unidades",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1795330000000,
+      "tag": "0111_precios_fuente_alegra",
+      "breakpoints": true
     }
   ]
 }

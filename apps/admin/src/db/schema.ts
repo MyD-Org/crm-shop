@@ -1641,6 +1641,8 @@ export const listasPrecioOnline = pgTable(
     uniqueIndex("listas_precio_online_ref_uniq").on(t.tenantId).where(sql`${t.esReferencia}`),
     // Auxiliar de la FK compuesta del mapeo: así solo se puede enlazar una lista privada del mismo tenant.
     uniqueIndex("listas_precio_online_tenant_id_privada_uniq").on(t.tenantId, t.id, t.privada),
+    // Destino de la FK compuesta de `lista_precio_fuente_alegra` (0111).
+    uniqueIndex("listas_precio_online_tenant_id_uniq").on(t.tenantId, t.id),
   ],
 )
 
@@ -1668,6 +1670,123 @@ export const listaPrecioAlegraMapeo = pgTable(
     }).onDelete("cascade"),
     uniqueIndex("lista_precio_alegra_mapeo_uniq").on(t.tenantId, t.alegraAccount, t.alegraPriceListId),
     index("lista_precio_alegra_mapeo_lista_idx").on(t.listaId),
+  ],
+)
+
+// ── Precios web desde las listas de Alegra, por cuenta (change `precios-desde-listas-alegra`, 0111) ──
+//
+// Ninguna de estas tablas la lee el Shop (sin GRANT a shop_app). Drift que vive SOLO en SQL: los
+// CHECK de `modo` ('calculo' | 'alegra'), `estado` ('active' | 'inactive') y `motivo`.
+
+// Modo de precios y tienda de cada cuenta de Alegra (principal incluida). Sin fila = 'calculo'. La
+// crea el admin al guardar el primer vínculo de la cuenta. `sitioOrigen`: origen normalizado de la
+// tienda de esa cuenta (NULL = sitio principal del tenant, sólo para la principal).
+export const preciosFuenteCuenta = pgTable(
+  "precios_fuente_cuenta",
+  {
+    tenantId: text("tenant_id").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    modo: text("modo").notNull().default("calculo"),
+    sitioOrigen: text("sitio_origen"),
+    // Configuración incompleta con la cuenta en 'alegra': no se materializa y queda el motivo acá.
+    alerta: text("alerta"),
+    alertaAt: timestamp("alerta_at", { withTimezone: true }),
+    informeAprobadoAt: timestamp("informe_aprobado_at", { withTimezone: true }),
+    informeAprobadoPor: text("informe_aprobado_por"),
+    informeHuella: text("informe_huella"),
+    modoCambiadoAt: timestamp("modo_cambiado_at", { withTimezone: true }),
+    modoCambiadoPor: text("modo_cambiado_por"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "precios_fuente_cuenta_pk", columns: [t.tenantId, t.cuentaId] }),
+    foreignKey({
+      name: "precios_fuente_cuenta_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
+    }),
+  ],
+)
+
+// Vínculo lista web × cuenta -> lista de precios de Alegra de ESA cuenta.
+export const listaPrecioFuenteAlegra = pgTable(
+  "lista_precio_fuente_alegra",
+  {
+    tenantId: text("tenant_id").notNull(),
+    listaId: uuid("lista_id").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    alegraPriceListId: text("alegra_price_list_id").notNull(),
+    alegraPriceListNombre: text("alegra_price_list_nombre").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedPor: text("updated_por").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "lista_precio_fuente_alegra_pk", columns: [t.tenantId, t.listaId, t.cuentaId] }),
+    foreignKey({
+      name: "lista_precio_fuente_alegra_lista_fk",
+      columns: [t.tenantId, t.listaId],
+      foreignColumns: [listasPrecioOnline.tenantId, listasPrecioOnline.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "lista_precio_fuente_alegra_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [preciosFuenteCuenta.tenantId, preciosFuenteCuenta.cuentaId],
+    }).onDelete("cascade"),
+  ],
+)
+
+// Espejo de precios por ítem de una cuenta SECUNDARIA (la principal usa `catalog_products.precios_alegra`).
+// `itemId` = id del ítem EN ESA CUENTA. `precios` = [{idPriceList, price}] tal cual Alegra. 404 o no
+// visto en una corrida completa => estado 'inactive'. `leidoAt` = guarda de frescura por fila.
+export const catalogAlegraPreciosCuenta = pgTable(
+  "catalog_alegra_precios_cuenta",
+  {
+    tenantId: text("tenant_id").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    itemId: text("item_id").notNull(),
+    tipo: text("tipo"),
+    estado: text("estado").notNull(),
+    precios: jsonb("precios").$type<{ idPriceList: string; price: number }[]>().notNull().default(sql`'[]'::jsonb`),
+    leidoAt: timestamp("leido_at", { withTimezone: true }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "catalog_alegra_precios_cuenta_pk", columns: [t.tenantId, t.cuentaId, t.itemId] }),
+    foreignKey({
+      name: "catalog_alegra_precios_cuenta_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+// Precios web tomados de Alegra por cuenta y producto ("sombra", siempre al día). La llena
+// `aplicar_precios_alegra` (0112); la vista por cuenta la expone sólo si la cuenta está en 'alegra'.
+export const catalogPreciosWebAlegra = pgTable(
+  "catalog_precios_web_alegra",
+  {
+    tenantId: text("tenant_id").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    alegraId: text("alegra_id").notNull(),
+    enCuenta: boolean("en_cuenta").notNull(),
+    itemIdCuenta: text("item_id_cuenta"),
+    preciosOnline: jsonb("precios_online").notNull().default(sql`'[]'::jsonb`),
+    preciosOnlinePrivados: jsonb("precios_online_privados").notNull().default(sql`'[]'::jsonb`),
+    precioOnlineRef: numeric("precio_online_ref", { precision: 14, scale: 2 }),
+    campaniasOnline: jsonb("campanias_online"),
+    esRepresentante: boolean("es_representante").notNull().default(true),
+    // 'ok' | 'fuera_de_cuenta' | 'sin_referencia' | 'par_ambiguo' | 'item_inactivo'
+    motivo: text("motivo"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "catalog_precios_web_alegra_pk", columns: [t.tenantId, t.cuentaId, t.alegraId] }),
+    foreignKey({
+      name: "catalog_precios_web_alegra_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [preciosFuenteCuenta.tenantId, preciosFuenteCuenta.cuentaId],
+    }).onDelete("cascade"),
+    index("cpwa_ref_idx").on(t.tenantId, t.cuentaId, t.precioOnlineRef),
   ],
 )
 

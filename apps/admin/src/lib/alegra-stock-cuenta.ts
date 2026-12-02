@@ -12,6 +12,7 @@ import {
 } from "./alegra-pareo"
 import { escribirStock } from "./alegra-sync-cuenta"
 import { upsertProductosSecundaria } from "./catalog-products-repo"
+import { espejarItemDeCuenta } from "./alegra-precios-cuenta-repo"
 import { absorberSoloSecundaria, claveEfectivaSql, copiarOverlaySiFalta, listasDeLaPrincipal, normCodigoSql } from "./catalogo-union-repo"
 import { configParaCuenta } from "./sucursales-cuenta"
 import type { TenantConfig } from "./tenants"
@@ -87,6 +88,15 @@ export async function refrescarItemDeCuenta(
   const cfg = configParaCuenta(base, cuenta)
   const item = await deps.getItem(cfg, idEnCuenta, opts)
   const sintetico = idCola
+
+  // Espejo de precios (0111): se refresca con CUALQUIER aviso del ítem, sea cual sea su
+  // clasificación (pareado, propio, desconocido, baja), para ver rápido las ediciones hechas en
+  // Alegra. 404 => la fila queda inactiva. Best-effort: no tira el refresco de stock.
+  try {
+    await espejarItemDeCuenta(tenantId, cuenta.id, idEnCuenta, item, leidoAt)
+  } catch (err) {
+    console.warn(`[alegra-stock-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} espejo de precios falló: ${err instanceof Error ? err.name : "error"}`)
+  }
 
   // ¿Qué producto del catálogo es este ítem?
   const [enStock] = await db

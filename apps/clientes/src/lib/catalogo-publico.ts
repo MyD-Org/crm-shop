@@ -41,8 +41,10 @@ import { esIdProducto } from "./id-producto";
 import {
   getCatalogo,
   getProductosPorSkus,
+  getCandidatosCategoria,
   getCategoriaExacta,
   getCategorias,
+  getProductosPorIds,
   getFacetas,
   getFacetaCategorias,
   getIdAlternativoDeVariante,
@@ -57,6 +59,7 @@ import {
   type PaginaCatalogo,
 } from "./catalog";
 import { conRespaldoSinCache } from "./cache-respaldo";
+import { ordenarRelacionados } from "./relacionados-ranking";
 import { TAG_CATALOGO } from "./cache-tags";
 import { esMedidaId } from "./catalogo-atributos-medida";
 import { leerIdCar } from "./catalogo-car";
@@ -668,6 +671,55 @@ async function categoriaExacta(
   }
 }
 
+async function candidatosCategoria(
+  categoriaId: string,
+  soloVisibles: boolean,
+  agrupar: boolean,
+  disp?: ContextoDisponibilidad,
+) {
+  "use cache: remote";
+  cacheTag(TAG_CATALOGO);
+  console.info("[cache] categoria-candidatos miss");
+  try {
+    const r = await getCandidatosCategoria({ categoriaId, soloVisibles, ...conAgrupar(agrupar), disp });
+    cacheLife("catalogo");
+    return r;
+  } catch (err) {
+    console.error("[catalogo-publico] no se pudieron cargar los candidatos de relacionados:", err);
+    cacheLife("degradado");
+    return null;
+  }
+}
+
+async function productosPorIdsCacheados(
+  ids: string[],
+  soloVisibles: boolean,
+  agrupar: boolean,
+  disp: ContextoDisponibilidad | undefined,
+  destacado: MedioPrecio | null,
+  cuotas: MedioCuotas[] | null,
+  campanias: CampaniaActiva[] | null,
+): Promise<Product[]> {
+  "use cache: remote";
+  cacheTag(TAG_CATALOGO);
+  console.info("[cache] relacionados-por-ids miss");
+  try {
+    const mapa = await getProductosPorIds(ids, {
+      soloActivos: true,
+      soloVisibles,
+      ...conAgrupar(agrupar),
+      disp,
+      ...conMedios({ destacado, cuotas, campanias }),
+    });
+    cacheLife("catalogo");
+    return ids.flatMap((id) => mapa.get(id) ?? []);
+  } catch (err) {
+    console.error("[catalogo-publico] no se pudieron cargar los relacionados por parecido:", err);
+    cacheLife("degradado");
+    return [];
+  }
+}
+
 export interface Relacionados {
   /** Nombre de la categoría (para el link "Ver todo en …"). */
   categoria: string;
@@ -703,9 +755,33 @@ export async function relacionadosProducto(args: {
    * así el precio de campaña aparece y desaparece en el minuto exacto del inicio y del fin.
    */
   campanias?: CampaniaActiva[] | null;
+  /**
+   * El producto que se está viendo. Con categoría propia, los similares se ordenan por parecido con él
+   * (`relacionados-ranking.ts`) en vez de alfabético. Ausente = el orden de siempre.
+   */
+  origen?: { id: string; name: string; brand: string; price: number };
 }): Promise<Relacionados | null> {
   const recortar = (productos: Product[]) =>
     productos.filter((p) => p.id !== args.excluirId && !agotadoSinModalidad(p)).slice(0, args.cantidad);
+
+  if (args.categoriaPropiaId && args.origen) {
+    const { categoriaPropiaId, origen, soloVisibles, disp } = args;
+    const agrupar = args.agrupar ?? false;
+    const lista = await conRespaldoSinCache(
+      "categoria-candidatos",
+      () => candidatosCategoria(categoriaPropiaId, soloVisibles, agrupar, disp),
+      () => getCandidatosCategoria({ categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
+    );
+    if (lista) {
+      const ids = ordenarRelacionados(origen, lista.candidatos, args.cantidad);
+      if (ids.length === 0) return { categoria: lista.nombre, productos: [] };
+      const destacado = args.destacado ?? null;
+      const cuotas = args.cuotas ?? null;
+      const campanias = args.campanias?.length ? args.campanias : null;
+      const productos = await productosPorIdsCacheados(ids, soloVisibles, agrupar, disp, destacado, cuotas, campanias);
+      return { categoria: lista.nombre, productos: productos.filter((p) => !agotadoSinModalidad(p)) };
+    }
+  }
 
   if (args.categoriaPropiaId) {
     const { categoriaPropiaId, soloVisibles, disp } = args;

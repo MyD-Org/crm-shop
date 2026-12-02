@@ -11,6 +11,7 @@ import type { Product } from "@/data/products";
 const { cat, cacheTagMock, cacheLifeMock } = vi.hoisted(() => ({
   cat: {
     getCatalogo: vi.fn(),
+    getCandidatosCategoria: vi.fn(),
     getCategoriaExacta: vi.fn(),
     getCategorias: vi.fn(),
     getFacetas: vi.fn(),
@@ -18,6 +19,7 @@ const { cat, cacheTagMock, cacheLifeMock } = vi.hoisted(() => ({
     getPaginaCatalogo: vi.fn(),
     getProducto: vi.fn(),
     getProductosPorSkus: vi.fn(),
+    getProductosPorIds: vi.fn(),
   },
   cacheTagMock: vi.fn(),
   cacheLifeMock: vi.fn(),
@@ -364,5 +366,40 @@ describe("campañas de precios activas (parte de la clave de la caché)", () => 
     const conCampanias = expect.objectContaining({ mediosPrecio: expect.objectContaining({ campanias: [BF] }) });
     expect(cat.getPaginaCatalogo).toHaveBeenCalledWith(conCampanias);
     expect(cat.getProductosPorSkus).toHaveBeenCalledWith(["Z"], conCampanias);
+  });
+});
+
+describe("relacionadosProducto: por parecido (con `origen`)", () => {
+  const origen = { id: "g1", name: "Generador naftero 2800W", brand: "M", price: 850_000 };
+  const cand = (id: string, name: string, price: number) => ({ id, name, brand: "M", price });
+
+  it("ordena por parecido, deja afuera los accesorios baratos y lee sólo esos productos", async () => {
+    cat.getCandidatosCategoria.mockResolvedValue({
+      nombre: "Herramientas",
+      candidatos: [
+        cand("a1", "Abrazadera de manguera", 133),
+        cand("g2", "Generador naftero 5500W", 1_900_000),
+        cand("m1", "Motobomba naftera", 700_000),
+      ],
+    });
+    cat.getProductosPorIds.mockResolvedValue(new Map([["g2", prod("g2", "G2")], ["m1", prod("m1", "M1")]]));
+    const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "g1", cantidad: 8, soloVisibles: false });
+    expect(r?.productos.map((p) => p.id)).toEqual(["g2", "m1"]);
+    expect(cat.getProductosPorIds.mock.calls[0][0]).toEqual(["g2", "m1"]);
+    expect(cat.getCategoriaExacta).not.toHaveBeenCalled();
+  });
+
+  it("sin nada parecido, no muestra productos (no rellena con irrelevantes)", async () => {
+    cat.getCandidatosCategoria.mockResolvedValue({ nombre: "Herramientas", candidatos: [cand("a1", "Abrazadera", 133)] });
+    const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "g1", cantidad: 8, soloVisibles: false });
+    expect(r?.productos).toEqual([]);
+    expect(cat.getProductosPorIds).not.toHaveBeenCalled();
+  });
+
+  it("si la lectura de candidatos falla, cae al orden de siempre", async () => {
+    cat.getCandidatosCategoria.mockRejectedValue(new Error("db"));
+    cat.getCategoriaExacta.mockResolvedValue({ nombre: "Herramientas", productos: [prod("x1", "X1")] });
+    const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "g1", cantidad: 8, soloVisibles: false });
+    expect(r?.productos.map((p) => p.id)).toEqual(["x1"]);
   });
 });

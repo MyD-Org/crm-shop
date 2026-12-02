@@ -176,6 +176,7 @@ export default async function ProductoPage({ params }: Props) {
                 categoriaPropiaId={producto.categoriaPropiaId}
                 categoria={producto.category}
                 productoId={producto.id}
+                origen={{ name: producto.name, brand: producto.brand, price: producto.price }}
                 soloVisibles={soloVisibles}
                 agrupar={variantes}
                 disp={disp}

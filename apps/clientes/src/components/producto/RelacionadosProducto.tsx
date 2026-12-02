@@ -19,6 +19,7 @@ export async function RelacionadosProducto({
   categoriaPropiaId,
   categoria,
   productoId,
+  origen,
   soloVisibles,
   agrupar,
   disp,
@@ -29,6 +30,8 @@ export async function RelacionadosProducto({
   categoriaPropiaId?: string;
   categoria?: string;
   productoId: string;
+  /** Nombre, marca y precio del producto de la ficha: con ellos los similares se ordenan por parecido. */
+  origen?: { name: string; brand: string; price: number };
   soloVisibles: boolean;
   /** Flag `variantes-selector`: un relacionado por modelo. Ausente = apagado. */
   agrupar?: boolean;
@@ -45,6 +48,7 @@ export async function RelacionadosProducto({
     categoriaPropiaId,
     categoria,
     excluirId: productoId,
+    ...(origen ? { origen: { id: productoId, ...origen } } : {}),
     cantidad: CANTIDAD,
     soloVisibles,
     ...(agrupar ? { agrupar: true } : {}),

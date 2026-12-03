@@ -58,6 +58,20 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
     });
   }
 
+  it("el catálogo se lee POR CUENTA (0112 del CRM): sólo las vistas por cuenta, nunca las de antes", () => {
+    expect(esperado["public.catalog_products_shop_cuenta"].cuenta).toBe("text");
+    expect(esperado["public.catalog_products_shop_cuenta"].en_cuenta).toBe("boolean");
+    expect(Object.keys(esperado["public.catalog_products_shop_cuenta"]).slice(-2)).toEqual(["cuenta", "en_cuenta"]);
+    expect(Object.keys(esperado["public.catalog_products_shop_privados_cuenta"]).at(-1)).toBe("cuenta");
+    // Las vistas sin cuenta mezclarían precios de otra tienda: el Shop ya no las declara.
+    expect(esperado["public.catalog_products_shop"]).toBeUndefined();
+    expect(esperado["public.catalog_products_shop_privados"]).toBeUndefined();
+    // Las tablas del interruptor y la sombra (0111) no se conceden al Shop.
+    for (const tabla of ["precios_fuente_cuenta", "lista_precio_fuente_alegra", "catalog_alegra_precios_cuenta", "catalog_precios_web_alegra"]) {
+      expect(esperado[`public.${tabla}`], tabla).toBeUndefined();
+    }
+  });
+
   it("la vista del espejo no expone datos sensibles", () => {
     const vista = esperado["public.alegra_contacts_shop"];
     for (const prohibida of ["raw", "phones_norm", "seller_id"]) {
@@ -81,7 +95,7 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
   });
 
   it("la vista de catálogo trae el producto entero (0037) pero nunca `raw`", () => {
-    const vista = esperado["public.catalog_products_shop"];
+    const vista = esperado["public.catalog_products_shop_cuenta"];
     expect(Object.keys(vista)).toEqual([
       "tenant_id",
       "alegra_id",
@@ -101,8 +115,11 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
       "etiqueta",
       "es_representante",
       "overlay_alegra_id",
-      // 0095 (campañas de precios): AL FINAL.
+      // 0095 (campañas de precios).
       "campanias_online",
+      // 0112 (precios-desde-listas-alegra): la cuenta de precios, AL FINAL.
+      "cuenta",
+      "en_cuenta",
     ]);
     for (const prohibida of ["raw", "images", "prices", "status", "alegra_status"]) {
       expect(vista[prohibida], prohibida).toBeUndefined();
@@ -110,8 +127,8 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
   });
 
   it("la vista de catálogo suma el grupo de variantes AL FINAL (0083 del CRM) y no abre su tabla manual", () => {
-    const vista = esperado["public.catalog_products_shop"];
-    expect(Object.keys(vista).slice(-6, -1)).toEqual([
+    const vista = esperado["public.catalog_products_shop_cuenta"];
+    expect(Object.keys(vista).slice(-8, -3)).toEqual([
       "tipo",
       "grupo_id",
       "etiqueta",
@@ -125,7 +142,7 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
   });
 
   it("las campañas (0095 del CRM): la columna al final de la vista y sólo la ventana, nunca las reglas", () => {
-    expect(esperado["public.catalog_products_shop"].campanias_online).toBe("jsonb");
+    expect(esperado["public.catalog_products_shop_cuenta"].campanias_online).toBe("jsonb");
     expect(Object.keys(esperado["public.campanias_shop"])).toEqual(["tenant_id", "id", "nombre", "etiqueta", "inicio", "fin", "hasta_agotar_stock"]);
     expect(esperado["public.campanias_shop"].hasta_agotar_stock).toBe("boolean");
     expect(esperado["public.campanias"]).toBeUndefined();
@@ -208,10 +225,10 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
   });
 
   it("los precios de las listas privadas sólo llegan por su vista aparte (0068 del CRM)", () => {
-    const publica = esperado["public.catalog_products_shop"];
+    const publica = esperado["public.catalog_products_shop_cuenta"];
     expect(Object.keys(publica).filter((c) => /priva/i.test(c))).toEqual([]);
-    expect(Object.keys(esperado["public.catalog_products_shop_privados"]).sort()).toEqual(
-      ["alegra_id", "lista_id", "precio", "tenant_id"],
+    expect(Object.keys(esperado["public.catalog_products_shop_privados_cuenta"]).sort()).toEqual(
+      ["alegra_id", "cuenta", "lista_id", "precio", "tenant_id"],
     );
     // La tabla con la columna cruda de privados no se declara: shop_app no tiene SELECT.
     expect(esperado["public.catalog_products"]).toBeUndefined();

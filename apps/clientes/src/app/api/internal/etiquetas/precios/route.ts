@@ -6,6 +6,7 @@ import { esIdProducto } from "@/lib/id-producto";
 import { SIN_MEDIOS_PRECIO } from "@/lib/medios-precio";
 import { rotuloMedio } from "@/lib/precio-medio-texto";
 import { bearerMatches } from "@/lib/secure-compare";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Tope de ids por pedido: el mismo que "Agregar todos los de la marca" del CRM. */
 const MAX_IDS_ETIQUETAS = 1000;
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
 
   try {
     const [{ mediosPrecio }, campanias] = await Promise.all([flagsPublicos(), campaniasVigentes()]);
-    const productos = await getProductosPorIds(ids, {
+    const productos = await getProductosPorIds(shopCuentaPrecios(), ids, {
       // Como las cards del catálogo: el medio destacado y las campañas activas.
       ...(mediosPrecio.destacado || campanias.length
         ? {
@@ -68,6 +69,11 @@ export async function POST(req: Request) {
     });
     const precios: Record<string, PrecioEtiquetaShop> = {};
     for (const [id, p] of productos) {
+      // Fuera de la cuenta de precios de esta tienda (E5): sin precio de lista ni por medio.
+      if (p.fueraDeCuenta) {
+        precios[id] = { precioLista: null, precioMedio: null };
+        continue;
+      }
       const lista = p.precioFinal ?? p.price;
       const m = p.precioMedio;
       precios[id] = {

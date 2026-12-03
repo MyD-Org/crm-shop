@@ -275,7 +275,8 @@ export function PagoPayway({
       pedidoId,
       pagoMetodo,
       cuotas: elegida.pedidoCuotas,
-      totalVisto: datosCuotas ? elegida.total : undefined,
+      // Siempre el total que se ve (también el de las opciones de respaldo): distinto => 409, no se cobra.
+      totalVisto: elegida.total,
       actual: { cuotas: cuotasPedido, total: monto, formaCobro: formaCobroPedido },
       // La modalidad que se va a cobrar: sin ella el servidor volvería a la forma por defecto del medio.
       forma: modalidad,

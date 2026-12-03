@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, Badge, Button, Checkbox, Dialog, EmptyState, Field, Input, Select, Table, type TableColumn } from "@myd-org/ui"
 import type { CampaniaDetalleDto, CampaniaDto, PreviaCampania } from "@/lib/campanias-repo"
 import type { MarcaDto } from "@/lib/precios-online-repo"
+import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { BuscadorProducto } from "./BuscadorProducto"
 import {
   ROTULO_ESTADO,
@@ -249,6 +250,7 @@ export function CampaniasPanel({ categorias }: Props) {
         </p>
         <Button onClick={abrirNueva}>{TX.nueva}</Button>
       </div>
+      <AvisoFuenteTiendas contexto="campanias" />
       {error && <Alert tone="danger">{error}</Alert>}
       {campanias && campanias.length === 0 ? (
         <EmptyState title={TX.vacio} />

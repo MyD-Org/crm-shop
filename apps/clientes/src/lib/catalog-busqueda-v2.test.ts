@@ -35,7 +35,7 @@ const plan: CriterioPlan = {
 
 describe("catálogo con plan de búsqueda v2", () => {
   it("el texto recupera con OR (regex de comienzo de palabra) y no con el LIKE AND clásico", async () => {
-    await getPaginaCatalogo({
+    await getPaginaCatalogo("principal", {
       soloVisibles: false,
       filtros: { texto: { q: "foco cálido e27", plan }, categorias: ["Lámparas"], atributos: ["tono-calido"] },
       orden: "relevancia",
@@ -55,7 +55,7 @@ describe("catálogo con plan de búsqueda v2", () => {
   });
 
   it("sin plan, la búsqueda clásica de siempre (LIKE por término)", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { texto: { q: "foco" } }, orden: "relevancia" });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { texto: { q: "foco" } }, orden: "relevancia" });
     for (const { params } of grabadora.consultas) expect(params).toContain("%foco%");
   });
 

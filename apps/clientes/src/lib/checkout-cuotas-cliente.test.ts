@@ -64,6 +64,19 @@ describe("asegurarCuotasDelPedido", () => {
     expect(r).toEqual({ ok: false, error: "El precio cambió." });
   });
 
+  it("el total visto viaja SIEMPRE (también el de respaldo, igual al del pedido): nunca se recotiza a ciegas", async () => {
+    const fetcher = vi.fn().mockResolvedValue(respuesta(200, { cuotas: 1, total: 50000 }));
+    await asegurarCuotasDelPedido({
+      pedidoId: "p1",
+      pagoMetodo: "mercadopago",
+      cuotas: 1,
+      totalVisto: 50000,
+      actual: { cuotas: 3, total: 50000 },
+      fetcher,
+    });
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).totalVisto).toBe(50000);
+  });
+
   it("sin conexión: mensaje en usted", async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
     const r = await asegurarCuotasDelPedido({
@@ -112,11 +125,12 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
       pedidoId: "p1",
       pagoMetodo: "mercadopago",
       cuotas: 1,
+      totalVisto: 45000,
       forma: "debito",
       actual: { cuotas: null, total: 50000, formaCobro: "credito" },
       fetcher,
     });
-    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ pagoMetodo: "mercadopago", cuotas: 1, forma: "debito" });
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ pagoMetodo: "mercadopago", cuotas: 1, forma: "debito", totalVisto: 45000 });
     expect(r).toEqual({ ok: true, cambio: true, cuotas: 1, total: 45000, formaCobro: "debito" });
   });
 
@@ -126,6 +140,7 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
       pedidoId: "p1",
       pagoMetodo: "mercadopago",
       cuotas: 3,
+      totalVisto: 54000,
       forma: "credito",
       actual: { cuotas: 1, total: 50000, formaCobro: "credito" },
       fetcher,
@@ -139,6 +154,7 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
       pedidoId: "p1",
       pagoMetodo: "mercadopago",
       cuotas: 1,
+      totalVisto: 50000,
       forma: "debito",
       actual: { cuotas: null, total: 50000, formaCobro: null },
       fetcher,

@@ -61,6 +61,35 @@ export function shopCuentaAlegra(env: Entorno = process.env): string {
   return cuenta;
 }
 
+/** Entornos de Vercel donde la cuenta de PRECIOS tiene que estar explícita (`VERCEL_ENV`). */
+const ENTORNOS_ESTRICTOS = new Set(["production", "preview"]);
+
+/**
+ * Cuenta de PRECIOS del despliegue (change `precios-desde-listas-alegra`, D3): el slug con el que el
+ * Shop filtra las vistas por cuenta del CRM (`catalog_products_shop_cuenta` y la de privados).
+ *
+ * Estricta, a diferencia de `shopCuentaAlegra` (que sigue cayendo a `principal` para el stock, el
+ * cobro y los contactos, como siempre): en Vercel (`VERCEL_ENV` production o preview) tira si
+ * `SHOP_CUENTA_ALEGRA` falta, está vacía o no es un slug válido. Mostrar los precios de otra tienda
+ * es peor que no mostrar el catálogo. Fuera de Vercel (local, CI, tests) sin la variable devuelve
+ * `principal`; con un valor inválido tira igual.
+ *
+ * Se lee en cada llamada y SIEMPRE afuera de un `use cache`: quien cachea recibe la cuenta como
+ * argumento para que entre en la clave (el entorno no entra).
+ */
+export function shopCuentaPrecios(env: Entorno = process.env): string {
+  const crudo = leer(env[VAR_CUENTA]);
+  if (!crudo) {
+    if (ENTORNOS_ESTRICTOS.has(env.VERCEL_ENV ?? "")) {
+      throw new Error(
+        `Falta ${VAR_CUENTA}: en Vercel cada proyecto del Shop declara su cuenta de precios (p. ej. "principal"). Configure el entorno del proyecto.`,
+      );
+    }
+    return CUENTA_PRINCIPAL;
+  }
+  return shopCuentaAlegra(env);
+}
+
 export function esCuentaPrincipal(env: Entorno = process.env): boolean {
   return shopCuentaAlegra(env) === CUENTA_PRINCIPAL;
 }

@@ -13,6 +13,7 @@ import { preciosPrivados } from "@/lib/precios-privados-repo";
 import { usarAtributosEstructurados } from "@/lib/catalogo-atributos-uso";
 import { dispCatalogo } from "@/lib/zona-servidor";
 import { permitirAsync } from "@/lib/rate-limit";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Una por card del chat; el widget pide una vez por card. */
 const USOS_POR_MINUTO = 60;
@@ -59,7 +60,7 @@ export async function GET(req: Request) {
       usarAtributosEstructurados(),
       campaniasVigentes(),
     ]);
-    const productos = await getProductosPorIds(ids, {
+    const productos = await getProductosPorIds(shopCuentaPrecios(), ids, {
       soloActivos: true,
       soloVisibles,
       // Como las cards del catálogo: el medio destacado ("$X con Transferencia") y las campañas.
@@ -83,7 +84,9 @@ export async function GET(req: Request) {
     return json(ids.flatMap((id) => {
       const p = productos.get(id);
       if (!p) return [];
-      if (!privados) return [aProductoResuelto(p)];
+      // Fuera de la cuenta de precios de esta tienda (E5): la card sale sin precio y no disponible,
+      // también con lista privada (no es "Consulte": es sin stock).
+      if (!privados || p.fueraDeCuenta) return [aProductoResuelto(p)];
       const propio = precioPrivado(privados.get(id) ?? null, p.ivaPorcentaje ?? null);
       if (!propio) return [];
       return [

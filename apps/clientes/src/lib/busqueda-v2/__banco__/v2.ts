@@ -3,6 +3,7 @@
  * en vivo), el destino de `/buscar` y la primera página del catálogo con el
  * plan, igual que `/catalogo?…&ia=1`. SOLO scripts.
  */
+import { conCategoriasChicasAtenuadas } from "../servidor";
 import { getPaginaCatalogo, type FiltrosCatalogo } from "@/lib/catalog";
 import { filtrosDeEstado, type EstadoCatalogo } from "@/lib/catalogo-url";
 import type { NodoArbol } from "@/lib/busqueda-inteligente/tipos";
@@ -13,6 +14,7 @@ import { aplicarMedidasConIds, coberturaConContar } from "../entender/medidas-pl
 import { PESO_MINIMO_RECUPERAR, type PlanBusqueda } from "../plan";
 import type { ResultadoBanco } from "./banco";
 import { VISTA_ACTUAL, estadoBase, type VistaBanco } from "./vista";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export interface ContextoV2 {
   arbol: NodoArbol[];
@@ -40,7 +42,7 @@ async function primera(estado: EstadoCatalogo, estructurados: boolean, vista: Vi
     texto: { q: estado.query ?? "", ...(criterio ? { plan: criterio } : {}) },
     ...(estructurados ? { atributosEstructurados: true } : {}),
   };
-  return getPaginaCatalogo({ filtros, orden: estado.orden, pagina: 1, soloVisibles: vista.soloVisibles });
+  return getPaginaCatalogo(shopCuentaPrecios(), { filtros, orden: estado.orden, pagina: 1, soloVisibles: vista.soloVisibles });
 }
 
 /**
@@ -59,7 +61,8 @@ export async function obtenerPlan(
   const contar = contador({ soloVisibles: vista.soloVisibles, soloStock: false, estructurados: ctx.estructurados });
   const cacheado = ctx.planDe ? await ctx.planDe(q) : null;
   const entendido = cacheado ? { plan: cacheado } : await entender(q, { arbol: ctx.arbol, jev: ctx.jev, contar });
-  const plan = entendido?.plan ?? null;
+  // Como `servidor.obtener`: la categoría blanda casi vacía deja de recuperar (`atenuarCategoriasChicas`).
+  const plan = entendido?.plan ? await conCategoriasChicasAtenuadas(entendido.plan, { soloVisibles: vista.soloVisibles }) : null;
   const sinPlanCacheado = !!ctx.planDe && !cacheado;
   if (!plan || !ctx.medidas) return { plan, sinPlanCacheado };
   // Mismos contadores que `servidor.conMedidas`: catálogo entero (con y sin stock), y el positivo aparte.

@@ -45,6 +45,7 @@ import { itemDe } from "@/lib/tracking/eventos";
 import { nombreDeLinea } from "@/lib/nombre-linea";
 import { track } from "@/lib/tracking/track";
 import { TEXTOS_VARIANTES, etiquetaDeOpcion, rutaFichaVariante } from "@/lib/variantes-ficha";
+import { TEXTO_FUERA_DE_CUENTA } from "@/components/TarjetasPrecioCuenta";
 
 function CheckIcon() {
   return (
@@ -250,6 +251,10 @@ export function ProductoClient({
   // `conPrecioSql` en src/lib/catalog.ts). La ficha se lee en vivo, así que el
   // filtro de los listados no la cubre y hay que cortar acá también.
   const sinPrecio = !(producto.price > 0);
+  // Fuera de la cuenta de precios de esta tienda (E5): sin precio, pero se presenta como agotado
+  // («Sin stock»), no como "Consulte el precio". `agotado` ya es true (stock `out`).
+  const fueraDeCuenta = producto.fueraDeCuenta === true;
+  const consultePrecio = sinPrecio && !fueraDeCuenta;
   // Mientras llega el precio de su cuenta no se puede agregar (el precio real todavía no se conoce).
   const noComprable = sinPrecio || precioPendiente;
   // Aviso de reingreso: sobre la variante ELEGIDA (un ítem real de Alegra); al elegir otra con stock
@@ -290,7 +295,7 @@ export function ProductoClient({
       <span className="grid">
         <span aria-hidden={agregado} className={`${CARA_BOTON} ${agregado ? CARA_ARRIBA : CARA_VISIBLE}`}>
           <CartIcon />
-          {sinPrecio ? "Consulte el precio" : agotado ? "Sin stock" : "Agregar al carrito"}
+          {consultePrecio ? "Consulte el precio" : agotado ? "Sin stock" : "Agregar al carrito"}
         </span>
         <span aria-hidden={!agregado} className={`${CARA_BOTON} ${agregado ? CARA_VISIBLE : CARA_ABAJO}`}>
           <CheckIcon />
@@ -344,7 +349,7 @@ export function ProductoClient({
       className="flex w-full items-center justify-center gap-2 whitespace-nowrap"
     >
       <CartIcon />
-      {sinPrecio ? "Consulte el precio" : agotado ? "Sin stock" : "Agregar al carrito"}
+      {consultePrecio ? "Consulte el precio" : agotado ? "Sin stock" : "Agregar al carrito"}
     </Button>
   );
 
@@ -463,6 +468,8 @@ export function ProductoClient({
                   <Skeleton className="h-10 w-44" />
                   <Skeleton className="h-4 w-56" />
                 </div>
+              ) : fueraDeCuenta ? (
+                <p className="text-lg font-semibold text-muted">{TEXTO_FUERA_DE_CUENTA}</p>
               ) : sinPrecio ? (
                 <p className="text-lg font-semibold text-muted">
                   Precio no disponible. Consulte por WhatsApp o por teléfono.

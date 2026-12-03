@@ -52,6 +52,12 @@ function detalle(h: HistorialDto): string {
       }
       return `${o.restaurados ?? 0} ajustes restaurados`
     }
+    case "fuente_vinculo": {
+      const o = (h.despues ?? h.antes ?? {}) as Record<string, unknown>
+      if (o.listaId === undefined) return `Sitio de ${o.cuentaNombre ?? o.cuenta ?? ""}: ${a.sitioOrigen ?? "—"} → ${d.sitioOrigen ?? "—"}`
+      const lista = (x: Record<string, unknown>) => (x.alegraPriceListId ? String(x.alegraPriceListNombre ?? x.alegraPriceListId) : "sin vínculo")
+      return `${o.listaNombre ?? ""} en ${o.cuentaNombre ?? o.cuenta ?? ""}: ${lista(a)} → ${lista(d)}`
+    }
     case "condicion": {
       const o = (h.despues ?? h.antes ?? {}) as Record<string, unknown>
       const estado = (x: Record<string, unknown>) => (x.listaId ? "con lista" : "sin lista")

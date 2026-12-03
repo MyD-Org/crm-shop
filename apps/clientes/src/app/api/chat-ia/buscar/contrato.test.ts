@@ -70,7 +70,7 @@ const atributosDisponibles = vi.fn(async () => false);
 const soloVisibles = vi.fn(async () => true);
 
 vi.mock("@/lib/catalog", () => ({
-  getPaginaCatalogo: (a: Lectura) => getPaginaCatalogo(a),
+  getPaginaCatalogo: (_cuenta: unknown, a: Lectura) => getPaginaCatalogo(a),
   contarCatalogo: async () => 0,
   getArbolCategorias: () => getArbolCategorias(),
 }));

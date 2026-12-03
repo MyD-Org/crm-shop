@@ -5,7 +5,8 @@ import type { Product } from "@/data/products";
  * Merchant Center lo lee de `/feed/google.xml` una vez por día. Función PURA.
  *
  * - Precio: el final con impuestos (`precioFinal ?? price`), el mismo que el JSON-LD de la ficha.
- * - Quedan afuera los productos sin precio o sin foto: Google exige los dos y los rechaza.
+ * - Quedan afuera los productos sin precio o sin foto: Google exige los dos y los rechaza. También
+ *   los que están fuera de la cuenta de precios de la tienda (`fueraDeCuenta`, E5): no se venden acá.
  * - Sin descripción se usa el nombre (Google también la exige).
  * - Sin marca ni código no hay identificadores: `identifier_exists` = no.
  */
@@ -20,7 +21,7 @@ const recortar = (texto: string, max: number) => (texto.length > max ? `${texto.
 
 function item(p: Product, sitio: string): string | null {
   const fotos = p.images?.map((i) => i.url).filter(Boolean) ?? [];
-  if (p.price <= 0 || fotos.length === 0) return null;
+  if (p.fueraDeCuenta || p.price <= 0 || fotos.length === 0) return null;
   const titulo = recortar(plano(p.name) ?? p.id, 150);
   const campos: [string, string][] = [
     ["id", p.id],

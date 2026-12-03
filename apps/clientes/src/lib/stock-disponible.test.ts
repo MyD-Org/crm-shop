@@ -34,15 +34,15 @@ function consulta() {
 
 /** Left join a la reserva, con el tenant del Shop EN el join. */
 const JOIN_RESERVA =
-  /left join "shop"\."stock_reservado" on \("stock_reservado"\."alegra_item_id" = "catalog_products_shop"\."alegra_id" and "stock_reservado"\."tenant_id" = \$(\d+)\)/;
+  /left join "shop"\."stock_reservado" on \("stock_reservado"\."alegra_item_id" = "catalog_products_shop_cuenta"\."alegra_id" and "stock_reservado"\."tenant_id" = \$(\d+)\)/;
 
 describe("una sola fuente: la vista del CRM", () => {
   it("stock, precios y estado salen de la vista, sin elegir por fila", () => {
     const { sql } = consulta();
-    expect(sql).toContain('from "public"."catalog_products_shop"');
+    expect(sql).toContain('from "public"."catalog_products_shop_cuenta"');
     expect(sql).not.toContain('"shop"."catalog_products"');
     expect(sql).not.toContain("alegra_leido_at");
-    expect(sql).toContain('"catalog_products_shop"."precios_alegra"');
+    expect(sql).toContain('"catalog_products_shop_cuenta"."precios_alegra"');
     expect(sql).toContain(`(case when ${ACTIVO_EN_TIENDA} then 'active' else 'inactive' end)`);
   });
 
@@ -62,7 +62,7 @@ describe("disponible = stock − reservado", () => {
 
   it("resta la reserva, nunca negativo (5 − 3 = 2; 5 − 6 → 0); stock null sigue null", () => {
     expect(consulta().sql).toContain(
-      '(case when "catalog_products_shop"."stock" is null then null else greatest(0, "catalog_products_shop"."stock" - coalesce("stock_reservado"."qty", 0)) end)',
+      '(case when (not "catalog_products_shop_cuenta"."en_cuenta") then 0 when "catalog_products_shop_cuenta"."stock" is null then null else greatest(0, "catalog_products_shop_cuenta"."stock" - coalesce("stock_reservado"."qty", 0)) end)',
     );
   });
 });
@@ -82,13 +82,14 @@ describe("disponiblesEnTx", () => {
     );
     expect(consultas).toHaveLength(1);
     const [c] = consultas;
-    expect(c.sql).toContain('from "public"."catalog_products_shop"');
+    expect(c.sql).toContain('from "public"."catalog_products_shop_cuenta"');
     expect(c.sql).toMatch(JOIN_RESERVA);
     const m = c.sql.match(
-      /where \("catalog_products_shop"\."tenant_id" = \$(\d+) and "catalog_products_shop"\."alegra_id" in \(\$\d+, \$\d+\)\)/,
+      /where \(\("catalog_products_shop_cuenta"\."tenant_id" = \$(\d+) and "catalog_products_shop_cuenta"\."cuenta" = \$(\d+)\) and "catalog_products_shop_cuenta"\."alegra_id" in \(\$\d+, \$\d+\)\)/,
     );
     expect(m, c.sql).not.toBeNull();
     expect(c.params[Number(m![1]) - 1]).toBe("tenant-test");
+    expect(c.params[Number(m![2]) - 1]).toBe("principal");
   });
 
   it("sin ids no consulta", async () => {

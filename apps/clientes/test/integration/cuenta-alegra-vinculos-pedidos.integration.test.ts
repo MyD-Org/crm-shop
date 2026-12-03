@@ -214,6 +214,11 @@ describe("crearPedido guarda la cuenta del despliegue", () => {
     await db.execute(
       sql`insert into public.catalog_products (tenant_id, alegra_id, name, stock, status) values (${TENANT}, 'item-1', 'Producto item-1', 10, 'active')`,
     );
+    // La cuenta `mdp` existe en el CRM (en `calculo`): sin ella la vista por cuenta (0112) no tiene
+    // filas de `mdp` y el pedido no encuentra el producto.
+    await db.execute(
+      sql`insert into public.alegra_cuentas (tenant_id, slug, nombre, principal) values (${TENANT}, 'mdp', 'Cuenta secundaria', false)`,
+    );
   });
 
   it("default: principal", async () => {

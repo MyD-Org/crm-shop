@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Product } from "@/data/products";
 
 /**
@@ -108,8 +108,8 @@ describe("paginaCatalogoPublica / facetasPublicas", () => {
     const args = { filtros: { categorias: ["ILUMINACION"] }, orden: "nombre" as const, pagina: 2, soloVisibles: true };
     expect(await paginaCatalogoPublica(args)).toBe(pagina);
     await facetasPublicas(args.filtros, true);
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith(args);
-    expect(cat.getFacetas).toHaveBeenCalledWith(args.filtros, true);
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", args);
+    expect(cat.getFacetas).toHaveBeenCalledWith("principal", args.filtros, true);
     expect(cacheTagMock).toHaveBeenCalledTimes(2);
     expect(cacheTagMock).toHaveBeenCalledWith("catalogo");
     expect(cacheLifeMock.mock.calls).toEqual([["catalogo"], ["catalogo"]]);
@@ -119,7 +119,7 @@ describe("paginaCatalogoPublica / facetasPublicas", () => {
     cat.getFacetas.mockResolvedValue({ categorias: [], marcas: [], precio: null, porClave: [] });
     const filtros = { categorias: ["X"], facetasPorTipo: true, atributosEstructurados: true, caracteristicas: ["polos:2"] };
     await facetasPublicas(filtros, true);
-    expect(cat.getFacetas).toHaveBeenCalledWith(filtros, true);
+    expect(cat.getFacetas).toHaveBeenCalledWith("principal", filtros, true);
     expect(cacheLifeMock.mock.calls).toEqual([["catalogo"]]);
   });
 
@@ -152,7 +152,7 @@ describe("productoPublico", () => {
   it("id de Alegra: lee con el flag y cachea con el tag del catálogo", async () => {
     cat.getProducto.mockResolvedValue(prod("42", "A"));
     expect((await productoPublico("42", true))?.id).toBe("42");
-    expect(cat.getProducto).toHaveBeenCalledWith("42", { soloVisibles: true });
+    expect(cat.getProducto).toHaveBeenCalledWith("principal", "42", { soloVisibles: true });
     expect(cacheTagMock).toHaveBeenCalledWith("catalogo");
     expect(cacheLifeMock).toHaveBeenCalledWith("catalogo");
   });
@@ -168,7 +168,7 @@ describe("categoriasNav", () => {
   it("con la base: perfil catalogo", async () => {
     cat.getCategorias.mockResolvedValue(["ILUMINACION"]);
     expect(await categoriasNav(false)).toEqual(["ILUMINACION"]);
-    expect(cat.getCategorias).toHaveBeenCalledWith(false);
+    expect(cat.getCategorias).toHaveBeenCalledWith("principal", false);
     expect(cacheLifeMock).toHaveBeenCalledWith("catalogo");
   });
 
@@ -186,13 +186,13 @@ describe("destacadosHome", () => {
     cat.getProductosPorSkus.mockResolvedValue([prod("9", "Z")]);
     const out = await destacadosHome({ skus: ["Z"], cantidad: 2, soloVisibles: true });
     expect(out.map((p) => p.id)).toEqual(["9", "1"]);
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith({
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", {
       filtros: { categorias: ["ILUMINACION"] },
       orden: "destacados",
       pagina: 1,
       soloVisibles: true,
     });
-    expect(cat.getProductosPorSkus).toHaveBeenCalledWith(["Z"], { soloVisibles: true });
+    expect(cat.getProductosPorSkus).toHaveBeenCalledWith("principal", ["Z"], { soloVisibles: true });
     expect(cacheTagMock).toHaveBeenCalledWith("catalogo");
     expect(cacheLifeMock.mock.calls).toEqual([["catalogo"]]);
   });
@@ -201,7 +201,7 @@ describe("destacadosHome", () => {
     cat.getPaginaCatalogo.mockResolvedValue({ productos: [prod("1", "A")] });
     cat.getProductosPorSkus.mockResolvedValue([]);
     await destacadosHome({ skus: [], cantidad: 3, soloVisibles: true, base: { marcasPropias: ["ACME"] } });
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith({
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", {
       filtros: { marcasPropias: ["ACME"] },
       orden: "destacados",
       pagina: 1,
@@ -238,10 +238,10 @@ describe("con `disp` (flag disponibilidad-sucursal): la sucursal viaja como argu
     await facetasPublicas({}, false, disp);
     await productoPublico("42", false, disp);
     await categoriasNav(false, disp);
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith(args);
-    expect(cat.getFacetas).toHaveBeenCalledWith({}, false, disp);
-    expect(cat.getProducto).toHaveBeenCalledWith("42", { soloVisibles: false, disp });
-    expect(cat.getCategorias).toHaveBeenCalledWith(false, disp);
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", args);
+    expect(cat.getFacetas).toHaveBeenCalledWith("principal", {}, false, disp);
+    expect(cat.getProducto).toHaveBeenCalledWith("principal", "42", { soloVisibles: false, disp });
+    expect(cat.getCategorias).toHaveBeenCalledWith("principal", false, disp);
   });
 });
 
@@ -260,11 +260,11 @@ describe("con `agrupar` (flag variantes-selector): viaja como argumento; apagado
     await productoPublico("42", false, undefined, false, [], null, [], true);
     await categoriasNav(false, undefined, true);
     await categoriasTotalesPublicas(false, undefined, true);
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith(args);
-    expect(cat.getFacetas).toHaveBeenCalledWith({}, false, undefined, true);
-    expect(cat.getProducto).toHaveBeenCalledWith("42", { soloVisibles: false, agrupar: true });
-    expect(cat.getCategorias).toHaveBeenCalledWith(false, undefined, true);
-    expect(cat.getFacetaCategorias).toHaveBeenCalledWith({ soloStock: false }, false, undefined, true);
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", args);
+    expect(cat.getFacetas).toHaveBeenCalledWith("principal", {}, false, undefined, true);
+    expect(cat.getProducto).toHaveBeenCalledWith("principal", "42", { soloVisibles: false, agrupar: true });
+    expect(cat.getCategorias).toHaveBeenCalledWith("principal", false, undefined, true);
+    expect(cat.getFacetaCategorias).toHaveBeenCalledWith("principal", { soloStock: false }, false, undefined, true);
   });
 
   it("los destacados lo pasan a la página y a los SKUs; el sitemap, al catálogo", async () => {
@@ -272,10 +272,10 @@ describe("con `agrupar` (flag variantes-selector): viaja como argumento; apagado
     cat.getProductosPorSkus.mockResolvedValue([prod("2", "B")]);
     cat.getCatalogo.mockResolvedValue([prod("1", "A")]);
     await destacadosHome({ skus: ["B"], cantidad: 4, soloVisibles: false, agrupar: true });
-    expect(cat.getProductosPorSkus).toHaveBeenCalledWith(["B"], { soloVisibles: false, agrupar: true });
-    expect(cat.getPaginaCatalogo.mock.calls[0][0]).toMatchObject({ agrupar: true });
+    expect(cat.getProductosPorSkus).toHaveBeenCalledWith("principal", ["B"], { soloVisibles: false, agrupar: true });
+    expect(cat.getPaginaCatalogo.mock.calls[0][1]).toMatchObject({ agrupar: true });
     await idsProductosPublicos(false, true);
-    expect(cat.getCatalogo).toHaveBeenCalledWith({ soloVisibles: false, agrupar: true });
+    expect(cat.getCatalogo).toHaveBeenCalledWith("principal", { soloVisibles: false, agrupar: true });
   });
 
   it("apagado no se manda nada nuevo a la capa de consultas", async () => {
@@ -283,8 +283,8 @@ describe("con `agrupar` (flag variantes-selector): viaja como argumento; apagado
     cat.getCatalogo.mockResolvedValue([]);
     await productoPublico("42", false, undefined, false, [], null, [], false);
     await idsProductosPublicos(false);
-    expect(cat.getProducto).toHaveBeenCalledWith("42", { soloVisibles: false });
-    expect(cat.getCatalogo).toHaveBeenCalledWith({ soloVisibles: false });
+    expect(cat.getProducto).toHaveBeenCalledWith("principal", "42", { soloVisibles: false });
+    expect(cat.getCatalogo).toHaveBeenCalledWith("principal", { soloVisibles: false });
   });
 });
 
@@ -292,7 +292,7 @@ describe("categoriasTotalesPublicas (total fijo de cada categoría del panel)", 
   it("sale de la caché compartida (tag catalogo) con el default de stock y sin otro filtro", async () => {
     cat.getFacetaCategorias.mockResolvedValue([{ label: "ILUMINACION", count: 7, nivel: 1 }]);
     expect(await categoriasTotalesPublicas(true)).toEqual([{ label: "ILUMINACION", count: 7, nivel: 1 }]);
-    expect(cat.getFacetaCategorias).toHaveBeenCalledWith({ soloStock: false }, true);
+    expect(cat.getFacetaCategorias).toHaveBeenCalledWith("principal", { soloStock: false }, true);
     expect(cacheTagMock).toHaveBeenCalledWith("catalogo");
     expect(cacheLifeMock).toHaveBeenCalledWith("catalogo");
   });
@@ -344,20 +344,18 @@ describe("campañas de precios activas (parte de la clave de la caché)", () => 
   it("la página las pasa a la lectura dentro de mediosPrecio", async () => {
     cat.getPaginaCatalogo.mockResolvedValue({ productos: [] });
     await paginaCatalogoPublica({ filtros: {}, orden: "nombre", pagina: 1, soloVisibles: false, campanias: [BF] });
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith(
-      expect.objectContaining({ mediosPrecio: expect.objectContaining({ campanias: [BF] }) }),
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", expect.objectContaining({ mediosPrecio: expect.objectContaining({ campanias: [BF] }) }),
     );
   });
 
   it("la ficha las pasa a getProducto; sin campañas, la llamada de siempre", async () => {
     cat.getProducto.mockResolvedValue(prod("42", "A"));
     await productoPublico("42", true, undefined, false, [], null, [], false, [BF]);
-    expect(cat.getProducto).toHaveBeenLastCalledWith(
-      "42",
+    expect(cat.getProducto).toHaveBeenLastCalledWith("principal", "42",
       expect.objectContaining({ mediosPrecio: expect.objectContaining({ campanias: [BF] }) }),
     );
     await productoPublico("42", true);
-    expect(cat.getProducto).toHaveBeenLastCalledWith("42", { soloVisibles: true, disp: undefined });
+    expect(cat.getProducto).toHaveBeenLastCalledWith("principal", "42", { soloVisibles: true, disp: undefined });
   });
 
   it("los destacados las pasan a la página y a los SKUs", async () => {
@@ -365,8 +363,8 @@ describe("campañas de precios activas (parte de la clave de la caché)", () => 
     cat.getProductosPorSkus.mockResolvedValue([]);
     await destacadosHome({ skus: ["Z"], cantidad: 2, soloVisibles: true, campanias: [BF] });
     const conCampanias = expect.objectContaining({ mediosPrecio: expect.objectContaining({ campanias: [BF] }) });
-    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith(conCampanias);
-    expect(cat.getProductosPorSkus).toHaveBeenCalledWith(["Z"], conCampanias);
+    expect(cat.getPaginaCatalogo).toHaveBeenCalledWith("principal", conCampanias);
+    expect(cat.getProductosPorSkus).toHaveBeenCalledWith("principal", ["Z"], conCampanias);
   });
 });
 
@@ -386,7 +384,7 @@ describe("relacionadosProducto: por parecido (con `origen`)", () => {
     cat.getProductosPorIds.mockResolvedValue(new Map([["g2", prod("g2", "G2")], ["m1", prod("m1", "M1")]]));
     const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "g1", cantidad: 8, soloVisibles: false });
     expect(r?.productos.map((p) => p.id)).toEqual(["g2", "m1"]);
-    expect(cat.getProductosPorIds.mock.calls[0][0]).toEqual(["g2", "m1"]);
+    expect(cat.getProductosPorIds.mock.calls[0][1]).toEqual(["g2", "m1"]);
     expect(cat.getCategoriaExacta).not.toHaveBeenCalled();
   });
 
@@ -419,11 +417,11 @@ describe("relacionadosProducto: completar con categorías hermanas", () => {
         cand("h4", "Motosierra a nafta", 900_000),
       ],
     });
-    cat.getProductosPorIds.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
+    cat.getProductosPorIds.mockImplementation(async (_cuenta: string, ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
     const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "a1", cantidad: 8, soloVisibles: false });
-    expect(cat.getProductosPorIds.mock.calls[0][0].length).toBe(4);
-    expect(cat.getProductosPorIds.mock.calls[0][0][0]).toBe("a2");
-    expect(cat.getProductosPorIds.mock.calls[0][0]).not.toContain("h4"); // 900.000 está fuera de la banda de precio
+    expect(cat.getProductosPorIds.mock.calls[0][1].length).toBe(4);
+    expect(cat.getProductosPorIds.mock.calls[0][1][0]).toBe("a2");
+    expect(cat.getProductosPorIds.mock.calls[0][1]).not.toContain("h4"); // 900.000 está fuera de la banda de precio
     expect(r?.productos).toHaveLength(4);
   });
 
@@ -432,7 +430,7 @@ describe("relacionadosProducto: completar con categorías hermanas", () => {
       nombre: "Jardinería",
       candidatos: ["Aspersor A", "Aspersor B", "Aspersor C", "Aspersor D"].map((n, i) => cand(`b${i}`, n, 40_000)),
     });
-    cat.getProductosPorIds.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
+    cat.getProductosPorIds.mockImplementation(async (_cuenta: string, ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
     await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "a1", cantidad: 8, soloVisibles: false });
     expect(cat.getCandidatosHermanas).not.toHaveBeenCalled();
   });
@@ -440,8 +438,43 @@ describe("relacionadosProducto: completar con categorías hermanas", () => {
   it("si falla la lectura de las hermanas, se queda con los de su categoría", async () => {
     cat.getCandidatosCategoria.mockResolvedValue({ nombre: "Jardinería", candidatos: [cand("a2", "Aspersor giratorio", 35_000)] });
     cat.getCandidatosHermanas.mockRejectedValue(new Error("db"));
-    cat.getProductosPorIds.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
+    cat.getProductosPorIds.mockImplementation(async (_cuenta: string, ids: string[]) => new Map(ids.map((id) => [id, prod(id, id)])));
     const r = await relacionadosProducto({ categoriaPropiaId: "cat-1", origen, excluirId: "a1", cantidad: 8, soloVisibles: false });
     expect(r?.productos.map((p) => p.id)).toEqual(["a2"]);
+  });
+});
+
+describe("cuenta de precios del despliegue (parte de la clave de la caché)", () => {
+  const pagina = { productos: [prod("1", "A")], total: 1, pagina: 1, paginas: 1 };
+  const args = { filtros: { categorias: ["ILUMINACION"] }, orden: "nombre" as const, pagina: 1, soloVisibles: true };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("la cuenta del entorno viaja como primer argumento: con otra cuenta, otra clave", async () => {
+    cat.getPaginaCatalogo.mockResolvedValue(pagina);
+    cat.getProducto.mockResolvedValue(prod("42", "A"));
+    cat.getCategorias.mockResolvedValue([]);
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    await paginaCatalogoPublica(args);
+    await productoPublico("42", true);
+    await categoriasNav(true);
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "principal");
+    await paginaCatalogoPublica(args);
+    expect(cat.getPaginaCatalogo.mock.calls.map((c) => c[0])).toEqual(["mdp", "principal"]);
+    // Mismos filtros, distinta cuenta: los argumentos (la clave) difieren sólo en la cuenta.
+    expect(cat.getPaginaCatalogo.mock.calls[0].slice(1)).toEqual(cat.getPaginaCatalogo.mock.calls[1].slice(1));
+    expect(cat.getProducto.mock.calls[0][0]).toBe("mdp");
+    expect(cat.getCategorias.mock.calls[0][0]).toBe("mdp");
+  });
+
+  it("en producción o preview sin SHOP_CUENTA_ALEGRA no lee el catálogo (falla cerrado)", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "");
+    await expect((async () => paginaCatalogoPublica(args))()).rejects.toThrow(/SHOP_CUENTA_ALEGRA/);
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await expect((async () => paginaCatalogoPublica(args))()).rejects.toThrow(/SHOP_CUENTA_ALEGRA/);
+    expect(cat.getPaginaCatalogo).not.toHaveBeenCalled();
   });
 });

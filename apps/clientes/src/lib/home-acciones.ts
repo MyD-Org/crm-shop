@@ -32,6 +32,7 @@ import { getMarca } from "@/lib/marca";
 import { precioPrincipal } from "@/lib/promociones/promo";
 import { stockEnSucursal, sucursalesDePromo, type SucursalPromo } from "@/lib/promociones/stock";
 import { sucursalesCacheadas } from "@/lib/sucursales-datos";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export type ResultadoGuardar =
   | { ok: true; updatedAt: string | null }
@@ -377,7 +378,7 @@ export async function resolverProductosHome(skus: string[]): Promise<ResultadoBu
 
   try {
     const { soloVisibles, variantes } = await flagsPublicos();
-    const productos = await getProductosPorSkus(pedidos, { soloVisibles, ...(variantes ? { agrupar: true } : {}) });
+    const productos = await getProductosPorSkus(shopCuentaPrecios(), pedidos, { soloVisibles, ...(variantes ? { agrupar: true } : {}) });
     return {
       ok: true,
       productos: productos
@@ -418,7 +419,7 @@ export async function productosParaPromo(skus: string[], sucursal: string): Prom
   try {
     const [{ soloVisibles, variantes, mediosPrecio }, campanias] = await Promise.all([flagsPublicos(), campaniasVigentes()]);
     const [productos, { sucursales }] = await Promise.all([
-      getProductosPorSkus(pedidos, {
+      getProductosPorSkus(shopCuentaPrecios(), pedidos, {
         soloVisibles,
         ...(variantes ? { agrupar: true } : {}),
         mediosPrecio: campanias.length ? { ...mediosPrecio, campanias } : mediosPrecio,

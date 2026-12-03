@@ -35,7 +35,8 @@ import {
   type AlegraContact,
 } from "./alegra";
 import type { ContactoFacturacion } from "./contacto-alegra";
-import { shopCuentaAlegra } from "./cuenta-alegra";
+import { shopCuentaAlegra, shopCuentaPrecios } from "./cuenta-alegra";
+import { enTenantCatalogo } from "./catalogo-fuente";
 import { shopTenantId } from "./tenant";
 
 /** Lo que la cuenta corriente necesita saber del contacto. */
@@ -352,7 +353,7 @@ export async function idListaGeneral(): Promise<string | null> {
       .from(crmCatalogo)
       .where(
         and(
-          eq(crmCatalogo.tenantId, shopTenantId()),
+          enTenantCatalogo(shopCuentaPrecios()),
           eq(crmCatalogo.activo, true),
           sql`${crmCatalogo.preciosAlegra} @> '[{"main": true}]'::jsonb`,
         ),

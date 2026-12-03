@@ -16,6 +16,8 @@ import { MARCAS_TARJETA, marcaDeMercadoPago, nombreDeMarca } from "@/lib/pagos/m
 import { consultarPlanesMP, type PlanesMP } from "@/lib/pagos/mercadopago-planes";
 import { pedidoParaCambiarMedio } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
+import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
 
 /** Respuesta: lo que el formulario de pago necesita para el desplegable "Cuotas". */
 /** Elegir cuotas sin interés suelta el cupón del pedido (y el canje): se avisa antes de pagar. */
@@ -90,6 +92,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const pedido = id ? await pedidoParaCambiarMedio(id, principal.dueno) : null;
     // No existe, es de otro o ya no está pendiente: el mismo 404 genérico.
     if (!pedido) return NextResponse.json(NO_ENCONTRADO, { status: 404 });
+    // Guarda de sitio (D9): las cuotas se cotizan con la cuenta de precios de ESTE despliegue.
+    if (!pedidoEsDeEsteSitio(pedido.sitioOrigen, { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() })) {
+      return NextResponse.json({ error: MENSAJE_PEDIDO_DE_OTRO_SITIO, motivo: "otro_sitio" }, { status: 409 });
+    }
 
     const procesadorId = procesadorDeMedio(pedido.pagoMetodo);
     if (!procesadorId) {

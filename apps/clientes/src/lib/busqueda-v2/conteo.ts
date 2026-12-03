@@ -6,6 +6,7 @@ import { contarCatalogo } from "../catalog";
 import type { ClaveEstructurada } from "../catalogo-caracteristicas";
 import type { ContextoDisponibilidad } from "../disponibilidad-contexto";
 import type { Contar } from "./entender/combinar";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /**
  * Un `Contar` que además acepta `conClaves` (sólo productos con dato de esas claves: cobertura de
@@ -27,7 +28,7 @@ export function contador(base: {
   positivos?: boolean;
 }): ContarConClaves {
   return ({ categorias, atributos, terminos, nombreConTodos, palabraEntera, conClaves }) =>
-    contarCatalogo({
+    contarCatalogo(shopCuentaPrecios(), {
       soloVisibles: base.soloVisibles,
       ...(base.agrupar ? { agrupar: true } : {}),
       disp: base.disp,

@@ -12,7 +12,7 @@ import type { Product } from "@/data/products";
 import { agotadoSinModalidad } from "@/lib/venta-sin-stock";
 import { badgeProducto } from "@/components/badge-producto";
 import { badgeCampania, badgePorCantidad, badgePromo, usePromoProducto, propsCardCampania } from "@/components/promociones/PromoProvider";
-import { TarjetaConsulte, TarjetaPrecioPendiente } from "@/components/TarjetasPrecioCuenta";
+import { TarjetaConsulte, TarjetaPrecioPendiente, TarjetaSinStock } from "@/components/TarjetasPrecioCuenta";
 import { IconoLampara } from "@/components/mi-cuenta/iconos";
 import { etiquetaStock, maxCantidad, mostrarStockEnCard, stockParaCard } from "@/lib/catalogo-vista";
 import { mejorCuotaProducto } from "@/lib/cuotas-sin-interes";
@@ -31,9 +31,11 @@ export function ProductoFavCard({ p }: { p: Product }) {
   const marca = p.brand ? formatMarca(p.brand) : undefined;
   const { nombre: nombreParaMostrar, esCodigo } = nombreConMarca(p.name, marca);
   if (p.precioCuenta === "pendiente") return <TarjetaPrecioPendiente layout="list" />;
-  if (p.precioCuenta === "consulte") {
+  if (p.precioCuenta === "consulte" || p.fueraDeCuenta) {
+    // Fuera de la cuenta de precios (E5): la misma card, «Sin stock».
+    const Tarjeta = p.fueraDeCuenta ? TarjetaSinStock : TarjetaConsulte;
     return (
-      <TarjetaConsulte
+      <Tarjeta
         layout="list"
         href={`/producto/${p.id}`}
         nombre={nombreParaMostrar}

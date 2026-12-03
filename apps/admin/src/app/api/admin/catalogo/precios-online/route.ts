@@ -13,7 +13,8 @@ import { puedeVerCostos, sinCampos } from "@/lib/secciones"
 // los ids de la página trae el coeficiente efectivo y su origen por lista, y los precios de las
 // listas de Alegra por cuenta como REFERENCIA informativa (nunca participan del cálculo). El costo
 // (`costo`, `costoAplicado`) sólo viaja con permiso de costos (`puedeVerCostos`, fila fresca): sin
-// él las claves no existen en la respuesta. Con la sección (sin ella -> 404). Tenant = el del guard.
+// él las claves no existen en la respuesta. `fuente` (E6) dice qué tiendas venden con los precios de
+// Alegra; cada fila trae en `porTienda` el precio de la sombra de esas tiendas. Con la sección (sin ella -> 404). Tenant = el del guard.
 
 export async function GET(req: Request) {
   const guard = await requireSeccion(req, "catalogo")
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
     const r = await listarIds(guard.tenantId, parsed.filtros)
     return Response.json(r, { headers: NO_STORE })
   }
-  const { items, total } = await listarGrilla(guard.tenantId, parsed.filtros, {
+  const { items, total, fuente } = await listarGrilla(guard.tenantId, parsed.filtros, {
     start: parsed.start,
     limit: parsed.limit,
     orden: parsed.orden,
@@ -33,5 +34,5 @@ export async function GET(req: Request) {
   const filas = puedeVerCostos(guard.user)
     ? items
     : items.map((fila) => sinCampos(fila, ["costo", "costoAplicado"]))
-  return Response.json({ items: filas, total, start: parsed.start, limit: parsed.limit }, { headers: NO_STORE })
+  return Response.json({ items: filas, total, start: parsed.start, limit: parsed.limit, fuente }, { headers: NO_STORE })
 }

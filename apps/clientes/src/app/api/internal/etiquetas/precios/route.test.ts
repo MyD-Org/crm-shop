@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getProductosPorIds = vi.fn();
 const flags = vi.fn();
 const campanias = vi.fn();
-vi.mock("@/lib/catalog", () => ({ getProductosPorIds: (...a: unknown[]) => getProductosPorIds(...a) }));
+vi.mock("@/lib/catalog", () => ({ getProductosPorIds: (_cuenta: unknown, ...a: unknown[]) => getProductosPorIds(...a) }));
 vi.mock("@/lib/flags-publicos", () => ({ flagsPublicos: () => flags() }));
 vi.mock("@/lib/campanias/vigentes", () => ({ campaniasVigentes: () => campanias() }));
 
@@ -76,6 +76,14 @@ describe("POST /api/internal/etiquetas/precios", () => {
         "3": { precioLista: null, precioMedio: null },
       },
     });
+  });
+
+  it("fuera de la cuenta de precios (E5): sin precio de lista ni por medio", async () => {
+    getProductosPorIds.mockResolvedValue(
+      new Map([["5", { id: "5", price: 0, fueraDeCuenta: true, precioMedio: { slug: "transferencia", nombre: "Transferencia", price: 900 } }]]),
+    );
+    const res = await req({ ids: ["5"] });
+    expect(await res.json()).toEqual({ precios: { "5": { precioLista: null, precioMedio: null } } });
   });
 
   it("con campañas activas las pasa, como las cards", async () => {

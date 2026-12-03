@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CUENTA_PRINCIPAL, credencialesAlegra, esCuentaPrincipal, shopCuentaAlegra } from "./cuenta-alegra";
+import { CUENTA_PRINCIPAL, credencialesAlegra, esCuentaPrincipal, shopCuentaAlegra, shopCuentaPrecios } from "./cuenta-alegra";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -31,6 +31,50 @@ describe("shopCuentaAlegra", () => {
     expect(shopCuentaAlegra()).toBe("mdp");
     vi.stubEnv("SHOP_CUENTA_ALEGRA", "");
     expect(shopCuentaAlegra()).toBe("principal");
+  });
+});
+
+describe("shopCuentaPrecios (cuenta de precios, estricta en Vercel)", () => {
+  it("production y preview: sin la variable, vacía o sólo espacios, tira (nunca cae a principal)", () => {
+    for (const VERCEL_ENV of ["production", "preview"]) {
+      for (const valor of [undefined, "", "   "]) {
+        expect(() => shopCuentaPrecios({ VERCEL_ENV, SHOP_CUENTA_ALEGRA: valor })).toThrow(/SHOP_CUENTA_ALEGRA/);
+      }
+    }
+  });
+
+  it("production y preview: un slug inválido tira", () => {
+    for (const VERCEL_ENV of ["production", "preview"]) {
+      for (const malo of ["m d p", "-mdp", "mdp_1", "a".repeat(41)]) {
+        expect(() => shopCuentaPrecios({ VERCEL_ENV, SHOP_CUENTA_ALEGRA: malo })).toThrow(/SHOP_CUENTA_ALEGRA/);
+      }
+    }
+  });
+
+  it("production y preview: con la variable, su slug normalizado", () => {
+    expect(shopCuentaPrecios({ VERCEL_ENV: "production", SHOP_CUENTA_ALEGRA: "principal" })).toBe("principal");
+    expect(shopCuentaPrecios({ VERCEL_ENV: "preview", SHOP_CUENTA_ALEGRA: " MDP " })).toBe("mdp");
+  });
+
+  it("local (sin VERCEL_ENV o development): sin la variable es principal; con ella, su valor", () => {
+    expect(shopCuentaPrecios({})).toBe("principal");
+    expect(shopCuentaPrecios({ VERCEL_ENV: "development" })).toBe("principal");
+    expect(shopCuentaPrecios({ SHOP_CUENTA_ALEGRA: "" })).toBe("principal");
+    expect(shopCuentaPrecios({ SHOP_CUENTA_ALEGRA: "mdp" })).toBe("mdp");
+    expect(() => shopCuentaPrecios({ SHOP_CUENTA_ALEGRA: "mdp!" })).toThrow(/SHOP_CUENTA_ALEGRA/);
+  });
+
+  it("no cambia la cuenta de stock y cobro: shopCuentaAlegra sigue cayendo a principal en Vercel", () => {
+    expect(shopCuentaAlegra({ VERCEL_ENV: "production" })).toBe("principal");
+    expect(() => shopCuentaPrecios({ VERCEL_ENV: "production" })).toThrow();
+  });
+
+  it("por defecto lee process.env en cada llamada", () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    expect(shopCuentaPrecios()).toBe("mdp");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "");
+    expect(() => shopCuentaPrecios()).toThrow(/SHOP_CUENTA_ALEGRA/);
   });
 });
 

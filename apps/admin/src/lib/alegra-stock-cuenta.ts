@@ -12,6 +12,8 @@ import {
 } from "./alegra-pareo"
 import { escribirStock } from "./alegra-sync-cuenta"
 import { upsertProductosSecundaria } from "./catalog-products-repo"
+import { espejarItemDeCuenta } from "./alegra-precios-cuenta-repo"
+import { aplicarPreciosAlegraTrasItem } from "./precios-alegra-sombra"
 import { absorberSoloSecundaria, claveEfectivaSql, copiarOverlaySiFalta, listasDeLaPrincipal, normCodigoSql } from "./catalogo-union-repo"
 import { configParaCuenta } from "./sucursales-cuenta"
 import type { TenantConfig } from "./tenants"
@@ -64,6 +66,26 @@ export async function refrescarItemDeCuenta(
   opts: { reintentos429?: number; onRequest?: () => void } = {},
   deps: DepsRefrescoCuenta = DEPS,
 ): Promise<ResultadoCuenta> {
+  const leido: { cuentaId: string | null } = { cuentaId: null }
+  const res = await refrescarItemDeCuentaSinSombra(base, idCola, leidoAt, opts, deps, leido)
+  // Precios desde Alegra (0112): con el espejo, el par y la fila propia ya escritos, se
+  // re-materializa la sombra de ESA cuenta para los productos que usan el ítem. Best-effort. El
+  // aviso al Shop lo hace el drenador al terminar (ya lo hacía por el stock).
+  const partido = partirIdDeCola(idCola)
+  if (leido.cuentaId && partido) {
+    await aplicarPreciosAlegraTrasItem(base.id, leido.cuentaId, partido.idEnCuenta, `webhook:${partido.slug}`)
+  }
+  return res
+}
+
+async function refrescarItemDeCuentaSinSombra(
+  base: TenantConfig,
+  idCola: string,
+  leidoAt: Date,
+  opts: { reintentos429?: number; onRequest?: () => void },
+  deps: DepsRefrescoCuenta,
+  leido: { cuentaId: string | null },
+): Promise<ResultadoCuenta> {
   const partido = partirIdDeCola(idCola)
   if (!partido) return "ignorado"
   const { slug, idEnCuenta } = partido
@@ -87,6 +109,16 @@ export async function refrescarItemDeCuenta(
   const cfg = configParaCuenta(base, cuenta)
   const item = await deps.getItem(cfg, idEnCuenta, opts)
   const sintetico = idCola
+  leido.cuentaId = cuenta.id
+
+  // Espejo de precios (0111): se refresca con CUALQUIER aviso del ítem, sea cual sea su
+  // clasificación (pareado, propio, desconocido, baja), para ver rápido las ediciones hechas en
+  // Alegra. 404 => la fila queda inactiva. Best-effort: no tira el refresco de stock.
+  try {
+    await espejarItemDeCuenta(tenantId, cuenta.id, idEnCuenta, item, leidoAt)
+  } catch (err) {
+    console.warn(`[alegra-stock-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} espejo de precios falló: ${err instanceof Error ? err.name : "error"}`)
+  }
 
   // ¿Qué producto del catálogo es este ítem?
   const [enStock] = await db

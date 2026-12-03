@@ -58,3 +58,24 @@ describe("formatMarca", () => {
     expect(formatMarca("iLED")).toBe("iLED");
   });
 });
+
+describe("enlaces, tildes y marcas con números", () => {
+  it("las palabras de enlace van en minúscula en medio del rubro", () => {
+    expect(formatRubro("VENTILADORES Y EXTRACTORES")).toBe("Ventiladores y Extractores");
+  });
+  it("un nombre ya presentable recupera las tildes del rubro", () => {
+    expect(formatRubro("Protecciones electricas")).toBe("Protecciones eléctricas");
+    expect(formatRubro("Pilas y baterias")).toBe("Pilas y baterías");
+    expect(formatRubro("Fuentes Switching")).toBe("Fuentes Switching");
+  });
+  it("una marca con números queda como viene", () => {
+    expect(formatMarca("WD-40")).toBe("WD-40");
+    expect(formatMarca("3M")).toBe("3M");
+  });
+});
+
+describe("palabras que son propiedades de un objeto", () => {
+  it("no rompen el formato del rubro", () => {
+    expect(formatRubro("CONSTRUCTOR Y TOSTRING")).toBe("Constructor y Tostring");
+  });
+});

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Alert, Button, Checkbox, Dialog, Input } from "@myd-org/ui"
 import { decimalCanonico, esCoefValido, MAX_AJUSTES_LOTE, type CambioPrecios } from "@/lib/precios-online-cambios"
 import type { ListaDto } from "@/lib/precios-online-repo"
+import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { VistaPreviaDialog } from "./VistaPreviaDialog"
 import { TEXTOS, fmtCoef } from "./precios-online-textos"
 
@@ -99,6 +100,7 @@ export function AjusteProductosDialog({ open, onClose, alegraIds, listas, onApli
       }
     >
       <div className="flex flex-col gap-3">
+        <AvisoFuenteTiendas contexto="calculo" />
         {error && <Alert tone="danger">{error}</Alert>}
         <table className="w-full text-sm">
           <thead>

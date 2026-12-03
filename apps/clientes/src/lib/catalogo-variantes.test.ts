@@ -41,32 +41,32 @@ const precios = (n: number) => JSON.stringify([{ idPriceList: "1", name: "Genera
 
 describe("conResumenDeVariantes", () => {
   it("sin productos no consulta", async () => {
-    expect(await conResumenDeVariantes([])).toEqual([]);
+    expect(await conResumenDeVariantes("principal", [])).toEqual([]);
     expect(grabadora.consultas).toHaveLength(0);
   });
 
   it("productos sueltos (sin grupo): quedan como estaban y se consulta una sola vez", async () => {
     const lista = [producto("1"), producto("2")];
-    expect(await conResumenDeVariantes(lista)).toEqual(lista);
+    expect(await conResumenDeVariantes("principal", lista)).toEqual(lista);
     expect(grabadora.consultas).toHaveLength(1);
   });
 
   it("modelo con precios iguales: cantidad de opciones, sin 'Desde'", async () => {
     responder = (c) => (c.sql.includes("is not null") ? [["1", "g1"]] : [["g1", "1", "Blanco", precios(100), null], ["g1", "2", "Cálido", precios(100), null], ["g1", "3", "Frío", precios(100), null]]);
-    const [p] = await conResumenDeVariantes([producto("1")]);
+    const [p] = await conResumenDeVariantes("principal", [producto("1")]);
     expect(p.variantes).toEqual({ cantidad: 3, etiquetas: ["Blanco", "Cálido", "Frío"] });
   });
 
   it("las etiquetas van en orden natural, hasta 3 (agotadas incluidas), y la cantidad cuenta todas", async () => {
     const hermanas = ["10 m", "5 m", "2 m", "20 m"].map((e, i) => ["g1", String(i + 1), e, precios(100), null]);
     responder = (c) => (c.sql.includes("is not null") ? [["1", "g1"]] : hermanas);
-    const [p] = await conResumenDeVariantes([producto("1")]);
+    const [p] = await conResumenDeVariantes("principal", [producto("1")]);
     expect(p.variantes).toEqual({ cantidad: 4, etiquetas: ["2 m", "5 m", "10 m"] });
   });
 
   it("las etiquetas salen de la misma consulta de hermanas: no suman lecturas", async () => {
     responder = (c) => (c.sql.includes("is not null") ? [["1", "g1"]] : [["g1", "1", "A", precios(100), null], ["g1", "2", "B", precios(100), null]]);
-    await conResumenDeVariantes([producto("1")]);
+    await conResumenDeVariantes("principal", [producto("1")]);
     expect(grabadora.consultas).toHaveLength(2);
     expect(grabadora.consultas[1].sql).toContain('"etiqueta"');
   });
@@ -76,25 +76,25 @@ describe("conResumenDeVariantes", () => {
       c.sql.includes("is not null")
         ? [["1", "g1"]]
         : [["g1", "1", null, precios(100), "21.00"], ["g1", "2", null, precios(100), "21.00"], ["g1", "3", null, precios(180), "21.00"]];
-    const [p] = await conResumenDeVariantes([producto("1")]);
+    const [p] = await conResumenDeVariantes("principal", [producto("1")]);
     expect(p.variantes).toEqual({ cantidad: 3, desde: 121 });
   });
 
   it("un modelo con una sola opción activa no se resume (sin selector ni etiqueta)", async () => {
     responder = (c) => (c.sql.includes("is not null") ? [["1", "g1"]] : [["g1", "1", null, precios(100), null]]);
-    const [p] = await conResumenDeVariantes([producto("1")]);
+    const [p] = await conResumenDeVariantes("principal", [producto("1")]);
     expect(p.variantes).toBeUndefined();
   });
 
   it("todas las consultas llevan el tenant y las hermanas sólo cuentan las activas con precio", async () => {
     responder = (c) => (c.sql.includes("is not null") ? [["1", "g1"]] : []);
-    await conResumenDeVariantes([producto("1")]);
+    await conResumenDeVariantes("principal", [producto("1")]);
     expect(grabadora.consultas).toHaveLength(2);
     for (const c of grabadora.consultas) {
-      expect(c.sql).toMatch(/"catalog_products_shop"\."tenant_id" = \$\d+/);
+      expect(c.sql).toMatch(/"catalog_products_shop_cuenta"\."tenant_id" = \$\d+/);
       expect(c.params).toContain(TENANT);
     }
-    expect(grabadora.consultas[1].sql).toContain('"catalog_products_shop"."activo"');
+    expect(grabadora.consultas[1].sql).toContain('"catalog_products_shop_cuenta"."activo"');
   });
 });
 
@@ -114,7 +114,7 @@ describe("getVariantesDeGrupo", () => {
       fila("11", "Rojo", { stock: "0", precio: 100, rep: true, propia: null }),
       fila("13", "RGB", { stock: "3", precio: 180, rep: false, propia: null }),
     ];
-    const opciones = await getVariantesDeGrupo("g1", { soloVisibles: true });
+    const opciones = await getVariantesDeGrupo("principal", "g1", { soloVisibles: true });
     // Orden por etiqueta, no por el de la consulta.
     expect(opciones.map((o) => o.etiqueta)).toEqual(["RGB", "Rojo", "Verde"]);
     const por = Object.fromEntries(opciones.map((o) => [o.etiqueta, o]));
@@ -132,7 +132,7 @@ describe("getVariantesDeGrupo", () => {
 
   it("una etiqueta vacía cae al nombre del producto", async () => {
     responder = () => [fila("12", null, { stock: "10", precio: 100, rep: true, propia: null })];
-    const [o] = await getVariantesDeGrupo("g1", { soloVisibles: false });
+    const [o] = await getVariantesDeGrupo("principal", "g1", { soloVisibles: false });
     expect(o.etiqueta).toBe("Cinta LED 5050");
   });
 
@@ -141,18 +141,18 @@ describe("getVariantesDeGrupo", () => {
       fila("1", "10 m", { stock: "1", precio: 1, rep: false, propia: null }),
       fila("2", "5 m", { stock: "1", precio: 1, rep: true, propia: null }),
     ];
-    const opciones = await getVariantesDeGrupo("g1", { soloVisibles: false });
+    const opciones = await getVariantesDeGrupo("principal", "g1", { soloVisibles: false });
     expect(opciones.map((o) => o.etiqueta)).toEqual(["5 m", "10 m"]);
   });
 
   it("filtra por tenant, grupo, activas y con precio; el overlay del modelo y el propio llevan el tenant en el ON", async () => {
-    await getVariantesDeGrupo("g1", { soloVisibles: true });
+    await getVariantesDeGrupo("principal", "g1", { soloVisibles: true });
     const [c] = grabadora.consultas;
-    expect(c.sql).toMatch(/"catalog_products_shop"\."tenant_id" = \$\d+/);
-    expect(c.sql).toContain('"catalog_products_shop"."grupo_id" = $');
-    expect(c.sql).toContain('"catalog_products_shop"."activo"');
-    expect(c.sql).toMatch(/"catalog_overlay"\."alegra_id" = "catalog_products_shop"\."overlay_alegra_id"/);
-    expect(c.sql).toMatch(/"overlay_propio"\."alegra_id" = "catalog_products_shop"\."alegra_id" and "overlay_propio"\."tenant_id" = \$\d+/);
+    expect(c.sql).toMatch(/"catalog_products_shop_cuenta"\."tenant_id" = \$\d+/);
+    expect(c.sql).toContain('"catalog_products_shop_cuenta"."grupo_id" = $');
+    expect(c.sql).toContain('"catalog_products_shop_cuenta"."activo"');
+    expect(c.sql).toMatch(/"catalog_overlay"\."alegra_id" = "catalog_products_shop_cuenta"\."overlay_alegra_id"/);
+    expect(c.sql).toMatch(/"overlay_propio"\."alegra_id" = "catalog_products_shop_cuenta"\."alegra_id" and "overlay_propio"\."tenant_id" = \$\d+/);
     expect(c.params.filter((p) => p === TENANT).length).toBeGreaterThanOrEqual(3);
     expect(c.params).toContain("g1");
   });
@@ -174,7 +174,7 @@ describe("getProducto con el flag (agrupar)", () => {
 
   it("una variante de un modelo con varias opciones trae el selector, con su propia opción y el representante", async () => {
     responder = contestar("g1", [opcion("11", "Rojo", true), opcion("12", "Verde", false)]);
-    const p = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const p = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(p?.id).toBe("12");
     expect(p?.grupo?.representanteId).toBe("11");
     expect(p?.grupo?.opciones.map((o) => o.id)).toEqual(["11", "12"]);
@@ -184,51 +184,51 @@ describe("getProducto con el flag (agrupar)", () => {
   it("la variante pedida usa su foto propia si la tiene, y la del modelo si no", async () => {
     const propia = JSON.stringify([{ key: "productos/t/12/zzz-1600.webp", w: 1600 }]);
     responder = contestar(null, [], [["12", propia]]);
-    const conPropia = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const conPropia = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(conPropia?.images?.[0]?.url).toContain("productos/t/12/zzz");
     responder = contestar(null, []);
-    const sinPropia = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const sinPropia = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(sinPropia?.images?.[0]?.url).toContain("productos/t/g1/aaa");
   });
 
   it("la variante pedida usa sus videos propios si los tiene", async () => {
     const videos = JSON.stringify([{ id: "dQw4w9WgXcQ" }]);
     responder = contestar(null, [], [["12", null, videos]]);
-    const p = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const p = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(p?.videos?.map((v) => v.id)).toEqual(["dQw4w9WgXcQ"]);
     responder = contestar(null, []);
-    const sin = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const sin = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(sin?.videos).toBeUndefined();
   });
 
   it("un modelo con una sola opción activa se muestra sin selector", async () => {
     responder = contestar("g1", [opcion("12", "Verde", true)]);
-    const p = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const p = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(p?.id).toBe("12");
     expect(p?.grupo).toBeUndefined();
   });
 
   it("si la variante pedida no figura entre las opciones (sin precio, oculta), sin selector", async () => {
     responder = contestar("g1", [opcion("11", "Rojo", true), opcion("13", "Azul", false)]);
-    const p = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const p = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(p?.grupo).toBeUndefined();
   });
 
   it("un producto suelto no consulta opciones", async () => {
     responder = contestar(null, []);
-    const p = await getProducto("12", { soloVisibles: true, agrupar: true });
+    const p = await getProducto("principal", "12", { soloVisibles: true, agrupar: true });
     expect(p?.grupo).toBeUndefined();
     expect(grabadora.consultas.some((c) => c.sql.includes('"overlay_propio"'))).toBe(false);
   });
 
   it("el id de un padre (nunca activo) o inexistente da null: 404", async () => {
     responder = () => [];
-    expect(await getProducto("99", { soloVisibles: true, agrupar: true })).toBeNull();
+    expect(await getProducto("principal", "99", { soloVisibles: true, agrupar: true })).toBeNull();
   });
 
   it("con el flag apagado no hay consultas de grupo: la ficha de siempre", async () => {
     responder = contestar("g1", [opcion("11", "Rojo", true), opcion("12", "Verde", false)]);
-    const p = await getProducto("12", { soloVisibles: true });
+    const p = await getProducto("principal", "12", { soloVisibles: true });
     expect(p?.grupo).toBeUndefined();
     expect(grabadora.consultas).toHaveLength(1);
   });
@@ -236,16 +236,16 @@ describe("getProducto con el flag (agrupar)", () => {
 
 describe("representantesDePadres", () => {
   it("sin ids no consulta", async () => {
-    expect((await representantesDePadres([])).size).toBe(0);
+    expect((await representantesDePadres("principal", [])).size).toBe(0);
     expect(grabadora.consultas).toHaveLength(0);
   });
 
   it("id de modelo (padre) -> su representante activo; todo con el tenant en el WHERE", async () => {
     responder = () => [["10", "11"]];
-    const m = await representantesDePadres(["10", "55"]);
+    const m = await representantesDePadres("principal", ["10", "55"]);
     expect([...m]).toEqual([["10", "11"]]);
     const [c] = grabadora.consultas;
-    expect(c.sql).toMatch(/"catalog_products_shop"\."tenant_id" = \$\d+/);
+    expect(c.sql).toMatch(/"catalog_products_shop_cuenta"\."tenant_id" = \$\d+/);
     expect(c.sql).toContain('"tipo" = $');
     expect(c.params).toContain("padre");
   });
@@ -254,7 +254,7 @@ describe("representantesDePadres", () => {
 describe("getProductosPorSkus con el flag (agrupar)", () => {
   it("el código de cualquier variante trae al representante de su modelo (una card por modelo)", async () => {
     responder = () => [];
-    await getProductosPorSkus(["p18-rojo"], { soloVisibles: true, agrupar: true });
+    await getProductosPorSkus("principal", ["p18-rojo"], { soloVisibles: true, agrupar: true });
     const [c] = grabadora.consultas;
     expect(c.sql).toContain('"grupo_id" in (select');
     expect(c.sql).toContain('"es_representante"');
@@ -264,7 +264,7 @@ describe("getProductosPorSkus con el flag (agrupar)", () => {
 
   it("apagado: la consulta de siempre, sin subconsulta de grupos", async () => {
     responder = () => [];
-    await getProductosPorSkus(["p18-rojo"], { soloVisibles: true });
+    await getProductosPorSkus("principal", ["p18-rojo"], { soloVisibles: true });
     expect(grabadora.consultas[0].sql).not.toContain('"grupo_id" in (select');
   });
 });

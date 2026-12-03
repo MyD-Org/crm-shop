@@ -17,6 +17,7 @@ import { stockReservado } from "@/db/schema";
 import { crmCatalogo, crmOverlay } from "@/db/crm";
 import { conPrecioSql, conStock } from "@/lib/catalog";
 import { enTenantCatalogo } from "@/lib/catalogo-fuente";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 import { joinOverlay } from "@/lib/nombre-exhibido";
 import { activoSql, joinReserva } from "@/lib/stock-disponible";
 import { hashArbol } from "@/lib/busqueda-inteligente/cache";
@@ -82,7 +83,7 @@ export async function cargarFilasUniverso(): Promise<FilaUniverso[]> {
     // El banco mide la búsqueda con el flag `variantes-selector` apagado (overlay del propio producto).
     .leftJoin(crmOverlay, joinOverlay(false))
     .leftJoin(stockReservado, joinReserva())
-    .where(enTenantCatalogo());
+    .where(enTenantCatalogo(shopCuentaPrecios()));
 }
 
 export interface SnapshotCatalogo {

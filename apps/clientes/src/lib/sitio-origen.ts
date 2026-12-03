@@ -33,3 +33,23 @@ export function sitioOrigenDeEntorno(): string | null {
 export function sitioParaMailDelPedido(guardado: string | null | undefined): string | undefined {
   return normalizarOrigenSitio(guardado) ?? sitioOrigenDeEntorno() ?? undefined;
 }
+
+/**
+ * Guarda de sitio al recotizar un pedido (change `precios-desde-listas-alegra`, D9). Cada despliegue
+ * del Shop cotiza con SU cuenta de precios (`shopCuentaPrecios()`), así que cambiar el medio de pago
+ * o ver las cuotas de un pedido sólo vale desde el sitio donde se hizo: desde otro, el pedido se
+ * recotizaría con los precios de otra tienda. Un pedido sin sitio (anterior a 0044) sólo desde el
+ * despliegue de la cuenta `principal` (los pedidos viejos son todos de ahí). Puro: sin entorno.
+ */
+export function pedidoEsDeEsteSitio(
+  sitioDelPedido: string | null | undefined,
+  despliegue: { sitio: string | null; cuentaPrecios: string },
+): boolean {
+  const delPedido = normalizarOrigenSitio(sitioDelPedido);
+  if (delPedido === null) return despliegue.cuentaPrecios === "principal";
+  return despliegue.sitio !== null && delPedido === despliegue.sitio;
+}
+
+/** El 409 de la guarda (texto en usted: lo muestra el checkout). */
+export const MENSAJE_PEDIDO_DE_OTRO_SITIO =
+  "Este pedido se hizo en otra tienda. Cambie el medio de pago o las cuotas desde el sitio donde lo realizó.";

@@ -15,7 +15,7 @@ import { getPaginaCatalogo } from "./catalog";
 
 /** La lectura de texto del autocompletar, el chat y el selector del admin: una página sin conteo. */
 const buscar = (q: string, texto: { tolerante?: boolean } = {}) =>
-  getPaginaCatalogo({ soloVisibles: false, filtros: { texto: { q, ...texto } }, orden: "relevancia", porPagina: 8, sinConteo: true });
+  getPaginaCatalogo("principal", { soloVisibles: false, filtros: { texto: { q, ...texto } }, orden: "relevancia", porPagina: 8, sinConteo: true });
 
 beforeEach(() => {
   vi.stubEnv("SHOP_TENANT_ID", "tenant-test");
@@ -40,9 +40,9 @@ describe("búsqueda del catálogo", () => {
   it("busca sobre la vista del CRM, en nombre curado, nombre, código, descripción, marca y categoría", async () => {
     await buscar("lampara");
     const { sql } = grabadora.consultas[0];
-    expect(sql).toContain('from "public"."catalog_products_shop"');
+    expect(sql).toContain('from "public"."catalog_products_shop_cuenta"');
     expect(sql).toContain(
-      `"shop".immutable_unaccent(lower(concat_ws(' ', "public"."catalog_overlay"."nombre", "catalog_products_shop"."name", "catalog_products_shop"."code", "catalog_products_shop"."description", "catalog_products_shop"."brand", "catalog_categories_shop"."name"))) LIKE $`,
+      `"shop".immutable_unaccent(lower(concat_ws(' ', "public"."catalog_overlay"."nombre", "catalog_products_shop_cuenta"."name", "catalog_products_shop_cuenta"."code", "catalog_products_shop_cuenta"."description", "catalog_products_shop_cuenta"."brand", "catalog_categories_shop"."name"))) LIKE $`,
     );
     expect(sql).not.toContain('"shop"."catalog_products"');
     expect(sql).not.toContain('"public"."catalog_products"');
@@ -73,7 +73,7 @@ describe("búsqueda del catálogo", () => {
     expect(orden).toMatch(/^ order by \(case when /);
     expect(orden).toContain("then 4 when");
     expect(orden).toContain("then 20 else 0 end");
-    expect(orden).toMatch(/ desc, \(case when "catalog_products_shop"\."stock" is null then null else .+ end\) desc nulls last, "catalog_products_shop"\."name" asc/);
+    expect(orden).toMatch(/ desc, \(case when \(not "catalog_products_shop_cuenta"\."en_cuenta"\) then 0 when "catalog_products_shop_cuenta"\."stock" is null then null else .+ end\) desc nulls last, "catalog_products_shop_cuenta"\."name" asc/);
   });
 
   it("la búsqueda tolerante suma el parecido por trigramas, calificado en public", async () => {

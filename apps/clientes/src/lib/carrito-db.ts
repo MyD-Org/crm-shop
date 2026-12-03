@@ -27,6 +27,7 @@ import {
   type LineaCarrito,
 } from "./carrito-cliente";
 import { shopTenantId } from "./tenant";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 type Db = ReturnType<typeof getDb>;
 /** La transacción expone la misma API de consultas que el cliente. */
@@ -195,7 +196,7 @@ export async function enriquecer(
   // Campañas activas: el precio de referencia de la línea es el de campaña (el que se cobra).
   const conCampanias = campanias.length ? { mediosPrecio: { ...SIN_MEDIOS_PRECIO, campanias } } : {};
   const [productos, privados] = await Promise.all([
-    agrupar || campanias.length ? getProductosPorIds(ids, { ...(agrupar ? { agrupar: true } : {}), ...conCampanias }) : getProductosPorIds(ids),
+    agrupar || campanias.length ? getProductosPorIds(shopCuentaPrecios(), ids, { ...(agrupar ? { agrupar: true } : {}), ...conCampanias }) : getProductosPorIds(shopCuentaPrecios(), ids),
     idListaPrivada ? preciosPrivados(idListaPrivada, ids) : Promise.resolve(null),
   ]);
   return lineas.map(({ id, qty }) => {
@@ -206,7 +207,8 @@ export async function enriquecer(
           qty,
           name: nombreDeLinea(p),
           brand: p.brand,
-          price: privados ? menorConCampania(p, privados.get(id) ?? 0) : p.price,
+          // Fuera de la cuenta de precios de esta tienda (E5): sin precio, ni el privado (la cotización la marca sin stock).
+          price: p.fueraDeCuenta ? 0 : privados ? menorConCampania(p, privados.get(id) ?? 0) : p.price,
           // Precio de campaña: vale hasta el fin de la campaña (el mini-carrito no lo muestra después).
           ...(p.campania && (!privados || menorConCampania(p, privados.get(id) ?? 0) === p.price) ? { precioHasta: p.campania.fin } : {}),
           image: p.images?.[0]?.url,

@@ -14,7 +14,7 @@ const entender = vi.fn();
 vi.mock("@/lib/catalog", () => ({
   PRODUCTOS_POR_PAGINA: 24,
   contarCatalogo: async () => 0,
-  getPaginaCatalogo: async (o: { filtros?: FiltrosCatalogo; sinConteo?: boolean }) => {
+  getPaginaCatalogo: async (_cuenta: unknown, o: { filtros?: FiltrosCatalogo; sinConteo?: boolean }) => {
     const t = o.filtros?.texto;
     const etapa = t?.plan ? "plan" : t?.tolerante ? "tolerante" : "exacta";
     lecturas.push(etapa);

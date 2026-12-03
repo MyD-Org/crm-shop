@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getPaginaCatalogo = vi.fn();
 const entender = vi.fn();
 const contador = vi.fn();
-vi.mock("@/lib/catalog", () => ({ getPaginaCatalogo: (...a: unknown[]) => getPaginaCatalogo(...a) }));
+vi.mock("@/lib/catalog", () => ({ getPaginaCatalogo: (_cuenta: unknown, ...a: unknown[]) => getPaginaCatalogo(...a) }));
 vi.mock("../entender/entender", () => ({ entender: (...a: unknown[]) => entender(...a) }));
 vi.mock("../conteo", () => ({ contador: (...a: unknown[]) => contador(...a) }));
 

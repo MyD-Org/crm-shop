@@ -5,7 +5,10 @@ import { Info, Settings } from "lucide-react"
 import { Alert, Badge, Button, Checkbox, Dialog, EmptyState, Field, Input, Select, Tooltip } from "@myd-org/ui"
 import type { CambioPrecios } from "@/lib/precios-online-cambios"
 import type { ConfigPrecios, ListaAlegraDto, ListaDto, MarcaDto } from "@/lib/precios-online-repo"
+import type { EstadoFuente } from "@/lib/precios-fuente-repo"
+import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { VistaPreviaDialog } from "./VistaPreviaDialog"
+import { FuentePreciosPanel } from "./FuentePreciosPanel"
 import { BuscadorProducto, type ProductoElegido } from "./BuscadorProducto"
 import { TEXTOS, fmtCoef } from "./precios-online-textos"
 import { api, ErrorApi, type CategoriaDto } from "./tipos"
@@ -52,8 +55,25 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
   const [errorForm, setErrorForm] = useState("")
   const [previa, setPrevia] = useState<Previa | null>(null)
   const [umbrales, setUmbrales] = useState({ confirmacion: "", retencion: "" })
+  // Fuente de precios por tienda (vínculos con listas de Alegra por cuenta y sitio de cada tienda).
+  const [fuente, setFuente] = useState<EstadoFuente | null>(null)
+  const [errorFuente, setErrorFuente] = useState("")
+  const [avisoFuente, setAvisoFuente] = useState("")
+  const [sitios, setSitios] = useState<Record<string, string>>({})
+
+  const cargarFuente = useCallback(async () => {
+    try {
+      const r = await api<EstadoFuente>("/api/admin/precios-fuente/vinculos")
+      setFuente(r)
+      setSitios(Object.fromEntries(r.cuentas.map((c) => [c.id, c.sitioOrigen ?? ""])))
+      setErrorFuente("")
+    } catch (err) {
+      setErrorFuente(err instanceof ErrorApi ? err.message : TEXTOS.fuente.errorCarga)
+    }
+  }, [])
 
   const cargar = useCallback(async () => {
+    void cargarFuente()
     try {
       const r = await api<{ listas: ListaDto[]; listasAlegra: ListaAlegraDto[]; cuentasConAviso?: string[]; config: ConfigPrecios; marcas?: MarcaDto[] }>("/api/admin/precios-online/listas")
       setListas(r.listas)
@@ -66,7 +86,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
     } catch (err) {
       setError(err instanceof ErrorApi ? err.message : TEXTOS.grilla.errorCarga)
     }
-  }, [])
+  }, [cargarFuente])
 
   useEffect(() => {
     void (async () => {
@@ -163,6 +183,77 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
     pedirPrevia([cambio], TEXTOS.listas.agregarEnlace, lista?.nombre, () => setEnlace(anterior))
   }
 
+  const nombreCuentaFuente = (c: EstadoFuente["cuentas"][number]) => (c.principal ? `${c.nombre} (${TEXTOS.fuente.cuentaPrincipal})` : c.nombre)
+
+  /** Guarda o quita (`alegraPriceListId = null`) el vínculo de una lista con una lista de Alegra de la cuenta. */
+  const guardarVinculo = async (listaId: string, cuentaId: string, alegraPriceListId: string | null) => {
+    setAvisoFuente("")
+    try {
+      await api("/api/admin/precios-fuente/vinculos", { method: "POST", body: JSON.stringify({ listaId, cuentaId, alegraPriceListId }) })
+      setErrorFuente("")
+      setAvisoFuente(TEXTOS.fuente.guardado)
+      await cargarFuente()
+    } catch (err) {
+      setErrorFuente(err instanceof ErrorApi ? err.message : TEXTOS.fuente.errorGuardar)
+    }
+  }
+
+  const guardarSitio = async (cuentaId: string) => {
+    setAvisoFuente("")
+    try {
+      await api("/api/admin/precios-fuente/vinculos", { method: "PATCH", body: JSON.stringify({ cuentaId, sitioOrigen: sitios[cuentaId] ?? "" }) })
+      setErrorFuente("")
+      setAvisoFuente(TEXTOS.fuente.sitioGuardado)
+      await cargarFuente()
+    } catch (err) {
+      setErrorFuente(err instanceof ErrorApi ? err.message : TEXTOS.fuente.errorGuardar)
+    }
+  }
+
+  const bloqueFuente = (l: ListaDto) => {
+    if (!fuente || fuente.cuentas.length === 0) return null
+    return (
+      <div className="flex flex-col gap-2">
+        <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.titulo}</h4>
+        <ul className="flex flex-col gap-2">
+          {fuente.cuentas.map((c) => {
+            const vinculo = fuente.vinculos.find((v) => v.listaId === l.id && v.cuentaId === c.id)
+            const opciones = fuente.listasAlegra[c.id] ?? []
+            // Un vínculo a una lista que Alegra ya no devuelve se sigue mostrando.
+            const conActual =
+              vinculo && !opciones.some((o) => o.id === vinculo.alegraPriceListId)
+                ? [...opciones, { id: vinculo.alegraPriceListId, nombre: vinculo.alegraPriceListNombre }]
+                : opciones
+            return (
+              <li key={c.id} className="flex flex-wrap items-end gap-2 text-sm">
+                <div className="min-w-[16rem] flex-1">
+                  <Field label={nombreCuentaFuente(c)}>
+                    {conActual.length === 0 ? (
+                      <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.fuente.sinListas}</p>
+                    ) : (
+                      <Select
+                        value={vinculo?.alegraPriceListId ?? ""}
+                        onValueChange={(v) => void guardarVinculo(l.id, c.id, v)}
+                        placeholder={TEXTOS.fuente.seleccione}
+                        options={conActual.map((o) => ({ value: o.id, label: o.nombre }))}
+                      />
+                    )}
+                  </Field>
+                </div>
+                {c.modo === "alegra" && <Badge tone="info">{TEXTOS.fuente.modoAlegra}</Badge>}
+                {vinculo && (
+                  <Button size="sm" variant="ghost" onClick={() => void guardarVinculo(l.id, c.id, null)}>
+                    {TEXTOS.fuente.quitar}
+                  </Button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    )
+  }
+
   return (
     <section className="flex flex-col gap-6" aria-label={TEXTOS.listas.titulo}>
       <div className="flex items-center justify-between gap-2">
@@ -171,6 +262,13 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       {listas && listas.length === 0 && <EmptyState title={TEXTOS.listas.sinListas} description={TEXTOS.ayudaGeneral} />}
+      {errorFuente && <Alert tone="danger">{errorFuente}</Alert>}
+      {avisoFuente && <Alert tone="success">{avisoFuente}</Alert>}
+      {fuente && fuente.cuentas.length > 0 && listas && listas.length > 0 && (
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.ayuda}</p>
+      )}
+      {fuente && fuente.cuentasConAviso.length > 0 && <Alert tone="warning">{TEXTOS.fuente.avisoListas(fuente.cuentasConAviso)}</Alert>}
+      {fuente && fuente.cuentas.length > 0 && <FuentePreciosPanel onCambio={() => void cargarFuente()} />}
 
       {listas?.map((l) => (
         <article key={l.id} className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }}>
@@ -254,6 +352,8 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
             </div>
           )}
 
+          {bloqueFuente(l)}
+
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.listas.ajustes}</h4>
@@ -280,6 +380,30 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
           </div>
         </article>
       ))}
+
+      {fuente && fuente.cuentas.length > 1 && (
+        <section className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }} aria-label={TEXTOS.fuente.sitiosTitulo}>
+          <h3 className="text-sm font-medium">{TEXTOS.fuente.sitiosTitulo}</h3>
+          <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.sitiosAyuda}</p>
+          {fuente.cuentas.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[16rem] flex-1">
+                <Field label={TEXTOS.fuente.sitio(nombreCuentaFuente(c))} hint={c.principal ? TEXTOS.fuente.sitioPrincipalAyuda : undefined}>
+                  <Input
+                    inputMode="url"
+                    value={sitios[c.id] ?? ""}
+                    onChange={(e) => setSitios((x) => ({ ...x, [c.id]: e.target.value }))}
+                    maxLength={300}
+                  />
+                </Field>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => void guardarSitio(c.id)} disabled={(sitios[c.id] ?? "") === (c.sitioOrigen ?? "")}>
+                {TEXTOS.fuente.guardarSitio}
+              </Button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {config && (
         <div>
@@ -338,6 +462,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       >
         {form && (
           <div className="flex flex-col gap-3">
+            <AvisoFuenteTiendas contexto="calculo" />
             {errorForm && <Alert tone="danger">{errorForm}</Alert>}
             <Field label={TEXTOS.listas.nombre}>
               <Input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} maxLength={60} />
@@ -427,6 +552,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       >
         {ajuste && (
           <div className="flex flex-col gap-3">
+            <AvisoFuenteTiendas contexto="calculo" />
             <Field label="Tipo de ajuste">
               <Select
                 value={ajuste.tipo}

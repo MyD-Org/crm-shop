@@ -4,6 +4,7 @@
  * `banco:busqueda` y `banco:linea-base`. SOLO scripts; no abre conexiones por
  * su cuenta (el que lo usa envuelve cada llamada en `enLectura`).
  */
+import { planVigenteEnArbol } from "../plan";
 import { consultarJev, JEV_MODELO } from "@/lib/busqueda-inteligente/jev";
 import { pareceCodigo } from "@/lib/busqueda-inteligente/gate";
 import { normalizarConsulta } from "@/lib/busqueda-inteligente/normalizar";
@@ -57,11 +58,14 @@ function contextoBase(cfg: ConfigEjecutor): { ctx: ContextoV2; jevMeta?: Ejecuto
   const { vista, arbol, estructurados } = cfg;
   if (cfg.jev === "cache") {
     const soloVisibles = cfg.soloVisiblesDelPlan ?? vista.soloVisibles;
-    const hash = clavePlan(arbol, soloVisibles);
+    const hash = clavePlan(soloVisibles);
     // Lectura sin sumar uso (la tx es read only): el plan que vio el cliente, sin Jev ni costo.
     const planDe = async (q: string) => {
       const norm = normalizarConsulta(q);
-      return norm ? leerPlan(shopTenantId(), norm, hash, false) : null;
+      if (!norm) return null;
+      // Como `servidor.obtenerBase`: un plan que nombra una categoría que ya no existe no se usa.
+      const plan = await leerPlan(shopTenantId(), norm, hash, false);
+      return plan && planVigenteEnArbol(plan, new Set(arbol.map((n) => n.nombre))) ? plan : null;
     };
     return { ctx: { arbol, jev: null, estructurados, vista, planDe } };
   }

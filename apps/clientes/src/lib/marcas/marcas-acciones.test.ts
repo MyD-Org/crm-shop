@@ -172,7 +172,7 @@ describe("lecturas del editor", () => {
   it("valores de marca del catálogo, sin caché", async () => {
     m.valores.mockResolvedValue([{ valor: "ACME", count: 3 }]);
     expect(await valoresMarcaParaEditor()).toEqual({ ok: true, valores: [{ valor: "ACME", count: 3 }] });
-    expect(m.valores).toHaveBeenCalledWith(true);
+    expect(m.valores).toHaveBeenCalledWith("principal", true);
   });
 
   it("una página para editar, saneada", async () => {

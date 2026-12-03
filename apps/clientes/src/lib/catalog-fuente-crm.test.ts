@@ -3,7 +3,7 @@ import { ACTIVO_EN_TIENDA, dbGrabadora, esLecturaDelArbol, sinLecturaDelArbol } 
 
 /**
  * El catálogo (listado, ficha, facetas, menú) y la cotización leen TODO de las
- * vistas del CRM (`catalog_products_shop` y `catalog_categories_shop`), con el
+ * vistas del CRM (`catalog_products_shop_cuenta` y `catalog_categories_shop`), con el
  * stock menos la reserva de los pedidos vivos del Shop. Ya no hay elección de
  * fuente por fila ni lectura del espejo viejo del Shop.
  *
@@ -40,16 +40,16 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const FROM_VISTA = 'from "public"."catalog_products_shop"';
+const FROM_VISTA = 'from "public"."catalog_products_shop_cuenta"';
 const ACTIVO = ACTIVO_EN_TIENDA;
 const STOCK_DISPONIBLE =
-  '(case when "catalog_products_shop"."stock" is null then null else greatest(0, "catalog_products_shop"."stock" - coalesce("stock_reservado"."qty", 0)) end)';
+  '(case when (not "catalog_products_shop_cuenta"."en_cuenta") then 0 when "catalog_products_shop_cuenta"."stock" is null then null else greatest(0, "catalog_products_shop_cuenta"."stock" - coalesce("stock_reservado"."qty", 0)) end)';
 
 const JOIN_CATEGORIAS =
-  /left join "public"\."catalog_categories_shop" on \("catalog_categories_shop"\."alegra_id" = "catalog_products_shop"\."category_alegra_id" and "catalog_categories_shop"\."tenant_id" = \$(\d+)\)/;
+  /left join "public"\."catalog_categories_shop" on \("catalog_categories_shop"\."alegra_id" = "catalog_products_shop_cuenta"\."category_alegra_id" and "catalog_categories_shop"\."tenant_id" = \$(\d+)\)/;
 
 const JOIN_RESERVA =
-  /left join "shop"\."stock_reservado" on \("stock_reservado"\."alegra_item_id" = "catalog_products_shop"\."alegra_id" and "stock_reservado"\."tenant_id" = \$(\d+)\)/;
+  /left join "shop"\."stock_reservado" on \("stock_reservado"\."alegra_item_id" = "catalog_products_shop_cuenta"\."alegra_id" and "stock_reservado"\."tenant_id" = \$(\d+)\)/;
 
 /** Base = vista del CRM; categorías y reserva con el tenant en el join; nada del espejo viejo. */
 function exigeFuenteCrm(c: { sql: string; params: unknown[] }) {
@@ -67,7 +67,7 @@ function exigeFuenteCrm(c: { sql: string; params: unknown[] }) {
 
 describe("el catálogo lee del CRM, menos la reserva", () => {
   it("página del catálogo: conteo y filas", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { soloStock: true, precioMin: 10 }, orden: "precio-asc" });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true, precioMin: 10 }, orden: "precio-asc" });
     const [conteo, pagina] = grabadora.consultas;
     for (const c of [conteo, pagina]) {
       exigeFuenteCrm(c);
@@ -75,33 +75,34 @@ describe("el catálogo lee del CRM, menos la reserva", () => {
       // "solo con stock" mira el disponible (stock − reservado).
       expect(c.sql).toContain(STOCK_DISPONIBLE);
       // Precio (filtro, orden y "con precio") de los precios crudos de Alegra y el IVA de la vista.
-      expect(c.sql).toContain('jsonb_typeof("catalog_products_shop"."precios_alegra")');
-      expect(c.sql).toContain('coalesce("catalog_products_shop"."iva_porcentaje", 0)');
+      expect(c.sql).toContain('jsonb_typeof("catalog_products_shop_cuenta"."precios_alegra")');
+      expect(c.sql).toContain('coalesce("catalog_products_shop_cuenta"."iva_porcentaje", 0)');
     }
   });
 
   it("getCatalogo (home y autocompletado)", async () => {
-    await getCatalogo({ soloVisibles: false, limit: 10 });
+    await getCatalogo("principal", { soloVisibles: false, limit: 10 });
     exigeFuenteCrm(grabadora.consultas[0]);
     expect(grabadora.consultas[0].sql).toContain(ACTIVO);
   });
 
   it("ficha: getProducto y getProductosPorIds", async () => {
-    await getProducto("5", { soloVisibles: false });
+    await getProducto("principal", "5", { soloVisibles: false });
     exigeFuenteCrm(grabadora.consultas[0]);
-    expect(grabadora.consultas[0].sql).toContain(`where ("catalog_products_shop"."tenant_id" = $`);
+    expect(grabadora.consultas[0].sql).toContain(`where (("catalog_products_shop_cuenta"."tenant_id" = $`);
+    expect(grabadora.consultas[0].sql).toMatch(/"catalog_products_shop_cuenta"\."cuenta" = \$\d+\)/);
     expect(grabadora.consultas[0].sql).toContain(`and ${ACTIVO}`);
     expect(grabadora.consultas[0].sql).toContain(STOCK_DISPONIBLE);
 
     grabadora.consultas.length = 0;
-    await getProductosPorIds(["5"]);
+    await getProductosPorIds("principal", ["5"]);
     exigeFuenteCrm(grabadora.consultas[0]);
     // Sin `soloActivos` no filtra por estado (pedidos viejos siguen mostrando el nombre).
     expect(grabadora.consultas[0].sql).not.toContain(`and ${ACTIVO}`);
   });
 
   it("facetas con categorías de Alegra: agrupan por el nombre de la vista de categorías", async () => {
-    await getFacetas({}, false);
+    await getFacetas("principal", {}, false);
     const consultas = sinLecturaDelArbol(grabadora.consultas);
     expect(consultas).toHaveLength(4);
     for (const c of consultas) {
@@ -112,31 +113,32 @@ describe("el catálogo lee del CRM, menos la reserva", () => {
     // Marca: la de la vista; si viene vacía, el nombre de la categoría de Alegra.
     expect(
       consultas.some((c) =>
-        c.sql.includes('coalesce(nullif("catalog_products_shop"."brand", \'\'), "catalog_categories_shop"."name")'),
+        c.sql.includes('coalesce(nullif("catalog_products_shop_cuenta"."brand", \'\'), "catalog_categories_shop"."name")'),
       ),
     ).toBe(true);
   });
 
   it("facetas y menú con árbol propio", async () => {
     arbol = [["c1", null, "ILUMINACION", 1]];
-    await getFacetas({}, false);
-    await getCategorias(false);
+    await getFacetas("principal", {}, false);
+    await getCategorias("principal", false);
     for (const c of sinLecturaDelArbol(grabadora.consultas)) exigeFuenteCrm(c);
   });
 
   it("menú con categorías de Alegra: activas, del tenant, con productos activos del mismo tenant", async () => {
-    await getCategorias(false);
+    await getCategorias("principal", false);
     const [c] = sinLecturaDelArbol(grabadora.consultas);
     expect(c.sql).toMatch(
-      /from "public"\."catalog_categories_shop" inner join "public"\."catalog_products_shop" on \("catalog_products_shop"\."category_alegra_id" = "catalog_categories_shop"\."alegra_id" and "catalog_products_shop"\."tenant_id" = "catalog_categories_shop"\."tenant_id"\)/,
+      /from "public"\."catalog_categories_shop" inner join "public"\."catalog_products_shop_cuenta" on \("catalog_products_shop_cuenta"\."category_alegra_id" = "catalog_categories_shop"\."alegra_id" and "catalog_products_shop_cuenta"\."tenant_id" = "catalog_categories_shop"\."tenant_id"\)/,
     );
     const where = c.sql.match(
-      /where \("catalog_categories_shop"\."tenant_id" = \$(\d+) and "catalog_products_shop"\."tenant_id" = \$(\d+) and "catalog_categories_shop"\."activo" = \$(\d+) and \("catalog_products_shop"\."activo" and not exists \(select 1 from "public"\."catalog_overlay" where [^)]*\)\)\)/,
+      /where \("catalog_categories_shop"\."tenant_id" = \$(\d+) and \("catalog_products_shop_cuenta"\."tenant_id" = \$(\d+) and "catalog_products_shop_cuenta"\."cuenta" = \$(\d+)\) and "catalog_categories_shop"\."activo" = \$(\d+) and \("catalog_products_shop_cuenta"\."activo" and not exists \(select 1 from "public"\."catalog_overlay" where [^)]*\)\)\)/,
     );
     expect(where, c.sql).not.toBeNull();
     expect(c.params[Number(where![1]) - 1]).toBe("tenant-test");
     expect(c.params[Number(where![2]) - 1]).toBe("tenant-test");
-    expect(c.params[Number(where![3]) - 1]).toBe(true);
+    expect(c.params[Number(where![3]) - 1]).toBe("principal");
+    expect(c.params[Number(where![4]) - 1]).toBe(true);
     expect(c.sql).not.toContain('"shop"."catalog_categories"');
   });
 });

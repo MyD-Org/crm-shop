@@ -9,7 +9,7 @@ const getPaginaCatalogo = vi.fn();
 const entender = vi.fn();
 const contar = vi.fn<(...args: unknown[]) => Promise<number>>(async () => 50);
 const contador = vi.fn<(...args: unknown[]) => typeof contar>(() => contar);
-vi.mock("@/lib/catalog", () => ({ getPaginaCatalogo: (...a: unknown[]) => getPaginaCatalogo(...a) }));
+vi.mock("@/lib/catalog", () => ({ getPaginaCatalogo: (_cuenta: unknown, ...a: unknown[]) => getPaginaCatalogo(...a) }));
 vi.mock("../entender/entender", () => ({ entender: (...a: unknown[]) => entender(...a) }));
 vi.mock("../conteo", () => ({ contador: (...a: unknown[]) => contador(...a) }));
 

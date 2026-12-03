@@ -84,8 +84,8 @@ function ipDe(req: Request): string | null {
  * zona con la que se calcula la disponibilidad; con el flag prendido la respuesta suma
  * `disponibilidad` (envío y retiro por local, por producto).
  *
- * Totales del carrito leídos del catálogo del CRM (vista `catalog_products_shop` y, con lista
- * privada, `catalog_products_shop_privados`), sin llamadas a Alegra. El carrito y el
+ * Totales del carrito leídos del catálogo del CRM (vista `catalog_products_shop_cuenta` y, con lista
+ * privada, `catalog_products_shop_privados_cuenta`, de la cuenta del despliegue), sin llamadas a Alegra. El carrito y el
  * checkout muestran lo que devuelve esta ruta, no lo que tienen en memoria, y
  * `POST /api/pedidos` registra el mismo número. Ver src/lib/cotizacion.ts.
  *

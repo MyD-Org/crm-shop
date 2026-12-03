@@ -2,6 +2,8 @@ import { sql, type SQL } from "drizzle-orm"
 import { getDb } from "@/db"
 import { patronBusqueda } from "@/lib/clientes-tienda-repo"
 import { formatearNumeroPedido } from "@/lib/pagos-intentos-repo"
+import { leerTiendasFuente, origenPrincipal } from "@/lib/precios-fuente-tiendas"
+import { getTenantByIdFromDb } from "@/lib/tenants"
 
 // "Carritos abandonados" del admin: carritos del Shop (`shop.carts`, sólo compradores con sesión)
 // con ítems que no tienen actividad hace N horas, con el monto de referencia y la marca de si el
@@ -16,6 +18,12 @@ import { formatearNumeroPedido } from "@/lib/pagos-intentos-repo"
 //    activa (sin agotar su límite de unidades), con IVA y el redondeo de `precioFinal()` del Shop.
 //    No replica precios por medio de pago ni listas propias de la cuenta: la UI lo rotula así.
 //    Los ítems sin espejo o sin precio online se cuentan como `faltantes` (monto parcial).
+//  - Por tienda (precios-desde-listas-alegra, E6): el precio es el de la TIENDA del cliente. La
+//    tienda sale de `shop.clientes.sitio_origen` cruzado con `precios_fuente_cuenta.sitio_origen`
+//    (NULL en el cliente = sitio principal). Tienda en `calculo` ⇒ `precios_online` como siempre;
+//    en `alegra` ⇒ la sombra de esa cuenta (`catalog_precios_web_alegra`; fuera de la cuenta =
+//    faltante). Sin coincidencia la tienda queda "sin determinar": si todas las tiendas usan el
+//    cálculo el precio es el mismo en todas y se muestra; si no, el monto queda sin determinar.
 
 export const CARRITOS_DEFAULT_LIMIT = 25
 export const CARRITOS_MAX_LIMIT = 50
@@ -74,6 +82,10 @@ export interface CarritoAbandonadoDto {
   pedidoPendiente: { id: string; numero: number; numeroTexto: string } | null
   /** Los primeros 3 productos. */
   productos: CarritoProductoDto[]
+  /** Tienda del cliente (E6); null = sin determinar (su sitio no coincide con ninguna tienda). */
+  tienda: string | null
+  /** No se puede saber qué precios ve el cliente: `montoReferencial` no aplica (vale 0). */
+  precioSinDeterminar: boolean
 }
 
 interface FilaCarrito {
@@ -90,6 +102,8 @@ interface FilaCarrito {
   pedido_id: string | null
   pedido_numero: number | null
   productos: { nombre: string | null; brand: string | null; codigo: string | null; qty: number | string }[] | null
+  tienda_cuenta: string | null
+  determinada: boolean
 }
 
 const iso = (v: Date | string): string => (v instanceof Date ? v : new Date(v)).toISOString()
@@ -98,7 +112,7 @@ const n = (v: string | number | null | undefined): number => {
   return Number.isFinite(x) ? x : 0
 }
 
-function aDto(f: FilaCarrito): CarritoAbandonadoDto {
+function aDto(f: FilaCarrito, tiendas: ReadonlyMap<string, string>): CarritoAbandonadoDto {
   return {
     clerkUserId: f.clerk_user_id,
     nombre: f.nombre,
@@ -106,7 +120,8 @@ function aDto(f: FilaCarrito): CarritoAbandonadoDto {
     lineas: n(f.lineas),
     unidades: n(f.unidades),
     montoReferencial: n(f.monto),
-    faltantes: n(f.faltantes),
+    // Sin tienda determinada ningún ítem tiene precio: no son "faltantes", es el monto el que no aplica.
+    faltantes: f.determinada ? n(f.faltantes) : 0,
     conItemsDesde: f.con_items_desde ? iso(f.con_items_desde) : null,
     ultimaActividad: iso(f.updated_at),
     horasInactivo: Math.floor(n(f.horas_inactivo)),
@@ -123,6 +138,8 @@ function aDto(f: FilaCarrito): CarritoAbandonadoDto {
       codigo: p.codigo?.trim() || null,
       qty: n(p.qty),
     })),
+    tienda: f.tienda_cuenta ? (tiendas.get(f.tienda_cuenta) ?? null) : null,
+    precioSinDeterminar: !f.determinada,
   }
 }
 
@@ -182,7 +199,7 @@ const enLista = <T extends number>(v: number | undefined, validos: readonly T[],
 export async function listarCarritosAbandonados(
   tenantId: string,
   f: ListarCarritosFiltro = {},
-): Promise<{ items: CarritoAbandonadoDto[]; total: number; montoTotalReferencial: number }> {
+): Promise<{ items: CarritoAbandonadoDto[]; total: number; montoTotalReferencial: number; variasTiendas: boolean }> {
   const start = Math.max(0, Math.trunc(f.start ?? 0) || 0)
   const limit = Math.min(
     CARRITOS_MAX_LIMIT,
@@ -196,19 +213,46 @@ export async function listarCarritosAbandonados(
     ? sql`AND (cl.nombre ILIKE ${patronBusqueda(q)} OR cl.email_norm LIKE ${patronBusqueda(q.toLowerCase())})`
     : sql``
 
+  // Tienda de cada cliente (E6). Con todas en `calculo` el precio es el mismo en todas.
+  const tenant = await getTenantByIdFromDb(tenantId)
+  const tiendas = await leerTiendasFuente(tenantId, undefined, tenant)
+  const nombres = new Map(tiendas.map((t) => [t.cuentaId, t.tienda]))
+  const todasCalculo = tiendas.every((t) => t.modo === "calculo")
+  const principal = origenPrincipal(tenant)
+
   // Precio general de la web: ver `precioWebSql`.
   const base = sql`
-    WITH base AS (
+    WITH tiendas AS (
+      SELECT a.id AS cuenta_id, a.principal, coalesce(f.modo, 'calculo') AS modo,
+             CASE WHEN a.principal THEN coalesce(f.sitio_origen, ${principal}::text) ELSE f.sitio_origen END AS sitio
+      FROM public.alegra_cuentas a
+      LEFT JOIN public.precios_fuente_cuenta f ON f.tenant_id = a.tenant_id AND f.cuenta_id = a.id
+      WHERE a.tenant_id = ${tenantId} AND (a.principal OR (a.activa AND f.cuenta_id IS NOT NULL))
+    ),
+    base AS (
       SELECT c.clerk_user_id, cl.nombre, cl.email,
              jsonb_array_length(c.items)::int AS lineas,
              t.unidades, t.monto, t.faltantes,
              c.con_items_desde, c.updated_at,
              extract(epoch FROM (now() - c.updated_at)) / 3600 AS horas_inactivo,
              pp.id::text AS pedido_id, pp.numero AS pedido_numero,
-             pr.productos
+             pr.productos, tc.cuenta_id::text AS tienda_cuenta, tc.determinada
       FROM shop.carts c
       JOIN shop.clientes cl
         ON cl.tenant_id = c.tenant_id AND cl.clerk_user_id = c.clerk_user_id AND cl.eliminado_en IS NULL
+      -- Tienda del cliente: su sitio (NULL = el principal). Un sitio secundario gana a la principal.
+      CROSS JOIN LATERAL (
+        SELECT m.cuenta_id, coalesce(m.modo, 'calculo') AS modo,
+               (m.cuenta_id IS NOT NULL OR ${todasCalculo}::boolean) AS determinada
+        FROM (SELECT 1) uno
+        LEFT JOIN LATERAL (
+          SELECT t.cuenta_id, t.modo
+          FROM tiendas t
+          WHERE (cl.sitio_origen IS NULL AND t.principal) OR lower(cl.sitio_origen) = t.sitio
+          ORDER BY t.principal, t.cuenta_id
+          LIMIT 1
+        ) m ON true
+      ) tc
       CROSS JOIN LATERAL (
         SELECT coalesce(sum((it.value->>'qty')::numeric), 0) AS unidades,
                coalesce(sum(p.precio * (it.value->>'qty')::numeric), 0) AS monto,
@@ -216,7 +260,18 @@ export async function listarCarritosAbandonados(
         FROM jsonb_array_elements(c.items) AS it(value)
         LEFT JOIN LATERAL (
           SELECT ${precioWebSql} AS precio
-          FROM public.catalog_products cp
+          FROM (
+            -- Los precios de la tienda del cliente: el cálculo o la sombra de su cuenta (E6).
+            SELECT p.tenant_id, p.alegra_id, p.iva_porcentaje,
+                   CASE WHEN tc.modo = 'alegra'
+                        THEN CASE WHEN w.en_cuenta THEN w.precios_online ELSE '[]'::jsonb END
+                        ELSE p.precios_online END AS precios_online,
+                   CASE WHEN tc.modo = 'alegra' THEN w.campanias_online ELSE p.campanias_online END AS campanias_online
+            FROM public.catalog_products p
+            LEFT JOIN public.catalog_precios_web_alegra w
+              ON tc.modo = 'alegra' AND w.tenant_id = p.tenant_id AND w.cuenta_id = tc.cuenta_id AND w.alegra_id = p.alegra_id
+            WHERE p.tenant_id = c.tenant_id AND p.alegra_id = it.value->>'id' AND tc.determinada
+          ) cp
           LEFT JOIN LATERAL (
             SELECT e.value->>'idPriceList' AS id_lista, (e.value->>'price')::numeric AS precio
             FROM jsonb_array_elements(
@@ -225,7 +280,6 @@ export async function listarCarritosAbandonados(
             ORDER BY coalesce((e.value->>'main') = 'true', false) DESC, e.pos
             LIMIT 1
           ) gral ON true
-          WHERE cp.tenant_id = c.tenant_id AND cp.alegra_id = it.value->>'id'
           LIMIT 1
         ) p ON true
       ) t
@@ -286,15 +340,16 @@ export async function listarCarritosAbandonados(
     `)
     const totales = await tx.execute(sql`
       ${base}
-      SELECT count(*)::int AS total, coalesce(sum(monto), 0) AS monto FROM base ${where}
+      SELECT count(*)::int AS total, coalesce(sum(monto) FILTER (WHERE determinada), 0) AS monto FROM base ${where}
     `)
     return [pagina, totales] as const
   })
 
   const resumen = (conteo as unknown as { total: number; monto: string | number }[])[0]
   return {
-    items: (filas as unknown as FilaCarrito[]).map(aDto),
+    items: (filas as unknown as FilaCarrito[]).map((f) => aDto(f, nombres)),
     total: n(resumen?.total),
     montoTotalReferencial: n(resumen?.monto),
+    variasTiendas: tiendas.length > 1,
   }
 }

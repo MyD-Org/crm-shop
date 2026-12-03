@@ -97,4 +97,47 @@ describe("guardas de caché", () => {
       expect(src, ruta).not.toMatch(/from "@\/flags"|-flag"|flags-publicos|next\/headers|identidadActual|esAdmin/);
     }
   });
+
+  it("toda función cacheada del catálogo recibe la cuenta de precios como primer argumento (clave)", () => {
+    // Precios por cuenta (change `precios-desde-listas-alegra`, D3): la cuenta sale del entorno y se
+    // resuelve AFUERA de la caché; entra como argumento para que la clave cambie con ella. Leerla
+    // adentro haría que dos despliegues con cuentas distintas compartan la misma entrada.
+    const src = CODIGO.find((a) => a.ruta === "lib/catalogo-publico.ts")!.src;
+    const funciones = [...src.matchAll(/(?:async\s+)?function\s+(\w+)\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*([\w$]+)\s*:\s*(\w+)/g)];
+    const directivas = [...src.matchAll(new RegExp(DIRECTIVA.source, "gm"))];
+    expect(directivas.length).toBeGreaterThan(10);
+    // Sólo lee el árbol de categorías del Shop (sin productos ni precios).
+    const SIN_PRODUCTOS = new Set(["rutaCategoriaCacheada"]);
+    for (const d of directivas) {
+      const f = funciones.filter((m) => m.index! < d.index!).at(-1);
+      expect(f, `directiva sin función en el índice ${d.index}`).toBeDefined();
+      const [, nombre, param, tipo] = f!;
+      if (SIN_PRODUCTOS.has(nombre)) continue;
+      expect(`${nombre}(${param}: ${tipo}`, nombre).toBe(`${nombre}(cuenta: string`);
+    }
+  });
+
+  it("la cuenta de precios no se lee adentro de la caché ni en la capa de consultas", () => {
+    // `catalog.ts` recibe la cuenta: nunca la lee del entorno. En `catalogo-publico.ts` se lee sólo
+    // en las funciones públicas (afuera de cada scope cacheado).
+    expect(CODIGO.find((a) => a.ruta === "lib/catalog.ts")!.src).not.toMatch(/shopCuentaPrecios|shopCuentaAlegra|SHOP_CUENTA_ALEGRA/);
+    const src = CODIGO.find((a) => a.ruta === "lib/catalogo-publico.ts")!.src;
+    for (const d of src.matchAll(new RegExp(DIRECTIVA.source, "gm"))) {
+      // El cuerpo del scope cacheado: desde la directiva hasta la próxima función de nivel superior.
+      const resto = src.slice(d.index!);
+      const fin = resto.search(/\n(?:export\s+)?(?:async\s+)?function\s/);
+      const cuerpo = fin === -1 ? resto : resto.slice(0, fin);
+      expect(cuerpo).not.toMatch(/shopCuentaPrecios|shopCuentaAlegra|process\.env/);
+    }
+  });
+
+  it("toda lectura del catálogo pasa la cuenta al filtro de tenant (`enTenantCatalogo(cuenta)`)", () => {
+    const sinCuenta = CODIGO.filter((a) => /enTenantCatalogo\(\s*\)/.test(a.src)).map((a) => a.ruta);
+    expect(sinCuenta).toEqual([]);
+    // Las vistas viejas (una fila por producto, sin cuenta) no se leen más.
+    const viejas = CODIGO.filter((a) =>
+      /["']catalog_products_shop(?:_privados)?["']|public\.catalog_products_shop(?:_privados)?\s/.test(a.src),
+    ).map((a) => a.ruta);
+    expect(viejas).toEqual([]);
+  });
 });

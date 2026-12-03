@@ -26,6 +26,7 @@ import { SUPERFICIES_BANCO, type SuperficieBanco } from "./corrida";
 import { estadoDeBusqueda } from "./destino-banco";
 import { obtenerPlan, type ContextoV2 } from "./v2";
 import { VISTA_ACTUAL, type VistaBanco } from "./vista";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export interface ContextoMotor extends ContextoV2 {
   superficie: SuperficieBanco;
@@ -33,7 +34,7 @@ export interface ContextoMotor extends ContextoV2 {
 
 export const depsDelBanco = (vista: VistaBanco): DepsMotor => ({
   pagina: ({ filtros, orden, pagina, porPagina, sinConteo }) =>
-    getPaginaCatalogo({ soloVisibles: vista.soloVisibles, filtros, orden, pagina, porPagina, sinConteo }),
+    getPaginaCatalogo(shopCuentaPrecios(), { soloVisibles: vista.soloVisibles, filtros, orden, pagina, porPagina, sinConteo }),
 });
 
 /** Cómo se informa lo entendido del plan (para las métricas de categoría/atributos). */
@@ -58,7 +59,7 @@ export async function ejecutarMotor(q: string, ctx: ContextoMotor): Promise<Resu
     const { plan, sinPlanCacheado, medidas } = await obtenerPlan(q, ctx, vista);
     // La decisión de `/buscar` cuenta la clásica con el mismo armado de texto que el motor.
     const estado = await estadoDeBusqueda(q, vista, plan, (base) =>
-      contarCatalogo({
+      contarCatalogo(shopCuentaPrecios(), {
         soloVisibles: vista.soloVisibles,
         filtros: { ...filtrosDeEstado(base), texto: { q: base.query ?? "" } },
       }),

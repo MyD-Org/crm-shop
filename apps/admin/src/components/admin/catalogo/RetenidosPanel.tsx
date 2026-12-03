@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Alert, Button, Dialog, EmptyState, Table, type TableColumn } from "@myd-org/ui"
 import type { RetenidoDto } from "@/lib/precios-online-costos"
+import { useResumenFuente } from "./AvisoFuenteTiendas"
 import { TEXTOS, fmtPrecio } from "./precios-online-textos"
 import { api, ErrorApi } from "./tipos"
 
@@ -25,6 +26,8 @@ export function RetenidosPanel({ onCambio }: Props) {
   const [aviso, setAviso] = useState("")
   const [confirmar, setConfirmar] = useState<Accion | null>(null)
   const [trabajando, setTrabajando] = useState(false)
+  // E6: con todas las tiendas en Alegra aprobar un costo no cambia ningún precio mostrado.
+  const bloqueado = useResumenFuente()?.calculoBloqueado === true
 
   const cargar = useCallback(async () => {
     try {
@@ -107,7 +110,7 @@ export function RetenidosPanel({ onCambio }: Props) {
               {TEXTOS.retenidos.seleccion(seleccion.length)} · {total}
             </span>
             <span className="flex-1" />
-            <Button size="sm" disabled={seleccion.length === 0 || trabajando} onClick={() => accionar("aprobar")}>
+            <Button size="sm" disabled={seleccion.length === 0 || trabajando || bloqueado} onClick={() => accionar("aprobar")}>
               {TEXTOS.retenidos.aprobar}
             </Button>
             <Button size="sm" variant="outline" disabled={seleccion.length === 0 || trabajando} onClick={() => accionar("rechazar")}>

@@ -20,7 +20,7 @@ describe("ivaDeItem", () => {
 
 /**
  * Los precios que el CRM le pasa al Shop (`precios_alegra` de la vista
- * `catalog_products_shop`) son el `price` crudo de Alegra: ids numéricos y
+ * `catalog_products_shop_cuenta`) son el `price` crudo de Alegra: ids numéricos y
  * `main` tal cual. `mapPrecios` los deja con la forma que usa el Shop, y
  * aplicarlo sobre precios que ya tienen esa forma no los cambia.
  */

@@ -36,7 +36,7 @@ const plan: CriterioPlan = {
 };
 
 async function leer(filtros: FiltrosCatalogo) {
-  await getPaginaCatalogo({ soloVisibles: false, filtros, orden: "relevancia" });
+  await getPaginaCatalogo("principal", { soloVisibles: false, filtros, orden: "relevancia" });
   const [conteo, filas] = sinLecturaDelArbol(grabadora.consultas);
   return { conteo, filas };
 }

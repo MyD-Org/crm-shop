@@ -364,7 +364,7 @@ describe("guardarSeccion / restablecerSeccion / firmarSubidaImagenHome", () => {
 
       const r = await resolverProductosHome(["A-1", " ", "NO-EXISTE"]);
 
-      expect(porSkusMock).toHaveBeenCalledWith(["A-1", "NO-EXISTE"], { soloVisibles: false });
+      expect(porSkusMock).toHaveBeenCalledWith("principal", ["A-1", "NO-EXISTE"], { soloVisibles: false });
       expect(r).toEqual({ ok: true, productos: [{ sku: "A-1", nombre: "Lámpara colgante", foto: "/a.webp" }] });
     });
 

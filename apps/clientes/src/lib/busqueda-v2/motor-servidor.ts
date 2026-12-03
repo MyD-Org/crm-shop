@@ -20,6 +20,7 @@ import type { MedioCuotas } from "../cuotas-sin-interes";
 import type { MedioPrecio } from "../medios-precio";
 import { buscar, type DepsMotor, type FiltrosSinTexto, type PedidoBuscar, type ResultadoBuscar, type Superficie } from "./motor";
 import { planParaPagina } from "./servidor";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export interface ContextoShop {
   superficie: Superficie;
@@ -60,7 +61,7 @@ function depsDe(c: ContextoShop): DepsMotor {
       superficie === "catalogo"
         ? // La página del catálogo siempre cuenta y pagina de a PRODUCTOS_POR_PAGINA (su caché lo asume).
           paginaCatalogoPublica({ filtros, orden, pagina, soloVisibles, ...agrupado, disp, destacado, cuotas, campanias })
-        : getPaginaCatalogo({ soloVisibles, ...agrupado, filtros, orden, pagina, porPagina, disp, sinConteo, ...conCampanias }),
+        : getPaginaCatalogo(shopCuentaPrecios(), { soloVisibles, ...agrupado, filtros, orden, pagina, porPagina, disp, sinConteo, ...conCampanias }),
     facetas: (f) => {
       // El rango de precio del slider con el precio vigente (campañas activas), como la página.
       const filtros = campanias?.length ? { ...f, precioCampanias: campanias.map((x) => x.id) } : f;
@@ -98,5 +99,5 @@ export function contarConsulta(a: {
   agrupar?: boolean;
   disp?: ContextoDisponibilidad;
 }): Promise<number> {
-  return contarCatalogo({ soloVisibles: a.soloVisibles, ...(a.agrupar ? { agrupar: true } : {}), disp: a.disp, filtros: { ...a.filtros, texto: { q: a.consulta } } });
+  return contarCatalogo(shopCuentaPrecios(), { soloVisibles: a.soloVisibles, ...(a.agrupar ? { agrupar: true } : {}), disp: a.disp, filtros: { ...a.filtros, texto: { q: a.consulta } } });
 }

@@ -6,6 +6,7 @@ import { getProductosPorIds } from "@/lib/catalog";
 import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
 import { permitirAsync } from "@/lib/rate-limit";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Altas masivas por minuto y por usuario (aparte de los 60/min de los toggles). */
 const LIMITE_LOTE_POR_MIN = 5;
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
   ];
   if (ids.length === 0) return SIN_PRODUCTOS();
 
-  const productos = await getProductosPorIds(ids, {
+  const productos = await getProductosPorIds(shopCuentaPrecios(), ids, {
     soloActivos: true,
     soloVisibles: await catalogoSoloVisibles(),
     // Flag `variantes-selector`: la visibilidad es la del ancla del grupo (la variante marcada se valida igual).

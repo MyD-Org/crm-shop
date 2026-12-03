@@ -101,6 +101,8 @@ export const TEXTOS_PANEL = {
   error: "No se pudieron cargar las opciones.",
   reintentar: "Reintentar",
   sinPrecio: "Precio no disponible. Consulte por WhatsApp o por teléfono.",
+  /** Opción fuera de la cuenta de precios de esta tienda (E5): agotada y sin precio. Registro neutro. */
+  fueraDeCuenta: "Sin stock",
   precioDeSuCuenta: "Precio de su cuenta",
   sinImpuestos: "precio sin impuestos nacionales",
   ayuda: "Elija una opción para agregarla a su carrito.",

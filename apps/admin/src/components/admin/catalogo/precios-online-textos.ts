@@ -254,7 +254,12 @@ export const TEXTOS = {
     trayendo: "Leyendo Alegra…",
     trayendoPrincipal: (leidos: string, estimado: string | null) =>
       estimado ? `Leyendo Alegra… cuenta principal, ${leidos} de unos ${estimado}` : `Leyendo Alegra… cuenta principal, ${leidos} productos leídos`,
-    trayendoCuenta: (cuenta: string) => `Leyendo Alegra… cuenta ${cuenta}`,
+    trayendoCuenta: (cuenta: string, leidos: string | null, estimado: string | null) =>
+      leidos === null
+        ? `Leyendo Alegra… cuenta ${cuenta}`
+        : estimado
+          ? `Leyendo Alegra… cuenta ${cuenta}, ${leidos} de unos ${estimado}`
+          : `Leyendo Alegra… cuenta ${cuenta}, ${leidos} productos leídos`,
     traerListo: "Lectura terminada. Los precios de Alegra quedaron actualizados.",
     traerParcial: "Lectura terminada, pero incompleta en alguna cuenta: no se dieron de baja productos.",
     traerSigue: "La lectura de Alegra sigue en curso. Vuelva a pulsar el botón para continuar.",

@@ -1,0 +1,379 @@
+"use client"
+
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { Download, RefreshCw } from "lucide-react"
+import { Alert, Badge, Button, Dialog, Progress } from "@myd-org/ui"
+import type { Informe } from "@/lib/precios-fuente-informe"
+import type { EstadoCuentaFuente, Requisitos } from "@/lib/precios-fuente-modo"
+import { TEXTOS, fmtPct, fmtPrecio } from "./precios-online-textos"
+import { api, ErrorApi, fmtFechaHora } from "./tipos"
+
+// Panel "Fuente de precios por tienda" de Listas de precios (change `precios-desde-listas-alegra`,
+// E3): por cuenta, el modo (cálculo del CRM o listas de Alegra), la última lectura completa de
+// Alegra y la alerta de configuración; el informe de comparación (ver, descargar, aprobar); el
+// cambio de modo con confirmación; y el botón "Traer precios de Alegra ahora", que retoma la
+// lectura por tramos hasta que termina. Textos en usted (precios-online-textos.ts).
+
+const T = TEXTOS.fuentePanel
+const MAX_TRAMOS = 15
+const FILAS_MAX = 50
+
+interface Progreso {
+  cuenta: string
+  leidos: number
+  estimado: number | null
+}
+
+type RespuestaTraer =
+  | { ok: true; continuar: true; progreso: Progreso | null }
+  | { ok: true; continuar: false; parcial: boolean; cuentas: { id: string; ultimaLecturaCompleta: string | null }[] }
+
+const num = (n: number) => n.toLocaleString("es-AR")
+
+function textoProgreso(p: Progreso | null): string {
+  if (!p) return T.trayendo
+  if (p.cuenta === "principal") return T.trayendoPrincipal(num(p.leidos), p.estimado ? num(p.estimado) : null)
+  return T.trayendoCuenta(p.cuenta)
+}
+
+function Seccion({ titulo, total, children }: { titulo: string; total: number; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h4 className="text-sm font-medium">
+        {titulo} <span style={{ color: "var(--ink-soft)" }}>({num(total)})</span>
+      </h4>
+      {total === 0 ? (
+        <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{T.sinHallazgos}</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">{children}</div>
+          {total > FILAS_MAX && <p className="text-xs" style={{ color: "var(--ink-soft)" }}>{T.mostrandoPrimeros(FILAS_MAX, total)}</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Tabla({ cols, filas }: { cols: string[]; filas: ReactNode[][] }) {
+  return (
+    <table className="w-full text-xs">
+      <thead>
+        <tr style={{ color: "var(--ink-soft)" }}>
+          {cols.map((c) => (
+            <th key={c} className="py-1 pr-3 text-left font-normal">{c}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {filas.slice(0, FILAS_MAX).map((f, i) => (
+          <tr key={i} className="border-t" style={{ borderColor: "var(--line)" }}>
+            {f.map((v, j) => (
+              <td key={j} className="py-1 pr-3 align-top">{v}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+const producto = (p: { codigo: string | null; nombre: string }) => (p.codigo ? `${p.codigo} · ${p.nombre}` : p.nombre)
+
+export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
+  const [cuentas, setCuentas] = useState<EstadoCuentaFuente[] | null>(null)
+  const [error, setError] = useState("")
+  const [aviso, setAviso] = useState("")
+  // Traer precios
+  const [trayendo, setTrayendo] = useState(false)
+  const [progreso, setProgreso] = useState<Progreso | null>(null)
+  // Informe
+  const [informeDe, setInformeDe] = useState<EstadoCuentaFuente | null>(null)
+  const [informe, setInforme] = useState<{ informe: Informe; aprobacion: { vigente: boolean; huella: string | null } } | null>(null)
+  const [errorInforme, setErrorInforme] = useState("")
+  const [aprobando, setAprobando] = useState(false)
+  // Modo
+  const [modoDe, setModoDe] = useState<{ cuenta: EstadoCuentaFuente; destino: "calculo" | "alegra" } | null>(null)
+  const [requisitos, setRequisitos] = useState<Requisitos | null>(null)
+  const [errorModo, setErrorModo] = useState("")
+  const [cambiando, setCambiando] = useState(false)
+
+  const cargar = useCallback(async () => {
+    try {
+      const r = await api<{ cuentas: EstadoCuentaFuente[] }>("/api/admin/precios-fuente/modo")
+      setCuentas(r.cuentas)
+      setError("")
+    } catch (err) {
+      setError(err instanceof ErrorApi ? err.message : T.errorCarga)
+    }
+  }, [])
+
+  useEffect(() => {
+    void (async () => {
+      await cargar()
+    })()
+  }, [cargar])
+
+  const tienda = (c: EstadoCuentaFuente) => (c.principal ? `${c.nombre} (${T.cuentaPrincipal})` : c.nombre)
+
+  async function traer() {
+    setTrayendo(true)
+    setError("")
+    setAviso("")
+    setProgreso(null)
+    try {
+      for (let tramo = 1; tramo <= MAX_TRAMOS; tramo++) {
+        let r: RespuestaTraer
+        try {
+          r = await api<RespuestaTraer>("/api/admin/precios-fuente/traer", { method: "POST" })
+        } catch (err) {
+          // El 409 de "lectura en curso" y los errores del servidor ya vienen en usted.
+          setError(err instanceof ErrorApi ? err.message : T.traerError)
+          return
+        }
+        if (!r.continuar) {
+          setAviso(r.parcial ? T.traerParcial : T.traerListo)
+          await cargar()
+          onCambio?.()
+          return
+        }
+        setProgreso(r.progreso)
+      }
+      setError(T.traerSigue)
+    } finally {
+      setTrayendo(false)
+      setProgreso(null)
+    }
+  }
+
+  async function abrirInforme(c: EstadoCuentaFuente) {
+    setInformeDe(c)
+    setInforme(null)
+    setErrorInforme("")
+    try {
+      setInforme(await api(`/api/admin/precios-fuente/informe?cuentaId=${encodeURIComponent(c.id)}`))
+    } catch (err) {
+      setErrorInforme(err instanceof ErrorApi ? err.message : T.errorCarga)
+    }
+  }
+
+  async function aprobar() {
+    if (!informeDe || !informe) return
+    setAprobando(true)
+    setErrorInforme("")
+    try {
+      await api("/api/admin/precios-fuente/informe/aprobar", {
+        method: "POST",
+        body: JSON.stringify({ cuentaId: informeDe.id, huella: informe.informe.huella }),
+      })
+      setInforme({ ...informe, aprobacion: { vigente: true, huella: informe.informe.huella } })
+      setAviso(T.aprobado)
+      await cargar()
+    } catch (err) {
+      setErrorInforme(err instanceof ErrorApi ? err.message : T.errorCarga)
+    } finally {
+      setAprobando(false)
+    }
+  }
+
+  async function abrirModo(c: EstadoCuentaFuente, destino: "calculo" | "alegra") {
+    setModoDe({ cuenta: c, destino })
+    setRequisitos(null)
+    setErrorModo("")
+    try {
+      setRequisitos(await api<Requisitos>(`/api/admin/precios-fuente/modo?cuentaId=${encodeURIComponent(c.id)}`))
+    } catch (err) {
+      setErrorModo(err instanceof ErrorApi ? err.message : T.errorModo)
+    }
+  }
+
+  async function confirmarModo() {
+    if (!modoDe) return
+    setCambiando(true)
+    setErrorModo("")
+    try {
+      const r = await api<{ cambio: boolean; avisado: boolean }>("/api/admin/precios-fuente/modo", {
+        method: "POST",
+        body: JSON.stringify({ cuentaId: modoDe.cuenta.id, modo: modoDe.destino, confirmar: true }),
+      })
+      setAviso(r.cambio && !r.avisado ? T.sinAviso : T.modoCambiado(tienda(modoDe.cuenta), modoDe.destino === "alegra"))
+      setModoDe(null)
+      await cargar()
+      onCambio?.()
+    } catch (err) {
+      setErrorModo(err instanceof ErrorApi ? err.message : T.errorModo)
+    } finally {
+      setCambiando(false)
+    }
+  }
+
+  if (cuentas === null && !error) return null
+  if (cuentas !== null && cuentas.length === 0) return null
+
+  const i = informe?.informe
+  const puedeActivar = modoDe?.destino === "calculo" || (requisitos !== null && requisitos.faltantes.length === 0)
+
+  return (
+    <section className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }} aria-label={T.titulo}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{T.titulo}</h3>
+        <Button variant="secondary" size="sm" loading={trayendo} onClick={() => void traer()}>
+          <RefreshCw size={13} /> {T.traer}
+        </Button>
+      </div>
+      <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{T.ayuda}</p>
+      <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{T.recordatorioMasivo}</p>
+      {trayendo && (
+        <div className="flex flex-col gap-1" role="status">
+          <span className="text-xs" style={{ color: "var(--ink-soft)" }}>{textoProgreso(progreso)}</span>
+          {progreso?.estimado ? <Progress value={Math.min(100, Math.round((progreso.leidos / progreso.estimado) * 100))} /> : null}
+        </div>
+      )}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {aviso && <Alert tone="success">{aviso}</Alert>}
+
+      <ul className="flex flex-col gap-3">
+        {(cuentas ?? []).map((c) => (
+          <li key={c.id} className="flex flex-col gap-2 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">{tienda(c)}</span>
+              <Badge tone={c.modo === "alegra" ? "info" : "neutral"}>{c.modo === "alegra" ? T.modoAlegra : T.modoCalculo}</Badge>
+            </div>
+            <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+              {c.ultimaLecturaCompleta ? T.ultimaLectura(fmtFechaHora(c.ultimaLecturaCompleta)) : T.sinLectura}
+              {" · "}
+              {c.informeAprobadoAt ? T.informeAprobado(fmtFechaHora(c.informeAprobadoAt), c.informeAprobadoPor ?? "") : T.sinInformeAprobado}
+            </p>
+            {c.alerta && <Alert tone="warning">{c.alerta}</Alert>}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void abrirInforme(c)}>{T.verInforme}</Button>
+              {c.modo === "calculo" ? (
+                <Button size="sm" variant="outline" onClick={() => void abrirModo(c, "alegra")}>{T.pasarAlegra}</Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => void abrirModo(c, "calculo")}>{T.volverCalculo}</Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <Dialog
+        open={informeDe !== null}
+        onOpenChange={(v) => !v && setInformeDe(null)}
+        title={informeDe ? T.informeTitulo(tienda(informeDe)) : ""}
+        description={T.informeAyuda}
+        size="lg"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setInformeDe(null)}>{T.cerrar}</Button>
+            {informeDe && i && (
+              <a
+                className="inline-flex items-center gap-1 text-sm underline"
+                href={`/api/admin/precios-fuente/informe?cuentaId=${encodeURIComponent(informeDe.id)}&formato=csv`}
+                download
+              >
+                <Download size={13} /> {T.descargarCsv}
+              </a>
+            )}
+            {i && !informe?.aprobacion.vigente && (
+              <Button loading={aprobando} onClick={() => void aprobar()}>{T.aprobar}</Button>
+            )}
+          </div>
+        }
+      >
+        {errorInforme && <Alert tone="danger">{errorInforme}</Alert>}
+        {!i && !errorInforme && <p className="text-sm" role="status">{T.generando}</p>}
+        {i && informe && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm">{T.resumen(i.resumen)}</p>
+            <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+              {i.corrida?.terminadaAt ? T.corrida(fmtFechaHora(i.corrida.terminadaAt)) : T.sinCorrida}
+            </p>
+            {i.sinCalcular > 0 && <Alert tone="warning">{T.sinCalcular(i.sinCalcular)}</Alert>}
+            {informe.aprobacion.vigente ? (
+              <Alert tone="success">{T.aprobadoVigente}</Alert>
+            ) : informe.aprobacion.huella ? (
+              <Alert tone="warning">{T.aprobadoVencido}</Alert>
+            ) : null}
+
+            <Seccion titulo={T.secciones.vinculosFaltantes} total={i.vinculosFaltantes.length}>
+              <Tabla cols={[T.col.lista]} filas={i.vinculosFaltantes.map((v) => [v.nombre])} />
+            </Seccion>
+            <Seccion titulo={T.secciones.diferencias} total={i.diferencias.length}>
+              <Tabla
+                cols={[T.col.producto, T.col.lista, T.col.mostrado, T.col.alegra, T.col.diferencia]}
+                filas={i.diferencias.map((d) => [
+                  producto(d),
+                  d.lista,
+                  d.mostrado === null ? T.sinPrecio : fmtPrecio(d.mostrado),
+                  d.alegra === null ? T.sinPrecio : fmtPrecio(d.alegra),
+                  d.salto ? <Badge tone="danger">{d.salto}</Badge> : fmtPct(d.diferenciaPct),
+                ])}
+              />
+            </Seccion>
+            <Seccion titulo={T.secciones.sinReferencia} total={i.sinReferencia.length}>
+              <Tabla cols={[T.col.producto, T.col.mostrado]} filas={i.sinReferencia.map((p) => [producto(p), fmtPrecio(p.precioMostrado)])} />
+            </Seccion>
+            <Seccion titulo={T.secciones.fueraDeCuenta} total={i.fueraDeCuenta.length}>
+              <Tabla
+                cols={[T.col.producto, T.col.stock, T.col.ventas]}
+                filas={i.fueraDeCuenta.map((p) => [producto(p), p.stock === null ? "—" : num(p.stock), num(p.ventas90)])}
+              />
+            </Seccion>
+            <Seccion titulo={T.secciones.campanias} total={i.campanias.length}>
+              <Tabla
+                cols={[T.col.producto, T.col.campania, T.col.alegra]}
+                filas={i.campanias.map((c) => [producto(c), `${c.campania} (${c.pct} %)`, `${fmtPrecio(c.precioAlegra)} → ${fmtPrecio(c.precioCampania)}`])}
+              />
+            </Seccion>
+            <Seccion titulo={T.secciones.paresAmbiguos} total={i.paresAmbiguos.length}>
+              <Tabla cols={[T.col.producto, T.col.items]} filas={i.paresAmbiguos.map((p) => [producto(p), p.items.join(", ")])} />
+            </Seccion>
+            <Seccion titulo={T.secciones.ivaDistinto} total={i.ivaDistinto.length}>
+              <Tabla
+                cols={[T.col.producto, T.col.iva]}
+                filas={i.ivaDistinto.map((p) => [producto(p), `${p.ivaPrincipal ?? "—"} % / ${p.ivaCuenta ?? "—"} %`])}
+              />
+            </Seccion>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={modoDe !== null}
+        onOpenChange={(v) => !v && !cambiando && setModoDe(null)}
+        title={modoDe ? (modoDe.destino === "alegra" ? T.confirmarAlegraTitulo(tienda(modoDe.cuenta)) : T.confirmarCalculoTitulo(tienda(modoDe.cuenta))) : ""}
+        description={modoDe?.destino === "alegra" ? T.confirmarAlegraAyuda : T.confirmarCalculoAyuda}
+        dismissible={false}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={cambiando} onClick={() => setModoDe(null)}>{T.cancelar}</Button>
+            <Button loading={cambiando} disabled={!puedeActivar || requisitos === null} onClick={() => void confirmarModo()}>
+              {T.confirmar}
+            </Button>
+          </div>
+        }
+      >
+        {errorModo && <Alert tone="danger">{errorModo}</Alert>}
+        {!requisitos && !errorModo && <p className="text-sm" role="status">{T.revisando}</p>}
+        {requisitos && modoDe && (
+          <div className="flex flex-col gap-2 text-sm">
+            {modoDe.destino === "alegra" &&
+              (requisitos.faltantes.length > 0 ? (
+                <Alert tone="warning">
+                  <p>{T.faltan}</p>
+                  <ul className="list-disc pl-5">
+                    {requisitos.faltantes.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                </Alert>
+              ) : (
+                <Alert tone="success">{T.listoParaActivar}</Alert>
+              ))}
+            {modoDe.destino === "calculo" && <p>{T.retenidos(requisitos.retenidos)}</p>}
+          </div>
+        )}
+      </Dialog>
+    </section>
+  )
+}

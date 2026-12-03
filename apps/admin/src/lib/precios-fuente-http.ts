@@ -1,9 +1,12 @@
+import { HUELLA_RE } from "./precios-fuente-informe-calc"
 import type { EntradaVinculo } from "./precios-fuente-repo"
 
 // Validación del body de /api/admin/precios-fuente/vinculos (pura, sin base). Textos en usted.
 
 export const MSG_BODY_VINCULO = "Los datos enviados no son válidos. Recargue la página e inténtelo nuevamente."
 export const MSG_ELIJA_LISTA_ALEGRA = "Seleccione una lista de Alegra."
+export const MSG_GENERE_INFORME = "Genere el informe de comparación antes de aprobarlo."
+export const MSG_ELIJA_CUENTA = "Seleccione una cuenta de Alegra."
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -28,4 +31,27 @@ export function leerEntradaSitio(body: Record<string, unknown>): Lectura<{ cuent
     return { ok: false, error: MSG_BODY_VINCULO, campo: "sitioOrigen" }
   }
   return { ok: true, valor: { cuentaId, sitioOrigen: typeof sitioOrigen === "string" ? sitioOrigen : null } }
+}
+
+/** `?cuentaId=` de una URL (uuid) o null. */
+export function cuentaDeUrl(url: string): string | null {
+  const v = new URL(url).searchParams.get("cuentaId")
+  return v && UUID.test(v) ? v : null
+}
+
+/** `{ cuentaId, modo: 'calculo' | 'alegra', confirmar: true }`. */
+export function leerEntradaModo(body: Record<string, unknown>): Lectura<{ cuentaId: string; modo: "calculo" | "alegra"; confirmar: boolean }> {
+  const { cuentaId, modo, confirmar } = body
+  if (typeof cuentaId !== "string" || !UUID.test(cuentaId)) return { ok: false, error: MSG_BODY_VINCULO, campo: "cuentaId" }
+  if (modo !== "calculo" && modo !== "alegra") return { ok: false, error: MSG_BODY_VINCULO, campo: "modo" }
+  if (confirmar !== undefined && typeof confirmar !== "boolean") return { ok: false, error: MSG_BODY_VINCULO, campo: "confirmar" }
+  return { ok: true, valor: { cuentaId, modo, confirmar: confirmar === true } }
+}
+
+/** `{ cuentaId, huella }` de la aprobación del informe. */
+export function leerEntradaAprobar(body: Record<string, unknown>): Lectura<{ cuentaId: string; huella: string }> {
+  const { cuentaId, huella } = body
+  if (typeof cuentaId !== "string" || !UUID.test(cuentaId)) return { ok: false, error: MSG_BODY_VINCULO, campo: "cuentaId" }
+  if (typeof huella !== "string" || !HUELLA_RE.test(huella)) return { ok: false, error: MSG_GENERE_INFORME, campo: "huella" }
+  return { ok: true, valor: { cuentaId, huella } }
 }

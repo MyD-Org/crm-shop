@@ -834,6 +834,31 @@ export const catalogOverlay = pgTable(
   ],
 )
 
+// Historial de `catalog_overlay`: una fila por campo cambiado. Lo escribe SÓLO el trigger
+// `catalog_overlay_historial_trg` (migración 0113, que documenta cada columna): ningún código lo
+// inserta. Sin FK: el historial sobrevive al producto y al overlay. Sin GRANT al Shop.
+export const catalogOverlayHistorial = pgTable(
+  "catalog_overlay_historial",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: text("tenant_id").notNull(),
+    alegraId: text("alegra_id").notNull(),
+    operacion: text("operacion").$type<"alta" | "cambio" | "baja">().notNull(),
+    campo: text("campo").notNull(),
+    antes: jsonb("antes"),
+    despues: jsonb("despues"),
+    updatedBy: text("updated_by"),
+    aplicacion: text("aplicacion"),
+    rolDb: text("rol_db"),
+    txid: bigint("txid", { mode: "number" }).notNull(),
+    creadoAt: timestamp("creado_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_overlay_historial_producto_idx").on(t.tenantId, t.alegraId, t.creadoAt),
+    index("catalog_overlay_historial_tenant_idx").on(t.tenantId, t.creadoAt),
+  ],
+)
+
 // Tags administrables: entidad propia, planos (sin jerarquía ni orden). El uuid es la
 // referencia estable ⇒ renombrar no toca ninguna fila de producto.
 export const shopTags = pgTable(

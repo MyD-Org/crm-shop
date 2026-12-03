@@ -57,11 +57,14 @@ export async function elegibleParaAviso(
       stock: crmCatalogo.stock,
       precios: crmCatalogo.preciosAlegra,
       reservado: stockReservado.qty,
+      enCuenta: crmCatalogo.enCuenta,
     })
     .from(crmCatalogo)
     .leftJoin(stockReservado, joinReserva())
     .where(and(enTenantCatalogo(shopCuentaPrecios()), eq(crmCatalogo.alegraId, alegraId), activoSql));
   if (!fila || fila.tipo === "padre") return { ok: false, motivo: "no_existe" };
+  // Fuera de la cuenta de precios de esta tienda (E5): no se vende acá, no hay reingreso que avisar.
+  if (fila.enCuenta === false) return { ok: false, motivo: "no_comprable" };
   if (!mapPrecios(fila.precios).some((p) => p.price > 0)) return { ok: false, motivo: "no_comprable" };
   if (fila.stock == null) return { ok: false, motivo: "no_inventariable" };
 

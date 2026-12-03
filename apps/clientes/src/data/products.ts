@@ -221,6 +221,12 @@ export interface Product {
    */
   precioCuenta?: "privado" | "consulte" | "pendiente";
   /**
+   * El producto existe sólo en el Alegra de OTRA tienda (`en_cuenta = false`, change
+   * `precios-desde-listas-alegra` E5): agotado y sin precio, no se puede comprar ni pedir aviso de
+   * reingreso. `price` es 0 y no trae medios, cuotas, campaña ni modalidad sin stock. Ausente = en cuenta.
+   */
+  fueraDeCuenta?: true;
+  /**
    * Campaña de precios que rige este producto (spec 2026-10-28-campanias-precios-design.md): `price`
    * y `precioFinal` ya son los de campaña y `oldPrice` es el normal de la misma lista (con IVA).
    * Ausente = precio normal. El % se muestra en el badge, en verde (nunca en `discount`).

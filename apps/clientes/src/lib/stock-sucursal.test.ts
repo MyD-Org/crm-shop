@@ -234,6 +234,36 @@ describe("leerDisponibilidadBruta", () => {
   });
 });
 
+describe("leerDisponibilidadBruta: fuera de la cuenta de precios (E5)", () => {
+  it("0 en todas las sucursales (también el no inventariable), sin respaldo, filas por sucursal ni modalidad", async () => {
+    const M = { id: "m1", texto: "Modalidad 48 h", plazoDias: 2, flujo: "en_linea" as const };
+    grabadora = dbGrabadora((c) => {
+      // Columnas: alegra_id, stock, oculto, modalidad, en_cuenta (al final).
+      if (c.sql.includes('from "public"."catalog_products_shop_cuenta"'))
+        return [
+          ["5", "40", null, "m1", false],
+          ["6", null, null, null, false],
+          ["7", "40", null, "m1", true],
+        ];
+      if (c.sql.includes('from "public"."catalog_stock_sucursal"'))
+        return [
+          ["5", "sede-b", "30"],
+          ["7", "sede-b", "30"],
+        ];
+      return [];
+    });
+    const r = await leerDisponibilidadBruta(["5", "6", "7"], ["sede-a", "sede-b"], "sede-a", grabadora.db as never, false, [M]);
+    const productos = grabadora.consultas.find((c) => c.sql.includes('from "public"."catalog_products_shop_cuenta"'))!;
+    expect(productos.sql).toContain('"catalog_products_shop_cuenta"."en_cuenta"');
+    expect(r.stockPorSucursal).toEqual({
+      "5": { "sede-a": 0, "sede-b": 0 },
+      "6": { "sede-a": 0, "sede-b": 0 },
+      "7": { "sede-a": 0, "sede-b": 30 },
+    });
+    expect(r.ventaSinStock).toEqual({ "7": M });
+  });
+});
+
 describe("disponibilidadDe con modalidades", () => {
   const SUCS = ["sede-a", "sede-b"].map((slug, i) => ({
     slug,

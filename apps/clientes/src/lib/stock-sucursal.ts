@@ -21,7 +21,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { stockReservado, stockReservadoSucursal } from "@/db/schema";
-import { joinReserva } from "./stock-disponible";
+import { fueraDeCuentaSql, joinReserva } from "./stock-disponible";
 import { crmCatalogo, crmOverlay, crmStockSucursal } from "@/db/crm";
 import { enTenantCatalogo } from "./catalogo-fuente";
 import { shopCuentaPrecios } from "./cuenta-alegra";
@@ -101,7 +101,8 @@ export function stockSucursalSql(ctx: ContextoDisponibilidad) {
         sql`, `,
       )}), 0)`
     : sql`0`;
-  return sql<string | null>`(case when ${crmCatalogo.stock} is null then null else ${mejor} end)`.mapWith(
+  // Fuera de la cuenta de precios: 0 en todas las sucursales, sin respaldo ni traslado (E5).
+  return sql<string | null>`(case when ${fueraDeCuentaSql} then 0 when ${crmCatalogo.stock} is null then null else ${mejor} end)`.mapWith(
     crmCatalogo.stock,
   );
 }
@@ -194,6 +195,8 @@ export async function leerDisponibilidadBruta(
         stock: crmCatalogo.stock,
         oculto: crmOverlay.ocultoEnSucursales,
         ...(modalidades.length ? { modalidadId: crmOverlay.modalidadSinStockId } : {}),
+        // E5, al final (fixtures posicionales de los tests): ausente = en cuenta.
+        enCuenta: crmCatalogo.enCuenta,
       })
       .from(crmCatalogo)
       .leftJoin(crmOverlay, joinOverlay(agrupar))
@@ -226,12 +229,15 @@ export async function leerDisponibilidadBruta(
       ),
   ]);
 
+  // Fuera de la cuenta de precios (E5): 0 en todas las sucursales. Sin filas por sucursal, el
+  // respaldo hereda el 0; `enCuenta` ausente (fixtures viejos) = en cuenta.
+  const fuera = new Set(productos.filter((p) => p.enCuenta === false).map((p) => p.alegraId));
   const stockPorSucursal = armarStockPorSucursal(
     productos.map((p) => ({
       alegraId: p.alegraId,
-      stock: p.stock == null ? null : Number(p.stock),
+      stock: fuera.has(p.alegraId) ? 0 : p.stock == null ? null : Number(p.stock),
     })),
-    filas.map((f) => ({
+    filas.filter((f) => !fuera.has(f.alegraId)).map((f) => ({
       alegraId: f.alegraId,
       sucursal: f.sucursal,
       stock: Number(f.stock),
@@ -248,7 +254,9 @@ export async function leerDisponibilidadBruta(
   for (const p of productos) {
     if (p.oculto?.length) ocultoEn[p.alegraId] = p.oculto;
     const modalidad =
-      "modalidadId" in p ? modalidadPorId(modalidades, p.modalidadId as string | null) : undefined;
+      "modalidadId" in p && !fuera.has(p.alegraId)
+        ? modalidadPorId(modalidades, p.modalidadId as string | null)
+        : undefined;
     if (modalidad) ventaSinStock[p.alegraId] = modalidad;
   }
   return { stockPorSucursal, reservadoPorSucursal, ocultoEn, ventaSinStock };

@@ -126,8 +126,9 @@ describe("facetas con precio y stock (SQL-2, SQL-3)", () => {
       'group by (case when "public"."catalog_overlay"."mostrar_marca" is false then null\n  else coalesce(nullif("catalog_products_shop_cuenta"."brand", \'\'), "catalog_categories_shop"."name") end)',
     );
     expect(marcas.sql).toMatch(/"catalog_categories_shop"\."tenant_id" = \$\d+\)/);
-    expect(precio.sql).toMatch(/floor\(min\([\s\S]*\/ 100\)\)\)::int/);
-    expect(precio.sql).toMatch(/ceil\(max\([\s\S]*\/ 100\)\)\)::int/);
+    // E5: el rango no cuenta los productos fuera de la cuenta de precios (sin precio).
+    expect(precio.sql).toMatch(/floor\(min\([\s\S]*\/ 100\)\) filter \(where "catalog_products_shop_cuenta"\."en_cuenta"\)\)::int/);
+    expect(precio.sql).toMatch(/ceil\(max\([\s\S]*\/ 100\)\) filter \(where "catalog_products_shop_cuenta"\."en_cuenta"\)\)::int/);
   });
 
   it("cada grupo aplica el rango de precio salvo el propio rango", async () => {

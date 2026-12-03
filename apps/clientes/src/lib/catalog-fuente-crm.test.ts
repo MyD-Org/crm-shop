@@ -43,7 +43,7 @@ afterEach(() => {
 const FROM_VISTA = 'from "public"."catalog_products_shop_cuenta"';
 const ACTIVO = ACTIVO_EN_TIENDA;
 const STOCK_DISPONIBLE =
-  '(case when "catalog_products_shop_cuenta"."stock" is null then null else greatest(0, "catalog_products_shop_cuenta"."stock" - coalesce("stock_reservado"."qty", 0)) end)';
+  '(case when (not "catalog_products_shop_cuenta"."en_cuenta") then 0 when "catalog_products_shop_cuenta"."stock" is null then null else greatest(0, "catalog_products_shop_cuenta"."stock" - coalesce("stock_reservado"."qty", 0)) end)';
 
 const JOIN_CATEGORIAS =
   /left join "public"\."catalog_categories_shop" on \("catalog_categories_shop"\."alegra_id" = "catalog_products_shop_cuenta"\."category_alegra_id" and "catalog_categories_shop"\."tenant_id" = \$(\d+)\)/;

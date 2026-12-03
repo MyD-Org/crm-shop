@@ -21,7 +21,7 @@ import { badgeProducto } from "@/components/badge-producto";
 import { badgeCampania, badgePorCantidad, badgePromo, usePromoProducto, propsCardCampania } from "@/components/promociones/PromoProvider";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
-import { TarjetaConsulte, TarjetaPrecioPendiente } from "@/components/TarjetasPrecioCuenta";
+import { TarjetaConsulte, TarjetaPrecioPendiente, TarjetaSinStock } from "@/components/TarjetasPrecioCuenta";
 
 function LightbulbIcon({ className }: { className?: string }) {
   return (
@@ -58,9 +58,11 @@ export function TarjetaProductoCarrusel({
   const marca = p.brand ? formatMarca(p.brand) : undefined;
   const { nombre: nombreParaMostrar, esCodigo } = nombreConMarca(p.name, marca);
   if (p.precioCuenta === "pendiente") return <TarjetaPrecioPendiente />;
-  if (p.precioCuenta === "consulte") {
+  if (p.precioCuenta === "consulte" || p.fueraDeCuenta) {
+    // Fuera de la cuenta de precios (E5): la misma card, «Sin stock».
+    const Tarjeta = p.fueraDeCuenta ? TarjetaSinStock : TarjetaConsulte;
     return (
-      <TarjetaConsulte
+      <Tarjeta
         href={`/producto/${p.id}`}
         nombre={nombreParaMostrar}
         marca={marca}

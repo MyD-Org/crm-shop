@@ -22,7 +22,7 @@ import { formatMarca } from "@/lib/formato-rubro";
 import type { OpcionCuotas } from "@/lib/cuotas-sin-interes";
 import { badgeProducto } from "@/components/badge-producto";
 import { badgeCampania, badgePorCantidad, badgePromo, useInfoPromo, propsCardCampania } from "@/components/promociones/PromoProvider";
-import { TarjetaConsulte, TarjetaPrecioPendiente } from "@/components/TarjetasPrecioCuenta";
+import { TarjetaConsulte, TarjetaPrecioPendiente, TarjetaSinStock } from "@/components/TarjetasPrecioCuenta";
 import { LightbulbIcon } from "./iconos";
 import { linkNext } from "./link-next";
 import { GrillaSkeleton } from "./CatalogoSkeleton";
@@ -110,9 +110,11 @@ export function CatalogoProductos({
         const layout = vista === "lista" ? "list" : "grid";
         // Precio de su cuenta: marcador mientras llega, o "Consulte" sin precio en su lista.
         if (p.precioCuenta === "pendiente") return <TarjetaPrecioPendiente key={p.id} layout={layout} />;
-        if (p.precioCuenta === "consulte") {
+        if (p.precioCuenta === "consulte" || p.fueraDeCuenta) {
+          // Fuera de la cuenta de precios (E5): la misma card, «Sin stock».
+          const Tarjeta = p.fueraDeCuenta ? TarjetaSinStock : TarjetaConsulte;
           return (
-            <TarjetaConsulte
+            <Tarjeta
               key={p.id}
               layout={layout}
               href={`/producto/${p.id}`}

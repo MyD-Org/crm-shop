@@ -78,6 +78,14 @@ describe("POST /api/internal/etiquetas/precios", () => {
     });
   });
 
+  it("fuera de la cuenta de precios (E5): sin precio de lista ni por medio", async () => {
+    getProductosPorIds.mockResolvedValue(
+      new Map([["5", { id: "5", price: 0, fueraDeCuenta: true, precioMedio: { slug: "transferencia", nombre: "Transferencia", price: 900 } }]]),
+    );
+    const res = await req({ ids: ["5"] });
+    expect(await res.json()).toEqual({ precios: { "5": { precioLista: null, precioMedio: null } } });
+  });
+
   it("con campañas activas las pasa, como las cards", async () => {
     const activa = { id: "c1", nombre: "Hot Sale", etiqueta: "HOT", fin: "2026-12-01T00:00:00Z" };
     campanias.mockResolvedValue([activa]);

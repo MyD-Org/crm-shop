@@ -11,6 +11,7 @@ import { Card, ProductCardSkeleton, cn } from "@myd-org/ui";
  *
  * - Pendiente: el esqueleto del DS, de la misma silueta que la card (sin parpadeo de precio).
  * - Consulte: card compuesta con la `Card` del DS; sin precio y sin botón de agregar.
+ * - Sin stock: la misma card para un producto fuera de la cuenta de precios de esta tienda (E5).
  */
 
 type Layout = "grid" | "list";
@@ -19,20 +20,25 @@ export function TarjetaPrecioPendiente({ layout = "grid" }: { layout?: Layout })
   return <ProductCardSkeleton variant="soft" layout={layout} className="h-full" />;
 }
 
-export function TarjetaConsulte({
-  href,
-  nombre,
-  marca,
-  imagen,
-  layout = "grid",
-}: {
+interface PropsTarjetaSinPrecio {
   href: string;
   nombre: string;
   marca?: string;
   /** Imagen ya armada (p. ej. `next/image` con `fill`), dentro de un contenedor relativo. */
   imagen: ReactNode;
   layout?: Layout;
-}) {
+}
+
+/** Card compuesta sin precio ni botón de agregar: la base de "Consulte" y de "Sin stock". */
+function TarjetaSinPrecio({
+  href,
+  nombre,
+  marca,
+  imagen,
+  layout = "grid",
+  titulo,
+  detalle,
+}: PropsTarjetaSinPrecio & { titulo: string; detalle?: string }) {
   const lista = layout === "list";
   return (
     <Card className={cn("relative h-full overflow-hidden p-3", lista ? "flex items-center gap-4" : "flex flex-col gap-3")}>
@@ -47,9 +53,24 @@ export function TarjetaConsulte({
         >
           {nombre}
         </Link>
-        <span className="font-display text-lg font-semibold text-text">Consulte</span>
-        <span className="text-xs text-muted">Este producto no tiene precio para su cuenta.</span>
+        <span className="font-display text-lg font-semibold text-text">{titulo}</span>
+        {detalle ? <span className="text-xs text-muted">{detalle}</span> : null}
       </div>
     </Card>
   );
 }
+
+export function TarjetaConsulte(props: PropsTarjetaSinPrecio) {
+  return <TarjetaSinPrecio {...props} titulo="Consulte" detalle="Este producto no tiene precio para su cuenta." />;
+}
+
+/**
+ * Producto fuera de la cuenta de precios de esta tienda (`fueraDeCuenta`, change
+ * `precios-desde-listas-alegra` E5): agotado y sin precio. Registro neutro.
+ */
+export function TarjetaSinStock(props: PropsTarjetaSinPrecio) {
+  return <TarjetaSinPrecio {...props} titulo="Sin stock" detalle={TEXTO_FUERA_DE_CUENTA} />;
+}
+
+/** Leyenda de un producto fuera de cuenta (card y ficha), en registro neutro. */
+export const TEXTO_FUERA_DE_CUENTA = "No disponible para la compra en línea por el momento.";

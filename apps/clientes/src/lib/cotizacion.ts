@@ -190,11 +190,38 @@ function lineaRota(
   };
 }
 
-/** Ítem a cotizar: el de Alegra más las campañas materializadas por el CRM (`campanias_online`). */
-export type ItemCotizable = AlegraItem & { campanias?: EntradaCampania[] };
+/**
+ * Ítem a cotizar: el de Alegra más las campañas materializadas por el CRM (`campanias_online`) y, si
+ * el producto sólo existe en el Alegra de otra tienda, `fueraDeCuenta` (E5: sin stock, no comprable).
+ */
+export type ItemCotizable = AlegraItem & { campanias?: EntradaCampania[]; fueraDeCuenta?: true };
 
 /** Las campañas activas al cotizar, con su etiqueta (para la línea) y las unidades que quedan. */
 export type ContextoCotizacionCampania = ContextoCampania & { etiquetas?: ReadonlyMap<string, string> };
+
+/**
+ * Línea de un producto fuera de la cuenta de precios (E5): sin precio, sin stock, sin campaña. Un
+ * producto inactivo sigue diciendo que ya no está disponible.
+ */
+function cotizarFueraDeCuenta(pedida: LineaPedida, item: ItemCotizable): LineaCotizada {
+  const categoria = item.itemCategory as { name?: string } | undefined;
+  const inactivo = item.status === "inactive";
+  return {
+    id: item.id,
+    code: item.reference || null,
+    name: item.name,
+    brand: marcaDeCustomFields(item.customFields) || categoria?.name || "",
+    qty: pedida.qty,
+    precioUnitario: 0,
+    ivaPorcentaje: ivaDeItem(item),
+    subtotal: 0,
+    iva: 0,
+    total: 0,
+    stockDisponible: 0,
+    problema: inactivo ? "inactivo" : "sin_stock",
+    detalle: inactivo ? "Este producto ya no está disponible." : "Sin stock por el momento.",
+  };
+}
 
 export function cotizarItem(
   pedida: LineaPedida,
@@ -223,6 +250,9 @@ export function cotizarItem(
    */
   campanias?: ContextoCotizacionCampania,
 ): LineaCotizada {
+  // Fuera de la cuenta de precios de esta tienda (E5): ni precio (tampoco el privado), ni campaña,
+  // ni venta sin stock. La línea queda `sin_stock` (abajo) y el pedido no se crea.
+  if (item.fueraDeCuenta === true) return cotizarFueraDeCuenta(pedida, item);
   const categoria = item.itemCategory as { name?: string } | undefined;
   const conListaPrivada = precioPrivado !== undefined;
   const vigente =
@@ -324,6 +354,8 @@ export interface FilaEspejo {
   modalidadId?: string | null;
   /** Campañas de precios del CRM (0095), crudas: ver `mapCampanias`. Ausente = ninguna. */
   campanias?: unknown;
+  /** 0112: false = el producto sólo existe en otra cuenta de Alegra (E5). Ausente = en cuenta. */
+  enCuenta?: boolean | null;
 }
 
 /**
@@ -353,6 +385,7 @@ export function itemDesdeEspejo(fila: FilaEspejo): ItemCotizable {
     customFields: conMarca && fila.brand ? [{ name: "Marca", value: fila.brand }] : undefined,
     itemCategory: conMarca && fila.categoryName ? { name: fila.categoryName } : undefined,
     ...(fila.campanias != null ? { campanias: mapCampanias(fila.campanias) } : {}),
+    ...(fila.enCuenta === false ? { fueraDeCuenta: true as const } : {}),
   };
 }
 
@@ -410,6 +443,8 @@ async function leerEspejo(
       ...(modalidades.length ? { modalidadId: crmOverlay.modalidadSinStockId } : {}),
       // Campañas de precios (0095): al final, como en el catálogo.
       campanias: crmCatalogo.campaniasOnline,
+      // E5: producto fuera de la cuenta de precios ⇒ línea sin stock.
+      enCuenta: crmCatalogo.enCuenta,
     })
     .from(crmCatalogo)
     .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())
@@ -417,7 +452,13 @@ async function leerEspejo(
     .leftJoin(crmOverlay, joinOverlay(agrupar))
     .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, ids)));
   return new Map(
-    filas.map((f) => [f.alegraId, { item: itemDesdeEspejo(f), modalidad: modalidadPorId(modalidades, f.modalidadId) }]),
+    filas.map((f) => [
+      f.alegraId,
+      {
+        item: itemDesdeEspejo(f),
+        modalidad: f.enCuenta === false ? undefined : modalidadPorId(modalidades, f.modalidadId),
+      },
+    ]),
   );
 }
 

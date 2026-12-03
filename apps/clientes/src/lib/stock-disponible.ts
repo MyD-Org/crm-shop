@@ -38,11 +38,20 @@ export const joinReserva = () =>
   and(eq(stockReservado.alegraItemId, crmCatalogo.alegraId), eq(stockReservado.tenantId, shopTenantId()));
 
 /**
+ * Producto FUERA de la cuenta de precios del despliegue (`en_cuenta = false`, change
+ * `precios-desde-listas-alegra` E5): sólo existe en el Alegra de otra tienda. Se trata como SIN
+ * STOCK en todas las sucursales (sin traslado, sin venta sin stock, sin aviso de reingreso) y sin
+ * precio. En modo `calculo` la vista siempre trae `true`: no cambia nada.
+ */
+export const fueraDeCuentaSql = sql<boolean>`(not ${crmCatalogo.enCuenta})`;
+
+/**
  * Disponible: stock menos lo reservado, nunca negativo (si una factura bajó el
  * stock por debajo de lo reservado, se muestra 0). null = ítem no inventariable
- * (siempre disponible), con o sin reservas.
+ * (siempre disponible), con o sin reservas. Fuera de la cuenta (`fueraDeCuentaSql`): 0, aunque
+ * sea no inventariable.
  */
-export const stockSql = sql<string | null>`(case when ${crmCatalogo.stock} is null then null else greatest(0, ${crmCatalogo.stock} - coalesce(${stockReservado.qty}, 0)) end)`.mapWith(
+export const stockSql = sql<string | null>`(case when ${fueraDeCuentaSql} then 0 when ${crmCatalogo.stock} is null then null else greatest(0, ${crmCatalogo.stock} - coalesce(${stockReservado.qty}, 0)) end)`.mapWith(
   crmCatalogo.stock,
 );
 

@@ -84,7 +84,9 @@ export async function GET(req: Request) {
     return json(ids.flatMap((id) => {
       const p = productos.get(id);
       if (!p) return [];
-      if (!privados) return [aProductoResuelto(p)];
+      // Fuera de la cuenta de precios de esta tienda (E5): la card sale sin precio y no disponible,
+      // también con lista privada (no es "Consulte": es sin stock).
+      if (!privados || p.fueraDeCuenta) return [aProductoResuelto(p)];
       const propio = precioPrivado(privados.get(id) ?? null, p.ivaPorcentaje ?? null);
       if (!propio) return [];
       return [

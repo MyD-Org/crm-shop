@@ -153,6 +153,18 @@ CRM):
   pedido sin `sitio_origen` (anterior a 0044) sólo se recotiza desde el despliegue de la cuenta
   `principal`. El checkout siempre manda el total que mostró (`totalVisto`): si la recotización da
   otro total, 409 `precio_cambio`.
+- **Producto fuera de la cuenta** (E5): en modo `alegra`, un producto que sólo existe en el Alegra de
+  otra tienda llega con `en_cuenta = false` y sin precios. El Shop lo trata como **sin stock y sin
+  precio**: disponible 0 en todas las sucursales (`stockSql`/`stockSucursalSql`, también el no
+  inventariable), sin venta sin stock ni traslado, sin aviso de reingreso, sin campaña, medios ni
+  cuotas (`mapFilaToProduct` → `fueraDeCuenta`). Se lista como agotado (el filtro de precio es
+  `precio > 0 or not en_cuenta`; "Solo con stock" lo saca), queda fuera de ofertas y del rango de
+  precio y va al final en los órdenes por precio. Card «Sin stock» (`TarjetaSinStock`), ficha sin
+  agregar, desplegable de la búsqueda y chat sin precio; la cotización marca la línea `sin_stock` y
+  el pedido no se crea; el feed de Google lo excluye y las etiquetas reciben `precioLista: null`. Un
+  producto en cuenta sin precio sigue oculto ("Consulte el precio" en la ficha), como antes. En modo
+  `calculo` `en_cuenta` es siempre `true`: nada cambia
+  (`test/integration/fuera-de-cuenta.integration.test.ts`).
 
 **Orden de activación**: hoy sólo está la resolución de la cuenta y sus credenciales (rebanada S1).
 Las lecturas del espejo de contactos, los vínculos y los pedidos por cuenta llegan en S2, S3 y S4.

@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Skeleton } from "@myd-org/ui";
 import type { Product } from "@/data/products";
 import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
-import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
+import { aplicarEstadoPrecio, precioDeSugerencia } from "@/lib/precios-cuenta-estado";
 import { fmtPrecio } from "@/lib/format";
 import { nombreConMarca } from "@/lib/formato-nombre";
 import { formatMarca, formatRubro } from "@/lib/formato-rubro";
@@ -552,6 +552,7 @@ export function SearchAutocomplete({
     const original = productosPorId.get(o.productoId);
     if (!original) return null;
     const p = aplicarEstadoPrecio(original, preciosCuenta.get(original.id));
+    const precio = precioDeSugerencia(p);
     // Sólo para mostrar: `p.name` no se toca.
     const marca = p.brand ? formatMarca(p.brand) : undefined;
     const { nombre: nombreParaMostrar } = nombreConMarca(p.name, marca);
@@ -579,12 +580,15 @@ export function SearchAutocomplete({
           <span className="block truncate text-xs text-muted">{marca}</span>
         </span>
         <span className="shrink-0 text-sm font-semibold tabular-nums text-text">
-          {p.precioCuenta === "pendiente" ? (
+          {precio.tipo === "sin_stock" ? (
+            // Fuera de la cuenta de precios de esta tienda (E5): agotado y sin precio.
+            <span className="font-medium text-muted">Sin stock</span>
+          ) : precio.tipo === "pendiente" ? (
             <Skeleton className="h-4 w-14" aria-label="Cargando su precio" />
-          ) : p.precioCuenta === "consulte" ? (
+          ) : precio.tipo === "consulte" ? (
             "Consulte"
           ) : (
-            fmtPrecio(p.precioFinal ?? p.price)
+            fmtPrecio(precio.valor)
           )}
         </span>
       </div>

@@ -141,3 +141,14 @@ describe("CuerpoPanelOpciones", () => {
     expect(html(listo([sin, calido]), sin)).toContain("Precio no disponible. Consulte");
   });
 });
+
+describe("CuerpoPanelOpciones: opción fuera de la cuenta de precios (E5)", () => {
+  it("dice «Sin stock», sin precio ni «Precio no disponible»", () => {
+    const frio = opcion("11", "Blanco frío");
+    const fuera = opcion("mdp:12", "Blanco cálido", { price: 0, precioFinal: undefined, stock: "out", stockQty: 0, fueraDeCuenta: true });
+    const out = html(listo([frio, fuera]), fuera);
+    expect(out).toContain("Sin stock");
+    expect(out).not.toContain("Precio no disponible");
+    expect(out).not.toContain("precio sin impuestos nacionales");
+  });
+});

@@ -15,10 +15,10 @@ const base: Product = {
 describe("metadataProducto", () => {
   it("título y descripción para la vista previa del link (el título se formatea, sólo para mostrar)", () => {
     const m = metadataProducto(base, false, "Tienda Uno");
-    expect(m.title).toBe("Lampara LED A60 9W");
+    expect(m.title).toBe("Lámpara LED A60 9W");
     const descripcion = `${fmtPrecio(1000)} · Marca · Código 02141N`;
     expect(m.description).toBe(descripcion);
-    expect(m.openGraph).toMatchObject({ title: "Lampara LED A60 9W", description: descripcion });
+    expect(m.openGraph).toMatchObject({ title: "Lámpara LED A60 9W", description: descripcion });
   });
 
   it("si el nombre es sólo un código, el título lleva la marca (\"1200\" solo no dice nada al compartir el link)", () => {
@@ -82,7 +82,7 @@ describe("metadataProducto", () => {
       "Tienda Uno",
     );
     expect(m.openGraph).toMatchObject({
-      images: [{ url: "https://media.plataforma.example/a.jpg", width: 1200, alt: "Lampara LED A60 9W" }],
+      images: [{ url: "https://media.plataforma.example/a.jpg", width: 1200, alt: "Lámpara LED A60 9W" }],
     });
   });
 

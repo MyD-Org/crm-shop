@@ -83,6 +83,51 @@ export interface ResumenSync {
   /** Solo-secundaria que quedaron sin ningún precio (no se pueden vender). */
   sinPrecio: number
   categoriasSinEquivalente: number
+  /**
+   * Pares (automáticos y manuales) cuya alícuota de IVA difiere entre la principal y esta cuenta
+   * (change `precios-desde-listas-alegra`, E3: lo lista el informe de comparación). Ausente en
+   * resúmenes viejos.
+   */
+  ivaDistinto?: { total: number; items: ParIvaDistinto[] }
+}
+
+export interface ParIvaDistinto {
+  /** Id del producto en la principal (`catalog_products.alegra_id`). */
+  alegraId: string
+  /** Id del ítem en esta cuenta. */
+  itemIdCuenta: string
+  codigo: string | null
+  nombre: string
+  ivaPrincipal: number | null
+  ivaCuenta: number | null
+}
+
+const ivaNum = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Pares con alícuota distinta (null = sin alícuota). Orden estable por id de la principal. */
+export function paresConIvaDistinto(
+  pares: { alegraId: string; itemIdCuenta: string }[],
+  ivaPrincipal: Map<string, number | string | null>,
+  items: Map<string, AlegraProduct>,
+): ParIvaDistinto[] {
+  const vistos = new Set<string>()
+  const out: ParIvaDistinto[] = []
+  for (const p of pares) {
+    const clave = `${p.alegraId}\u0000${p.itemIdCuenta}`
+    if (vistos.has(clave) || !ivaPrincipal.has(p.alegraId)) continue
+    vistos.add(clave)
+    const item = items.get(p.itemIdCuenta)
+    if (!item) continue
+    const a = ivaNum(ivaPrincipal.get(p.alegraId))
+    const b = ivaNum(item.ivaPorcentaje)
+    if (a === b) continue
+    out.push({ alegraId: p.alegraId, itemIdCuenta: p.itemIdCuenta, codigo: item.code, nombre: item.name, ivaPrincipal: a, ivaCuenta: b })
+  }
+  return out.sort((x, y) => (x.alegraId < y.alegraId ? -1 : x.alegraId > y.alegraId ? 1 : x.itemIdCuenta < y.itemIdCuenta ? -1 : 1))
 }
 
 export interface SyncCuentaResult {
@@ -220,6 +265,7 @@ export async function syncCuentaSecundaria(
         alegraStatus: catalogProducts.alegraStatus,
         tipo: catalogProducts.tipo,
         varianteClave: catalogProducts.varianteClave,
+        ivaPorcentaje: catalogProducts.ivaPorcentaje,
       })
       .from(catalogProducts)
       .where(and(eq(catalogProducts.tenantId, tenantId), sql`${catalogProducts.cuentaId} is null`))
@@ -382,6 +428,24 @@ export async function syncCuentaSecundaria(
       if (m.producto.prices.length === 0) sinPrecio++
       if (m.categoriaSinEquivalente) categoriasSin++
     }
+    // Pares con IVA distinto (automáticos + manuales de las sucursales de la cuenta).
+    const paresManuales = (
+      await db
+        .select({ alegraId: catalogStockSucursal.alegraId, item: catalogStockSucursal.itemIdCuenta })
+        .from(catalogStockSucursal)
+        .where(
+          and(
+            eq(catalogStockSucursal.tenantId, tenantId),
+            inArray(catalogStockSucursal.sucursal, slugs),
+            eq(catalogStockSucursal.origen, "manual"),
+          ),
+        )
+    ).flatMap((r) => (r.item ? [{ alegraId: r.alegraId, itemIdCuenta: r.item }] : []))
+    const ivaDistinto = paresConIvaDistinto(
+      [...pareo.pares.map((p) => ({ alegraId: p.principalAlegraId, itemIdCuenta: p.secundarioAlegraId })), ...paresManuales],
+      new Map(filasPrincipal.map((r) => [r.alegraId, r.ivaPorcentaje])),
+      itemsPorId,
+    )
     const sinCodigoSecundaria = pareo.sinCodigo.filter((x) => x.lado === "secundaria")
     const sinOpcionSecundaria = pareo.sinOpcion.filter((x) => x.lado === "secundaria")
     const resumen: ResumenSync = {
@@ -413,6 +477,7 @@ export async function syncCuentaSecundaria(
       listasSinEquivalente: [...listasSin].sort(),
       sinPrecio,
       categoriasSinEquivalente: categoriasSin,
+      ivaDistinto: { total: ivaDistinto.length, items: cortar(ivaDistinto) },
     }
 
     // Variantes (0080): las filas solo-secundaria (y sus padres) ya están; se recalculan los grupos del tenant.

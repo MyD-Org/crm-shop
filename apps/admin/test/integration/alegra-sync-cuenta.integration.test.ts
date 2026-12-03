@@ -374,6 +374,18 @@ describe("códigos a revisar y listas sin equivalente", () => {
     expect(resumen.listasSinEquivalente).toEqual(["Lista de MDP"])
     expect(resumen.sinPrecio).toBe(1)
   })
+
+  it("pares con alícuota de IVA distinta se informan en el resumen (para el informe de comparación)", async () => {
+    items["tok-igz"] = [it_("1", "AAA", 5), it_("2", "BBB", 5)]
+    items["tok-mdp"] = [mdp("900", "AAA", 3, { ivaPorcentaje: 10.5 }), mdp("901", "BBB", 3)]
+    const r = await syncTenant(cfg, "cron")
+    expect(r.ok).toBe(true)
+    const resumen = (await ultimoLog("mdp")).resumen as { ivaDistinto: { total: number; items: unknown[] } }
+    expect(resumen.ivaDistinto).toEqual({
+      total: 1,
+      items: [{ alegraId: "1", itemIdCuenta: "900", codigo: "AAA", nombre: "Producto AAA", ivaPrincipal: 21, ivaCuenta: 10.5 }],
+    })
+  })
 })
 
 describe("orquestación, concurrencia y guarda por cuenta", () => {

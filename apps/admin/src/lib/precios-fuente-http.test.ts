@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { leerEntradaSitio, leerEntradaVinculo, MSG_BODY_VINCULO, MSG_ELIJA_LISTA_ALEGRA } from "./precios-fuente-http"
+import { cuentaDeUrl, leerEntradaAprobar, leerEntradaModo, leerEntradaSitio, leerEntradaVinculo, MSG_BODY_VINCULO, MSG_ELIJA_LISTA_ALEGRA, MSG_GENERE_INFORME } from "./precios-fuente-http"
 import { MSG_LISTA_ALEGRA_NO_EXISTE, MSG_LISTAS_NO_LEIDAS, MSG_SITIO_INVALIDO, MSG_SITIO_REQUERIDO, MSG_SITIO_EN_USO, MSG_CUENTA_NO_EXISTE, MSG_LISTA_NO_EXISTE } from "./precios-fuente-repo"
 
 // Body de /api/admin/precios-fuente/vinculos (change `precios-desde-listas-alegra`, E1). Datos inventados.
@@ -43,5 +43,29 @@ describe("mensajes en usted", () => {
     MSG_SITIO_INVALIDO, MSG_SITIO_REQUERIDO("MDP"), MSG_SITIO_EN_USO, MSG_CUENTA_NO_EXISTE, MSG_LISTA_NO_EXISTE,
   ])("%s", (m) => {
     for (const re of PROHIBIDAS) expect(m.match(re)).toBeNull()
+  })
+})
+
+describe("modo, aprobación y cuenta de la URL (E3)", () => {
+  const C = "0b6c4d1e-1111-4222-8333-444455556666"
+  const H = `${C}.${"c".repeat(64)}`
+
+  it("modo: cuenta uuid, modo válido y confirmar booleano", () => {
+    expect(leerEntradaModo({ cuentaId: C, modo: "alegra", confirmar: true })).toEqual({ ok: true, valor: { cuentaId: C, modo: "alegra", confirmar: true } })
+    expect(leerEntradaModo({ cuentaId: C, modo: "calculo" })).toEqual({ ok: true, valor: { cuentaId: C, modo: "calculo", confirmar: false } })
+    expect(leerEntradaModo({ cuentaId: C, modo: "otro", confirmar: true })).toMatchObject({ ok: false, campo: "modo" })
+    expect(leerEntradaModo({ cuentaId: "x", modo: "alegra" })).toMatchObject({ ok: false, campo: "cuentaId" })
+    expect(leerEntradaModo({ cuentaId: C, modo: "alegra", confirmar: "si" })).toMatchObject({ ok: false, campo: "confirmar" })
+  })
+
+  it("aprobar: huella con forma <corrida>.<sha256>", () => {
+    expect(leerEntradaAprobar({ cuentaId: C, huella: H })).toEqual({ ok: true, valor: { cuentaId: C, huella: H } })
+    expect(leerEntradaAprobar({ cuentaId: C, huella: "abc" })).toEqual({ ok: false, error: MSG_GENERE_INFORME, campo: "huella" })
+  })
+
+  it("cuentaId de la URL sólo si es uuid", () => {
+    expect(cuentaDeUrl(`http://a.localhost/x?cuentaId=${C}`)).toBe(C)
+    expect(cuentaDeUrl("http://a.localhost/x?cuentaId=1;drop")).toBeNull()
+    expect(cuentaDeUrl("http://a.localhost/x")).toBeNull()
   })
 })

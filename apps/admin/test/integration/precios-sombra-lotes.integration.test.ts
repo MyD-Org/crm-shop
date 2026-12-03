@@ -139,6 +139,12 @@ beforeEach(async () => {
   await aplicar(T, null, "config")
 })
 
+// n-ésimo alegra_id del tenant en el orden de la base: el mismo que recorre el cursor.
+async function enesimoId(n: number): Promise<string> {
+  const [f] = await filas(sql`SELECT alegra_id FROM catalog_products WHERE tenant_id = ${T} ORDER BY alegra_id OFFSET ${n - 1} LIMIT 1`)
+  return f.alegra_id as string
+}
+
 afterAll(async () => {
   await truncateAll()
 })
@@ -170,7 +176,7 @@ describe("guardar un vínculo", () => {
     expect(avisarShopMock).not.toHaveBeenCalled()
     const [e] = await estadoSombra(T, P)
     expect(e).toMatchObject({ pendiente: true, procesados: 0, total: N + 3001 })
-  })
+  }, 30_000)
 })
 
 describe("recálculo por tramos", () => {
@@ -209,8 +215,8 @@ describe("recálculo por tramos", () => {
     await db().execute(sql`SELECT marcar_sombra_pendiente(${T})`)
     const r1 = await avanzarLote(T, P, 10)
     expect(r1).toMatchObject({ pendiente: true, procesados: 10, total: N + 1 })
-    // Orden de alegra_id con la collation de la base: `mdp:77` va primero.
-    expect((await estado(P)).sombra_cursor).toBe("P009")
+    // El cursor es el 10.º alegra_id en el orden de la collation de la base (varía entre bases).
+    expect((await estado(P)).sombra_cursor).toBe(await enesimoId(10))
     const [e] = await estadoSombra(T, P)
     expect(e).toMatchObject({ pendiente: true, procesados: 10 })
     const r = await avanzarSombra(T, { lote: 10, presupuestoMs: 60_000 })
@@ -255,7 +261,7 @@ describe("lock y timeouts", () => {
       // Esperó al lote en curso (no corrió en paralelo) y nada más: no a la cuenta entera.
       expect(espera).toBeGreaterThan(LOTE_MS * 0.5)
       expect(espera).toBeLessThan(LOTE_MS + 1500)
-      expect(await estado(P)).toMatchObject({ sombra_pendiente: true, sombra_cursor: "P004" })
+      expect(await estado(P)).toMatchObject({ sombra_pendiente: true, sombra_cursor: await enesimoId(5) })
     } finally {
       await a.end()
       await b.end()

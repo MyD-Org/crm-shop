@@ -4,7 +4,7 @@ import { catalogCategories, catalogProducts, catalogSyncLog } from "@/db/schema"
 import type { TenantConfig } from "./tenants"
 import { listAllCategories, listItemsLote } from "./alegra"
 import { upsertProductos } from "./catalog-products-repo"
-import { abrirCorrida, baseDeCorrida, evaluarCorrida, MSG_SYNC_EN_CURSO, type Conteo } from "./alegra-sync-guarda"
+import { abrirCorrida, baseDeCorrida, evaluarCorrida, mensajeDeErrorDeCorrida, MSG_SYNC_EN_CURSO, type Conteo } from "./alegra-sync-guarda"
 import { absorberSoloSecundaria, escribirStockPrincipal } from "./catalogo-union-repo"
 import { avisarShop } from "./aviso-shop"
 import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
@@ -166,7 +166,7 @@ export async function syncCatalogTramo(
     // ── La pasada completa terminó: recién ahora bajas / stale / absorción / cierre ──
     return { fin: true, result: await cerrarPasada(config, opts, cur, runStart) }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "sync_failed"
+    const message = mensajeDeErrorDeCorrida(err)
     await db
       .update(catalogSyncLog)
       .set({ status: "error", error: message, finishedAt: new Date() })

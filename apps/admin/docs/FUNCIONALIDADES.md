@@ -939,6 +939,25 @@ nunca pisa a otra de mayor precedencia (lo aplica el upsert de `lib/catalogo-atr
 Cada escritura desde el admin avisa al Shop (descarta su caché). El Shop lee las columnas
 concedidas por la 0048 y, sin la tabla, sigue con los patrones sobre el nombre de la fase 1.
 
+### Historial del overlay (`catalog_overlay_historial`, 0113)
+
+Un trigger de la base anota en `catalog_overlay_historial` cada cambio de los campos que se
+ven en la tienda: nombre, descripción, categoría, visibilidad, fotos, videos, ficha técnica,
+sucursales, marca, oculta en tienda, modalidad sin stock y orden. Queda una fila por campo con
+el valor de antes y el de después, quién (`updated_by`, sólo si la escritura movió `updated_at`),
+desde dónde (`aplicacion`: `crm-admin` en Vercel, `crm-local` fuera, o el cliente que sea) y
+`txid`, que agrupa una misma operación masiva. Registra también escrituras que no pasan por el
+repo (scripts, `UPDATE` a mano). No lo lee ninguna pantalla todavía y el Shop no tiene acceso.
+
+Consulta típica (qué le pasó a un producto):
+
+```sql
+SELECT creado_at, operacion, campo, antes, despues, updated_by, aplicacion
+FROM catalog_overlay_historial
+WHERE tenant_id = '<tenant>' AND alegra_id = '<id>'
+ORDER BY creado_at DESC;
+```
+
 ## Cuenta que factura cada pedido (multicuenta)
 
 Change `sucursales-igz-mdp`, rebanada D, lote 3. Cada sucursal tiene su cuenta de Alegra; la

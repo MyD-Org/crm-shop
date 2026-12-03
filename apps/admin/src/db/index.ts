@@ -16,6 +16,9 @@ function buildDb() {
     // mantenía el compute prendido sin hacer una sola query. Cerramos a los 20s.
     idle_timeout: 20,
     max_lifetime: 60 * 30,
+    // Lo anota el historial del catálogo (migración 0113, columna `aplicacion`): separa lo que
+    // escribió el admin desplegado de un script corrido en una máquina local.
+    connection: { application_name: process.env.VERCEL ? "crm-admin" : "crm-local" },
   })
   return drizzle(client, { schema })
 }

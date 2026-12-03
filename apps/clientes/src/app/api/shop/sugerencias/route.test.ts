@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   getArbolCategorias: vi.fn(),
   categoriasTotalesPublicas: vi.fn(),
   marcasDelCatalogoPublicas: vi.fn(),
+  frasesDelCatalogoPublicas: vi.fn(),
   flagsPublicos: vi.fn(),
   dispCatalogo: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock("@/lib/catalog", () => ({ getArbolCategorias: m.getArbolCategorias }));
 vi.mock("@/lib/catalogo-publico", () => ({
   categoriasTotalesPublicas: m.categoriasTotalesPublicas,
   marcasDelCatalogoPublicas: m.marcasDelCatalogoPublicas,
+  frasesDelCatalogoPublicas: m.frasesDelCatalogoPublicas,
 }));
 vi.mock("@/lib/flags-publicos", () => ({ flagsPublicos: m.flagsPublicos }));
 vi.mock("@/lib/zona-servidor", () => ({ dispCatalogo: m.dispCatalogo }));
@@ -42,6 +44,7 @@ beforeEach(() => {
     { label: "Tiras LED", count: 12 },
   ]);
   m.marcasDelCatalogoPublicas.mockResolvedValue([{ label: "MACROLED", count: 300 }]);
+  m.frasesDelCatalogoPublicas.mockResolvedValue([]);
 });
 
 describe("GET /api/shop/sugerencias", () => {
@@ -65,6 +68,33 @@ describe("GET /api/shop/sugerencias", () => {
     const cuerpo = await (await pedir("refl")).json();
     expect(m.busquedasQueCompletan).not.toHaveBeenCalled();
     expect(cuerpo.busquedas).toEqual([]);
+    expect(cuerpo.categorias).toEqual(["Reflectores"]);
+  });
+
+  it("las frases del catálogo completan los lugares que dejan las búsquedas frecuentes, sin repetir", async () => {
+    m.busquedasQueCompletan.mockResolvedValue(["reflector led"]);
+    m.frasesDelCatalogoPublicas.mockResolvedValue([
+      { texto: "reflector led", productos: 9 },
+      { texto: "reflector solar", productos: 4 },
+      { texto: "tira led", productos: 7 },
+      { texto: "reflector de área", productos: 2 },
+      { texto: "reflector negro", productos: 1 },
+    ]);
+    const cuerpo = await (await pedir("refl")).json();
+    expect(cuerpo.busquedas).toEqual(["reflector led", "reflector solar", "reflector de área", "reflector negro"]);
+  });
+
+  it("sin el flag `busqueda-ia` igual sugiere las frases del catálogo", async () => {
+    m.busquedaIaHabilitada.mockResolvedValue(false);
+    m.frasesDelCatalogoPublicas.mockResolvedValue([{ texto: "reflector solar", productos: 4 }]);
+    expect((await (await pedir("refl")).json()).busquedas).toEqual(["reflector solar"]);
+  });
+
+  it("si fallan las frases, quedan las búsquedas frecuentes", async () => {
+    m.busquedasQueCompletan.mockResolvedValue(["reflector led"]);
+    m.frasesDelCatalogoPublicas.mockRejectedValue(new Error("caída"));
+    const cuerpo = await (await pedir("refl")).json();
+    expect(cuerpo.busquedas).toEqual(["reflector led"]);
     expect(cuerpo.categorias).toEqual(["Reflectores"]);
   });
 

@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function leer(filtros: FiltrosCatalogo, orden: "relevancia" | "nombre" = "relevancia") {
-  await getPaginaCatalogo({ soloVisibles: false, filtros, orden });
+  await getPaginaCatalogo("principal", { soloVisibles: false, filtros, orden });
   const [conteo, filas] = sinLecturaDelArbol(grabadora.consultas);
   return { conteo, filas };
 }

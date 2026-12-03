@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbGrabadora } from "@/db/__fixtures__/db-grabadora";
 
 /**
- * `cotizar`: una sola consulta a la vista del CRM (`catalog_products_shop`) y
+ * `cotizar`: una sola consulta a la vista del CRM (`catalog_products_shop_cuenta`) y
  * ninguna llamada a Alegra.
  */
 
@@ -55,11 +55,11 @@ describe("cotizar", () => {
 
     expect(getItem).not.toHaveBeenCalled();
     expect(grabadora.consultas).toHaveLength(1);
-    expect(grabadora.consultas[0].sql).toContain('from "public"."catalog_products_shop"');
+    expect(grabadora.consultas[0].sql).toContain('from "public"."catalog_products_shop_cuenta"');
     expect(grabadora.consultas[0].sql).not.toContain('"shop"."catalog_products"');
     // El stock que se cotiza es el disponible: descuenta lo reservado por otros pedidos.
     expect(grabadora.consultas[0].sql).toMatch(
-      /left join "shop"\."stock_reservado" on \("stock_reservado"\."alegra_item_id" = "catalog_products_shop"\."alegra_id" and "stock_reservado"\."tenant_id" = \$\d+\)/,
+      /left join "shop"\."stock_reservado" on \("stock_reservado"\."alegra_item_id" = "catalog_products_shop_cuenta"\."alegra_id" and "stock_reservado"\."tenant_id" = \$\d+\)/,
     );
     expect(grabadora.consultas[0].sql).toContain('coalesce("stock_reservado"."qty", 0)');
 
@@ -127,18 +127,20 @@ describe("cotizar", () => {
     await cotizar([{ id: "10", qty: 1 }]);
     const [{ sql, params }] = grabadora.consultas;
     const where = sql.match(
-      /where \("catalog_products_shop"\."tenant_id" = \$(\d+) and "catalog_products_shop"\."alegra_id" in \(\$\d+\)\)/,
+      /where \(\("catalog_products_shop_cuenta"\."tenant_id" = \$(\d+) and "catalog_products_shop_cuenta"\."cuenta" = \$(\d+)\) and "catalog_products_shop_cuenta"\."alegra_id" in \(\$\d+\)\)/,
     );
     expect(where, sql).not.toBeNull();
     expect(params[Number(where![1]) - 1]).toBe("tenant-test");
+    // Y la cuenta de precios del despliegue (sin `SHOP_CUENTA_ALEGRA` fuera de Vercel: la principal).
+    expect(params[Number(where![2]) - 1]).toBe("principal");
     const cat = sql.match(
-      /left join "public"\."catalog_categories_shop" on \("catalog_categories_shop"\."alegra_id" = "catalog_products_shop"\."category_alegra_id" and "catalog_categories_shop"\."tenant_id" = \$(\d+)\)/,
+      /left join "public"\."catalog_categories_shop" on \("catalog_categories_shop"\."alegra_id" = "catalog_products_shop_cuenta"\."category_alegra_id" and "catalog_categories_shop"\."tenant_id" = \$(\d+)\)/,
     );
     expect(cat, sql).not.toBeNull();
     expect(params[Number(cat![1]) - 1]).toBe("tenant-test");
-    expect(sql).toContain('"catalog_products_shop"."precios_alegra"');
-    expect(sql).toContain('"catalog_products_shop"."iva_porcentaje"');
-    expect(sql).toContain('"catalog_products_shop"."brand"');
+    expect(sql).toContain('"catalog_products_shop_cuenta"."precios_alegra"');
+    expect(sql).toContain('"catalog_products_shop_cuenta"."iva_porcentaje"');
+    expect(sql).toContain('"catalog_products_shop_cuenta"."brand"');
     expect(sql).not.toContain("alegra_leido_at");
   });
 
@@ -154,7 +156,7 @@ describe("cotizar", () => {
     const c = await cotizar([{ id: "10", qty: 1 }]);
     const [{ sql, params }] = grabadora.consultas;
     expect(sql).toContain('nullif(btrim("public"."catalog_overlay"."nombre"), \'\')');
-    expect(sql).toMatch(/CASE WHEN [\s\S]*starts_with\(upper\(btrim\("catalog_products_shop"\."code"\)\)[\s\S]* THEN nullif\(btrim\("catalog_products_shop"\."description"\), ''\) END/);
+    expect(sql).toMatch(/CASE WHEN [\s\S]*starts_with\(upper\(btrim\("catalog_products_shop_cuenta"\."code"\)\)[\s\S]* THEN nullif\(btrim\("catalog_products_shop_cuenta"\."description"\), ''\) END/);
     const join = sql.match(/left join "public"\."catalog_overlay" on \(.*?"public"\."catalog_overlay"\."tenant_id" = \$(\d+)\)/);
     expect(join, sql).not.toBeNull();
     expect(params[Number(join![1]) - 1]).toBe("tenant-test");

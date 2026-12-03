@@ -15,7 +15,7 @@ vi.mock("../catalog", () => ({
     { id: "i", parentId: null, nombre: "ILUMINACION", orden: 1 },
     { id: "e", parentId: null, nombre: "ELECTRICIDAD", orden: 2 },
   ],
-  contarCatalogo: (...a: unknown[]) => contarCatalogo(...a),
+  contarCatalogo: (_cuenta: unknown, ...a: unknown[]) => contarCatalogo(...a),
 }));
 vi.mock("../catalogo-atributos-disponibles", () => ({ atributosEstructuradosDisponibles: () => atributosEstructurados() }));
 vi.mock("../busqueda-medidas-flag", () => ({ busquedaMedidasHabilitada: () => flag() }));

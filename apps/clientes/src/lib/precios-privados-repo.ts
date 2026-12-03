@@ -1,7 +1,8 @@
 /**
  * Precios de una lista PRIVADA (change `listas-cuenta-corriente`). SOLO servidor.
  *
- * Única lectura de `public.catalog_products_shop_privados`. El id de la lista NUNCA viene del
+ * Única lectura de `public.catalog_products_shop_privados_cuenta` (filtrada por tenant y por la cuenta
+ * de precios del despliegue, `shopCuentaPrecios()`). El id de la lista NUNCA viene del
  * navegador: lo decide `listaPrivadaDelComprador()` a partir de la sesión. Estas funciones no se
  * llaman jamás desde una función con `use cache` ni desde una página estática: el precio privado
  * es por usuario y una caché compartida lo filtraría al resto.
@@ -10,6 +11,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { crmCatalogo, crmPreciosPrivados } from "@/db/crm";
 import { enTenantCatalogo } from "./catalogo-fuente";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import { precioPrivado, type PrecioCuenta } from "./precio-cuenta";
 import { shopTenantId } from "./tenant";
 
@@ -24,12 +26,15 @@ export async function preciosPrivados(
 ): Promise<Map<string, number | null>> {
   const salida = new Map<string, number | null>(alegraIds.map((id) => [id, null]));
   if (alegraIds.length === 0) return salida;
+  const cuenta = shopCuentaPrecios();
   const filas = await getDb()
     .select({ alegraId: crmPreciosPrivados.alegraId, precio: crmPreciosPrivados.precio })
     .from(crmPreciosPrivados)
     .where(
       and(
         eq(crmPreciosPrivados.tenantId, shopTenantId()),
+        // Vista por cuenta (0112): una fila por cuenta de precios; sólo la del despliegue.
+        eq(crmPreciosPrivados.cuenta, cuenta),
         eq(crmPreciosPrivados.listaId, listaId),
         inArray(crmPreciosPrivados.alegraId, [...alegraIds]),
       ),
@@ -56,7 +61,7 @@ export async function preciosCuentaPorIds(
     getDb()
       .select({ alegraId: crmCatalogo.alegraId, ivaPorcentaje: crmCatalogo.ivaPorcentaje })
       .from(crmCatalogo)
-      .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, [...alegraIds]))),
+      .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, [...alegraIds]))),
   ]);
   const ivaDe = new Map(ivas.map((f) => [f.alegraId, f.ivaPorcentaje != null ? Number(f.ivaPorcentaje) : null]));
   return Object.fromEntries(

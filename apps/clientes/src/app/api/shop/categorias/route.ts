@@ -2,6 +2,7 @@ import { connection, NextResponse } from "next/server";
 import { getCategorias } from "@/lib/catalog";
 import { flagsPublicos } from "@/lib/flags-publicos";
 import { dispCatalogo } from "@/lib/zona-servidor";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /**
  * GET /api/shop/categorias
@@ -14,10 +15,10 @@ export async function GET() {
   try {
     const [{ soloVisibles, variantes }, disp] = await Promise.all([flagsPublicos(), dispCatalogo()]);
     const categorias = variantes
-      ? await getCategorias(soloVisibles, disp, true)
+      ? await getCategorias(shopCuentaPrecios(), soloVisibles, disp, true)
       : disp
-        ? await getCategorias(soloVisibles, disp)
-        : await getCategorias(soloVisibles);
+        ? await getCategorias(shopCuentaPrecios(), soloVisibles, disp)
+        : await getCategorias(shopCuentaPrecios(), soloVisibles);
     return NextResponse.json({ categorias });
   } catch (err) {
     console.error("[/api/shop/categorias] error:", err);

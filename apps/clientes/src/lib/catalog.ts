@@ -5,13 +5,13 @@
  * De dónde sale cada cosa (ver docs/arquitectura-integraciones.md):
  * - TODO el producto (nombre, descripción, código, marca, categoría de Alegra,
  *   IVA, precios, stock y estado) → las vistas del CRM
- *   `public.catalog_products_shop` (`crmCatalogo`) y
+ *   `public.catalog_products_shop_cuenta` (`crmCatalogo`, por cuenta de precios) y
  *   `public.catalog_categories_shop` (`crmCategoriasAlegra`). Las mantienen la
  *   sync diaria del CRM y los webhooks de Alegra. El Shop no tiene copia propia
  *   ni sync del catálogo. Alegra topea en 30 items por request y el catálogo
  *   tiene miles: no se puede paginar en vivo.
  * - Las vistas son de TODOS los tenants: toda consulta tiene de base
- *   `crmCatalogo` con `enTenantCatalogo()` en el WHERE, y el join a las
+ *   `crmCatalogo` con `enTenantCatalogo(cuenta)` en el WHERE, y el join a las
  *   categorías de Alegra lleva el tenant en el ON (ver catalogo-fuente.ts y la
  *   guarda catalogo-tenant.test.ts).
  * - Ficha, carrito, checkout y pedido → la misma vista: valen los precios que
@@ -705,7 +705,7 @@ function relevanciaSql(q: string, tolerante: boolean, codigo = "") {
  * facetas del catálogo solo son correctas si se calculan sobre todo el conjunto.
  * `idPriceList` aplica la lista de precios del cliente logueado si tiene una.
  */
-export async function getCatalogo(opts: {
+export async function getCatalogo(cuenta: string, opts: {
   /** Flag `catalogo-solo-visibles` (ver `soloVisiblesSql`). */
   soloVisibles: boolean;
   /**
@@ -738,7 +738,7 @@ export async function getCatalogo(opts: {
     .leftJoin(...joinStock(opts.disp))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         activoSql,
         enListado(opts.agrupar ?? false),
         conPrecioSql,
@@ -763,7 +763,7 @@ export async function getCatalogo(opts: {
  * no todo "Iluminación". Solo con stock, en orden alfabético. null si la
  * categoría no existe o está inactiva.
  */
-export async function getCategoriaExacta(opts: {
+export async function getCategoriaExacta(cuenta: string, opts: {
   categoriaId: string;
   limit: number;
   soloVisibles: boolean;
@@ -802,7 +802,7 @@ export async function getCategoriaExacta(opts: {
     .leftJoin(...joinStock(opts.disp))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         activoSql,
         enListado(opts.agrupar ?? false),
         conPrecioSql,
@@ -831,7 +831,7 @@ const TOPE_CANDIDATOS_CATEGORIA = 3000;
  * `getCategoriaExacta` (publicado, con precio, con stock, visible en la zona) pero sin armar el
  * producto: una categoría de miles de ítems pesa unos pocos KB. null si no existe o está inactiva.
  */
-export async function getCandidatosCategoria(opts: {
+export async function getCandidatosCategoria(cuenta: string, opts: {
   categoriaId: string;
   soloVisibles: boolean;
   agrupar?: boolean;
@@ -849,7 +849,7 @@ export async function getCandidatosCategoria(opts: {
     )
     .limit(1);
   if (!categoria) return null;
-  return { nombre: categoria.nombre, candidatos: await leerCandidatos([opts.categoriaId], opts) };
+  return { nombre: categoria.nombre, candidatos: await leerCandidatos(cuenta, [opts.categoriaId], opts) };
 }
 
 /**
@@ -857,7 +857,7 @@ export async function getCandidatosCategoria(opts: {
  * para completar los similares de un producto cuya categoría tiene pocos parecidos. null si la
  * categoría no existe, está inactiva o es de primer nivel (no tiene hermanas que valgan).
  */
-export async function getCandidatosHermanas(opts: {
+export async function getCandidatosHermanas(cuenta: string, opts: {
   categoriaId: string;
   soloVisibles: boolean;
   agrupar?: boolean;
@@ -887,7 +887,7 @@ export async function getCandidatosHermanas(opts: {
     );
   const ids = hermanas.map((h) => h.id).filter((id) => id !== opts.categoriaId);
   if (ids.length === 0) return null;
-  return { candidatos: await leerCandidatos(ids, opts) };
+  return { candidatos: await leerCandidatos(cuenta, ids, opts) };
 }
 
 export interface CandidatoCategoria {
@@ -899,6 +899,7 @@ export interface CandidatoCategoria {
 
 /** Id, nombre, marca y precio general de los productos publicados y con stock de esas categorías. */
 async function leerCandidatos(
+  cuenta: string,
   categoriaIds: string[],
   opts: { soloVisibles: boolean; agrupar?: boolean; disp?: ContextoDisponibilidad },
 ): Promise<CandidatoCategoria[]> {
@@ -916,7 +917,7 @@ async function leerCandidatos(
     .leftJoin(...joinStock(opts.disp))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         activoSql,
         enListado(opts.agrupar ?? false),
         conPrecioSql,
@@ -952,6 +953,7 @@ async function leerCandidatos(
  * que la vista no tiene (para este tenant) simplemente no aparece en el `Map`.
  */
 export async function getProductosPorIds(
+  cuenta: string,
   alegraIds: readonly string[],
   opts?: {
     idPriceList?: string;
@@ -981,7 +983,7 @@ export async function getProductosPorIds(
     .leftJoin(...joinStock(opts?.disp))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         inArray(crmCatalogo.alegraId, [...alegraIds]),
         opts?.soloActivos ? activoSql : undefined,
         opts?.soloActivos ? soloVisiblesSql(opts.soloVisibles ?? false) : undefined,
@@ -1033,18 +1035,18 @@ export async function getProductosPorIds(
  * una opción comprable. Los ids que no son un modelo, o cuyo modelo no tiene opciones activas, no
  * aparecen en el resultado. Una consulta, con el tenant en el WHERE.
  */
-export async function representantesDePadres(ids: readonly string[]): Promise<Map<string, string>> {
+export async function representantesDePadres(cuenta: string, ids: readonly string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const db = getDb();
   // Sólo los que son un padre de verdad: el ancla de un grupo manual es un producto vendible y no se reemplaza.
   const padres = db
     .select({ id: crmCatalogo.alegraId })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(), eq(crmCatalogo.tipo, "padre"), inArray(crmCatalogo.alegraId, [...ids])));
+    .where(and(enTenantCatalogo(cuenta), eq(crmCatalogo.tipo, "padre"), inArray(crmCatalogo.alegraId, [...ids])));
   const filas = await db
     .select({ grupoId: crmCatalogo.grupoId, alegraId: crmCatalogo.alegraId })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(), activoSql, enListado(true), inArray(crmCatalogo.grupoId, padres)));
+    .where(and(enTenantCatalogo(cuenta), activoSql, enListado(true), inArray(crmCatalogo.grupoId, padres)));
   const mapa = new Map<string, string>();
   for (const f of filas) if (f.grupoId && !mapa.has(f.grupoId)) mapa.set(f.grupoId, f.alegraId);
   return mapa;
@@ -1058,6 +1060,7 @@ export async function representantesDePadres(ids: readonly string[]): Promise<Ma
  * el visitante no vería no sale. Sin orden: lo decide quien llama.
  */
 export async function getProductosPorSkus(
+  cuenta: string,
   skus: readonly string[],
   opts: {
     soloVisibles: boolean;
@@ -1082,7 +1085,7 @@ export async function getProductosPorSkus(
   const gruposDeCodigos = db
     .select({ g: sql<string>`${crmCatalogo.grupoId}` })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(), coincideCodigo));
+    .where(and(enTenantCatalogo(cuenta), coincideCodigo));
   const modalidades = await modalidadesActivas();
   const filas = await db
     .select(columnasCatalogo(opts.disp, false, opts.agrupar ?? false, modalidades))
@@ -1092,7 +1095,7 @@ export async function getProductosPorSkus(
     .leftJoin(...joinStock(opts.disp))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         activoSql,
         enListado(opts.agrupar ?? false),
         conPrecioSql,
@@ -1118,7 +1121,7 @@ export async function getProductosPorSkus(
     const elegidas = await db
       .select({ grupoId: crmCatalogo.grupoId, code: crmCatalogo.code, name: crmCatalogo.name })
       .from(crmCatalogo)
-      .where(and(enTenantCatalogo(), inArray(crmCatalogo.grupoId, grupos), coincideCodigo));
+      .where(and(enTenantCatalogo(cuenta), inArray(crmCatalogo.grupoId, grupos), coincideCodigo));
     for (const e of elegidas) {
       if (!e.grupoId) continue;
       const lista = codigosPorGrupo.get(e.grupoId) ?? [];
@@ -1127,6 +1130,7 @@ export async function getProductosPorSkus(
     }
   }
   return conResumenDeVariantes(
+    cuenta,
     productos.map((p) => {
       const g = grupoDe.get(p.id);
       const cods = g ? codigosPorGrupo.get(g) : undefined;
@@ -1171,6 +1175,7 @@ export function precioExhibidoDe(
  * cuando eso pasa (ver `vistaCardVariantes`).
  */
 export async function conResumenDeVariantes(
+  cuenta: string,
   productos: Product[],
   idPriceList?: string,
   /** Las campañas activas viajan acá (ver `MediosPrecio.campanias`): el "Desde" es el de campaña. */
@@ -1183,7 +1188,7 @@ export async function conResumenDeVariantes(
     .from(crmCatalogo)
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         inArray(
           crmCatalogo.alegraId,
           productos.map((p) => p.id),
@@ -1203,7 +1208,7 @@ export async function conResumenDeVariantes(
       campaniasOnline: crmCatalogo.campaniasOnline,
     })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(), inArray(crmCatalogo.grupoId, idsDeGrupo), activoSql, conPrecioSql));
+    .where(and(enTenantCatalogo(cuenta), inArray(crmCatalogo.grupoId, idsDeGrupo), activoSql, conPrecioSql));
   const preciosPorGrupo = new Map<string, number[]>();
   const opcionesPorGrupo = new Map<string, { id: string; etiqueta: string }[]>();
   for (const h of hermanas) {
@@ -1238,6 +1243,7 @@ export async function conResumenDeVariantes(
  * modelo). Las fotos de la opción son las propias de su overlay si las tiene; si no, las del modelo.
  */
 export async function getVariantesDeGrupo(
+  cuenta: string,
   grupoId: string,
   opts: {
     soloVisibles: boolean;
@@ -1273,7 +1279,7 @@ export async function getVariantesDeGrupo(
     .leftJoin(...joinStock(opts.disp))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         eq(crmCatalogo.grupoId, grupoId),
         activoSql,
         conPrecioSql,
@@ -1801,6 +1807,7 @@ async function conteoPorCategoriaAlegra(
  * buscado, la page usa la de la búsqueda (`Facetas.categoriasEnBusqueda`).
  */
 export async function getFacetaCategorias(
+  cuenta: string,
   filtros: FiltrosCatalogo,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
@@ -1809,6 +1816,7 @@ export async function getFacetaCategorias(
 ): Promise<Faceta[]> {
   const modalidades = await modalidadesActivas();
   const whereCategorias = condicionesDe(
+    cuenta,
     filtros,
     { ...APLICAR_TODOS, categorias: false },
     soloVisibles,
@@ -1829,7 +1837,7 @@ export async function getFacetaCategorias(
   );
   if (arbol.length) {
     const [base, filtrado] = await Promise.all([
-      conteoPorCategoriaPropia(condicionesDe({}, APLICAR_TODOS, soloVisibles, agrupar, disp, modalidades), agrupar, disp),
+      conteoPorCategoriaPropia(condicionesDe(cuenta, {}, APLICAR_TODOS, soloVisibles, agrupar, disp, modalidades), agrupar, disp),
       conteoPorCategoriaPropia(whereCategorias, agrupar, disp),
     ]);
     return arbolCompletoConConteo(arbol, base, filtrado);
@@ -1839,7 +1847,7 @@ export async function getFacetaCategorias(
     sinFiltros
       ? null
       : conteoPorCategoriaAlegra(
-          condicionesDe({}, APLICAR_TODOS, soloVisibles, agrupar, disp, modalidades),
+          condicionesDe(cuenta, {}, APLICAR_TODOS, soloVisibles, agrupar, disp, modalidades),
           agrupar,
           disp,
         ),
@@ -1920,6 +1928,8 @@ function piezasBusqueda(
  * faceta excluye su propio grupo (ver `getFacetas`).
  */
 function condicionesDe(
+  /** Cuenta de precios del despliegue (la resuelve el que llama, afuera de la caché): va en el WHERE con el tenant. */
+  cuenta: string,
   filtros: FiltrosCatalogo,
   aplicar: AplicarFiltros,
   soloVisibles: boolean,
@@ -1939,7 +1949,7 @@ function condicionesDe(
   const recuperar = texto.plan && piezas ? acotarPorDeducidas(texto.plan, piezas, recuperarSinAcotar) : recuperarSinAcotar;
   const nombre = filtros.nombreConTodos?.length ? (piezas ?? piezasBusqueda(filtros, disp, modalidades)).nombre : undefined;
   return and(
-    enTenantCatalogo(),
+    enTenantCatalogo(cuenta),
     activoSql,
     enListado(agrupar),
     conPrecioSql,
@@ -2190,7 +2200,7 @@ export function acotarPagina(pagina: number, paginas: number): number {
  * request). Filtrar u ordenar después de paginar daría resultados incompletos,
  * así que las tres cosas se hacen acá, en la misma query.
  */
-export async function getPaginaCatalogo(opts: {
+export async function getPaginaCatalogo(cuenta: string, opts: {
   /** Flag `catalogo-solo-visibles` (ver `soloVisiblesSql`). */
   soloVisibles: boolean;
   /** Flag `variantes-selector`: un representante por modelo y overlay del ancla. Ausente = apagado. */
@@ -2224,7 +2234,7 @@ export async function getPaginaCatalogo(opts: {
   const porPagina = opts.porPagina ?? PRODUCTOS_POR_PAGINA;
   const agrupar = opts.agrupar ?? false;
   const modalidades = await modalidadesActivas();
-  const where = condicionesDe(filtros, APLICAR_TODOS, opts.soloVisibles, agrupar, opts.disp, modalidades);
+  const where = condicionesDe(cuenta, filtros, APLICAR_TODOS, opts.soloVisibles, agrupar, opts.disp, modalidades);
 
   const [conteo] = opts.sinConteo
     ? []
@@ -2260,7 +2270,7 @@ export async function getPaginaCatalogo(opts: {
 
   const medios = await conQuedanCampania(filas, opts.mediosPrecio);
   const mapeados = filas.map((f) => mapFilaToProduct(f, opts.idPriceList, undefined, undefined, medios, modalidades));
-  const productos = agrupar ? await conResumenDeVariantes(mapeados, opts.idPriceList, medios) : mapeados;
+  const productos = agrupar ? await conResumenDeVariantes(cuenta, mapeados, opts.idPriceList, medios) : mapeados;
   if (opts.sinConteo) return { productos, total: productos.length, pagina: 1, paginas: 1, totalExacto: false };
   return { productos, total, pagina, paginas, totalExacto: true };
 }
@@ -2269,7 +2279,7 @@ export async function getPaginaCatalogo(opts: {
  * Sólo el conteo de productos que cumplen los filtros (sin traer filas). Lo usa la búsqueda v2
  * para decidir si un filtro duro deja resultados antes de aplicarlo.
  */
-export async function contarCatalogo(opts: {
+export async function contarCatalogo(cuenta: string, opts: {
   soloVisibles: boolean;
   /** Flag `variantes-selector`: cuenta un producto por modelo. Ausente = apagado. */
   agrupar?: boolean;
@@ -2283,7 +2293,7 @@ export async function contarCatalogo(opts: {
     .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())
     .leftJoin(crmOverlay, joinOverlay(opts.agrupar ?? false))
     .leftJoin(...joinStock(opts.disp))
-    .where(condicionesDe(opts.filtros, APLICAR_TODOS, opts.soloVisibles, opts.agrupar ?? false, opts.disp, modalidades));
+    .where(condicionesDe(cuenta, opts.filtros, APLICAR_TODOS, opts.soloVisibles, opts.agrupar ?? false, opts.disp, modalidades));
   return conteo?.total ?? 0;
 }
 
@@ -2296,6 +2306,7 @@ export async function contarCatalogo(opts: {
  * no puede presentarse como "no existe", o Google saca del índice productos reales.
  */
 export async function getProducto(
+  cuenta: string,
   id: string,
   opts: {
     /** Flag `catalogo-solo-visibles` (ver `soloVisiblesSql`). */
@@ -2313,7 +2324,7 @@ export async function getProducto(
 ): Promise<Product | null> {
   // Un id que no es de producto (entero o `slug:entero`) no se consulta.
   if (!esIdProducto(id)) return null;
-  const productos = await getProductosPorIds([id], {
+  const productos = await getProductosPorIds(cuenta, [id], {
     idPriceList: opts.idPriceList,
     soloActivos: true,
     soloVisibles: opts.soloVisibles,
@@ -2324,7 +2335,7 @@ export async function getProducto(
   });
   const producto = productos.get(id) ?? null;
   if (!producto || !opts.agrupar) return producto;
-  return conGrupoDeFicha(producto, opts);
+  return conGrupoDeFicha(cuenta, producto, opts);
 }
 
 /**
@@ -2335,6 +2346,7 @@ export async function getProducto(
  * activo (la pedida justamente no lo está) y las opciones por `getVariantesDeGrupo`, que sí.
  */
 export async function getIdAlternativoDeVariante(
+  cuenta: string,
   id: string,
   opts: { soloVisibles: boolean; disp?: ContextoDisponibilidad },
 ): Promise<string | null> {
@@ -2342,10 +2354,10 @@ export async function getIdAlternativoDeVariante(
   const [fila] = await getDb()
     .select({ grupoId: crmCatalogo.grupoId })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(), eq(crmCatalogo.alegraId, id)))
+    .where(and(enTenantCatalogo(cuenta), eq(crmCatalogo.alegraId, id)))
     .limit(1);
   if (!fila?.grupoId) return null;
-  const opciones = (await getVariantesDeGrupo(fila.grupoId, opts)).filter((o) => o.id !== id);
+  const opciones = (await getVariantesDeGrupo(cuenta, fila.grupoId, opts)).filter((o) => o.id !== id);
   return (opciones.find((o) => o.esRepresentante) ?? opciones[0])?.id ?? null;
 }
 
@@ -2355,14 +2367,14 @@ export async function getIdAlternativoDeVariante(
  * producto suelto, un modelo de una sola opción o una variante que no figura entre las opciones
  * (sin precio, oculta) se devuelve tal cual: ficha sin selector.
  */
-async function conGrupoDeFicha(producto: Product, opts: Parameters<typeof getProducto>[1]): Promise<Product> {
+async function conGrupoDeFicha(cuenta: string, producto: Product, opts: Parameters<typeof getProducto>[2]): Promise<Product> {
   const [fila] = await getDb()
     .select({ grupoId: crmCatalogo.grupoId })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(), eq(crmCatalogo.alegraId, producto.id)))
+    .where(and(enTenantCatalogo(cuenta), eq(crmCatalogo.alegraId, producto.id)))
     .limit(1);
   if (!fila?.grupoId) return producto;
-  const encontradas = await getVariantesDeGrupo(fila.grupoId, {
+  const encontradas = await getVariantesDeGrupo(cuenta, fila.grupoId, {
     soloVisibles: opts.soloVisibles,
     idPriceList: opts.idPriceList,
     disp: opts.disp,
@@ -2465,6 +2477,7 @@ function consultaConteoAtributos(
  * Si la consulta falla, `undefined` (y un log): el panel degrada al de siempre sin romper la página.
  */
 async function consultaFacetasPorTipo(
+  cuenta: string,
   filtros: FiltrosCatalogo,
   soloVisibles: boolean,
   agrupar: boolean,
@@ -2487,7 +2500,7 @@ async function consultaFacetasPorTipo(
       .leftJoin(crmOverlay, joinOverlay(agrupar))
       .leftJoin(...joinStock(disp))
       .where(
-        condicionesDe(filtros, { ...APLICAR_TODOS, car: false, potencia: false }, soloVisibles, agrupar, disp, modalidades),
+        condicionesDe(cuenta, filtros, { ...APLICAR_TODOS, car: false, potencia: false }, soloVisibles, agrupar, disp, modalidades),
       );
     const filas = (await getDb().execute(
       consultaFacetasPorTipoSql({ base: base.getSQL(), activas, tenant: shopTenantId() }),
@@ -2505,6 +2518,7 @@ async function consultaFacetasPorTipo(
  * entrada al catálogo) no se ofrecen (`[]`, sin consulta) y el panel pide elegir una categoría.
  */
 function facetasPorTipoDe(
+  cuenta: string,
   filtros: FiltrosCatalogo,
   soloVisibles: boolean,
   agrupar: boolean,
@@ -2515,7 +2529,7 @@ function facetasPorTipoDe(
   const texto = textoDe(filtros);
   const enContexto = Boolean(filtros.categorias?.length || texto.q || texto.plan || filtros.caracteristicas?.length);
   return enContexto
-    ? consultaFacetasPorTipo(filtros, soloVisibles, agrupar, disp, modalidades)
+    ? consultaFacetasPorTipo(cuenta, filtros, soloVisibles, agrupar, disp, modalidades)
     : Promise.resolve([] as FacetaClave[]);
 }
 
@@ -2536,7 +2550,7 @@ function facetasPorTipoDe(
  * del editor de páginas de marca. Marca CRUDA (`marcaPropiaSql`) y sin stock ni zona: una marca
  * sin stock momentáneo o con la marca oculta en las cards sigue apareciendo.
  */
-export async function getValoresMarca(soloVisibles: boolean): Promise<{ valor: string; count: number }[]> {
+export async function getValoresMarca(cuenta: string, soloVisibles: boolean): Promise<{ valor: string; count: number }[]> {
   return getDb()
     .select({ valor: marcaPropiaSql, count: sql<number>`count(*)::int` })
     .from(crmCatalogo)
@@ -2544,7 +2558,7 @@ export async function getValoresMarca(soloVisibles: boolean): Promise<{ valor: s
     .leftJoin(crmOverlay, joinOverlay(false))
     .where(
       and(
-        enTenantCatalogo(),
+        enTenantCatalogo(cuenta),
         activoSql,
         enListado(false),
         conPrecioSql,
@@ -2562,11 +2576,12 @@ export async function getValoresMarca(soloVisibles: boolean): Promise<{ valor: s
  * las que no tienen productos para los filtros vigentes (ver `completarMarcas`).
  */
 export async function getMarcasDelCatalogo(
+  cuenta: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
   agrupar = false,
 ): Promise<Faceta[]> {
-  const where = condicionesDe({ soloStock: false }, APLICAR_TODOS, soloVisibles, agrupar, disp);
+  const where = condicionesDe(cuenta, { soloStock: false }, APLICAR_TODOS, soloVisibles, agrupar, disp);
   return getDb()
     .select({ label: marcaSql, count: sql<number>`count(*)::int` })
     .from(crmCatalogo)
@@ -2579,6 +2594,8 @@ export async function getMarcasDelCatalogo(
 }
 
 export async function getFacetas(
+  /** Cuenta de precios del despliegue: va en el WHERE de cada conteo. */
+  cuenta: string,
   filtros: FiltrosCatalogo,
   /** Flag `catalogo-solo-visibles` (ver `soloVisiblesSql`). */
   soloVisibles: boolean,
@@ -2588,13 +2605,13 @@ export async function getFacetas(
   agrupar = false,
 ): Promise<Facetas> {
   const modalidades = await modalidadesActivas();
-  const where = (aplicar: AplicarFiltros) => condicionesDe(filtros, aplicar, soloVisibles, agrupar, disp, modalidades);
+  const where = (aplicar: AplicarFiltros) => condicionesDe(cuenta, filtros, aplicar, soloVisibles, agrupar, disp, modalidades);
   const whereMarcas = where({ ...APLICAR_TODOS, marcas: false });
   const wherePrecio = where({ ...APLICAR_TODOS, precio: false });
   const whereAtributos = where({ ...APLICAR_TODOS, atributos: false });
 
   const [categorias, marcas, [rango], [conteoAtributos], porClave] = await Promise.all([
-    filtros.sinFacetaCategorias ? Promise.resolve([]) : getFacetaCategorias(filtros, soloVisibles, disp, agrupar),
+    filtros.sinFacetaCategorias ? Promise.resolve([]) : getFacetaCategorias(cuenta, filtros, soloVisibles, disp, agrupar),
     getDb()
       .select({ label: marcaSql, count: sql<number>`count(*)::int` })
       .from(crmCatalogo)
@@ -2619,7 +2636,7 @@ export async function getFacetas(
     filtros.sinFacetaAtributos
       ? Promise.resolve([])
       : consultaConteoAtributos(whereAtributos, filtros.atributos, filtros.atributosEstructurados, medidasPositivasDe(filtros), disp, agrupar),
-    facetasPorTipoDe(filtros, soloVisibles, agrupar, disp, modalidades),
+    facetasPorTipoDe(cuenta, filtros, soloVisibles, agrupar, disp, modalidades),
   ]);
 
   const precio =
@@ -2649,6 +2666,8 @@ export async function getFacetas(
  * `agrupar`: flag `variantes-selector` (los conteos cuentan un producto por modelo).
  */
 export const getCategorias = cache(async function getCategorias(
+  /** Cuenta de precios del despliegue (argumento: también es la clave de `cache`). */
+  cuenta: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
   agrupar = false,
@@ -2658,7 +2677,7 @@ export const getCategorias = cache(async function getCategorias(
   const arbol = await getArbolCategorias();
   if (arbol.length) {
     const conteos = await conteoPorCategoriaPropia(
-      condicionesDe({}, APLICAR_TODOS, soloVisibles, agrupar, disp),
+      condicionesDe(cuenta, {}, APLICAR_TODOS, soloVisibles, agrupar, disp),
       agrupar,
       disp,
     );
@@ -2684,7 +2703,7 @@ export const getCategorias = cache(async function getCategorias(
     .where(
       and(
         eq(crmCategoriasAlegra.tenantId, tenant),
-        eq(crmCatalogo.tenantId, tenant),
+        enTenantCatalogo(cuenta),
         eq(crmCategoriasAlegra.activo, true),
         activoSql,
       ),

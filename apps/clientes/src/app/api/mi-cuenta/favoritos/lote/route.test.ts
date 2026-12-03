@@ -15,7 +15,7 @@ let soloVisibles = true;
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId }) }));
 vi.mock("@/lib/rate-limit", () => ({ permitirAsync: async (...a: unknown[]) => permitir(...a) }));
 vi.mock("@/lib/catalogo-flag", () => ({ catalogoSoloVisibles: async () => soloVisibles }));
-vi.mock("@/lib/catalog", () => ({ getProductosPorIds: (...a: unknown[]) => getProductosPorIds(...a) }));
+vi.mock("@/lib/catalog", () => ({ getProductosPorIds: (_cuenta: unknown, ...a: unknown[]) => getProductosPorIds(...a) }));
 vi.mock("@/lib/favoritos", () => ({
   MAX_FAVORITOS: 200,
   agregarFavoritosLote: (...a: unknown[]) => agregarFavoritosLote(...a),

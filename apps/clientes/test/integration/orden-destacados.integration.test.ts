@@ -102,7 +102,7 @@ async function destacar(posiciones: Record<string, number>) {
 const ILUMINACION: FiltrosCatalogo = { categorias: ["Iluminacion"] };
 
 const pagina = async (opts: { filtros?: FiltrosCatalogo; pagina?: number; porPagina?: number; disp?: ContextoDisponibilidad }) =>
-  getPaginaCatalogo({ soloVisibles: false, orden: "destacados", ...opts });
+  getPaginaCatalogo("principal", { soloVisibles: false, orden: "destacados", ...opts });
 
 const ids = async (filtros: FiltrosCatalogo, disp?: ContextoDisponibilidad) =>
   (await pagina({ filtros, disp })).productos.map((p) => p.id);
@@ -203,7 +203,7 @@ describe.skipIf(process.env.ORDEN_SQL !== "1")("orden destacados en Postgres", (
 
     it("con orden=nombre los destacados no cambian nada (alfabético)", async () => {
       await destacar({ c1: 1 });
-      const r = (await getPaginaCatalogo({ soloVisibles: false, orden: "nombre", filtros: ILUMINACION })).productos.map((p) => p.id);
+      const r = (await getPaginaCatalogo("principal", { soloVisibles: false, orden: "nombre", filtros: ILUMINACION })).productos.map((p) => p.id);
       expect(r.indexOf("c1")).toBeGreaterThan(0);
     });
 

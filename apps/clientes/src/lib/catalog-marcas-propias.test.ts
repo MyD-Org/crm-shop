@@ -23,7 +23,7 @@ afterEach(() => vi.unstubAllEnvs());
 /** La consulta principal (la de los productos) para unos filtros. */
 async function principal(filtros: FiltrosCatalogo): Promise<ConsultaGrabada> {
   grabadora = dbGrabadora(conConteo);
-  await getPaginaCatalogo({ soloVisibles: true, filtros, orden: "destacados" });
+  await getPaginaCatalogo("principal", { soloVisibles: true, filtros, orden: "destacados" });
   const consultas = sinLecturaDelArbol(grabadora.consultas);
   return consultas.find((c) => !c.sql.startsWith("select count(*)::int")) ?? consultas[0];
 }
@@ -78,7 +78,7 @@ describe("linea", () => {
 describe("getValoresMarca", () => {
   it("agrupa por la marca cruda, sin stock ni mostrar_marca", async () => {
     grabadora = dbGrabadora(() => [["ACME", 3]]);
-    await getValoresMarca(true);
+    await getValoresMarca("principal", true);
     const [c] = grabadora.consultas;
     expect(c.sql).toMatch(/group by/);
     expect(c.sql).toMatch(/coalesce\(nullif\(/);

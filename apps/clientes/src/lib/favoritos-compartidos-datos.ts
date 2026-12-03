@@ -13,6 +13,7 @@ import { getProductosPorIds, representantesDePadres } from "./catalog";
 import { catalogoSoloVisibles } from "./catalogo-flag";
 import { flagsPublicos } from "./flags-publicos";
 import { conNombreDeLinea } from "./nombre-linea";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export async function productosFavoritosCompartidos(
   ids: readonly string[],
@@ -24,9 +25,9 @@ export async function productosFavoritosCompartidos(
     campaniasVigentes(),
   ]);
   // Un id de modelo (padre) se muestra como su representante.
-  const reales = variantes ? await representantesDePadres(ids) : new Map<string, string>();
+  const reales = variantes ? await representantesDePadres(shopCuentaPrecios(), ids) : new Map<string, string>();
   const idsReales = [...new Set(ids.map((id) => reales.get(id) ?? id))];
-  const porId = await getProductosPorIds(idsReales, {
+  const porId = await getProductosPorIds(shopCuentaPrecios(), idsReales, {
     soloActivos: true,
     soloVisibles,
     ...(variantes ? { agrupar: true } : {}),

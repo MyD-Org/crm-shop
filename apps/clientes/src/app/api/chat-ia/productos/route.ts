@@ -13,6 +13,7 @@ import { preciosPrivados } from "@/lib/precios-privados-repo";
 import { usarAtributosEstructurados } from "@/lib/catalogo-atributos-uso";
 import { dispCatalogo } from "@/lib/zona-servidor";
 import { permitirAsync } from "@/lib/rate-limit";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Una por card del chat; el widget pide una vez por card. */
 const USOS_POR_MINUTO = 60;
@@ -59,7 +60,7 @@ export async function GET(req: Request) {
       usarAtributosEstructurados(),
       campaniasVigentes(),
     ]);
-    const productos = await getProductosPorIds(ids, {
+    const productos = await getProductosPorIds(shopCuentaPrecios(), ids, {
       soloActivos: true,
       soloVisibles,
       // Como las cards del catálogo: el medio destacado ("$X con Transferencia") y las campañas.

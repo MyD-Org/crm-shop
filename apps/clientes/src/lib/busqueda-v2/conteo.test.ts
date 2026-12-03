@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const contarCatalogo = vi.fn(async (opciones: unknown) => (opciones ? 7 : 0));
-vi.mock("../catalog", () => ({ contarCatalogo: (o: unknown) => contarCatalogo(o) }));
+vi.mock("../catalog", () => ({ contarCatalogo: (_cuenta: unknown, o: unknown) => contarCatalogo(o) }));
 
 import { contador } from "./conteo";
 import type { Contar } from "./entender/combinar";

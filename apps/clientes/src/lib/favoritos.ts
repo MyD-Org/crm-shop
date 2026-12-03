@@ -15,6 +15,7 @@ import { variantesSelector } from "./variantes-flag";
 import { planificarLote } from "./favoritos-lote";
 import type { MediosPrecio } from "./medios-precio";
 import { shopTenantId } from "./tenant";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Tope de favoritos por usuario. Lo aplica `agregarFavorito`. */
 export const MAX_FAVORITOS = 200;
@@ -156,9 +157,9 @@ export async function listarFavoritos(
   // Flag `variantes-selector`: un favorito guardado con el id de un modelo (padre) se muestra como su
   // representante; el de una variante, como "Modelo / Opción" con su foto.
   const agrupar = await variantesSelector();
-  const idsReales = agrupar ? await representantesDePadres(ids) : new Map<string, string>();
+  const idsReales = agrupar ? await representantesDePadres(shopCuentaPrecios(), ids) : new Map<string, string>();
   const resueltos = ids.map((id) => idsReales.get(id) ?? id);
-  const productos = await getProductosPorIds([...new Set(resueltos)], {
+  const productos = await getProductosPorIds(shopCuentaPrecios(), [...new Set(resueltos)], {
     idPriceList: opts?.idPriceList,
     mediosPrecio: opts?.mediosPrecio,
     ...(agrupar ? { agrupar: true } : {}),

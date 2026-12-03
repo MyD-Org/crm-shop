@@ -83,7 +83,7 @@ describe("CheckoutClient: pedido a confirmar por modalidad", () => {
     // El reintento manda el total de la cotización vigente del hook (/api/carrito/cotizar, lista a
     // confirmar), y sólo se puede confirmar con esa cotización ya cargada.
     const post = fuente.slice(fuente.indexOf('fetchConToken("/api/pedidos", {'));
-    expect(post.slice(0, 400)).toContain("totalVisto: cotizacion?.total,");
+    expect(post.slice(0, 400)).toContain("totalVisto: cotizacion.total,");
     expect(fuente).toContain('estado === "ok" &&\n    !!cotizacion &&');
   });
 

@@ -15,6 +15,7 @@ import { getDb } from "@/db";
 import { crmCatalogo } from "@/db/crm";
 import { stockReservado } from "@/db/schema";
 import { enTenantCatalogo } from "./catalogo-fuente";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import { disponibleTotal } from "./aviso-reingreso-elegibilidad";
 import { TANDA_DISPONIBILIDAD } from "./aviso-reingreso-textos";
 import { activoSql, joinReserva, stockSql } from "./stock-disponible";
@@ -56,7 +57,7 @@ export async function hayDisponible(
         .select({ alegraId: crmCatalogo.alegraId, disponible: stockSql })
         .from(crmCatalogo)
         .leftJoin(stockReservado, joinReserva())
-        .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, tanda)));
+        .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, tanda)));
       for (const f of filas) if (f.disponible != null && Number(f.disponible) > 0) disponibles.add(f.alegraId);
     }
   }
@@ -83,7 +84,7 @@ export async function productosAvisables(
     const filas = await db
       .select({ alegraId: crmCatalogo.alegraId, nombre: crmCatalogo.name, etiqueta: crmCatalogo.etiqueta, tipo: crmCatalogo.tipo })
       .from(crmCatalogo)
-      .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, tanda), activoSql));
+      .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, tanda), activoSql));
     for (const f of filas) {
       if (f.tipo === "padre") continue;
       mapa.set(f.alegraId, { nombre: f.nombre, etiqueta: f.etiqueta?.trim() || null });

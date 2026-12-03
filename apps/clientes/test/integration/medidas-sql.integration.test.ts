@@ -56,7 +56,7 @@ async function sembrar() {
 }
 
 const ids = async (filtros: FiltrosCatalogo, orden?: "relevancia") => {
-  const pagina = await getPaginaCatalogo({
+  const pagina = await getPaginaCatalogo("principal", {
     soloVisibles: false,
     filtros: { atributosEstructurados: true, ...filtros },
     ...(orden ? { orden } : {}),

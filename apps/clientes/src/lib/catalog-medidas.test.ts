@@ -27,8 +27,8 @@ const NOT_EXISTS = /not exists \(select 1 from "public"\."catalog_atributos"/g;
 const cuenta = (sql: string, re: RegExp) => sql.match(re)?.length ?? 0;
 const conteo = () => sinLecturaDelArbol(grabadora.consultas)[0];
 
-const pagina = (filtros: Parameters<typeof getPaginaCatalogo>[0]["filtros"]) =>
-  getPaginaCatalogo({ soloVisibles: false, filtros: { atributosEstructurados: true, ...filtros } });
+const pagina = (filtros: Parameters<typeof getPaginaCatalogo>[1]["filtros"]) =>
+  getPaginaCatalogo("principal", { soloVisibles: false, filtros: { atributosEstructurados: true, ...filtros } });
 
 describe("filtro por una medida dinámica", () => {
   it("con categoría dura: sin contradicción (NOT EXISTS); el valor solo en params (R4.2)", async () => {
@@ -98,7 +98,7 @@ describe("filtro por una medida dinámica", () => {
   });
 
   it("sin datos estructurados no restringen y no nombran la tabla", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { atributos: ["corriente_a:20", "polos:2"], categorias: ["X"] } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { atributos: ["corriente_a:20", "polos:2"], categorias: ["X"] } });
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) expect(sql).not.toContain("catalog_atributos");
   });
 
@@ -118,7 +118,7 @@ describe("filtro por una medida dinámica", () => {
 
 describe("filtro conClaves (cobertura de una clave en el universo)", () => {
   it("una fila de la clave con cualquier valor, una por clave, la clave como parámetro", async () => {
-    await contarCatalogo({ soloVisibles: false, filtros: { atributosEstructurados: true, categorias: ["X"], conClaves: ["polos", "corriente_a"] } });
+    await contarCatalogo("principal", { soloVisibles: false, filtros: { atributosEstructurados: true, categorias: ["X"], conClaves: ["polos", "corriente_a"] } });
     const { sql, params } = conteo();
     expect(sql).toContain(TABLA);
     expect(params).toEqual(expect.arrayContaining(["polos", "corriente_a"]));
@@ -127,7 +127,7 @@ describe("filtro conClaves (cobertura de una clave en el universo)", () => {
   });
 
   it("sin datos estructurados no filtra", async () => {
-    await contarCatalogo({ soloVisibles: false, filtros: { categorias: ["X"], conClaves: ["polos"] } });
+    await contarCatalogo("principal", { soloVisibles: false, filtros: { categorias: ["X"], conClaves: ["polos"] } });
     expect(conteo().sql).not.toContain("catalog_atributos");
   });
 });
@@ -139,7 +139,7 @@ describe("boost y recuperación (siempre en positivo)", () => {
   };
 
   it("el orden por relevancia suma el positivo (dato o patrón) aunque el filtro sea sin contradicción", async () => {
-    await getPaginaCatalogo({
+    await getPaginaCatalogo("principal", {
       soloVisibles: false,
       orden: "relevancia",
       filtros: { atributosEstructurados: true, categorias: ["Termomagnéticas"], texto: { q: "", plan }, atributos: ["polos:2"] },
@@ -155,7 +155,7 @@ describe("boost y recuperación (siempre en positivo)", () => {
 
 describe("facetas con una medida activa", () => {
   it("las demás facetas cuentan sin contradicción y no hay faceta propia de las medidas", async () => {
-    const f = await getFacetas({ atributosEstructurados: true, categorias: ["X"], atributos: ["corriente_a:20"] }, false);
+    const f = await getFacetas("principal", { atributosEstructurados: true, categorias: ["X"], atributos: ["corriente_a:20"] }, false);
     const consultas = sinLecturaDelArbol(grabadora.consultas);
     const marcas = consultas.find((c) => c.sql.includes("group by (case when"))!;
     expect(cuenta(marcas.sql, NOT_EXISTS)).toBe(1);
@@ -169,7 +169,7 @@ describe("facetas con una medida activa", () => {
   });
 
   it("sin categoría ni búsqueda, las facetas cuentan en positivo igual que la página", async () => {
-    await getFacetas({ atributosEstructurados: true, atributos: ["corriente_a:20"] }, false);
+    await getFacetas("principal", { atributosEstructurados: true, atributos: ["corriente_a:20"] }, false);
     const marcas = sinLecturaDelArbol(grabadora.consultas).find((c) => c.sql.includes("group by (case when"))!;
     expect(cuenta(marcas.sql, NOT_EXISTS)).toBe(0);
     expect(marcas.sql).toContain(TABLA);

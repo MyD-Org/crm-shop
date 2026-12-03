@@ -28,6 +28,7 @@ import { BANCO } from "./banco";
 import arbolGrabado from "./arbol-grabado.json";
 import { faltantes, mezclar, type JevGrabado } from "./jev-grabado";
 import { cerrar, enLectura } from "./lectura";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 const DESTINO = fileURLToPath(new URL("./jev-grabado.json", import.meta.url));
 const DESTINO_ARBOL = fileURLToPath(new URL("./arbol-grabado.json", import.meta.url));
@@ -42,7 +43,7 @@ async function grabarArbol(arbol: Awaited<ReturnType<typeof getArbolCategorias>>
   const vacias: string[] = [];
   for (const n of arbol) {
     const { total } = await enLectura(() =>
-      getPaginaCatalogo({ filtros: { categorias: [n.nombre] }, pagina: 1, porPagina: 1, soloVisibles: false }),
+      getPaginaCatalogo(shopCuentaPrecios(), { filtros: { categorias: [n.nombre] }, pagina: 1, porPagina: 1, soloVisibles: false }),
     );
     if (total === 0) vacias.push(n.nombre);
   }

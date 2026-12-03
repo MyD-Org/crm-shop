@@ -14,6 +14,7 @@ import { aplicarMedidasConIds, coberturaConContar } from "../entender/medidas-pl
 import { PESO_MINIMO_RECUPERAR, type PlanBusqueda } from "../plan";
 import type { ResultadoBanco } from "./banco";
 import { VISTA_ACTUAL, estadoBase, type VistaBanco } from "./vista";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export interface ContextoV2 {
   arbol: NodoArbol[];
@@ -41,7 +42,7 @@ async function primera(estado: EstadoCatalogo, estructurados: boolean, vista: Vi
     texto: { q: estado.query ?? "", ...(criterio ? { plan: criterio } : {}) },
     ...(estructurados ? { atributosEstructurados: true } : {}),
   };
-  return getPaginaCatalogo({ filtros, orden: estado.orden, pagina: 1, soloVisibles: vista.soloVisibles });
+  return getPaginaCatalogo(shopCuentaPrecios(), { filtros, orden: estado.orden, pagina: 1, soloVisibles: vista.soloVisibles });
 }
 
 /**

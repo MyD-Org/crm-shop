@@ -52,7 +52,7 @@ async function sembrar() {
 }
 
 const ids = async (orden: "precio-asc" | "precio-desc" | "descuento", filtros: FiltrosCatalogo = {}) =>
-  (await getPaginaCatalogo({ soloVisibles: false, orden, filtros })).productos.map((p) => p.id);
+  (await getPaginaCatalogo("principal", { soloVisibles: false, orden, filtros })).productos.map((p) => p.id);
 
 const conCampania: FiltrosCatalogo = { precioCampanias: [CAMPANIA] };
 
@@ -81,15 +81,15 @@ describe.skipIf(process.env.CAMPANIAS_SQL !== "1")("precio de campaña en orden,
   });
 
   it("el rango del slider arranca en el mínimo de campaña", async () => {
-    const f = await getFacetas(conCampania, false);
+    const f = await getFacetas("principal", conCampania, false);
     expect(f.precio).toEqual({ min: 90, max: 242 });
-    const sin = await getFacetas({}, false);
+    const sin = await getFacetas("principal", {}, false);
     expect(sin.precio).toEqual({ min: 121, max: 242 });
   });
   it("«Solo ofertas»: sólo lo que tiene precio de campaña menor al habitual; sin campañas, nada", async () => {
     expect(await ids("precio-asc", { ...conCampania, soloOfertas: true })).toEqual(["cientoCincuenta"]);
     expect(await ids("precio-asc", { soloOfertas: true })).toEqual([]);
-    const f = await getFacetas({ ...conCampania, soloOfertas: true }, false);
+    const f = await getFacetas("principal", { ...conCampania, soloOfertas: true }, false);
     expect(f.precio).toEqual({ min: 90, max: 91 });
   });
 

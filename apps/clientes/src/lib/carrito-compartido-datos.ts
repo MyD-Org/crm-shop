@@ -25,6 +25,7 @@ import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
 import { nombreDeLinea } from "@/lib/nombre-linea";
 import type { CartItem, LineaCarrito } from "@/lib/carrito-cliente";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export interface ProductoCompartido {
   /** Listo para `addItems` / `replaceItems`. `price` es el NETO, como en el carrito. */
@@ -78,7 +79,7 @@ export async function productosCompartidos(
     campanias.length || transferencia ? { ...SIN_MEDIOS_PRECIO, campanias, destacado: transferencia } : null;
   const ids = lineas.map((l) => l.id);
   const [productos, privados] = await Promise.all([
-    getProductosPorIds(ids, {
+    getProductosPorIds(shopCuentaPrecios(), ids, {
       soloActivos: true,
       soloVisibles,
       ...(agrupar ? { agrupar: true } : {}),

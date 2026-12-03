@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizarOrigenSitio, sitioOrigenDeEntorno, sitioParaMailDelPedido } from "./sitio-origen";
+import {
+  MENSAJE_PEDIDO_DE_OTRO_SITIO,
+  normalizarOrigenSitio,
+  pedidoEsDeEsteSitio,
+  sitioOrigenDeEntorno,
+  sitioParaMailDelPedido,
+} from "./sitio-origen";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -44,5 +50,38 @@ describe("sitioParaMailDelPedido", () => {
   it("sin nada es undefined (los helpers de mail toman su default)", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
     expect(sitioParaMailDelPedido(null)).toBeUndefined();
+  });
+});
+
+describe("pedidoEsDeEsteSitio (guarda al recotizar un pedido)", () => {
+  const principal = { sitio: "https://tienda.example", cuentaPrecios: "principal" };
+  const mdp = { sitio: "https://otra.example", cuentaPrecios: "mdp" };
+
+  it("el pedido del mismo sitio: sí (normaliza mayúsculas y la barra final)", () => {
+    expect(pedidoEsDeEsteSitio("https://tienda.example", principal)).toBe(true);
+    expect(pedidoEsDeEsteSitio("https://TIENDA.example/", principal)).toBe(true);
+    expect(pedidoEsDeEsteSitio("https://otra.example", mdp)).toBe(true);
+  });
+
+  it("el pedido de otro sitio: no, en los dos sentidos", () => {
+    expect(pedidoEsDeEsteSitio("https://otra.example", principal)).toBe(false);
+    expect(pedidoEsDeEsteSitio("https://tienda.example", mdp)).toBe(false);
+  });
+
+  it("despliegue sin sitio configurado: sólo pedidos sin sitio, y sólo con la cuenta principal", () => {
+    expect(pedidoEsDeEsteSitio("https://tienda.example", { sitio: null, cuentaPrecios: "principal" })).toBe(false);
+    expect(pedidoEsDeEsteSitio(null, { sitio: null, cuentaPrecios: "principal" })).toBe(true);
+  });
+
+  it("pedido sin sitio (anterior a 0044) o con un dato roto: sólo desde la cuenta principal", () => {
+    for (const viejo of [null, undefined, "", "no-es-url"]) {
+      expect(pedidoEsDeEsteSitio(viejo, principal)).toBe(true);
+      expect(pedidoEsDeEsteSitio(viejo, mdp)).toBe(false);
+    }
+  });
+
+  it("el mensaje del 409 va en usted", () => {
+    expect(MENSAJE_PEDIDO_DE_OTRO_SITIO).toMatch(/Cambie/);
+    expect(MENSAJE_PEDIDO_DE_OTRO_SITIO).not.toMatch(/\b(tu|tus|vos|te)\b/i);
   });
 });

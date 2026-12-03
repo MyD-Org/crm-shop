@@ -1,7 +1,7 @@
 /**
  * De dónde salen el stock, los precios y el estado de un producto.
  *
- * Una sola fuente: la vista del CRM `public.catalog_products_shop`
+ * Una sola fuente: la vista del CRM `public.catalog_products_shop_cuenta`
  * (`crmCatalogo`). La mantienen la sync diaria del CRM y los webhooks de Alegra
  * (una factura, una compra o una edición re-leen sus ítems en minutos). El Shop
  * no tiene copia propia del catálogo: ya no hay que elegir fuente por fila.
@@ -14,7 +14,7 @@
  * nada.
  *
  * Toda consulta que use `stockSql` hace `.from(crmCatalogo)` con
- * `enTenantCatalogo()` en el WHERE y `.leftJoin(stockReservado, joinReserva())`:
+ * `enTenantCatalogo(cuenta)` en el WHERE y `.leftJoin(stockReservado, joinReserva())`:
  * left join con el tenant EN el join, para que un ítem sin reservas no
  * desaparezca.
  *
@@ -26,6 +26,7 @@ import { getDb } from "@/db";
 import { stockReservado } from "@/db/schema";
 import { crmCatalogo, crmOverlay } from "@/db/crm";
 import { enTenantCatalogo } from "./catalogo-fuente";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import { joinOverlay } from "./nombre-exhibido";
 import { shopTenantId } from "./tenant";
 
@@ -87,7 +88,7 @@ export async function disponiblesEnTx(tx: Lector, ids: string[]): Promise<Map<st
     .select({ alegraId: crmCatalogo.alegraId, disponible: stockSql })
     .from(crmCatalogo)
     .leftJoin(stockReservado, joinReserva())
-    .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, ids)));
+    .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, ids)));
   return new Map(filas.map((f) => [f.alegraId, f.disponible == null ? null : Number(f.disponible)]));
 }
 
@@ -126,7 +127,7 @@ export async function noVisiblesEnTx(tx: Lector, ids: string[], agrupar = false)
     .select({ alegraId: crmCatalogo.alegraId })
     .from(crmCatalogo)
     .innerJoin(crmOverlay, joinOverlay(agrupar))
-    .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, ids), eq(crmOverlay.visible, true)));
+    .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, ids), eq(crmOverlay.visible, true)));
   const visibles = new Set(filas.map((f) => f.alegraId));
   return ids.filter((id) => !visibles.has(id));
 }

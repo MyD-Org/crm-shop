@@ -59,9 +59,9 @@ async function sembrar() {
 const BASE: FiltrosCatalogo = { texto: { q: "termica" }, atributosEstructurados: true, facetasPorTipo: true };
 
 const ids = async (filtros: FiltrosCatalogo) =>
-  (await getPaginaCatalogo({ soloVisibles: false, filtros: { ...BASE, ...filtros } })).productos.map((p) => p.id).sort();
+  (await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { ...BASE, ...filtros } })).productos.map((p) => p.id).sort();
 
-const porClave = async (filtros: FiltrosCatalogo) => (await getFacetas({ ...BASE, ...filtros }, false)).porClave;
+const porClave = async (filtros: FiltrosCatalogo) => (await getFacetas("principal", { ...BASE, ...filtros }, false)).porClave;
 
 const lista = (fs: FacetaClave[] | undefined, clave: string) => {
   const f = fs?.find((x) => x.clave === clave);
@@ -118,11 +118,11 @@ describe.skipIf(process.env.FACETAS_SQL !== "1")("facetas por tipo sobre catalog
   });
 
   it("sin categoría, búsqueda ni car: no se consulta y sale vacío", async () => {
-    expect(await getFacetas({ atributosEstructurados: true, facetasPorTipo: true }, false)).toMatchObject({ porClave: [] });
+    expect(await getFacetas("principal", { atributosEstructurados: true, facetasPorTipo: true }, false)).toMatchObject({ porClave: [] });
   });
 
   it("flag apagado: sin porClave y car se ignora", async () => {
-    expect((await getFacetas({ ...BASE, facetasPorTipo: false, caracteristicas: ["polos:2"] }, false)).porClave).toBeUndefined();
+    expect((await getFacetas("principal", { ...BASE, facetasPorTipo: false, caracteristicas: ["polos:2"] }, false)).porClave).toBeUndefined();
     expect(await ids({ facetasPorTipo: false, caracteristicas: ["polos:2"] })).toHaveLength(6);
   });
 });

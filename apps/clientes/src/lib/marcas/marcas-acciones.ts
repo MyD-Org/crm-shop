@@ -32,6 +32,7 @@ import {
   type NivelMarca,
   type PaginaMarca,
 } from "./pagina-marca";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /**
  * Server actions de las páginas de marca (`/editar-marcas` y la edición en el
@@ -275,7 +276,7 @@ export async function valoresMarcaParaEditor(): Promise<
   if (!(await esAdmin())) return { ok: false, error: SIN_PERMISO };
   try {
     const { soloVisibles } = await flagsPublicos();
-    return { ok: true, valores: await getValoresMarca(soloVisibles) };
+    return { ok: true, valores: await getValoresMarca(shopCuentaPrecios(), soloVisibles) };
   } catch (err) {
     console.error("[marcas-acciones] valores de marca:", err);
     return { ok: false, error: "No pudimos leer las marcas del catálogo. Inténtelo nuevamente." };

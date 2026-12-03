@@ -56,10 +56,10 @@ export async function asegurarCuotasDelPedido(a: {
   /** Cuotas en las que tiene que quedar el pedido (`pedidoCuotas` de la opción). */
   cuotas: number;
   /**
-   * Total que el comprador vio para esa opción: si el servidor recotiza otro, no cambia nada (409). Sin
-   * él (no se pudieron consultar las opciones) el servidor no lo compara.
+   * Total que el comprador vio para esa opción (con las opciones de respaldo, el del pedido): si el
+   * servidor recotiza otro, no cambia nada (409). Obligatorio: nunca se recotiza a ciegas.
    */
-  totalVisto?: number;
+  totalVisto: number;
   actual: { cuotas: number | null; total: number; formaCobro?: OpcionCobro | null };
   /**
    * Forma de pago que se va a cobrar (solo con un pedido que ya tiene forma congelada). Siempre viaja
@@ -78,7 +78,7 @@ export async function asegurarCuotasDelPedido(a: {
         pagoMetodo: a.pagoMetodo,
         cuotas: a.cuotas,
         ...(forma ? { forma } : {}),
-        ...(a.totalVisto !== undefined ? { totalVisto: a.totalVisto } : {}),
+        totalVisto: a.totalVisto,
       }),
     });
     const json = (await res.json().catch(() => null)) as {
@@ -92,7 +92,7 @@ export async function asegurarCuotasDelPedido(a: {
       ok: true,
       cambio: true,
       cuotas: typeof json.cuotas === "number" ? json.cuotas : null,
-      total: typeof json.total === "number" ? json.total : (a.totalVisto ?? a.actual.total),
+      total: typeof json.total === "number" ? json.total : a.totalVisto,
       ...(json.formaCobro !== undefined ? { formaCobro: leerFormaCobro(json.formaCobro) } : {}),
     };
   } catch {

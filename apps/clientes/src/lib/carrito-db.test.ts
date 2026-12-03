@@ -17,7 +17,7 @@ vi.mock("@/db", () => ({ getDb: () => grabadora.db }));
 
 const getProductosPorIds = vi.fn();
 vi.mock("./catalog", () => ({
-  getProductosPorIds: (...args: unknown[]) => getProductosPorIds(...args),
+  getProductosPorIds: (_cuenta: unknown, ...args: unknown[]) => getProductosPorIds(...args),
 }));
 const preciosPrivados = vi.fn();
 vi.mock("./precios-privados-repo", () => ({

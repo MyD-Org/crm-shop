@@ -31,37 +31,37 @@ afterEach(() => vi.unstubAllEnvs());
 
 /** La exclusión: NO EXISTS de una fila propia (mismo tenant y alegra_id) con la columna en true. */
 const EXCLUYE_OCULTAS =
-  /"catalog_products_shop"\."activo" and not exists \(select 1 from "public"\."catalog_overlay" where (?:"public"\.)?"catalog_overlay"\."tenant_id" = "catalog_products_shop"\."tenant_id" and (?:"public"\.)?"catalog_overlay"\."alegra_id" = "catalog_products_shop"\."alegra_id" and (?:"public"\.)?"catalog_overlay"\."oculta_en_tienda"\)/;
+  /"catalog_products_shop_cuenta"\."activo" and not exists \(select 1 from "public"\."catalog_overlay" where (?:"public"\.)?"catalog_overlay"\."tenant_id" = "catalog_products_shop_cuenta"\."tenant_id" and (?:"public"\.)?"catalog_overlay"\."alegra_id" = "catalog_products_shop_cuenta"\."alegra_id" and (?:"public"\.)?"catalog_overlay"\."oculta_en_tienda"\)/;
 
 describe("variante oculta: la exclusión está en cada superficie", () => {
   it("selector de variantes de la ficha", async () => {
-    await getVariantesDeGrupo("g1", { soloVisibles: false });
+    await getVariantesDeGrupo("principal", "g1", { soloVisibles: false });
     expect(grabadora.consultas.at(-1)?.sql).toMatch(EXCLUYE_OCULTAS);
   });
 
   it("listado, con y sin agrupar", async () => {
-    await getCatalogo({ soloVisibles: false, limit: 10 });
-    await getCatalogo({ soloVisibles: false, limit: 10, agrupar: true });
-    const productos = grabadora.consultas.filter((c) => c.sql.includes('from "public"."catalog_products_shop"'));
+    await getCatalogo("principal", { soloVisibles: false, limit: 10 });
+    await getCatalogo("principal", { soloVisibles: false, limit: 10, agrupar: true });
+    const productos = grabadora.consultas.filter((c) => c.sql.includes('from "public"."catalog_products_shop_cuenta"'));
     expect(productos.length).toBeGreaterThanOrEqual(2);
     for (const c of productos) expect(c.sql).toMatch(EXCLUYE_OCULTAS);
   });
 
   it("página, conteo y facetas del catálogo", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: {} });
-    await contarCatalogo({ soloVisibles: false, filtros: {} });
-    const consultas = grabadora.consultas.filter((c) => c.sql.includes('from "public"."catalog_products_shop"'));
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: {} });
+    await contarCatalogo("principal", { soloVisibles: false, filtros: {} });
+    const consultas = grabadora.consultas.filter((c) => c.sql.includes('from "public"."catalog_products_shop_cuenta"'));
     expect(consultas.length).toBeGreaterThanOrEqual(2);
     for (const c of consultas) expect(c.sql).toMatch(EXCLUYE_OCULTAS);
   });
 
   it("carrito, favoritos y pedidos (soloActivos): la oculta no vuelve en el mapa", async () => {
-    await getProductosPorIds(["11"], { soloActivos: true });
+    await getProductosPorIds("principal", ["11"], { soloActivos: true });
     expect(grabadora.consultas.at(-1)?.sql).toMatch(EXCLUYE_OCULTAS);
   });
 
   it("sin soloActivos no filtra: el carrito conserva la línea y la cotización la marca", async () => {
-    await getProductosPorIds(["11"]);
+    await getProductosPorIds("principal", ["11"]);
     expect(grabadora.consultas.at(-1)?.sql).not.toContain("oculta_en_tienda");
   });
 });
@@ -77,26 +77,26 @@ describe("getIdAlternativoDeVariante", () => {
   it("elige la representante entre las opciones que quedan", async () => {
     responder = (c) =>
       c.sql.includes('"etiqueta"') ? [opcion("12", "Verde", false), opcion("13", "Rojo", true)] : [["g1"]];
-    expect(await getIdAlternativoDeVariante("11", { soloVisibles: false })).toBe("13");
+    expect(await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false })).toBe("13");
   });
 
   it("sin representante, la primera por etiqueta", async () => {
     responder = (c) =>
       c.sql.includes('"etiqueta"') ? [opcion("12", "Verde", false), opcion("13", "Azul", false)] : [["g1"]];
-    expect(await getIdAlternativoDeVariante("11", { soloVisibles: false })).toBe("13");
+    expect(await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false })).toBe("13");
   });
 
   it("null si no pertenece a un grupo, si no quedan opciones o si el id no es de producto", async () => {
     responder = () => [[null]];
-    expect(await getIdAlternativoDeVariante("11", { soloVisibles: false })).toBeNull();
+    expect(await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false })).toBeNull();
     responder = (c) => (c.sql.includes('"etiqueta"') ? [] : [["g1"]]);
-    expect(await getIdAlternativoDeVariante("11", { soloVisibles: false })).toBeNull();
-    expect(await getIdAlternativoDeVariante("no-es-un-id", { soloVisibles: false })).toBeNull();
+    expect(await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false })).toBeNull();
+    expect(await getIdAlternativoDeVariante("principal", "no-es-un-id", { soloVisibles: false })).toBeNull();
   });
 
   it("la lectura del grupo no filtra por activo (justamente la pedida no lo está) y lleva el tenant", async () => {
     responder = (c) => (c.sql.includes('"etiqueta"') ? [] : [["g1"]]);
-    await getIdAlternativoDeVariante("11", { soloVisibles: false });
+    await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false });
     const grupo = grabadora.consultas[0].sql;
     expect(grupo).not.toContain("oculta_en_tienda");
     expect(grupo).toContain('"tenant_id" = $1');

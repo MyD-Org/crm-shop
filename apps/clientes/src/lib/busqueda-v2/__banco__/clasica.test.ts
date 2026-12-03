@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getPaginaCatalogo = vi.fn();
 const consultarJev = vi.fn();
-vi.mock("@/lib/catalog", () => ({ getPaginaCatalogo: (...a: unknown[]) => getPaginaCatalogo(...a) }));
+vi.mock("@/lib/catalog", () => ({ getPaginaCatalogo: (_cuenta: unknown, ...a: unknown[]) => getPaginaCatalogo(...a) }));
 vi.mock("@/lib/busqueda-inteligente/jev", () => ({ consultarJev: (...a: unknown[]) => consultarJev(...a) }));
 
 import { ejecutarClasica } from "./clasica";

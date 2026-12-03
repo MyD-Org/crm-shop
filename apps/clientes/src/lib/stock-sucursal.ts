@@ -13,7 +13,7 @@
  * Con el flag apagado NADA de esto se usa: `stock-disponible.ts` (vista 0012, un solo stock) sigue
  * igual.
  *
- * Las expresiones exigen `from(crmCatalogo)` con `enTenantCatalogo()` y el join al overlay
+ * Las expresiones exigen `from(crmCatalogo)` con `enTenantCatalogo(cuenta)` y el join al overlay
  * (`joinOverlay(agrupar)`, todas las consultas del catálogo lo tienen): el ocultamiento por sucursal sale
  * de `catalog_overlay.oculto_en_sucursales`.
  */
@@ -24,6 +24,7 @@ import { stockReservado, stockReservadoSucursal } from "@/db/schema";
 import { joinReserva } from "./stock-disponible";
 import { crmCatalogo, crmOverlay, crmStockSucursal } from "@/db/crm";
 import { enTenantCatalogo } from "./catalogo-fuente";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import { joinOverlay } from "./nombre-exhibido";
 import { shopTenantId } from "./tenant";
 import type { ContextoDisponibilidad } from "./disponibilidad-contexto";
@@ -196,7 +197,7 @@ export async function leerDisponibilidadBruta(
       })
       .from(crmCatalogo)
       .leftJoin(crmOverlay, joinOverlay(agrupar))
-      .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, ids))),
+      .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, ids))),
     db
       .select({
         alegraId: crmStockSucursal.alegraId,

@@ -22,6 +22,8 @@ import { cotizarConMedio } from "@/lib/pedido-medio";
 import { cambiarMedioPedido, intentoAbiertoDelPedido, lineasDelPedidoParaCarrito, pedidoParaCambiarMedio } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
 import { TEXTOS_CUOTAS } from "@/lib/cuotas-textos";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
+import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
 
 /**
  * POST /api/pedidos/:id/medio — cambia el medio de pago (o las cuotas) de un pedido pendiente con
@@ -96,6 +98,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const pedido = await pedidoParaCambiarMedio(id, dueno);
     // No existe, es de otro o ya no está pendiente: el mismo 404 genérico que cancelar.
     if (!pedido) return NextResponse.json({ error: "No se pudo cambiar el medio de pago" }, { status: 404 });
+    // Guarda de sitio (D9): se recotiza con la cuenta de precios de ESTE despliegue, que sólo es la
+    // del pedido si se hizo acá. Desde otra tienda, 409 sin tocar nada.
+    if (!pedidoEsDeEsteSitio(pedido.sitioOrigen, { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() })) {
+      return conflicto(MENSAJE_PEDIDO_DE_OTRO_SITIO, "otro_sitio");
+    }
     if (pedido.pagoRevision) return conflicto(MENSAJE_PAGO_EN_REVISION, "pago_en_revision");
     if (!medioAdmiteCambio(pedido.pagoMetodo)) {
       return conflicto("Este pedido ya no admite cambiar el medio de pago.", "no_cambia");

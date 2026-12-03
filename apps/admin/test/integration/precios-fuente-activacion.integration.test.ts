@@ -36,8 +36,9 @@ const rutaAprobar = await import("@/app/api/admin/precios-fuente/informe/aprobar
 const rutaModo = await import("@/app/api/admin/precios-fuente/modo/route")
 const rutaTraer = await import("@/app/api/admin/precios-fuente/traer/route")
 const { cambiarModo } = await import("@/lib/precios-fuente-modo")
-const { FALTA, MSG_MATERIALIZACION, MSG_RESULTADO_CAMBIO } = await import("@/lib/precios-fuente-modo")
-const { MSG_HUELLA_DISTINTA } = await import("@/lib/precios-fuente-informe")
+const { FALTA, MSG_RESULTADO_CAMBIO } = await import("@/lib/precios-fuente-modo")
+const { MSG_HUELLA_DISTINTA, MSG_SOMBRA_PENDIENTE } = await import("@/lib/precios-fuente-informe")
+const { avanzarLote } = await import("@/lib/precios-alegra-sombra")
 const { MSG_LECTURA_EN_CURSO } = await import("@/lib/precios-fuente-traer")
 
 const A = "tenant-a"
@@ -160,7 +161,9 @@ beforeEach(async () => {
   const o = await seedShopOrder(A, { clienteCuenta: "mdp", estado: "pendiente" })
   await seedShopOrderItem(o.id, { alegraItemId: "A2", qty: "3.000" })
 
+  // Un recálculo completo deja la sombra pendiente; se completa aparte (acá, de una).
   await aplicar(A, null, "config")
+  await sombra()
   login(admin)
 })
 
@@ -233,6 +236,7 @@ describe("informe", () => {
       UPDATE catalog_sync_log SET resumen = ${JSON.stringify({ ivaDistinto: { total: 1, items: [{ alegraId: "A1", itemIdCuenta: "m1", codigo: "REF-A1", nombre: "Producto A1", ivaPrincipal: 21, ivaCuenta: 10.5 }] } })}::jsonb
       WHERE tenant_id = ${A} AND cuenta_id = ${M}::uuid`)
     await aplicar(A, null, "config")
+    await sombra()
     const { informe: i } = await informe(M)
     expect(i.campanias).toEqual([
       expect.objectContaining({ alegraId: "A1", campania: "Semana LED", pct: 10, precioAlegra: 2000, precioCampania: 1800 }),
@@ -372,7 +376,7 @@ describe("requisitos de activación (cada faltante)", () => {
 })
 
 describe("cambio de modo", () => {
-  it("activar: materializa, cambia el modo, deja historial y avisa al Shop; la vista toma la sombra", async () => {
+  it("activar (sombra ya completa): cambia el modo, deja historial y avisa al Shop; la vista toma la sombra", async () => {
     const huella = await aprobar(M)
     const res = await rutaModo.POST(req("POST", "modo", { cuentaId: M, modo: "alegra", confirmar: true }))
     expect(res.status).toBe(200)
@@ -396,30 +400,43 @@ describe("cambio de modo", () => {
     expect(await historial("fuente_modo")).toHaveLength(1)
   })
 
-  it("si la materialización falla, el modo NO cambia ni queda historial", async () => {
+  it("con la sombra pendiente: el informe es provisorio, no se aprueba y la activación se rechaza", async () => {
     await aprobar(M)
-    await expect(
-      cambiarModo(A, usuario, { cuentaId: M, modo: "alegra", confirmar: true }, {
-        materializar: async (_t, _c, tx) => {
-          // Escribe algo y después falla: todo se revierte.
-          await tx.execute(sql`UPDATE catalog_precios_web_alegra SET precio_online_ref = 1 WHERE tenant_id = ${A} AND cuenta_id = ${M}::uuid`)
-          throw new Error("falla simulada")
-        },
-      }),
-    ).rejects.toMatchObject({ status: 409, code: "materializacion", message: MSG_MATERIALIZACION })
-    expect(await modoDe(M)).toBe("calculo")
-    expect(await historial("fuente_modo")).toHaveLength(0)
-    expect(await filas(sql`SELECT 1 FROM catalog_precios_web_alegra WHERE tenant_id = ${A} AND precio_online_ref = 1`)).toHaveLength(0)
-    expect(avisarShopMock).not.toHaveBeenCalled()
-  })
-
-  it("si al materializar el resultado ya no es el aprobado => 409 y el modo no cambia", async () => {
-    await aprobar(M)
-    // Un precio cambia en el espejo sin que la sombra se haya refrescado todavía.
-    await db().execute(sql`UPDATE catalog_alegra_precios_cuenta SET precios = '[{"idPriceList":"1","price":2500},{"idPriceList":"2","price":130},{"idPriceList":"5","price":120}]'::jsonb WHERE tenant_id = ${A} AND item_id = 'm1'`)
+    // Un cambio de configuración (recálculo completo) deja la sombra pendiente.
+    await aplicar(A, null, "config")
+    const { informe: i } = await informe(M)
+    expect(i.sombra).toMatchObject({ pendiente: true })
+    const ap = await rutaAprobar.POST(req("POST", "informe/aprobar", { cuentaId: M, huella: i.huella }))
+    expect(ap.status).toBe(409)
+    expect(await json(ap)).toMatchObject({ code: "sombra_pendiente", error: MSG_SOMBRA_PENDIENTE })
     const res = await rutaModo.POST(req("POST", "modo", { cuentaId: M, modo: "alegra", confirmar: true }))
     expect(res.status).toBe(409)
-    expect(await json(res)).toMatchObject({ code: "informe_cambio", error: MSG_RESULTADO_CAMBIO })
+    const r = await json(res)
+    expect(r.code).toBe("configuracion_incompleta")
+    expect(r.faltantes).toContain(FALTA.sombraPendiente("Mar del Plata", 0, 4))
+    expect(await modoDe(M)).toBe("calculo")
+    expect(await historial("fuente_modo")).toHaveLength(0)
+    expect(avisarShopMock).not.toHaveBeenCalled()
+
+    // Por tramos (de a 1 producto) se completa y la activación pasa.
+    for (let n = 0; n < 20; n++) {
+      const r2 = await avanzarLote(A, M, 1)
+      if (!r2.pendiente) break
+    }
+    const [e] = await filas(sql`SELECT sombra_pendiente FROM precios_fuente_cuenta WHERE tenant_id = ${A} AND cuenta_id = ${M}::uuid`)
+    expect(e.sombra_pendiente).toBe(false)
+    const ok = await rutaModo.POST(req("POST", "modo", { cuentaId: M, modo: "alegra", confirmar: true }))
+    expect(ok.status).toBe(200)
+    expect(await modoDe(M)).toBe("alegra")
+  })
+
+  it("si el resultado cambió desde la aprobación (webhook por ids) => 409 informe_cambio y el modo no cambia", async () => {
+    await aprobar(M)
+    // Un precio cambia en el espejo y el webhook recalcula ese producto en la sombra.
+    await db().execute(sql`UPDATE catalog_alegra_precios_cuenta SET precios = '[{"idPriceList":"1","price":2500},{"idPriceList":"2","price":130},{"idPriceList":"5","price":120}]'::jsonb WHERE tenant_id = ${A} AND item_id = 'm1'`)
+    await db().execute(sql`SELECT aplicar_precios_alegra(${A}, ARRAY['A1']::text[], ${M}::uuid)`)
+    const res = await cambiarModo(A, usuario, { cuentaId: M, modo: "alegra", confirmar: true }).catch((e) => e)
+    expect(res).toMatchObject({ status: 409, code: "informe_cambio", message: MSG_RESULTADO_CAMBIO })
     expect(await modoDe(M)).toBe("calculo")
     expect(await historial("fuente_modo")).toHaveLength(0)
   })

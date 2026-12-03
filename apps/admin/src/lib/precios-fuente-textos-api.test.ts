@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { FALTA, MSG_ACTIVACION_RECHAZADA, MSG_CONFIRMAR, MSG_MATERIALIZACION, MSG_RESULTADO_CAMBIO } from "./precios-fuente-modo"
-import { MSG_CUENTA_INFORME, MSG_HUELLA_DISTINTA } from "./precios-fuente-informe"
+import { FALTA, MSG_ACTIVACION_RECHAZADA, MSG_CONFIRMAR, MSG_RESULTADO_CAMBIO } from "./precios-fuente-modo"
+import { MSG_CUENTA_INFORME, MSG_HUELLA_DISTINTA, MSG_SOMBRA_PENDIENTE } from "./precios-fuente-informe"
 import { MSG_LECTURA_EN_CURSO, MSG_LECTURA_FALLO } from "./precios-fuente-traer"
 import { MSG_ELIJA_CUENTA, MSG_GENERE_INFORME } from "./precios-fuente-http"
 
@@ -16,7 +16,7 @@ const PROHIBIDAS = [
 const mensajes = [
   MSG_CONFIRMAR,
   MSG_ACTIVACION_RECHAZADA("Luz"),
-  MSG_MATERIALIZACION,
+  MSG_SOMBRA_PENDIENTE,
   MSG_RESULTADO_CAMBIO,
   MSG_CUENTA_INFORME,
   MSG_HUELLA_DISTINTA,
@@ -32,6 +32,7 @@ const mensajes = [
   FALTA.sinCorrida("Mar del Plata"),
   FALTA.sinInforme("Luz"),
   FALTA.informeVencido("Luz"),
+  FALTA.sombraPendiente("Mar del Plata", 3000, 28300),
 ]
 
 describe("mensajes de la API de la fuente de precios", () => {

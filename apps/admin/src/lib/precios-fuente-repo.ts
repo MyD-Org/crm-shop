@@ -4,7 +4,7 @@ import { alegraCuentas, listaPrecioFuenteAlegra, listasPrecioOnline, preciosFuen
 import type { AlegraPriceList } from "./alegra"
 import { CUENTA_ALEGRA_PRINCIPAL } from "./alegra-contacts-repo"
 import { leerListasDeAlegra, type ListasDeAlegra } from "./listas-alegra-selector"
-import { aplicarPreciosAlegra, avisarShopSiAlegra, modoDeCuenta } from "./precios-alegra-sombra"
+import { marcarSombraPendiente } from "./precios-alegra-sombra"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
 import { origenSeguro } from "./shop-destino"
 import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
@@ -12,7 +12,7 @@ import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
 // Fuente de precios por cuenta de Alegra (change `precios-desde-listas-alegra`, E1): vínculos
 // "lista web × cuenta -> lista de precios de Alegra de esa cuenta" y el sitio de la tienda de cada
 // cuenta. Guardar un vínculo crea la fila de la cuenta en `precios_fuente_cuenta` en modo
-// `calculo` (no cambia ningún precio mostrado). Todo filtra por el tenant de la sesión; cada cambio
+// `calculo` (no cambia ningún precio mostrado) y deja su sombra pendiente de recalcular por tramos. Todo filtra por el tenant de la sesión; cada cambio
 // deja historial en `precios_online_cambios` (tipo `fuente_vinculo`). Textos en usted.
 
 export const MSG_LISTA_NO_EXISTE = "La lista de precios indicada no existe."
@@ -200,15 +200,17 @@ export async function guardarVinculo(
     nombreAlegra = elegida.name.trim() || `Lista ${elegida.alegraId}`
   }
 
-  const { vinculo, modo } = await db.transaction(async (tx) => {
+  const { vinculo } = await db.transaction(async (tx) => {
     await lockTenant(tx, tenantId)
     const cuenta = await cuentaDelTenant(tx, tenantId, entrada.cuentaId)
-    // Precios desde Alegra (0112): con el vínculo cambiado se re-materializa TODA la cuenta, en la
-    // misma transacción (mismo lock). En modo `alegra` con la configuración incompleta no escribe y
-    // deja la alerta.
+    // Precios desde Alegra (0112/0114): con el vínculo cambiado la sombra de TODA la cuenta queda
+    // pendiente; la recalculan los tramos (`avanzarSombra`: el panel de Listas, «Traer precios de
+    // Alegra ahora», la sync). Nunca dentro de esta request: con ~28 000 productos retenía el lock
+    // de precios del tenant minutos (incidente del 2026-12-03). El Shop se entera cuando el
+    // recálculo de una cuenta en modo `alegra` termina.
     const rematerializar = async (v: VinculoDto | null) => {
-      await aplicarPreciosAlegra(tenantId, null, cuenta.id, tx)
-      return { vinculo: v, modo: await modoDeCuenta(tenantId, cuenta.id, tx) }
+      await marcarSombraPendiente(tenantId, cuenta.id, tx)
+      return { vinculo: v }
     }
     const [lista] = await tx
       .select({ id: listasPrecioOnline.id, nombre: listasPrecioOnline.nombre })
@@ -227,7 +229,7 @@ export async function guardarVinculo(
     const objeto = `fuente:${cuenta.id}:${lista.id}`
 
     if (entrada.alegraPriceListId === null) {
-      if (!previo) return { vinculo: null, modo: null }
+      if (!previo) return { vinculo: null }
       await tx.delete(listaPrecioFuenteAlegra).where(clave)
       await historial(tx, tenantId, usuario, { objeto, listaId: lista.id, antes: { ...base, ...antes }, despues: { ...base, alegraPriceListId: null } })
       return rematerializar(null)
@@ -272,8 +274,6 @@ export async function guardarVinculo(
       updatedPor: fila.updatedPor,
     })
   })
-  // El Shop sólo se entera si la cuenta ya vende con los precios de Alegra.
-  await avisarShopSiAlegra(tenantId, modo, "vinculo")
   return vinculo
 }
 

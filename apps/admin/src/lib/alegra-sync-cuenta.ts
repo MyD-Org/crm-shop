@@ -23,6 +23,7 @@ import {
 } from "./catalogo-union-repo"
 import { avisarShop } from "./aviso-shop"
 import { inactivarPreciosNoVistos, upsertPreciosCuenta } from "./alegra-precios-cuenta-repo"
+import { aplicarPreciosAlegraDeCuenta } from "./precios-alegra-sombra"
 import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
 
 // Sync de una cuenta de Alegra SECUNDARIA (change `sucursales-igz-mdp`, rebanada D, design D3).
@@ -427,6 +428,11 @@ export async function syncCuentaSecundaria(
         finishedAt: new Date(),
       })
       .where(eq(catalogSyncLog.id, logId))
+
+    // Precios desde Alegra (0112): con el espejo escrito y la corrida cerrada (su inicio cuenta para
+    // la vigencia de los ítems), se re-materializa la sombra de ESTA cuenta. Best-effort. El aviso
+    // de abajo ya cubre una cuenta en modo `alegra`.
+    await aplicarPreciosAlegraDeCuenta(tenantId, cuenta.id, `sync-cuenta:${cuenta.slug}`)
 
     try {
       await avisarShop(tenantId)

@@ -95,6 +95,38 @@ describe("contrato: lo que el Shop lee de public existe en la base del CRM", () 
     })
   })
 
+  // 0112 (change `precios-desde-listas-alegra`, E2): las vistas por cuenta que el Shop va a leer
+  // (E4) tienen EXACTAMENTE las columnas de las vistas de hoy, con los mismos tipos y en el mismo
+  // orden, más `cuenta` (y `en_cuenta` en la de productos) al final. Así el Shop cambia de vista sin
+  // cambiar el mapeo de columnas; cuando declare las vistas nuevas en crm.ts y el fixture, el test
+  // de arriba las cubre columna por columna.
+  describe("vistas por cuenta (0112)", () => {
+    async function columnasEnOrden(vista: string): Promise<[string, string][]> {
+      const filas = (await getDb().execute(sql`
+        select a.attname as columna, format_type(a.atttypid, a.atttypmod) as tipo
+        from pg_attribute a
+        where a.attrelid = ${"public." + vista}::regclass and a.attnum > 0 and not a.attisdropped
+        order by a.attnum
+      `)) as unknown as { columna: string; tipo: string }[]
+      return filas.map((f) => [f.columna, f.tipo])
+    }
+
+    it("catalog_products_shop_cuenta = catalog_products_shop + cuenta + en_cuenta", async () => {
+      expect(await columnasEnOrden("catalog_products_shop_cuenta")).toEqual([
+        ...(await columnasEnOrden("catalog_products_shop")),
+        ["cuenta", "text"],
+        ["en_cuenta", "boolean"],
+      ])
+    })
+
+    it("catalog_products_shop_privados_cuenta = catalog_products_shop_privados + cuenta", async () => {
+      expect(await columnasEnOrden("catalog_products_shop_privados_cuenta")).toEqual([
+        ...(await columnasEnOrden("catalog_products_shop_privados")),
+        ["cuenta", "text"],
+      ])
+    })
+  })
+
   // El verificador tiene que detectar el escenario "columna renombrada" (DAT-2) nombrando la
   // columna; se prueba con un contrato sintético para que corra aunque el fixture no esté.
   describe("el verificador nombra la columna que no coincide", () => {

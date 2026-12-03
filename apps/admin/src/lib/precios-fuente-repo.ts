@@ -4,6 +4,7 @@ import { alegraCuentas, listaPrecioFuenteAlegra, listasPrecioOnline, preciosFuen
 import type { AlegraPriceList } from "./alegra"
 import { CUENTA_ALEGRA_PRINCIPAL } from "./alegra-contacts-repo"
 import { leerListasDeAlegra, type ListasDeAlegra } from "./listas-alegra-selector"
+import { aplicarPreciosAlegra, avisarShopSiAlegra, modoDeCuenta } from "./precios-alegra-sombra"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
 import { origenSeguro } from "./shop-destino"
 import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
@@ -199,9 +200,16 @@ export async function guardarVinculo(
     nombreAlegra = elegida.name.trim() || `Lista ${elegida.alegraId}`
   }
 
-  return db.transaction(async (tx) => {
+  const { vinculo, modo } = await db.transaction(async (tx) => {
     await lockTenant(tx, tenantId)
     const cuenta = await cuentaDelTenant(tx, tenantId, entrada.cuentaId)
+    // Precios desde Alegra (0112): con el vínculo cambiado se re-materializa TODA la cuenta, en la
+    // misma transacción (mismo lock). En modo `alegra` con la configuración incompleta no escribe y
+    // deja la alerta.
+    const rematerializar = async (v: VinculoDto | null) => {
+      await aplicarPreciosAlegra(tenantId, null, cuenta.id, tx)
+      return { vinculo: v, modo: await modoDeCuenta(tenantId, cuenta.id, tx) }
+    }
     const [lista] = await tx
       .select({ id: listasPrecioOnline.id, nombre: listasPrecioOnline.nombre })
       .from(listasPrecioOnline)
@@ -219,10 +227,10 @@ export async function guardarVinculo(
     const objeto = `fuente:${cuenta.id}:${lista.id}`
 
     if (entrada.alegraPriceListId === null) {
-      if (!previo) return null
+      if (!previo) return { vinculo: null, modo: null }
       await tx.delete(listaPrecioFuenteAlegra).where(clave)
       await historial(tx, tenantId, usuario, { objeto, listaId: lista.id, antes: { ...base, ...antes }, despues: { ...base, alegraPriceListId: null } })
-      return null
+      return rematerializar(null)
     }
 
     await asegurarFilaCuenta(tx, tenantId, cuenta.id)
@@ -255,15 +263,18 @@ export async function guardarVinculo(
         despues: { ...base, alegraPriceListId: fila.alegraPriceListId, alegraPriceListNombre: fila.alegraPriceListNombre },
       })
     }
-    return {
+    return rematerializar({
       listaId: fila.listaId,
       cuentaId: fila.cuentaId,
       alegraPriceListId: fila.alegraPriceListId,
       alegraPriceListNombre: fila.alegraPriceListNombre,
       updatedAt: fila.updatedAt.toISOString(),
       updatedPor: fila.updatedPor,
-    }
+    })
   })
+  // El Shop sólo se entera si la cuenta ya vende con los precios de Alegra.
+  await avisarShopSiAlegra(tenantId, modo, "vinculo")
+  return vinculo
 }
 
 /**

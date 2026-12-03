@@ -146,3 +146,40 @@ export async function abrirCorrida(
 }
 
 export const MSG_SYNC_EN_CURSO = "Ya hay una sincronización en curso para esta cuenta. Inténtelo nuevamente en unos minutos."
+
+/** Tope del texto de error que se guarda en `catalog_sync_log.error`. */
+export const TOPE_ERROR_LOG = 2000
+/** Cuánto de la query fallida se conserva como contexto (la query entera mide decenas de miles de caracteres). */
+const TOPE_QUERY_EN_ERROR = 300
+
+interface CausaPg {
+  message?: unknown
+  code?: unknown
+  constraint_name?: unknown
+  constraint?: unknown
+  detail?: unknown
+}
+
+/**
+ * Texto del error de una corrida para el log. Drizzle envuelve el error de Postgres en
+ * `DrizzleQueryError`, cuyo `message` es solo la query con sus parámetros ("Failed query: …"): la
+ * causa real (código, restricción, detalle) queda en `cause`. Acá va primero la causa y después un
+ * recorte de la query, nunca los parámetros. El detalle de Postgres sólo lleva claves (ids), no
+ * datos de clientes.
+ */
+export function mensajeDeErrorDeCorrida(err: unknown): string {
+  if (!(err instanceof Error)) return "sync_failed"
+  const causa = (err as Error & { cause?: unknown }).cause as CausaPg | undefined
+  if (causa && typeof causa === "object" && typeof causa.message === "string") {
+    const partes = [causa.message]
+    const restriccion = causa.constraint_name ?? causa.constraint
+    if (typeof causa.code === "string") partes.push(`código ${causa.code}`)
+    if (typeof restriccion === "string") partes.push(`restricción ${restriccion}`)
+    if (typeof causa.detail === "string") partes.push(causa.detail)
+    const query = (err as Error & { query?: unknown }).query
+    const consulta = typeof query === "string" ? query : err.message.split("\nparams:")[0]
+    const texto = `${partes.join(" · ")} — en: ${consulta.slice(0, TOPE_QUERY_EN_ERROR)}${consulta.length > TOPE_QUERY_EN_ERROR ? "…" : ""}`
+    return texto.slice(0, TOPE_ERROR_LOG)
+  }
+  return err.message.slice(0, TOPE_ERROR_LOG)
+}

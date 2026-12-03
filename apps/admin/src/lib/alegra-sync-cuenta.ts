@@ -14,7 +14,7 @@ import {
 } from "./alegra-pareo"
 import { upsertProductosSecundaria, type ProductoSecundaria } from "./catalog-products-repo"
 import { sincronizarAtributosDeNombre } from "./catalogo-atributos-repo"
-import { abrirCorrida, baseDeCorrida, evaluarCorrida, MSG_SYNC_EN_CURSO } from "./alegra-sync-guarda"
+import { abrirCorrida, baseDeCorrida, evaluarCorrida, mensajeDeErrorDeCorrida, MSG_SYNC_EN_CURSO } from "./alegra-sync-guarda"
 import {
   absorberSoloSecundaria,
   copiarOverlaySiFalta,
@@ -89,6 +89,11 @@ export interface ResumenSync {
    * resúmenes viejos.
    */
   ivaDistinto?: { total: number; items: ParIvaDistinto[] }
+  /**
+   * Filas de stock que no se escribieron porque dos ítems de la cuenta competían por el mismo
+   * producto (o un ítem por dos productos): ver `separarStockAmbiguo`. Ausente en resúmenes viejos.
+   */
+  stockAmbiguo?: { total: number; items: StockAmbiguo[] }
 }
 
 export interface ParIvaDistinto {
@@ -158,46 +163,137 @@ export interface FilaStock {
   stock: number | null
 }
 
-/** Escribe el stock de la cuenta en cada una de sus sucursales. No pisa pares manuales ni lecturas más frescas. */
+/** Filas de stock que no se escribieron porque su clave o su ítem de la cuenta se repetía. */
+export interface StockAmbiguo {
+  /** `alegra_id` (clave en `catalog_stock_sucursal`) en disputa. */
+  alegraId: string
+  /** Ítems de esta cuenta que apuntaban a esa clave (o que apuntaban a más de una clave). */
+  itemsCuenta: string[]
+  /**
+   * `repetido`: la clave o el ítem se repetían en lo leído. `par_manual`: el ítem ya está en un par
+   * forzado a mano con otro producto.
+   */
+  motivo: "repetido" | "par_manual"
+}
+
+/**
+ * Separa las filas que se pueden escribir de las ambiguas. Criterio explícito: si la misma clave
+ * (`alegraId`) llega con ítems distintos de la cuenta, o el mismo ítem de la cuenta llega para
+ * claves distintas, NO se escribe ninguna de esas filas (no se elige una al azar) y se devuelven
+ * para informarlas. Una fila repetida idéntica (misma clave y mismo ítem) se escribe una sola vez.
+ * Con esto un mismo INSERT nunca toca dos veces la misma fila (Postgres lo rechaza con "ON CONFLICT
+ * DO UPDATE command cannot affect row a second time") ni repite el ítem del único parcial.
+ */
+export function separarStockAmbiguo(filas: FilaStock[]): { unicas: FilaStock[]; ambiguas: StockAmbiguo[] } {
+  const itemsPorClave = new Map<string, Set<string>>()
+  const clavesPorItem = new Map<string, Set<string>>()
+  for (const f of filas) {
+    itemsPorClave.set(f.alegraId, (itemsPorClave.get(f.alegraId) ?? new Set<string>()).add(f.itemIdCuenta))
+    clavesPorItem.set(f.itemIdCuenta, (clavesPorItem.get(f.itemIdCuenta) ?? new Set<string>()).add(f.alegraId))
+  }
+  // Clausura: una clave en disputa arrastra a sus ítems, y cada ítem a sus otras claves.
+  const clavesMalas = new Set<string>()
+  const pendientes = [...itemsPorClave].filter(([, items]) => items.size > 1).map(([clave]) => clave)
+  for (const [, claves] of clavesPorItem) if (claves.size > 1) pendientes.push(...claves)
+  while (pendientes.length > 0) {
+    const clave = pendientes.pop() as string
+    if (clavesMalas.has(clave)) continue
+    clavesMalas.add(clave)
+    for (const item of itemsPorClave.get(clave) ?? []) for (const otra of clavesPorItem.get(item) ?? []) pendientes.push(otra)
+  }
+  const unicas: FilaStock[] = []
+  const vistas = new Set<string>()
+  for (const f of filas) {
+    if (clavesMalas.has(f.alegraId) || vistas.has(f.alegraId)) continue
+    vistas.add(f.alegraId)
+    unicas.push(f)
+  }
+  const ambiguas = [...clavesMalas]
+    .sort()
+    .map((alegraId) => ({ alegraId, itemsCuenta: [...(itemsPorClave.get(alegraId) ?? [])].sort(), motivo: "repetido" as const }))
+  return { unicas, ambiguas }
+}
+
+/**
+ * Escribe el stock de la cuenta en cada una de sus sucursales. No pisa pares manuales ni lecturas
+ * más frescas. Las filas ambiguas (`separarStockAmbiguo`) no se escriben: se devuelven.
+ *
+ * El ítem de la cuenta es único por sucursal (`css_sucursal_item_uniq`). Si el pareo de hoy lleva
+ * un ítem a OTRO producto (p. ej. en la principal el código pasó de un producto a otro), la fila
+ * vieja todavía lo tiene y el INSERT choca con ese único (el ON CONFLICT sólo cubre la clave
+ * primaria). Por eso, en la misma transacción, la fila vieja suelta el ítem (`item_id_cuenta` NULL,
+ * stock 0, como en la adopción) antes de escribir la nueva. Una fila vieja MANUAL no se toca: ese
+ * ítem no se escribe y se informa (`motivo: "par_manual"`).
+ */
 export async function escribirStock(
   tenantId: string,
   slugs: string[],
-  filas: FilaStock[],
+  filasEntrada: FilaStock[],
   leidoAt: Date,
   origen: "sync" | "webhook" = "sync",
-): Promise<void> {
+): Promise<{ ambiguas: StockAmbiguo[] }> {
   const db = getDb()
-  for (const lote of chunk(filas, LOTE)) {
-    const ahora = new Date()
-    await db
-      .insert(catalogStockSucursal)
-      .values(
-        slugs.flatMap((sucursal) =>
-          lote.map((f) => ({
-            tenantId,
-            sucursal,
-            alegraId: f.alegraId,
-            itemIdCuenta: f.itemIdCuenta,
-            stock: String(f.stock ?? 0),
-            origen,
-            leidoAt,
-            syncedAt: ahora,
-          })),
-        ),
-      )
-      .onConflictDoUpdate({
-        target: [catalogStockSucursal.tenantId, catalogStockSucursal.sucursal, catalogStockSucursal.alegraId],
-        set: {
-          itemIdCuenta: sql`excluded.item_id_cuenta`,
-          stock: sql`excluded.stock`,
-          origen: sql`excluded.origen`,
-          leidoAt: sql`excluded.leido_at`,
-          syncedAt: sql`excluded.synced_at`,
-        },
-        setWhere: sql`${catalogStockSucursal.origen} <> 'manual'
-          AND coalesce(${catalogStockSucursal.leidoAt}, '-infinity'::timestamptz) <= excluded.leido_at`,
-      })
+  const { unicas, ambiguas } = separarStockAmbiguo(filasEntrada)
+  if (slugs.length === 0) return { ambiguas }
+  const enSucursales = sql.join(slugs.map((s) => sql`${s}`), sql`, `)
+  for (const lote of chunk(unicas, LOTE)) {
+    await db.transaction(async (tx) => {
+      const destinoDe = new Map(lote.map((f) => [f.itemIdCuenta, f.alegraId]))
+      const ocupadas = (await tx.execute(sql`
+        SELECT alegra_id, item_id_cuenta, origen
+        FROM catalog_stock_sucursal
+        WHERE tenant_id = ${tenantId}
+          AND sucursal IN (${enSucursales})
+          AND item_id_cuenta IN (${sql.join(lote.map((f) => sql`${f.itemIdCuenta}`), sql`, `)})
+      `)) as unknown as { alegra_id: string; item_id_cuenta: string; origen: string }[]
+      const otras = ocupadas.filter((o) => destinoDe.get(o.item_id_cuenta) !== o.alegra_id)
+      const conManual = new Set(otras.filter((o) => o.origen === "manual").map((o) => o.item_id_cuenta))
+      const soltar = otras.filter((o) => o.origen !== "manual" && !conManual.has(o.item_id_cuenta))
+      if (soltar.length > 0) {
+        await tx.execute(sql`
+          UPDATE catalog_stock_sucursal
+          SET item_id_cuenta = NULL, stock = 0, synced_at = now()
+          WHERE tenant_id = ${tenantId}
+            AND sucursal IN (${enSucursales})
+            AND origen <> 'manual'
+            AND (alegra_id, item_id_cuenta) IN (${sql.join(soltar.map((o) => sql`(${o.alegra_id}, ${o.item_id_cuenta})`), sql`, `)})
+        `)
+      }
+      for (const item of [...conManual].sort()) ambiguas.push({ alegraId: destinoDe.get(item) as string, itemsCuenta: [item], motivo: "par_manual" })
+      const aEscribir = lote.filter((f) => !conManual.has(f.itemIdCuenta))
+      if (aEscribir.length === 0) return
+      const ahora = new Date()
+      await tx
+        .insert(catalogStockSucursal)
+        .values(
+          slugs.flatMap((sucursal) =>
+            aEscribir.map((f) => ({
+              tenantId,
+              sucursal,
+              alegraId: f.alegraId,
+              itemIdCuenta: f.itemIdCuenta,
+              stock: String(f.stock ?? 0),
+              origen,
+              leidoAt,
+              syncedAt: ahora,
+            })),
+          ),
+        )
+        .onConflictDoUpdate({
+          target: [catalogStockSucursal.tenantId, catalogStockSucursal.sucursal, catalogStockSucursal.alegraId],
+          set: {
+            itemIdCuenta: sql`excluded.item_id_cuenta`,
+            stock: sql`excluded.stock`,
+            origen: sql`excluded.origen`,
+            leidoAt: sql`excluded.leido_at`,
+            syncedAt: sql`excluded.synced_at`,
+          },
+          setWhere: sql`${catalogStockSucursal.origen} <> 'manual'
+            AND coalesce(${catalogStockSucursal.leidoAt}, '-infinity'::timestamptz) <= excluded.leido_at`,
+        })
+    })
   }
+  return { ambiguas }
 }
 
 export async function syncCuentaSecundaria(
@@ -286,7 +382,7 @@ export async function syncCuentaSecundaria(
     const padresCanonicos = new Map(pareo.padres.pares.map((x) => [x.secundarioAlegraId, x.principalAlegraId]))
 
     // ── 1) Pareados: sólo stock ──
-    await escribirStock(
+    const stockPareados = await escribirStock(
       tenantId,
       slugs,
       pareo.pares.map((p) => ({
@@ -359,7 +455,7 @@ export async function syncCuentaSecundaria(
     await upsertProductosSecundaria(tenantId, cuenta.id, [...filasSecundaria, ...anclas], { leidoAt: runStart, leidoPor: "sync" })
     // Atributos del nombre de las filas solo-secundaria (tolerante, como en la sync principal).
     await sincronizarAtributosDeNombre(tenantId, filasSecundaria.map((f) => f.producto), `sync-cuenta:${cuenta.slug}`)
-    await escribirStock(
+    const stockPropios = await escribirStock(
       tenantId,
       slugs,
       mapeados.map(({ m }) => ({ alegraId: m.producto.alegraId, itemIdCuenta: m.alegraIdCuenta, stock: m.producto.stock })),
@@ -446,6 +542,10 @@ export async function syncCuentaSecundaria(
       new Map(filasPrincipal.map((r) => [r.alegraId, r.ivaPorcentaje])),
       itemsPorId,
     )
+    const stockAmbiguo = [...stockPareados.ambiguas, ...stockPropios.ambiguas]
+    if (stockAmbiguo.length > 0) {
+      console.warn(`[alegra-sync-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} stock ambiguo sin escribir: ${stockAmbiguo.length}`)
+    }
     const sinCodigoSecundaria = pareo.sinCodigo.filter((x) => x.lado === "secundaria")
     const sinOpcionSecundaria = pareo.sinOpcion.filter((x) => x.lado === "secundaria")
     const resumen: ResumenSync = {
@@ -478,6 +578,7 @@ export async function syncCuentaSecundaria(
       sinPrecio,
       categoriasSinEquivalente: categoriasSin,
       ivaDistinto: { total: ivaDistinto.length, items: cortar(ivaDistinto) },
+      stockAmbiguo: { total: stockAmbiguo.length, items: cortar(stockAmbiguo) },
     }
 
     // Variantes (0080): las filas solo-secundaria (y sus padres) ya están; se recalculan los grupos del tenant.
@@ -517,7 +618,7 @@ export async function syncCuentaSecundaria(
       sinCodigo: sinCodigoSecundaria.length,
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "sync_failed"
+    const message = mensajeDeErrorDeCorrida(err)
     await db
       .update(catalogSyncLog)
       .set({ status: "error", error: message, finishedAt: new Date() })

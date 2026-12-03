@@ -20,6 +20,7 @@ const FILAS_MAX = 50
 
 interface Progreso {
   cuenta: string
+  nombre?: string
   leidos: number
   estimado: number | null
 }
@@ -33,7 +34,7 @@ const num = (n: number) => n.toLocaleString("es-AR")
 function textoProgreso(p: Progreso | null): string {
   if (!p) return T.trayendo
   if (p.cuenta === "principal") return T.trayendoPrincipal(num(p.leidos), p.estimado ? num(p.estimado) : null)
-  return T.trayendoCuenta(p.cuenta)
+  return T.trayendoCuenta(p.nombre ?? p.cuenta, p.leidos > 0 ? num(p.leidos) : null, p.estimado ? num(p.estimado) : null)
 }
 
 function Seccion({ titulo, total, children }: { titulo: string; total: number; children: ReactNode }) {

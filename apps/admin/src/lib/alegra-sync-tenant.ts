@@ -1,10 +1,11 @@
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { alegraCuentas, catalogSyncCursor } from "@/db/schema"
+import { alegraCuentas, catalogSyncCursor, catalogSyncLog } from "@/db/schema"
 import type { TenantConfig } from "./tenants"
 import { syncCatalogTramo, type CursorPrincipal, type SyncResult } from "./alegra-sync"
-import { syncCuentaSecundaria, type SyncCuentaResult } from "./alegra-sync-cuenta"
-import { MSG_SYNC_EN_CURSO, VENTANA_CORRIDA_EN_CURSO_MIN } from "./alegra-sync-guarda"
+import { syncCuentaSecundariaTramo, type SyncCuentaResult, type TramoCuenta } from "./alegra-sync-cuenta"
+import type { CursorCuenta } from "./alegra-sync-cuenta-lectura"
+import { MSG_CORRIDA_INTERRUMPIDA, MSG_SYNC_EN_CURSO, VENTANA_CORRIDA_EN_CURSO_MIN } from "./alegra-sync-guarda"
 
 // Orquesta la sync de TODAS las cuentas de un tenant (change `sucursales-igz-mdp`, rebanada D,
 // design D3): primero la PRINCIPAL y después cada cuenta secundaria ACTIVA. El orden importa: la
@@ -17,14 +18,18 @@ import { MSG_SYNC_EN_CURSO, VENTANA_CORRIDA_EN_CURSO_MIN } from "./alegra-sync-g
 // cuenta actual, offset de lectura, resultados ya cerrados) y devuelve `continuar: true`; la
 // siguiente invocación retoma desde ahí. Las bajas, la absorción y el resumen de una cuenta corren
 // SÓLO cuando su pasada completa terminó. Cada cuenta es al menos un tramo propio: no se empieza
-// la siguiente en el mismo tramo si queda menos de la mitad del presupuesto. La principal se
-// reanuda a mitad de la lectura; una secundaria es un solo tramo (necesita todos sus ítems para
-// el pareo). Sin `presupuestoMs` corre todo de una vez (tests, herramientas).
+// la siguiente en el mismo tramo si queda menos de la mitad del presupuesto. La principal y las
+// secundarias se reanudan a mitad de la lectura: una secundaria guarda lo leído en el cursor
+// (`CursorSync.cuenta`, ver lib/alegra-sync-cuenta-lectura.ts) porque el pareo necesita todos sus
+// ítems, y su cierre (pareo, stock, bajas, resumen, `ok`) va en un tramo con margen. Sin
+// `presupuestoMs` corre todo de una vez (runner de GitHub Actions, tests, herramientas).
 
 export interface Progreso {
   /** "principal" o el slug de la cuenta secundaria en curso. */
   cuenta: string
-  /** Ítems ya leídos de esa cuenta (solo la principal informa avance dentro de la cuenta). */
+  /** Nombre de la cuenta secundaria en curso (si ya empezó). */
+  nombre?: string
+  /** Ítems ya leídos de esa cuenta. */
   leidos: number
   /** Ítems de la última corrida OK, para mostrar "N de ~M"; null si no hay. */
   estimado: number | null
@@ -59,6 +64,8 @@ export interface CursorSync {
   /** Slugs de las secundarias que faltan, en orden. */
   pendientes: string[]
   cuentas: SyncCuentaResult[]
+  /** Secundaria a mitad de su lectura (la primera de `pendientes`); ausente en cursores viejos. */
+  cuenta?: CursorCuenta | null
 }
 
 /** Un tramo en ejecución retiene el cursor este tiempo (> maxDuration de las rutas). */
@@ -94,6 +101,15 @@ async function tomarCursor(tenantId: string): Promise<Toma> {
         await tx.update(catalogSyncCursor).set({ lockHasta, actividadAt: new Date() }).where(eq(catalogSyncCursor.tenantId, tenantId))
         return { enCurso: false, cursor: row.cursor as CursorSync }
       }
+      // Abandonado: sus corridas abiertas se cierran ya (no esperan a la próxima de su cuenta).
+      const viejo = row.cursor as Partial<CursorSync>
+      const abiertas = [viejo.principal?.logId, viejo.cuenta?.logId].filter((x): x is string => !!x)
+      if (abiertas.length > 0) {
+        await tx
+          .update(catalogSyncLog)
+          .set({ status: "error", error: MSG_CORRIDA_INTERRUMPIDA, finishedAt: new Date() })
+          .where(and(inArray(catalogSyncLog.id, abiertas), eq(catalogSyncLog.status, "running")))
+      }
     }
     const cursor = cursorNuevo()
     await tx
@@ -108,6 +124,14 @@ async function guardarCursor(tenantId: string, cursor: CursorSync, liberar: bool
   await getDb()
     .update(catalogSyncCursor)
     .set({ cursor, actividadAt: new Date(), ...(liberar ? { lockHasta: null } : {}) })
+    .where(eq(catalogSyncCursor.tenantId, tenantId))
+}
+
+/** Señal de vida de un tramo largo: renueva el lock y la actividad sin reescribir el cursor. */
+async function renovarCursor(tenantId: string): Promise<void> {
+  await getDb()
+    .update(catalogSyncCursor)
+    .set({ actividadAt: new Date(), lockHasta: new Date(Date.now() + LOCK_TRAMO_MS) })
     .where(eq(catalogSyncCursor.tenantId, tenantId))
 }
 
@@ -146,7 +170,13 @@ function resultadoParcial(cur: CursorSync): SyncTenantResult {
   const progreso: Progreso =
     cur.fase === "principal"
       ? { cuenta: "principal", leidos: p?.items ?? 0, estimado: p?.base?.items ?? null, restantes: cur.pendientes.length }
-      : { cuenta: cur.pendientes[0] ?? "", leidos: 0, estimado: null, restantes: Math.max(0, cur.pendientes.length - 1) }
+      : {
+          cuenta: cur.pendientes[0] ?? "",
+          ...(cur.cuenta ? { nombre: cur.cuenta.nombre } : {}),
+          leidos: cur.cuenta?.leidos ?? 0,
+          estimado: cur.cuenta?.base?.items ?? null,
+          restantes: Math.max(0, cur.pendientes.length - 1),
+        }
   return {
     ok: true,
     continuar: true,
@@ -214,17 +244,39 @@ export async function syncTenant(
       const c = cuentas.find((x) => x.slug === slug)
       if (!c) {
         // La cuenta se desactivó o borró entre tramos: no hay nada que sincronizar.
+        // (Su corrida abierta, si la había, la cierra la guarda por inactividad.)
         cur.pendientes.shift()
+        cur.cuenta = null
         continue
       }
-      avisar({ tipo: "cuenta-inicio", cuenta: slug })
-      try {
-        cur.cuentas.push(await syncCuentaSecundaria(config, c, trigger, syncOpts))
-      } catch (err) {
-        // syncCuentaSecundaria no debería lanzar (devuelve ok:false); por si falla la base.
-        console.error(`[alegra-sync-tenant] tenant=${config.id} cuenta=${slug} error: ${err instanceof Error ? err.name : "error"}`)
-        cur.cuentas.push({ ok: false, cuenta: slug, itemsSynced: 0, categoriesSynced: 0, error: "sync_failed" })
+      // Se avisa el inicio sólo al empezar la cuenta: un tramo que la retoma no la leyó entera.
+      if (!cur.cuenta || cur.cuenta.slug !== slug) {
+        cur.cuenta = null
+        avisar({ tipo: "cuenta-inicio", cuenta: slug })
       }
+      let t: TramoCuenta
+      try {
+        t = await syncCuentaSecundariaTramo(config, c, trigger, syncOpts, cur.cuenta ?? null, {
+          deadline,
+          hayMargenCierre: hayMargen,
+          onLote: async (cc) => {
+            avisar({ tipo: "lectura", cuenta: slug, leidos: cc.leidos })
+            await renovarCursor(config.id)
+          },
+        })
+      } catch (err) {
+        // syncCuentaSecundariaTramo no debería lanzar (devuelve ok:false); por si falla la base.
+        console.error(`[alegra-sync-tenant] tenant=${config.id} cuenta=${slug} error: ${err instanceof Error ? err.name : "error"}`)
+        t = { fin: true, result: { ok: false, cuenta: slug, itemsSynced: 0, categoriesSynced: 0, error: "sync_failed" } }
+      }
+      if (!t.fin) {
+        // Falta leer (o cerrar) esta cuenta: lo leído viaja en el cursor al próximo tramo.
+        cur.cuenta = t.cursor
+        await guardarCursor(config.id, cur, true)
+        return resultadoParcial(cur)
+      }
+      cur.cuenta = null
+      cur.cuentas.push(t.result)
       const ultima = cur.cuentas[cur.cuentas.length - 1]
       avisar({ tipo: "cuenta-fin", cuenta: slug, ok: ultima.ok, itemsSynced: ultima.itemsSynced })
       cur.pendientes.shift()

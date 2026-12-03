@@ -3,7 +3,7 @@ import { getDb } from "@/db"
 import { catalogCategories, catalogProducts, catalogStockSucursal, catalogSyncLog, sucursales } from "@/db/schema"
 import type { TenantConfig } from "./tenants"
 import type { TipoItem } from "./variantes-puras"
-import { listAllCategories, listAllItems, type AlegraProduct } from "./alegra"
+import type { AlegraProduct } from "./alegra"
 import { configParaCuenta, type CuentaCredenciales } from "./sucursales-cuenta"
 import {
   estadoSoloSecundaria,
@@ -25,6 +25,7 @@ import { avisarShop } from "./aviso-shop"
 import { inactivarPreciosNoVistos, upsertPreciosCuenta } from "./alegra-precios-cuenta-repo"
 import { aplicarPreciosAlegraDeCuenta } from "./precios-alegra-sombra"
 import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
+import { completarItems, leerCuenta, type ControlLectura, type CursorCuenta } from "./alegra-sync-cuenta-lectura"
 
 // Sync de una cuenta de Alegra SECUNDARIA (change `sucursales-igz-mdp`, rebanada D, design D3).
 // El catálogo de la tienda es la UNIÓN de las cuentas del tenant emparejadas por código:
@@ -296,23 +297,74 @@ export async function escribirStock(
   return { ambiguas }
 }
 
+/** Sync de una secundaria en UNA pasada (sin presupuesto): tests y herramientas. */
 export async function syncCuentaSecundaria(
   base: TenantConfig,
   cuenta: CuentaSync,
   trigger: "cron" | "manual",
   opts: { aceptarBaja?: boolean } = {},
 ): Promise<SyncCuentaResult> {
+  const t = await syncCuentaSecundariaTramo(base, cuenta, trigger, opts, null, {
+    deadline: Number.POSITIVE_INFINITY,
+    hayMargenCierre: () => true,
+  })
+  // Sin presupuesto no puede quedar a medias.
+  return t.fin ? t.result : { ok: false, cuenta: cuenta.slug, itemsSynced: 0, categoriesSynced: 0, error: "sync_incompleta" }
+}
+
+export type TramoCuenta = { fin: false; cursor: CursorCuenta } | { fin: true; result: SyncCuentaResult }
+
+/** ¿La corrida del cursor sigue abierta? (otra corrida pudo cerrarla por inactividad). */
+async function corridaAbierta(logId: string): Promise<boolean> {
+  const [row] = await getDb().select({ status: catalogSyncLog.status }).from(catalogSyncLog).where(eq(catalogSyncLog.id, logId))
+  return row?.status === "running"
+}
+
+/**
+ * Un tramo de la sync de una cuenta secundaria (ver `alegra-sync-cuenta-lectura.ts`). Sin cursor
+ * abre la corrida; con cursor la retoma (si la corrida ya no está abierta, empieza otra). Lee
+ * hasta agotar el presupuesto y, si no terminó o no queda margen para el cierre, devuelve el
+ * cursor. Todo lo que pide la cuenta COMPLETA (bajas, cierre del espejo, resumen, `ok`,
+ * precios desde Alegra, aviso al Shop) corre sólo en el tramo que cierra.
+ */
+export async function syncCuentaSecundariaTramo(
+  base: TenantConfig,
+  cuenta: CuentaSync,
+  trigger: "cron" | "manual",
+  opts: { aceptarBaja?: boolean },
+  cursor: CursorCuenta | null,
+  ctl: ControlLectura,
+): Promise<TramoCuenta> {
   const db = getDb()
   const tenantId = base.id
   const fallo = (error: string): SyncCuentaResult => ({ ok: false, cuenta: cuenta.slug, itemsSynced: 0, categoriesSynced: 0, error })
 
-  if (cuenta.principal) return fallo(MSG_CUENTA_PRINCIPAL)
+  if (cuenta.principal) return { fin: true, result: fallo(MSG_CUENTA_PRINCIPAL) }
 
-  // La base se toma ANTES de abrir el log de esta corrida (cada cuenta tiene la suya).
-  const baseCorrida = await baseDeCorrida(tenantId, cuenta.id)
-  const runStart = new Date()
-  const logId = await abrirCorrida(tenantId, cuenta.id, trigger, runStart)
-  if (!logId) return fallo(MSG_SYNC_EN_CURSO)
+  let cur = cursor && cursor.slug === cuenta.slug && (await corridaAbierta(cursor.logId)) ? cursor : null
+  if (!cur) {
+    // La base se toma ANTES de abrir el log de esta corrida (cada cuenta tiene la suya).
+    const baseNueva = await baseDeCorrida(tenantId, cuenta.id)
+    const inicio = new Date()
+    const nuevoLog = await abrirCorrida(tenantId, cuenta.id, trigger, inicio)
+    if (!nuevoLog) return { fin: true, result: fallo(MSG_SYNC_EN_CURSO) }
+    cur = {
+      slug: cuenta.slug,
+      nombre: cuenta.nombre,
+      logId: nuevoLog,
+      runStart: inicio.toISOString(),
+      base: baseNueva,
+      fase: "lectura",
+      start: 0,
+      leidos: 0,
+      categorias: [],
+      espejoOk: true,
+      bloques: [],
+    }
+  }
+  const baseCorrida = cur.base
+  const runStart = new Date(cur.runStart)
+  const logId = cur.logId
 
   try {
     const cfg = configParaCuenta(base, cuenta)
@@ -324,13 +376,14 @@ export async function syncCuentaSecundaria(
     const slugs = suc.map((s) => s.slug)
     if (slugs.length === 0) throw new Error(MSG_SIN_SUCURSAL)
 
+    // ── Lectura de la cuenta ── (por tramos si hay presupuesto)
+    const lectura = await leerCuenta(cfg, tenantId, cuenta.id, cur, ctl)
+    if (!lectura.fin) return { fin: false, cursor: lectura.cursor }
+    const { categorias, items } = lectura
+
     // Si la principal ya dio de alta un código que era solo-secundaria (y su propia corrida no
     // llegó a absorberlo), se resuelve antes de escribir: evita dos filas activas por código.
     await absorberSoloSecundaria(tenantId)
-
-    // ── Lectura de la cuenta ──
-    const categorias = await listAllCategories(cfg)
-    const items = await listAllItems(cfg)
 
     // Pares forzados a mano desde el admin (`origen='manual'`): la sync no los pisa ni los trata
     // como solo-secundaria.
@@ -378,6 +431,8 @@ export async function syncCuentaSecundaria(
       itemsAuto.map((it) => ({ alegraId: it.alegraId, code: it.code, tipo: it.tipo, varianteClave: it.varianteClave })),
     )
     const porId = new Map<string, AlegraProduct>(itemsAuto.map((it) => [it.alegraId, it]))
+    // Lectura por tramos: un solo-secundaria guardado liviano (raro) se relee entero de Alegra.
+    await completarItems(cfg, lectura.livianos, pareo.soloSecundaria.map((s) => s.secundarioAlegraId), porId, items)
     // Padre de la secundaria -> padre de la principal con el que se pareó (unifica el grupo).
     const padresCanonicos = new Map(pareo.padres.pares.map((x) => [x.secundarioAlegraId, x.principalAlegraId]))
 
@@ -464,13 +519,16 @@ export async function syncCuentaSecundaria(
 
     // ── Espejo de precios de la cuenta (0111): TODOS los ítems leídos (pareados, propios,
     // duplicados, sin código, padres), sin requests extra. Best-effort: si falla (p. ej. migración
-    // sin aplicar) no se tira la sync del catálogo ni del stock.
-    let espejoOk = true
-    try {
-      await upsertPreciosCuenta(tenantId, cuenta.id, items, runStart)
-    } catch (err) {
-      espejoOk = false
-      console.warn(`[alegra-sync-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} espejo de precios falló: ${err instanceof Error ? err.name : "error"}`)
+    // sin aplicar) no se tira la sync del catálogo ni del stock. Leída por tramos, ya se escribió
+    // lote por lote (los ítems livianos no traen precios).
+    let espejoOk = lectura.espejoOk
+    if (!lectura.espejoEscrito) {
+      try {
+        await upsertPreciosCuenta(tenantId, cuenta.id, items, runStart)
+      } catch (err) {
+        espejoOk = false
+        console.warn(`[alegra-sync-cuenta] tenant=${tenantId} cuenta=${cuenta.slug} espejo de precios falló: ${err instanceof Error ? err.name : "error"}`)
+      }
     }
 
     // ── Guarda de corrida incompleta (base propia de esta cuenta) ──
@@ -606,7 +664,7 @@ export async function syncCuentaSecundaria(
       console.warn(`[alegra-sync-cuenta] tenant=${tenantId} aviso al Shop falló: ${err instanceof Error ? err.name : "error"}`)
     }
 
-    return {
+    const result: SyncCuentaResult = {
       ok: true,
       cuenta: cuenta.slug,
       ...(guarda.parcial ? { parcial: true, motivo: guarda.motivo ?? undefined } : {}),
@@ -617,12 +675,13 @@ export async function syncCuentaSecundaria(
       duplicados: pareo.duplicados.length,
       sinCodigo: sinCodigoSecundaria.length,
     }
+    return { fin: true, result }
   } catch (err) {
     const message = mensajeDeErrorDeCorrida(err)
     await db
       .update(catalogSyncLog)
       .set({ status: "error", error: message, finishedAt: new Date() })
       .where(eq(catalogSyncLog.id, logId))
-    return fallo(message)
+    return { fin: true, result: fallo(message) }
   }
 }

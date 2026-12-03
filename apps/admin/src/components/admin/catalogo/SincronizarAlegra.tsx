@@ -27,7 +27,7 @@ interface RespuestaSync {
   itemsSynced: number
   categoriesSynced: number
   error?: string
-  progreso?: { cuenta: string; leidos: number; estimado: number | null; restantes: number }
+  progreso?: { cuenta: string; nombre?: string; leidos: number; estimado: number | null; restantes: number }
   cuentas?: CuentaResultado[]
 }
 
@@ -39,7 +39,11 @@ function textoProgreso(p: NonNullable<RespuestaSync["progreso"]>): string {
       ? `Sincronizando… cuenta principal, ${num(p.leidos)} de unos ${num(p.estimado)}`
       : `Sincronizando… cuenta principal, ${num(p.leidos)} productos leídos`
   }
-  return `Sincronizando… cuenta secundaria ${p.cuenta}`
+  const cuenta = p.nombre ?? p.cuenta
+  if (p.leidos <= 0) return `Sincronizando… cuenta ${cuenta}`
+  return p.estimado
+    ? `Sincronizando… cuenta ${cuenta}, ${num(p.leidos)} de unos ${num(p.estimado)}`
+    : `Sincronizando… cuenta ${cuenta}, ${num(p.leidos)} productos leídos`
 }
 
 /** El detalle interno de Alegra nunca se muestra: solo el aviso de corrida en curso, que es propio. */

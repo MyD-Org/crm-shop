@@ -64,7 +64,7 @@ export function formatRubro(rubro: string): string {
       const baja = palabra.toLowerCase();
       if (ACRONIMOS.has(baja)) return baja.toUpperCase();
       if (i > 0 && ENLACES.has(baja)) return baja;
-      const conAcento = ACENTOS[baja] ?? conTildes(baja);
+      const conAcento = Object.hasOwn(ACENTOS, baja) ? ACENTOS[baja] : conTildes(baja);
       return conAcento.charAt(0).toUpperCase() + conAcento.slice(1);
     })
     .join(" ");

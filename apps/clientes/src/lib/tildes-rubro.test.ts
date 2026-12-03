@@ -27,3 +27,10 @@ describe("conTildes", () => {
     expect(conTildes("RELES")).toBe("RELÉS");
   });
 });
+
+describe("palabras que son propiedades de un objeto", () => {
+  it("«constructor», «toString» o «__proto__» en un nombre quedan como vienen", () => {
+    expect(conTilde("constructor")).toBe("constructor");
+    expect(conTildes("CONSTRUCTOR toString __proto__ hasOwnProperty")).toBe("CONSTRUCTOR toString __proto__ hasOwnProperty");
+  });
+});

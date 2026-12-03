@@ -125,3 +125,9 @@ describe("unidades sueltas y tildes", () => {
     expect(formatNombreProducto("DETECTOR MAGNETICO PARA PUERTA")).toBe("Detector magnético para puerta");
   });
 });
+
+describe("palabras que son propiedades de un objeto", () => {
+  it("no rompen el formato", () => {
+    expect(formatNombreProducto("KIT 123CONSTRUCTOR TOSTRING")).toBe("Kit 123CONSTRUCTOR tostring");
+  });
+});

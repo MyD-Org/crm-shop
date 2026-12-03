@@ -32,19 +32,20 @@ const PALABRAS = [
 
 const sinTilde = (p: string) => p.normalize("NFD").replace(/[\u0301]/g, "").normalize("NFC");
 
-const TILDES: Record<string, string> = (() => {
-  const m: Record<string, string> = {};
+/** Un `Map` y no un objeto: una palabra de un nombre como «constructor» no puede leer el prototipo. */
+const TILDES: ReadonlyMap<string, string> = (() => {
+  const m = new Map<string, string>();
   for (const adj of ADJETIVOS) {
     const raiz = adj.slice(0, -1);
-    for (const fin of ["o", "a", "os", "as"]) m[sinTilde(raiz + fin)] = raiz + fin;
+    for (const fin of ["o", "a", "os", "as"]) m.set(sinTilde(raiz + fin), raiz + fin);
   }
-  for (const p of PALABRAS) m[sinTilde(p)] = p;
+  for (const p of PALABRAS) m.set(sinTilde(p), p);
   return m;
 })();
 
 /** La palabra (en minúscula) con su tilde, si es una del rubro; si no, igual. */
 export function conTilde(palabra: string): string {
-  return TILDES[palabra] ?? palabra;
+  return TILDES.get(palabra) ?? palabra;
 }
 
 /**
@@ -54,7 +55,7 @@ export function conTilde(palabra: string): string {
 export function conTildes(texto: string): string {
   return texto.replace(/\p{L}+/gu, (p) => {
     const baja = p.toLowerCase();
-    const fija = TILDES[baja];
+    const fija = TILDES.get(baja);
     if (!fija) return p;
     if (p === baja) return fija;
     if (p === p.toUpperCase() && p.length > 1) return fija.toUpperCase();

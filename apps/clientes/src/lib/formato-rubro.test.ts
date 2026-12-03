@@ -73,3 +73,9 @@ describe("enlaces, tildes y marcas con números", () => {
     expect(formatMarca("3M")).toBe("3M");
   });
 });
+
+describe("palabras que son propiedades de un objeto", () => {
+  it("no rompen el formato del rubro", () => {
+    expect(formatRubro("CONSTRUCTOR Y TOSTRING")).toBe("Constructor y Tostring");
+  });
+});

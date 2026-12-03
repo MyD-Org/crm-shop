@@ -94,8 +94,8 @@ function estaEnMayusculas(texto: string): boolean {
 function comoUnidadPegada(token: string): string | null {
   const m = /^(\d+(?:[.,]\d+)?)([a-zA-Z]+)$/.exec(token);
   if (!m) return null;
-  const unidad = UNIDADES[m[2].toLowerCase()];
-  return unidad ? `${m[1]}${unidad}` : null;
+  const clave = m[2].toLowerCase();
+  return Object.hasOwn(UNIDADES, clave) ? `${m[1]}${UNIDADES[clave]}` : null;
 }
 
 function capitalizar(palabra: string): string {

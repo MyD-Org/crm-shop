@@ -107,7 +107,7 @@ describe("límite de unidades por regla de campaña", () => {
   it("la ficha sabe cuántas quedan y, agotada la regla, vuelve al precio normal", async () => {
     await sembrar(2);
     const leer = async () =>
-      (await getProductosPorIds(["V1"], { mediosPrecio: { ...SIN_MEDIOS_PRECIO, campanias: await activas() } })).get("V1")!;
+      (await getProductosPorIds("principal", ["V1"], { mediosPrecio: { ...SIN_MEDIOS_PRECIO, campanias: await activas() } })).get("V1")!;
     await crearPedido(cliente(1), datos, await cotizarUna("V2", 1));
     expect((await leer()).campania).toMatchObject({ unidades: 2, quedan: 1 });
     await crearPedido(cliente(2), datos, await cotizarUna("V1", 1));

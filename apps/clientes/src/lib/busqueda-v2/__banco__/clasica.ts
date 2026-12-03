@@ -11,6 +11,7 @@ import { getPaginaCatalogo } from "@/lib/catalog";
 import { filtrosDeEstado } from "@/lib/catalogo-url";
 import type { ResultadoBanco } from "./banco";
 import { VISTA_ACTUAL, estadoBase, type VistaBanco } from "./vista";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 export interface ContextoClasica {
   /** Por defecto `VISTA_ACTUAL`. */
@@ -25,7 +26,7 @@ export async function ejecutarClasica(
   const inicio = Date.now();
   const vista = ctx.vista ?? VISTA_ACTUAL;
   const estado = estadoBase(q, vista);
-  const p = await getPaginaCatalogo({
+  const p = await getPaginaCatalogo(shopCuentaPrecios(), {
     filtros: { ...filtrosDeEstado(estado), texto: { q: estado.query ?? "", ...(tolerante ? { tolerante: true } : {}) } },
     orden: estado.orden,
     pagina: 1,

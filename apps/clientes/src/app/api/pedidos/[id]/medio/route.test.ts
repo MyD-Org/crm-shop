@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IntentoAbierto } from "@/lib/pedidos";
 
 /**
@@ -373,5 +373,40 @@ describe("POST /api/pedidos/:id/medio con cupón", () => {
     expect(r.status).toBe(200);
     expect(cambiarMedioPedido.mock.calls[0][2]).toMatchObject({ cupon: { ...foto, descuento: 20 } });
     expect((cambiarMedioPedido.mock.calls[0][2] as { cotizacion: { total: number } }).cotizacion.total).toBe(180);
+  });
+});
+
+describe("POST /api/pedidos/:id/medio: sólo desde el sitio del pedido (precios por cuenta)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("pedido de otro sitio: 409 en usted y no recotiza ni toca el pedido", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://tienda.example");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "principal");
+    pedidoParaCambiarMedio.mockResolvedValue({ entregaTipo: "retiro", pagoMetodo: "mercadopago", lineas: [{ id: "1", qty: 2 }], sitioOrigen: "https://otra.example" });
+    const r = await llamar({ pagoMetodo: "transferencia", totalVisto: 121 });
+    expect(r.status).toBe(409);
+    const j = await r.json();
+    expect(j).toMatchObject({ motivo: "otro_sitio" });
+    expect(j.error).toMatch(/^Este pedido se hizo en otra tienda\. Cambie /);
+    expect(cotizar).not.toHaveBeenCalled();
+    expect(cambiarMedioPedido).not.toHaveBeenCalled();
+  });
+
+  it("pedido sin sitio (anterior a 0044) desde el despliegue de otra cuenta: 409", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://otra.example");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    pedidoParaCambiarMedio.mockResolvedValue({ entregaTipo: "retiro", pagoMetodo: "mercadopago", lineas: [{ id: "1", qty: 2 }], sitioOrigen: null });
+    expect((await llamar({ pagoMetodo: "transferencia", totalVisto: 121 })).status).toBe(409);
+    expect(cambiarMedioPedido).not.toHaveBeenCalled();
+  });
+
+  it("pedido del mismo sitio: recotiza con la cuenta de este despliegue y cambia el medio", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://otra.example");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    pedidoParaCambiarMedio.mockResolvedValue({ entregaTipo: "retiro", pagoMetodo: "mercadopago", lineas: [{ id: "1", qty: 2 }], sitioOrigen: "https://otra.example/" });
+    const r = await llamar({ pagoMetodo: "transferencia", totalVisto: 121 });
+    expect(r.status).toBe(200);
+    expect(cotizar).toHaveBeenCalled();
+    expect(cambiarMedioPedido).toHaveBeenCalledTimes(1);
   });
 });

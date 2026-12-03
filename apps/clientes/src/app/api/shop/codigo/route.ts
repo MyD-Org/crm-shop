@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getProductosPorSkus } from "@/lib/catalog";
 import { flagsPublicos } from "@/lib/flags-publicos";
 import { dispCatalogo } from "@/lib/zona-servidor";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Más largo que cualquier referencia de Alegra o EAN: lo demás no es un código. */
 const MAX_LARGO = 64;
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const [{ soloVisibles, variantes }, disp] = await Promise.all([flagsPublicos(), dispCatalogo()]);
-    const productos = await getProductosPorSkus([c], { soloVisibles, ...(variantes ? { agrupar: true } : {}), disp });
+    const productos = await getProductosPorSkus(shopCuentaPrecios(), [c], { soloVisibles, ...(variantes ? { agrupar: true } : {}), disp });
     return NextResponse.json({ id: productos.length === 1 ? productos[0].id : null });
   } catch (err) {
     console.error("[/api/shop/codigo] error:", err);

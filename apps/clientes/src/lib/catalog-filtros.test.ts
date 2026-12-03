@@ -57,7 +57,7 @@ function facetas(consultas: ConsultaGrabada[]) {
 
 describe("filtro por rango de precio (SQL-1)", () => {
   it("con mínimo y máximo, el conteo y la página comparan el precio exhibido con los dos", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { precioMin: 500, precioMax: 50000 } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { precioMin: 500, precioMax: 50000 } });
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(2);
     for (const { sql, params } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(sql).toContain("jsonb_array_elements");
@@ -69,7 +69,7 @@ describe("filtro por rango de precio (SQL-1)", () => {
   });
 
   it("sólo con mínimo, hay una sola comparación (>=) y ninguna <=", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { precioMin: 1000 } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { precioMin: 1000 } });
     for (const { sql, params } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(cuenta(sql, PRECIO_MINIMO)).toBe(1);
       expect(cuenta(sql, PRECIO_MAXIMO)).toBe(0);
@@ -78,7 +78,7 @@ describe("filtro por rango de precio (SQL-1)", () => {
   });
 
   it("sin filtros nuevos, el WHERE no menciona stock ni rango (misma forma que hoy)", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(sinOrden(sql)).not.toMatch(STOCK);
       expect(cuenta(sql, PRECIO_MINIMO)).toBe(0);
@@ -89,14 +89,14 @@ describe("filtro por rango de precio (SQL-1)", () => {
 
 describe('filtro "solo con stock" (SQL-1)', () => {
   it("exige stock nulo (no inventariable) o positivo", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { soloStock: true } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true } });
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(2);
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) expect(sql).toMatch(STOCK);
   });
 
 
   it("el estado por defecto de la URL (sin parámetros) no filtra por stock: lo usa para ordenar", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: filtrosDeEstado(leerEstado({})) });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: filtrosDeEstado(leerEstado({})) });
     const [conteo, pagina] = sinLecturaDelArbol(grabadora.consultas);
     expect(conteo.sql).not.toMatch(STOCK);
     const orden = pagina.sql.slice(pagina.sql.indexOf(" order by "));
@@ -106,7 +106,7 @@ describe('filtro "solo con stock" (SQL-1)', () => {
 
 
   it("el ?stock=todos de los links viejos cae en el default: no agrega el predicado", async () => {
-    await getPaginaCatalogo({
+    await getPaginaCatalogo("principal", {
       soloVisibles: false,
       filtros: filtrosDeEstado(leerEstado({ stock: "todos" })),
     });
@@ -116,14 +116,14 @@ describe('filtro "solo con stock" (SQL-1)', () => {
 
 describe("facetas con precio y stock (SQL-2, SQL-3)", () => {
   it("son cuatro consultas: categorías, marcas, rango de precio y atributos", async () => {
-    await getFacetas({}, false);
+    await getFacetas("principal", {}, false);
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(4);
     const { categorias, marcas, precio } = facetas(sinLecturaDelArbol(grabadora.consultas));
     expect(categorias.sql).toContain('"catalog_categories_shop"."name"');
     // Sin marca en la vista, cuenta bajo el nombre de su categoría de Alegra
     // (p. ej. "Iluminación"), con la categoría del mismo tenant.
     expect(marcas.sql).toContain(
-      'group by (case when "public"."catalog_overlay"."mostrar_marca" is false then null\n  else coalesce(nullif("catalog_products_shop"."brand", \'\'), "catalog_categories_shop"."name") end)',
+      'group by (case when "public"."catalog_overlay"."mostrar_marca" is false then null\n  else coalesce(nullif("catalog_products_shop_cuenta"."brand", \'\'), "catalog_categories_shop"."name") end)',
     );
     expect(marcas.sql).toMatch(/"catalog_categories_shop"\."tenant_id" = \$\d+\)/);
     expect(precio.sql).toMatch(/floor\(min\([\s\S]*\/ 100\)\)\)::int/);
@@ -131,7 +131,7 @@ describe("facetas con precio y stock (SQL-2, SQL-3)", () => {
   });
 
   it("cada grupo aplica el rango de precio salvo el propio rango", async () => {
-    await getFacetas({ precioMin: 500, marcas: ["X"] }, false);
+    await getFacetas("principal", { precioMin: 500, marcas: ["X"] }, false);
     const { categorias, marcas, precio } = facetas(sinLecturaDelArbol(grabadora.consultas));
 
     expect(cuenta(categorias.sql, PRECIO_MINIMO)).toBe(1);
@@ -147,7 +147,7 @@ describe("facetas con precio y stock (SQL-2, SQL-3)", () => {
   });
 
   it("las marcas se cuentan con el stock filtrado y sin el filtro de marcas", async () => {
-    await getFacetas({ soloStock: true, marcas: ["GENROD"] }, false);
+    await getFacetas("principal", { soloStock: true, marcas: ["GENROD"] }, false);
     const { categorias, marcas, precio } = facetas(sinLecturaDelArbol(grabadora.consultas));
     expect(marcas.sql).toMatch(STOCK);
     expect(marcas.params).not.toContain("GENROD");
@@ -160,7 +160,7 @@ describe("facetas con precio y stock (SQL-2, SQL-3)", () => {
     grabadora = dbGrabadora((c) =>
       c.sql.includes("floor(min(") ? [[500, 50000]] : undefined
     );
-    const { precio } = await getFacetas({}, false);
+    const { precio } = await getFacetas("principal", {}, false);
     expect(precio).toEqual({ min: 500, max: 50000 });
   });
 
@@ -168,16 +168,16 @@ describe("facetas con precio y stock (SQL-2, SQL-3)", () => {
     grabadora = dbGrabadora((c) =>
       c.sql.includes("floor(min(") ? [[null, null]] : undefined
     );
-    expect((await getFacetas({}, false)).precio).toBeNull();
+    expect((await getFacetas("principal", {}, false)).precio).toBeNull();
 
     grabadora = dbGrabadora(() => []);
-    expect((await getFacetas({}, false)).precio).toBeNull();
+    expect((await getFacetas("principal", {}, false)).precio).toBeNull();
   });
 });
 
 describe("orden por defecto (SQL-5): destacados", () => {
   it("sin orden explícito: stock, foto, accesorio, ronda por subcategoría, árbol, nombre y alegra_id", async () => {
-    await getPaginaCatalogo({ soloVisibles: false });
+    await getPaginaCatalogo("principal", { soloVisibles: false });
     // Lee el árbol de categorías para el preorden y las categorías de accesorios.
     expect(grabadora.consultas.some((c) => c.sql.includes('"public"."shop_categories"'))).toBe(true);
     const pagina = sinLecturaDelArbol(grabadora.consultas)[1];
@@ -185,46 +185,46 @@ describe("orden por defecto (SQL-5): destacados", () => {
     expect(orden).toContain("row_number() over");
     expect(orden).toContain("array_position(");
     expect(orden).toContain("jsonb_array_length(");
-    expect(orden).toMatch(/"catalog_products_shop"\."name" asc, "catalog_products_shop"\."alegra_id" asc limit/);
+    expect(orden).toMatch(/"catalog_products_shop_cuenta"\."name" asc, "catalog_products_shop_cuenta"\."alegra_id" asc limit/);
     // Con stock primero, incluso antes de los destacados del admin (`catalog_overlay.orden`), que
     // van antes que todo lo automático.
     expect(orden).toMatch(/^ order by \(case when .* end\) asc, \("public"\."catalog_overlay"\."orden" is null\) asc, "public"\."catalog_overlay"\."orden" asc, first_value\(/);
   });
 
   it("los destacados manuales sólo se leen con orden=destacados", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, orden: "nombre" });
+    await getPaginaCatalogo("principal", { soloVisibles: false, orden: "nombre" });
     expect(grabadora.consultas[1].sql).not.toContain('"catalog_overlay"."orden"');
-    await getPaginaCatalogo({ soloVisibles: false, orden: "precio-asc" });
+    await getPaginaCatalogo("principal", { soloVisibles: false, orden: "precio-asc" });
     for (const c of sinLecturaDelArbol(grabadora.consultas).slice(-2)) expect(c.sql).not.toMatch(/"catalog_overlay"\."orden"/);
   });
 
   it("orden=nombre sigue siendo el alfabético, sin leer el árbol", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, orden: "nombre" });
+    await getPaginaCatalogo("principal", { soloVisibles: false, orden: "nombre" });
     expect(grabadora.consultas).toHaveLength(2);
-    expect(grabadora.consultas[1].sql).toMatch(/order by \(case when .* end\) asc, "catalog_products_shop"\."name" asc limit/);
+    expect(grabadora.consultas[1].sql).toMatch(/order by \(case when .* end\) asc, "catalog_products_shop_cuenta"\."name" asc limit/);
   });
 
   it("con stock primero en todos los órdenes; con 'Solo con stock' prendido la clave sobra", async () => {
     for (const orden of ["nombre", "precio-asc", "precio-desc", "relevancia", "destacados"] as const) {
       grabadora.consultas.length = 0;
-      await getPaginaCatalogo({ soloVisibles: false, orden });
+      await getPaginaCatalogo("principal", { soloVisibles: false, orden });
       const pagina = sinLecturaDelArbol(grabadora.consultas)[1];
       expect(pagina.sql.slice(pagina.sql.indexOf(" order by "))).toMatch(/^ order by \(case when .* then 0 else 1 end\) asc, /);
     }
     grabadora.consultas.length = 0;
-    await getPaginaCatalogo({ soloVisibles: false, orden: "nombre", filtros: { soloStock: true } });
-    expect(grabadora.consultas[1].sql).toMatch(/order by "catalog_products_shop"\."name" asc limit/);
+    await getPaginaCatalogo("principal", { soloVisibles: false, orden: "nombre", filtros: { soloStock: true } });
+    expect(grabadora.consultas[1].sql).toMatch(/order by "catalog_products_shop_cuenta"\."name" asc limit/);
   });
 
   it("por precio conserva el desempate por nombre", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, orden: "precio-asc" });
+    await getPaginaCatalogo("principal", { soloVisibles: false, orden: "precio-asc" });
     const pagina = sinLecturaDelArbol(grabadora.consultas)[1];
-    expect(pagina.sql).toMatch(/\/ 100\) asc, "catalog_products_shop"\."name" asc limit/);
+    expect(pagina.sql).toMatch(/\/ 100\) asc, "catalog_products_shop_cuenta"\."name" asc limit/);
   });
 
   it('ninguna consulta menciona "ventas"', async () => {
-    await getPaginaCatalogo({ soloVisibles: false });
-    await getFacetas({}, false);
+    await getPaginaCatalogo("principal", { soloVisibles: false });
+    await getFacetas("principal", {}, false);
     for (const { sql, params } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(sql).not.toContain("ventas");
       expect(params).not.toContain("ventas");
@@ -237,7 +237,7 @@ describe("filtro y facetas de atributos (`atr`)", () => {
   const REGEX = /"shop"\.immutable_unaccent\(lower\(concat_ws\(.*?\)\)\) ~\* \$\d+/g;
 
   it("AND entre grupos, OR dentro del grupo, con el patrón como parámetro", async () => {
-    await getPaginaCatalogo({
+    await getPaginaCatalogo("principal", {
       soloVisibles: false,
       filtros: { atributos: ["tono-calido", "tono-frio", "apto-exterior"] },
     });
@@ -251,13 +251,13 @@ describe("filtro y facetas de atributos (`atr`)", () => {
   });
 
   it("ids desconocidos no filtran; sin atributos el WHERE no tiene `~*`", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { atributos: ["inventado"] } });
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { atributos: ["inventado"] } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) expect(sql).not.toContain("~*");
   });
 
   it("una sola consulta de facetas cuenta cada atributo con los filtros de los OTROS grupos", async () => {
-    await getFacetas({ atributos: ["tono-calido", "zocalo-e27"] }, false);
+    await getFacetas("principal", { atributos: ["tono-calido", "zocalo-e27"] }, false);
     const atributos = sinLecturaDelArbol(grabadora.consultas).find((c) => c.sql.includes("count(*) filter"));
     expect(atributos).toBeDefined();
     const { sql, params } = atributos!;
@@ -276,7 +276,7 @@ describe("filtro y facetas de atributos (`atr`)", () => {
 
 describe("faceta de atributos con el flag busqueda-ia apagado", () => {
   it("sinFacetaAtributos: no se consulta y sale vacía", async () => {
-    const f = await getFacetas({ sinFacetaAtributos: true }, false);
+    const f = await getFacetas("principal", { sinFacetaAtributos: true }, false);
     expect(f.atributos).toEqual([]);
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(3);
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) expect(sql).not.toContain("count(*) filter");
@@ -287,8 +287,8 @@ describe("fase 2: atributos estructurados (`catalog_atributos`)", () => {
   const TABLA = '"public"."catalog_atributos"';
 
   it("sin `atributosEstructurados` ninguna consulta nombra la tabla (idéntico a la fase 1)", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { atributos: ["tono-calido"], potenciaMin: 10 } });
-    await getFacetas({ atributos: ["tono-calido"], potenciaMax: 50 }, false);
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { atributos: ["tono-calido"], potenciaMin: 10 } });
+    await getFacetas("principal", { atributos: ["tono-calido"], potenciaMax: 50 }, false);
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(sql).not.toContain("catalog_atributos");
       expect(sql).not.toContain("potencia_w");
@@ -296,10 +296,10 @@ describe("fase 2: atributos estructurados (`catalog_atributos`)", () => {
   });
 
   /** Un EXISTS contra la PK de catalog_atributos, con el tenant y el producto de la fila. */
-  const EXISTS = /exists \(select 1 from "public"\."catalog_atributos"\s+where "public"\."catalog_atributos"\."tenant_id" = \$\d+ and "public"\."catalog_atributos"\."alegra_id" = "catalog_products_shop"\."alegra_id"\s+and "public"\."catalog_atributos"\."clave" = \$\d+/g;
+  const EXISTS = /exists \(select 1 from "public"\."catalog_atributos"\s+where "public"\."catalog_atributos"\."tenant_id" = \$\d+ and "public"\."catalog_atributos"\."alegra_id" = "catalog_products_shop_cuenta"\."alegra_id"\s+and "public"\."catalog_atributos"\."clave" = \$\d+/g;
 
   it("con estructurados: (EXISTS estructurado OR patrón) por atributo, un solo EXISTS cada uno", async () => {
-    await getPaginaCatalogo({
+    await getPaginaCatalogo("principal", {
       soloVisibles: false,
       filtros: { atributos: ["tono-calido", "tension-220v"], atributosEstructurados: true, soloStock: false },
     });
@@ -321,7 +321,7 @@ describe("fase 2: atributos estructurados (`catalog_atributos`)", () => {
   });
 
   it("potencia: los dos extremos en UN solo EXISTS sobre potencia_w, sólo con estructurados", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { atributosEstructurados: true, potenciaMin: 10, potenciaMax: 50, soloStock: false } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { atributosEstructurados: true, potenciaMin: 10, potenciaMax: 50, soloStock: false } });
     const [conteo] = sinLecturaDelArbol(grabadora.consultas);
     expect(cuenta(conteo.sql, EXISTS)).toBe(1);
     expect(conteo.sql).toMatch(/"valor_num" >= \$\d+ and "public"\."catalog_atributos"\."valor_num" <= \$\d+\)\)/);
@@ -329,14 +329,14 @@ describe("fase 2: atributos estructurados (`catalog_atributos`)", () => {
   });
 
   it("facetas: el conteo lee el jsonb una vez por fila y usa (estructurado OR patrón)", async () => {
-    await getFacetas({ atributosEstructurados: true }, false);
+    await getFacetas("principal", { atributosEstructurados: true }, false);
     const conteo = sinLecturaDelArbol(grabadora.consultas).find((c) => c.sql.includes("count(*) filter"))!;
     expect(cuenta(conteo.sql, /jsonb_object_agg/g)).toBe(1);
     expect(conteo.sql).toMatch(/count\(\*\) filter \(where \(coalesce\(\(\("filas_atributos"\."attrs" -> 'tono'\) ->> 't'\) in \(\$\d+\), false\) or "texto" ~\* \$\d+\)\)/);
   });
 
   it("con sinFacetaAtributos no corre el conteo de atributos aunque la tabla exista", async () => {
-    await getFacetas({ atributosEstructurados: true, sinFacetaAtributos: true }, false);
+    await getFacetas("principal", { atributosEstructurados: true, sinFacetaAtributos: true }, false);
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(3);
   });
 });

@@ -12,6 +12,7 @@
 import { sql } from "drizzle-orm";
 import type { getDb } from "@/db";
 import { pedidoVivoSql } from "../pedido-vivo";
+import { shopCuentaPrecios } from "../cuenta-alegra";
 import { shopTenantId } from "../tenant";
 import { mapCampanias, type EntradaCampania } from "./precio";
 
@@ -106,11 +107,12 @@ export async function validarUnidadesEnTx(
     sql`select pg_advisory_xact_lock(k) from (select distinct hashtextextended('shop-campania-regla:' || ${shopTenantId()} || ':' || r, 0) as k
         from unnest(array[${sql.join(reglas.map((r) => sql`${r}`), sql`, `)}]::text[]) as t(r)) as claves order by k`,
   );
-  // El límite vigente sale de la vista del CRM (lo que se cotizó pudo cambiar).
+  // El límite vigente sale de la vista del CRM por cuenta (lo que se cotizó pudo cambiar): las
+  // campañas de la cuenta de precios del despliegue, la misma con la que se cotizó.
   const ids = [...new Set([...pedidas.values()].flatMap((p) => p.ids))];
   const filas = (await tx.execute(sql`
-    select campanias_online as c from public.catalog_products_shop
-    where tenant_id = ${shopTenantId()} and alegra_id = any(array[${sql.join(ids.map((i) => sql`${i}`), sql`, `)}]::text[])
+    select campanias_online as c from public.catalog_products_shop_cuenta
+    where tenant_id = ${shopTenantId()} and cuenta = ${shopCuentaPrecios()} and alegra_id = any(array[${sql.join(ids.map((i) => sql`${i}`), sql`, `)}]::text[])
   `)) as unknown as { c: unknown }[];
   const limites = new Map<string, number>();
   for (const f of filas) {

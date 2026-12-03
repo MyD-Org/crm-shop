@@ -128,7 +128,7 @@ describe("categoriasPlanasConConteo", () => {
 
 describe("filtro por categoría", () => {
   it("con árbol, busca en el subárbol de la categoría por la clasificación del CRM", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
     for (const { sql, params } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(sql).toContain("with recursive arbol");
       expect(sql).toContain('"public"."catalog_overlay"."categoria_id" in');
@@ -138,7 +138,7 @@ describe("filtro por categoría", () => {
   });
 
   it("sin árbol cae a la categoría de Alegra, en la misma consulta", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
+    await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { categorias: ["ILUMINACION"] } });
     for (const { sql } of sinLecturaDelArbol(grabadora.consultas)) {
       expect(sql).toMatch(/not exists \(select 1 from "public"\."shop_categories" where activa and tenant_id = \$\d+\)/);
       expect(sql).toContain('"catalog_categories_shop"."name" in');
@@ -149,7 +149,7 @@ describe("filtro por categoría", () => {
 describe("facetas de categorías", () => {
   it("con árbol, salen del árbol con los conteos sumados y el nivel", async () => {
     grabadora = conArbol();
-    const { categorias } = await getFacetas({}, false);
+    const { categorias } = await getFacetas("principal", {}, false);
     expect(categorias).toEqual([
       { label: "ILUMINACION", count: 5, nivel: 1 },
       { label: "Focos led", count: 2, nivel: 2 },
@@ -166,7 +166,7 @@ describe("facetas de categorías", () => {
       if (esConteoPorCategoria(c)) return ++conteos === 1 ? [[ILUMINACION, 3], [FOCOS, 2], [ELECTRICIDAD, 4]] : [[FOCOS, 1]];
       return [];
     });
-    const { categorias } = await getFacetas({ texto: { q: "foco" } }, false);
+    const { categorias } = await getFacetas("principal", { texto: { q: "foco" } }, false);
     expect(categorias).toEqual([
       { label: "ILUMINACION", count: 1, nivel: 1 },
       { label: "Focos led", count: 1, nivel: 2 },
@@ -182,7 +182,7 @@ describe("facetas de categorías", () => {
       }
       return [];
     });
-    const { categorias } = await getFacetas({ texto: { q: "foco" } }, false);
+    const { categorias } = await getFacetas("principal", { texto: { q: "foco" } }, false);
     expect(categorias).toEqual([
       { label: "ILUMINACION", count: 1 },
       { label: "ELECTRICIDAD", count: 0 },
@@ -191,15 +191,15 @@ describe("facetas de categorías", () => {
 
   it("sinFacetaCategorias: no se cuentan categorías (las pone el total fijo de la caché) y sale vacía", async () => {
     grabadora = conArbol();
-    const f = await getFacetas({ texto: { q: "foco" }, sinFacetaCategorias: true }, false);
+    const f = await getFacetas("principal", { texto: { q: "foco" }, sinFacetaCategorias: true }, false);
     expect(f.categorias).toEqual([]);
     expect(sinLecturaDelArbol(grabadora.consultas).some(esConteoPorCategoria)).toBe(false);
   });
 
   it("el total fijo de cada categoría no depende de la búsqueda, la marca ni el precio", async () => {
-    const consulta = async (filtros: Parameters<typeof getFacetaCategorias>[0]) => {
+    const consulta = async (filtros: Parameters<typeof getFacetaCategorias>[1]) => {
       grabadora = conArbol();
-      await getFacetaCategorias(filtros, false);
+      await getFacetaCategorias("principal", filtros, false);
       return sinLecturaDelArbol(grabadora.consultas).filter(esConteoPorCategoria).map((c) => c.sql + JSON.stringify(c.params));
     };
     const fijo = await consulta({ soloStock: true });
@@ -210,7 +210,7 @@ describe("facetas de categorías", () => {
   });
 
   it("sin árbol, siguen agrupando por la categoría de Alegra", async () => {
-    await getFacetas({}, false);
+    await getFacetas("principal", {}, false);
     expect(sinLecturaDelArbol(grabadora.consultas).some((c) => c.sql.includes('group by "catalog_categories_shop"."name"'))).toBe(true);
     expect(sinLecturaDelArbol(grabadora.consultas).some(esConteoPorCategoria)).toBe(false);
   });
@@ -219,12 +219,12 @@ describe("facetas de categorías", () => {
 describe("menú (getCategorias)", () => {
   it("con árbol, sólo las raíces con productos, en el orden del CRM", async () => {
     grabadora = conArbol();
-    expect(await getCategorias(false)).toEqual(["ILUMINACION", "ELECTRICIDAD"]);
+    expect(await getCategorias("principal", false)).toEqual(["ILUMINACION", "ELECTRICIDAD"]);
   });
 
   it("con árbol, cuenta con el mismo criterio que la grilla (activos y con precio)", async () => {
     grabadora = conArbol();
-    await getCategorias(false);
+    await getCategorias("principal", false);
     const conteo = sinLecturaDelArbol(grabadora.consultas).find(esConteoPorCategoria);
     expect(conteo?.sql).toContain(`and ${ACTIVO_EN_TIENDA} and`);
     expect(conteo?.sql).toMatch(/coalesce\(\s*case when jsonb_typeof[\s\S]*?\)\s*>\s*0/);
@@ -233,7 +233,7 @@ describe("menú (getCategorias)", () => {
 
 describe("menú sin árbol (categorías de Alegra de la vista del CRM)", () => {
   it("una categoría con activo = false no se lista: se filtra en la consulta", async () => {
-    await getCategorias(false);
+    await getCategorias("principal", false);
     const c = sinLecturaDelArbol(grabadora.consultas).find((q) => q.sql.includes('from "public"."catalog_categories_shop"'));
     const m = c?.sql.match(/"catalog_categories_shop"\."activo" = \$(\d+)/);
     expect(m, c?.sql).not.toBeNull();

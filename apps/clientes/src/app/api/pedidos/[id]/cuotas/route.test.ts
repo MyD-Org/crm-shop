@@ -276,3 +276,36 @@ describe("POST /api/pedidos/[id]/cuotas con cupón", () => {
     expect(json.avisoCupon).toBe("Su cupón es válido sólo en 1 pago: en cuotas sin interés no se aplica y no se recupera.");
   });
 });
+
+describe("POST /api/pedidos/[id]/cuotas: sólo desde el sitio del pedido (precios por cuenta)", () => {
+  it("pedido de otro sitio → 409 en usted, sin cotizar con la cuenta de este despliegue", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://tienda.example");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "principal");
+    pedidoParaCambiarMedio.mockResolvedValue(pedido({ sitioOrigen: "https://otra.example" }));
+    const r = await llamar();
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: "Este pedido se hizo en otra tienda. Cambie el medio de pago o las cuotas desde el sitio donde lo realizó.",
+      motivo: "otro_sitio",
+    });
+    expect(cotizar).not.toHaveBeenCalled();
+    expect(consultarPlanesMP).not.toHaveBeenCalled();
+  });
+
+  it("pedido sin sitio (viejo): sólo desde la cuenta principal", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://otra.example");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    pedidoParaCambiarMedio.mockResolvedValue(pedido({ sitioOrigen: null }));
+    expect((await llamar()).status).toBe(409);
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "principal");
+    expect((await llamar()).status).toBe(200);
+  });
+
+  it("pedido del mismo sitio: recotiza", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://otra.example");
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    pedidoParaCambiarMedio.mockResolvedValue(pedido({ sitioOrigen: "https://otra.example" }));
+    expect((await llamar()).status).toBe(200);
+    expect(cotizar).toHaveBeenCalled();
+  });
+});

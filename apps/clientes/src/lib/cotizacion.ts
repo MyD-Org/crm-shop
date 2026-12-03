@@ -5,8 +5,8 @@
  * navegador manda `{ id, qty }` y nada más: si el precio viaja desde el
  * cliente, el precio se edita desde el cliente.
  *
- * Fuente: el catálogo del CRM (vista `catalog_products_shop`, filtrada por el
- * tenant del Shop), con el stock menos lo reservado por los pedidos vivos del
+ * Fuente: el catálogo del CRM (vista `catalog_products_shop_cuenta`, filtrada por el
+ * tenant y la cuenta de precios del Shop), con el stock menos lo reservado por los pedidos vivos del
  * Shop (ver `stock-disponible.ts`). El IVA es el de la vista (la suma de los
  * impuestos del ítem en Alegra). Los precios que valen son los que publica la
  * tienda: el carrito, el checkout y el pedido usan el
@@ -39,6 +39,7 @@ import { activoSql, estadoSql, joinReserva, preciosSql, stockSql } from "./stock
 import { stockSucursalSql, visibleEnSucursalSql } from "./stock-sucursal";
 import type { ContextoDisponibilidad } from "./disponibilidad-contexto";
 import { enTenantCatalogo, joinCategoriasAlegra } from "./catalogo-fuente";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import { joinOverlay, nombreExhibidoAgrupadoSql, nombreExhibidoSql } from "./nombre-exhibido";
 import { nombreConOpcion } from "./nombre-linea";
 import type { EntregaTipo } from "./envio";
@@ -297,7 +298,7 @@ export function cotizarItem(
   return linea;
 }
 
-/** Columnas del espejo del CRM (`catalog_products_shop`) que hacen falta para cotizar una línea. */
+/** Columnas del espejo del CRM (`catalog_products_shop_cuenta`) que hacen falta para cotizar una línea. */
 export interface FilaEspejo {
   alegraId: string;
   name: string;
@@ -414,7 +415,7 @@ async function leerEspejo(
     .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())
     .leftJoin(stockReservado, joinReserva())
     .leftJoin(crmOverlay, joinOverlay(agrupar))
-    .where(and(enTenantCatalogo(), inArray(crmCatalogo.alegraId, ids)));
+    .where(and(enTenantCatalogo(shopCuentaPrecios()), inArray(crmCatalogo.alegraId, ids)));
   return new Map(
     filas.map((f) => [f.alegraId, { item: itemDesdeEspejo(f), modalidad: modalidadPorId(modalidades, f.modalidadId) }]),
   );

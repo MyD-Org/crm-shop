@@ -22,8 +22,8 @@ const planParaPagina = vi.fn<(q: string, o: unknown) => Promise<PlanBusqueda | n
 const busquedaIaHabilitada = vi.fn(async () => true);
 
 vi.mock("../catalog", () => ({
-  getPaginaCatalogo: (a: unknown) => getPaginaCatalogo(a),
-  contarCatalogo: (a: unknown) => contarCatalogo(a),
+  getPaginaCatalogo: (_cuenta: unknown, a: unknown) => getPaginaCatalogo(a),
+  contarCatalogo: (_cuenta: unknown, a: unknown) => contarCatalogo(a),
 }));
 vi.mock("../catalogo-publico", () => ({
   paginaCatalogoPublica: (a: unknown) => paginaCatalogoPublica(a),

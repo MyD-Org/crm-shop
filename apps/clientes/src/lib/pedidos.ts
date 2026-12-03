@@ -83,6 +83,7 @@ import { medioAdmiteCambio } from "./cambiar-medio-pago";
 import type { PedidoParaComprobante } from "./comprobantes/pedido";
 import { pedidosConComprobanteInformado } from "./comprobantes/repo";
 import { medirPedidoConfirmadoInvitado, type MedicionPedidoInvitado } from "./tracking/servidor";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Formato visible del número correlativo. */
 export function formatearNumero(numero: number): string {
@@ -838,7 +839,7 @@ async function productosDeLineas(items: FilaItem[]): Promise<Map<string, Product
   // Flag `variantes-selector`: nombre "Modelo / Opción" y foto propia de la variante (ver `armarOrder`).
   const agrupar = await variantesSelector();
   const ids = [...new Set(items.map((i) => i.alegraItemId))];
-  return agrupar ? getProductosPorIds(ids, { agrupar: true }) : getProductosPorIds(ids);
+  return agrupar ? getProductosPorIds(shopCuentaPrecios(), ids, { agrupar: true }) : getProductosPorIds(shopCuentaPrecios(), ids);
 }
 
 /**
@@ -2412,11 +2413,14 @@ export async function pedidoParaCambiarMedio(
   creadoEn: Date;
   /** Foto del cupón congelado (null = sin cupón): se recotiza con ella, sin volver a leer la promoción. */
   cupon: CuponPedido | null;
+  /** Sitio donde se hizo (`orders.sitio_origen`; null = anterior a 0044): guarda de sitio (D9). */
+  sitioOrigen: string | null;
 } | null> {
   const db = getDb();
   const [p] = await db
     .select({
       createdAt: orders.createdAt,
+      sitioOrigen: orders.sitioOrigen,
       entregaTipo: orders.entregaTipo,
       pagoMetodo: orders.pagoMetodo,
       cuotas: orders.cuotas,
@@ -2463,6 +2467,7 @@ export async function pedidoParaCambiarMedio(
     contacto: { nombre: p.contactoNombre, telefono: p.contactoTelefono },
     creadoEn: p.createdAt,
     cupon: p.cupon ?? null,
+    sitioOrigen: p.sitioOrigen ?? null,
   };
 }
 

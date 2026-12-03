@@ -180,8 +180,12 @@ export const crmContactos = publico
   .existing();
 
 /**
- * Catálogo de productos del CRM (`public.catalog_products_shop`, migraciones
- * 0035 y 0037 de apps/admin). Es la ÚNICA fuente del catálogo del Shop: el CRM
+ * Catálogo de productos del CRM, POR CUENTA de precios (`public.catalog_products_shop_cuenta`,
+ * migración 0112 de apps/admin, change `precios-desde-listas-alegra`): las columnas de
+ * `catalog_products_shop` (migraciones 0035 y 0037) más `cuenta` y `en_cuenta`. Una fila por
+ * (tenant, cuenta, producto): toda consulta filtra por tenant Y cuenta (`enTenantCatalogo(cuenta)`,
+ * con la cuenta del despliegue de `shopCuentaPrecios()`); sin la cuenta, un producto sale repetido
+ * una vez por cuenta y con precios de otra tienda. Es la ÚNICA fuente del catálogo del Shop: el CRM
  * la mantiene al día con su sync diaria y con los webhooks de Alegra (un cambio
  * de nombre, stock o precio llega en minutos). Es una VISTA de todos los
  * tenants: toda consulta que la tenga de base filtra por
@@ -201,7 +205,7 @@ export const crmContactos = publico
  *   del CRM, `alegra_suma_impuestos`); null = sin impuestos numéricos.
  */
 export const crmCatalogo = publico
-  .view("catalog_products_shop", {
+  .view("catalog_products_shop_cuenta", {
     tenantId: text("tenant_id").notNull(),
     alegraId: text("alegra_id").notNull(),
     stock: numeric("stock"),
@@ -236,6 +240,17 @@ export const crmCatalogo = publico
      * de un `use cache`. Se normaliza con `mapCampanias`.
      */
     campaniasOnline: jsonb("campanias_online"),
+    /**
+     * 0112: slug de la cuenta de precios (`principal`, implícita para todo tenant, o una secundaria
+     * activa). En modo `calculo` las columnas son las de `catalog_products_shop`; en modo `alegra`,
+     * precios, campañas y representante salen de las listas de Alegra de ESA cuenta.
+     */
+    cuenta: text("cuenta").notNull(),
+    /**
+     * 0112: el producto existe y está vigente en esa cuenta de Alegra. `false` = sólo existe en otra
+     * cuenta (se muestra sin precio y sin stock, E5). En modo `calculo` es siempre `true`.
+     */
+    enCuenta: boolean("en_cuenta").notNull(),
   })
   .existing();
 
@@ -290,7 +305,8 @@ export const crmCupones = publico
   .existing();
 
 /**
- * Precios de las listas PRIVADAS (`public.catalog_products_shop_privados`, migración 0068 del CRM,
+ * Precios de las listas PRIVADAS, por cuenta (`public.catalog_products_shop_privados_cuenta`, 0112:
+ * las columnas de `catalog_products_shop_privados`, migración 0068 del CRM, más `cuenta`;
  * change `listas-cuenta-corriente`): un renglón por (ítem activo, lista privada con precio). El
  * precio es NETO (sin IVA). `shop_app` tiene SELECT sólo sobre esta vista: la tabla
  * `catalog_products` y su columna `precios_online_privados` no se conceden, y la vista pública
@@ -298,11 +314,13 @@ export const crmCupones = publico
  * (`lista-cuenta.ts`), jamás del navegador; esta vista no entra nunca en un `use cache`.
  */
 export const crmPreciosPrivados = publico
-  .view("catalog_products_shop_privados", {
+  .view("catalog_products_shop_privados_cuenta", {
     tenantId: text("tenant_id").notNull(),
     alegraId: text("alegra_id").notNull(),
     listaId: uuid("lista_id").notNull(),
     precio: numeric("precio").notNull(),
+    /** 0112: cuenta de precios (como en `crmCatalogo`); toda lectura la filtra con el tenant. */
+    cuenta: text("cuenta").notNull(),
   })
   .existing();
 

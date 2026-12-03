@@ -1128,7 +1128,7 @@ export function CheckoutClient({
     !enviando;
 
   /** El pedido ya existe: se le cambia el medio (y cuotas) y sigue el flujo normal con ese mismo número. */
-  async function confirmarCambioDeMedio(previo: NonNullable<typeof confirmado>) {
+  async function confirmarCambioDeMedio(previo: NonNullable<typeof confirmado>, totalVisto: number) {
     try {
       const res = await fetchConToken(`/api/pedidos/${previo.id}/medio`, {
         method: "POST",
@@ -1137,7 +1137,7 @@ export function CheckoutClient({
           pagoMetodo: pagoParaEnviar,
           cuotas: pideCuotas && opcionesCuotas.length > 0 ? 1 : undefined,
           ...(formaDelPedido ? { forma: formaDelPedido } : {}),
-          totalVisto: cotizacion?.total,
+          totalVisto,
         }),
       });
       if (res.status === 401) {
@@ -1198,6 +1198,9 @@ export function CheckoutClient({
   const contactoRecienGuardado = useRef<{ nombre: string; telefono: string } | null>(null);
 
   async function confirmar() {
+    // Sin cotización no hay `totalVisto`: no se crea ni se recotiza un pedido a ciegas (el botón ya lo
+    // exige con `puedeConfirmar`; esto lo garantiza para cualquier otro camino).
+    if (!cotizacion) return;
     const contacto = contactoRecienGuardado.current ?? { nombre, telefono };
     contactoRecienGuardado.current = null;
     setEnviando(true);
@@ -1214,7 +1217,7 @@ export function CheckoutClient({
     }
 
     if (pedidoACambiar) {
-      await confirmarCambioDeMedio(pedidoACambiar);
+      await confirmarCambioDeMedio(pedidoACambiar, cotizacion.total);
       return;
     }
 
@@ -1224,7 +1227,7 @@ export function CheckoutClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           idempotencyKey: claveIntento.current ?? undefined,
-          totalVisto: cotizacion?.total,
+          totalVisto: cotizacion.total,
           // El servidor lo vuelve a validar y aplicar; `totalVisto` ya lo incluye.
           cupon: cupon || undefined,
           items: items.map((i) => ({ id: i.id, qty: i.qty })),

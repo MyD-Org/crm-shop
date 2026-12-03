@@ -129,7 +129,7 @@
     "submitted_at": "timestamp with time zone",
     "updated_at": "timestamp with time zone"
   },
-  "public.catalog_products_shop": {
+  "public.catalog_products_shop_cuenta": {
     "tenant_id": "text",
     "alegra_id": "text",
     "stock": "numeric",
@@ -147,7 +147,9 @@
     "etiqueta": "text",
     "es_representante": "boolean",
     "overlay_alegra_id": "text",
-    "campanias_online": "jsonb"
+    "campanias_online": "jsonb",
+    "cuenta": "text",
+    "en_cuenta": "boolean"
   },
   "public.catalog_categories_shop": {
     "tenant_id": "text",
@@ -266,11 +268,12 @@
     "predeterminada": "boolean",
     "orden": "integer"
   },
-  "public.catalog_products_shop_privados": {
+  "public.catalog_products_shop_privados_cuenta": {
     "tenant_id": "text",
     "alegra_id": "text",
     "lista_id": "uuid",
-    "precio": "numeric"
+    "precio": "numeric",
+    "cuenta": "text"
   },
   "public.lista_precio_alegra_mapeo_shop": {
     "tenant_id": "text",

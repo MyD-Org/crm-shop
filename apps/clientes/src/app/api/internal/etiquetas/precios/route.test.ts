@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getProductosPorIds = vi.fn();
 const flags = vi.fn();
 const campanias = vi.fn();
-vi.mock("@/lib/catalog", () => ({ getProductosPorIds: (...a: unknown[]) => getProductosPorIds(...a) }));
+vi.mock("@/lib/catalog", () => ({ getProductosPorIds: (_cuenta: unknown, ...a: unknown[]) => getProductosPorIds(...a) }));
 vi.mock("@/lib/flags-publicos", () => ({ flagsPublicos: () => flags() }));
 vi.mock("@/lib/campanias/vigentes", () => ({ campaniasVigentes: () => campanias() }));
 

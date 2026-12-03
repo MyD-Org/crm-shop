@@ -145,7 +145,7 @@ describe("listarFavoritos", () => {
     const m = ids.sql.match(/ limit \$(\d+)/);
     expect(m, ids.sql).not.toBeNull();
     expect(ids.params[Number(m![1]) - 1]).toBe(4);
-    expect(productos.sql).toContain('from "public"."catalog_products_shop"');
+    expect(productos.sql).toContain('from "public"."catalog_products_shop_cuenta"');
     expect(productos.sql).not.toContain('"visible"');
   });
 

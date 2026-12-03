@@ -245,7 +245,9 @@ export function PagoMercadoPago({
       pedidoId,
       pagoMetodo,
       cuotas: cuotasDelPedido,
-      totalVisto: datosCuotas ? (cuotasDelPedido > 1 ? totalOpcion : precioUnPago) : undefined,
+      // Siempre el total que se ve (sin opciones del servidor, el de respaldo: el del pedido): si el
+      // servidor recotiza otro, 409 y no se cobra un total distinto del mostrado.
+      totalVisto: cuotasDelPedido > 1 ? totalOpcion : precioUnPago,
       actual: { cuotas: cuotasPedido, total: monto, formaCobro: formaCobroPedido },
       // La forma que se va a cobrar: sin ella el servidor volvería a la forma por defecto del medio.
       forma: formaDeOpcionMercadoPago(opcion),

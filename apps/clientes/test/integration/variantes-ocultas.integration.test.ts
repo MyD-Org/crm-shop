@@ -79,45 +79,45 @@ const ids = (xs: { id: string }[]) => xs.map((x) => x.id).sort();
 
 describe("variantes ocultables en la tienda", () => {
   it("nada oculto: el selector trae las activas (la inactiva de Alegra no)", async () => {
-    expect(ids(await getVariantesDeGrupo("g1", { soloVisibles: false }))).toEqual(["11", "12", "13"]);
+    expect(ids(await getVariantesDeGrupo("principal", "g1", { soloVisibles: false }))).toEqual(["11", "12", "13"]);
   });
 
   it("oculta la 12: sale del selector, del listado y del mapa de carrito/favoritos", async () => {
     await oculta("12", true);
-    expect(ids(await getVariantesDeGrupo("g1", { soloVisibles: false }))).toEqual(["11", "13"]);
-    const listado = await getCatalogo({ soloVisibles: false, limit: 50 });
+    expect(ids(await getVariantesDeGrupo("principal", "g1", { soloVisibles: false }))).toEqual(["11", "13"]);
+    const listado = await getCatalogo("principal", { soloVisibles: false, limit: 50 });
     expect(ids(listado)).not.toContain("12");
     expect(ids(listado)).toContain("13");
     expect(ids(listado)).toContain("99");
-    const mapa = await getProductosPorIds(["11", "12", "13", "14"], { soloActivos: true });
+    const mapa = await getProductosPorIds("principal", ["11", "12", "13", "14"], { soloActivos: true });
     expect([...mapa.keys()].sort()).toEqual(["11", "13"]);
     // Sin soloActivos (el carrito la conserva para que la cotización la marque): sigue estando.
-    expect((await getProductosPorIds(["12"])).has("12")).toBe(true);
+    expect((await getProductosPorIds("principal", ["12"])).has("12")).toBe(true);
   });
 
   it("ocultar una variante no toca a las demás ni al modelo; destapar la devuelve", async () => {
     await oculta("12", false);
-    expect(ids(await getVariantesDeGrupo("g1", { soloVisibles: false }))).toEqual(["11", "12", "13"]);
+    expect(ids(await getVariantesDeGrupo("principal", "g1", { soloVisibles: false }))).toEqual(["11", "12", "13"]);
   });
 
   it("la ficha de una variante oculta o inactiva redirige a una opción disponible (la representante)", async () => {
     await oculta("11", true);
-    expect(await getIdAlternativoDeVariante("11", { soloVisibles: false })).toBe("12");
-    expect(await getIdAlternativoDeVariante("14", { soloVisibles: false })).toBe("12");
+    expect(await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false })).toBe("12");
+    expect(await getIdAlternativoDeVariante("principal", "14", { soloVisibles: false })).toBe("12");
     await oculta("11", false);
-    expect(await getIdAlternativoDeVariante("14", { soloVisibles: false })).toBe("11");
+    expect(await getIdAlternativoDeVariante("principal", "14", { soloVisibles: false })).toBe("11");
   });
 
   it("sin ninguna opción disponible no hay alternativa (404)", async () => {
     for (const id of ["11", "12", "13"]) await oculta(id, true);
-    expect(await getIdAlternativoDeVariante("11", { soloVisibles: false })).toBeNull();
-    expect(await getVariantesDeGrupo("g1", { soloVisibles: false })).toEqual([]);
+    expect(await getIdAlternativoDeVariante("principal", "11", { soloVisibles: false })).toBeNull();
+    expect(await getVariantesDeGrupo("principal", "g1", { soloVisibles: false })).toEqual([]);
     for (const id of ["11", "12", "13"]) await oculta(id, false);
   });
 
   it("la fila del grupo en true no es la de la variante: oculta_en_tienda del ancla no esconde a las hijas", async () => {
     await oculta("g1", true);
-    expect(ids(await getVariantesDeGrupo("g1", { soloVisibles: false }))).toEqual(["11", "12", "13"]);
+    expect(ids(await getVariantesDeGrupo("principal", "g1", { soloVisibles: false }))).toEqual(["11", "12", "13"]);
     await oculta("g1", false);
   });
 });

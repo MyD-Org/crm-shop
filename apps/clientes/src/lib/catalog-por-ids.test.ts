@@ -27,16 +27,16 @@ afterEach(() => {
 const ACTIVO = `and ${ACTIVO_EN_TIENDA}`;
 
 const JOIN_OVERLAY =
-  /left join "public"\."catalog_overlay" on \("public"\."catalog_overlay"\."alegra_id" = "catalog_products_shop"\."alegra_id" and "public"\."catalog_overlay"\."tenant_id" = \$\d+\)/;
+  /left join "public"\."catalog_overlay" on \("public"\."catalog_overlay"\."alegra_id" = "catalog_products_shop_cuenta"\."alegra_id" and "public"\."catalog_overlay"\."tenant_id" = \$\d+\)/;
 
 describe("getProductosPorIds", () => {
   it("una consulta con los ids en un IN y el overlay joineado", async () => {
-    await getProductosPorIds(["42", "7"]);
+    await getProductosPorIds("principal", ["42", "7"]);
     expect(grabadora.consultas).toHaveLength(1);
     const { sql, params } = grabadora.consultas[0];
-    expect(sql).toContain('from "public"."catalog_products_shop"');
+    expect(sql).toContain('from "public"."catalog_products_shop_cuenta"');
     expect(sql).not.toContain('"shop"."catalog_products"');
-    const m = sql.match(/"catalog_products_shop"\."alegra_id" in \(\$(\d+), \$(\d+)\)/);
+    const m = sql.match(/"catalog_products_shop_cuenta"\."alegra_id" in \(\$(\d+), \$(\d+)\)/);
     expect(m, sql).not.toBeNull();
     expect([params[Number(m![1]) - 1], params[Number(m![2]) - 1]]).toEqual(["42", "7"]);
     expect(sql).toMatch(JOIN_OVERLAY);
@@ -45,21 +45,21 @@ describe("getProductosPorIds", () => {
   });
 
   it("sin soloActivos no filtra por estado ni por visible, aunque el flag esté prendido", async () => {
-    await getProductosPorIds(["42"], { soloVisibles: true });
+    await getProductosPorIds("principal", ["42"], { soloVisibles: true });
     const { sql } = grabadora.consultas[0];
     expect(sql).not.toContain('"status"');
     expect(sql).not.toContain('"visible"');
   });
 
   it("con soloActivos exige estar activo (según la vista del CRM)", async () => {
-    await getProductosPorIds(["42"], { soloActivos: true });
+    await getProductosPorIds("principal", ["42"], { soloActivos: true });
     const { sql } = grabadora.consultas[0];
     expect(sql).toContain(ACTIVO);
     expect(sql).not.toContain('"visible"');
   });
 
   it("con soloActivos y el flag de visibles, también visible = true", async () => {
-    await getProductosPorIds(["42"], { soloActivos: true, soloVisibles: true });
+    await getProductosPorIds("principal", ["42"], { soloActivos: true, soloVisibles: true });
     const { sql, params } = grabadora.consultas[0];
     const m = sql.match(/"catalog_overlay"\."visible" = \$(\d+)/);
     expect(m, sql).not.toBeNull();
@@ -67,7 +67,7 @@ describe("getProductosPorIds", () => {
   });
 
   it("sin ids no consulta", async () => {
-    const productos = await getProductosPorIds([]);
+    const productos = await getProductosPorIds("principal", []);
     expect(productos.size).toBe(0);
     expect(grabadora.consultas).toHaveLength(0);
   });
@@ -94,7 +94,7 @@ describe("getProductosPorIds", () => {
       ],
     ]);
 
-    const productos = await getProductosPorIds(["42", "7"]);
+    const productos = await getProductosPorIds("principal", ["42", "7"]);
     expect([...productos.keys()]).toEqual(["42"]);
     const p = productos.get("42")!;
     expect(p.name).toBe("Lámpara LED A60 9W E27");
@@ -110,14 +110,14 @@ describe("getProductosPorIds", () => {
  */
 describe("getProducto (ficha)", () => {
   it("consulta el espejo con soloActivos y devuelve null si no está", async () => {
-    const p = await getProducto("42", { soloVisibles: false });
+    const p = await getProducto("principal", "42", { soloVisibles: false });
     expect(p).toBeNull();
     expect(grabadora.consultas).toHaveLength(1);
     expect(grabadora.consultas[0].sql).toContain(ACTIVO);
   });
 
   it("id no numérico: null sin consultar", async () => {
-    expect(await getProducto("../contacts/1", { soloVisibles: false })).toBeNull();
+    expect(await getProducto("principal", "../contacts/1", { soloVisibles: false })).toBeNull();
     expect(grabadora.consultas).toHaveLength(0);
   });
 
@@ -125,6 +125,6 @@ describe("getProducto (ficha)", () => {
     grabadora = dbGrabadora(() => {
       throw new Error("db caída");
     });
-    await expect(getProducto("42", { soloVisibles: false })).rejects.toThrow(/Failed query/);
+    await expect(getProducto("principal", "42", { soloVisibles: false })).rejects.toThrow(/Failed query/);
   });
 });

@@ -1,10 +1,11 @@
 /**
  * De dónde lee el Shop su catálogo: las vistas del CRM
- * (`public.catalog_products_shop` y `public.catalog_categories_shop`, ver
- * `src/db/crm.ts`). Son de TODOS los tenants del CRM, así que:
+ * (`public.catalog_products_shop_cuenta` y `public.catalog_categories_shop`, ver
+ * `src/db/crm.ts`). Son de TODOS los tenants (y, la de productos, de todas las
+ * cuentas de precios) del CRM, así que:
  *
- * - toda consulta con base en `crmCatalogo` lleva `enTenantCatalogo()` en el
- *   WHERE: sin él se leerían los productos de otra empresa;
+ * - toda consulta con base en `crmCatalogo` lleva `enTenantCatalogo(cuenta)` en el
+ *   WHERE: sin él se leerían los productos de otra empresa o los precios de otra tienda;
  * - el join a las categorías de Alegra lleva el tenant EN el ON
  *   (`joinCategoriasAlegra()`): es un left join, y un `alegra_id` de categoría
  *   puede repetirse entre tenants.
@@ -19,8 +20,25 @@ import { and, eq, type SQL } from "drizzle-orm";
 import { crmCatalogo, crmCategoriasAlegra } from "@/db/crm";
 import { shopTenantId } from "./tenant";
 
-/** WHERE obligatorio de toda consulta con base en la vista de productos. */
-export const enTenantCatalogo = () => eq(crmCatalogo.tenantId, shopTenantId());
+/**
+ * WHERE obligatorio de toda consulta con base en la vista de productos: el tenant Y la cuenta de
+ * precios (change `precios-desde-listas-alegra`). La vista trae una fila por (tenant, cuenta,
+ * producto); sin la cuenta un producto sale repetido y con el precio de otra tienda.
+ *
+ * La cuenta es un PARÁMETRO a propósito (D3): quien está en un `use cache` la recibe como argumento
+ * (entra en la clave) y quien no, la resuelve con `shopCuentaPrecios()` afuera. Un call site sin
+ * cuenta no compila.
+ */
+export const enTenantCatalogo = (cuenta: string) =>
+  and(eq(crmCatalogo.tenantId, shopTenantId()), eq(crmCatalogo.cuenta, cuentaValida(cuenta)));
+
+/** Defensa en profundidad: una cuenta vacía o con otra forma no llega al SQL (0 filas no avisa). */
+function cuentaValida(cuenta: string): string {
+  if (typeof cuenta !== "string" || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(cuenta)) {
+    throw new Error("Cuenta de precios inválida para leer el catálogo.");
+  }
+  return cuenta;
+}
 
 /** Left join producto → categoría de Alegra, con el tenant en el join. */
 export const joinCategoriasAlegra = () =>

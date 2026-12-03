@@ -13,6 +13,11 @@
  *   del espejo en vivo (src/lib/cotizacion.ts).
  * - Los flags llegan como argumento (`flagsPublicos()`, evaluado por request
  *   afuera): son parte de la clave.
+ * - La cuenta de precios del despliegue (`shopCuentaPrecios()`, change
+ *   `precios-desde-listas-alegra`) se resuelve en la función pública, AFUERA del
+ *   scope cacheado, y entra como primer argumento de cada función cacheada que lee
+ *   productos: el entorno no es parte de la clave, el argumento sí. Lo vigila
+ *   `cache-guardas.test.ts`.
  * - Con el flag `disponibilidad-sucursal`, la sucursal de la zona del visitante
  *   (y sus reglas) llega como argumento `disp` (`ContextoDisponibilidad`): NUNCA
  *   se lee la cookie adentro de un scope cacheado. Una entrada por sucursal de
@@ -60,6 +65,7 @@ import {
   type PaginaCatalogo,
 } from "./catalog";
 import { conRespaldoSinCache } from "./cache-respaldo";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import { MINIMO_RELACIONADOS, ordenarRelacionados } from "./relacionados-ranking";
 import { TAG_CATALOGO } from "./cache-tags";
 import { esMedidaId } from "./catalogo-atributos-medida";
@@ -132,12 +138,12 @@ export interface ArgsPaginaPublica {
   campanias?: CampaniaActiva[] | null;
 }
 
-async function paginaCacheada(args: ArgsPaginaPublica): Promise<PaginaCatalogo> {
+async function paginaCacheada(cuenta: string, args: ArgsPaginaPublica): Promise<PaginaCatalogo> {
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   cacheLife("catalogo");
   console.info("[cache] catalogo-pagina miss");
-  return getPaginaCatalogo(conMedios(args));
+  return getPaginaCatalogo(cuenta, conMedios(args));
 }
 
 /** Los medios que dibujan las cards: el destacado y las cuotas sin interés (la ficha va aparte). */
@@ -163,9 +169,10 @@ function conMedios<
  * cachea): la página muestra su error en vez de un catálogo vacío.
  */
 export function paginaCatalogoPublica(args: ArgsPaginaPublica): Promise<PaginaCatalogo> {
-  const directa = () => getPaginaCatalogo(conMedios(args));
+  const cuenta = shopCuentaPrecios();
+  const directa = () => getPaginaCatalogo(cuenta, conMedios(args));
   return filtrosCacheables(args.filtros)
-    ? conRespaldoSinCache("catalogo-pagina", () => paginaCacheada(args), directa)
+    ? conRespaldoSinCache("catalogo-pagina", () => paginaCacheada(cuenta, args), directa)
     : directa();
 }
 
@@ -187,16 +194,18 @@ export function paginaMarcaPublica(args: Omit<ArgsPaginaPublica, "filtros"> & { 
 }
 
 function leerFacetas(
+  cuenta: string,
   filtros: FiltrosCatalogo,
   soloVisibles: boolean,
   disp: ContextoDisponibilidad | undefined,
   agrupar: boolean,
 ): Promise<Facetas> {
-  if (agrupar) return getFacetas(filtros, soloVisibles, disp, true);
-  return disp ? getFacetas(filtros, soloVisibles, disp) : getFacetas(filtros, soloVisibles);
+  if (agrupar) return getFacetas(cuenta, filtros, soloVisibles, disp, true);
+  return disp ? getFacetas(cuenta, filtros, soloVisibles, disp) : getFacetas(cuenta, filtros, soloVisibles);
 }
 
 async function facetasCacheadas(
+  cuenta: string,
   filtros: FiltrosCatalogo,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
@@ -205,7 +214,7 @@ async function facetasCacheadas(
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   console.info("[cache] catalogo-facetas miss");
-  const facetas = await leerFacetas(filtros, soloVisibles, disp, agrupar);
+  const facetas = await leerFacetas(cuenta, filtros, soloVisibles, disp, agrupar);
   // Facetas por tipo pedidas que no salieron (la consulta falló y degradó): no se guardan por el TTL del catálogo.
   // Dos llamadas con el perfil literal: `cacheLife` tipa cada perfil por overload y no acepta la unión.
   if (filtros.facetasPorTipo && facetas.porClave === undefined) cacheLife("degradado");
@@ -221,23 +230,35 @@ export function facetasPublicas(
   /** Flag `variantes-selector`: las facetas cuentan un producto por modelo. */
   agrupar = false,
 ): Promise<Facetas> {
-  const directa = () => leerFacetas(filtros, soloVisibles, disp, agrupar);
+  const cuenta = shopCuentaPrecios();
+  const directa = () => leerFacetas(cuenta, filtros, soloVisibles, disp, agrupar);
   return filtrosCacheables(filtros)
     ? conRespaldoSinCache(
         "catalogo-facetas",
-        () => (agrupar ? facetasCacheadas(filtros, soloVisibles, disp, true) : facetasCacheadas(filtros, soloVisibles, disp)),
+        () =>
+          agrupar
+            ? facetasCacheadas(cuenta, filtros, soloVisibles, disp, true)
+            : facetasCacheadas(cuenta, filtros, soloVisibles, disp),
         directa,
       )
     : directa();
 }
 
-function leerCategoriasTotales(soloVisibles: boolean, disp: ContextoDisponibilidad | undefined, agrupar: boolean) {
+function leerCategoriasTotales(
+  cuenta: string,
+  soloVisibles: boolean,
+  disp: ContextoDisponibilidad | undefined,
+  agrupar: boolean,
+) {
   const filtros = { soloStock: SOLO_STOCK_DEFAULT };
-  if (agrupar) return getFacetaCategorias(filtros, soloVisibles, disp, true);
-  return disp ? getFacetaCategorias(filtros, soloVisibles, disp) : getFacetaCategorias(filtros, soloVisibles);
+  if (agrupar) return getFacetaCategorias(cuenta, filtros, soloVisibles, disp, true);
+  return disp
+    ? getFacetaCategorias(cuenta, filtros, soloVisibles, disp)
+    : getFacetaCategorias(cuenta, filtros, soloVisibles);
 }
 
 async function categoriasTotalesCacheadas(
+  cuenta: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
   agrupar = false,
@@ -246,7 +267,7 @@ async function categoriasTotalesCacheadas(
   cacheTag(TAG_CATALOGO);
   cacheLife("catalogo");
   console.info("[cache] catalogo-categorias-totales miss");
-  return leerCategoriasTotales(soloVisibles, disp, agrupar);
+  return leerCategoriasTotales(cuenta, soloVisibles, disp, agrupar);
 }
 
 /**
@@ -261,15 +282,20 @@ export function categoriasTotalesPublicas(
   /** Flag `variantes-selector`: el total de cada categoría cuenta un producto por modelo. */
   agrupar = false,
 ): Promise<Faceta[]> {
-  const directa = () => leerCategoriasTotales(soloVisibles, disp, agrupar);
+  const cuenta = shopCuentaPrecios();
+  const directa = () => leerCategoriasTotales(cuenta, soloVisibles, disp, agrupar);
   return conRespaldoSinCache(
     "catalogo-categorias-totales",
-    () => (agrupar ? categoriasTotalesCacheadas(soloVisibles, disp, true) : categoriasTotalesCacheadas(soloVisibles, disp)),
+    () =>
+      agrupar
+        ? categoriasTotalesCacheadas(cuenta, soloVisibles, disp, true)
+        : categoriasTotalesCacheadas(cuenta, soloVisibles, disp),
     directa,
   );
 }
 
 async function marcasDelCatalogoCacheadas(
+  cuenta: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
   agrupar = false,
@@ -278,7 +304,7 @@ async function marcasDelCatalogoCacheadas(
   cacheTag(TAG_CATALOGO);
   cacheLife("catalogo");
   console.info("[cache] catalogo-marcas-todas miss");
-  return getMarcasDelCatalogo(soloVisibles, disp, agrupar);
+  return getMarcasDelCatalogo(cuenta, soloVisibles, disp, agrupar);
 }
 
 /**
@@ -290,14 +316,20 @@ export function marcasDelCatalogoPublicas(
   disp?: ContextoDisponibilidad,
   agrupar = false,
 ): Promise<Faceta[]> {
+  const cuenta = shopCuentaPrecios();
   return conRespaldoSinCache(
     "catalogo-marcas-todas",
-    () => (agrupar ? marcasDelCatalogoCacheadas(soloVisibles, disp, true) : marcasDelCatalogoCacheadas(soloVisibles, disp)),
-    () => getMarcasDelCatalogo(soloVisibles, disp, agrupar),
+    () =>
+      agrupar
+        ? marcasDelCatalogoCacheadas(cuenta, soloVisibles, disp, true)
+        : marcasDelCatalogoCacheadas(cuenta, soloVisibles, disp),
+    () => getMarcasDelCatalogo(cuenta, soloVisibles, disp, agrupar),
   );
 }
 
 async function productoCacheado(
+  /** Cuenta de precios del despliegue (`shopCuentaPrecios()`, resuelta afuera): parte de la clave. */
+  cuenta: string,
   id: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
@@ -318,10 +350,11 @@ async function productoCacheado(
   cacheTag(TAG_CATALOGO);
   cacheLife("catalogo");
   console.info("[cache] producto miss");
-  return leerProducto(id, soloVisibles, disp, estructurados, ficha, cuotas, modal, agrupar, campanias);
+  return leerProducto(cuenta, id, soloVisibles, disp, estructurados, ficha, cuotas, modal, agrupar, campanias);
 }
 
 function leerProducto(
+  cuenta: string,
   id: string,
   soloVisibles: boolean,
   disp: ContextoDisponibilidad | undefined,
@@ -332,7 +365,7 @@ function leerProducto(
   agrupar = false,
   campanias: readonly CampaniaActiva[] = [],
 ): Promise<Product | null> {
-  return getProducto(id, {
+  return getProducto(cuenta, id, {
     soloVisibles,
     ...conAgrupar(agrupar),
     disp,
@@ -378,27 +411,33 @@ export function productoPublico(
   campanias: readonly CampaniaActiva[] = [],
 ): Promise<Product | null> {
   if (!esIdProducto(id)) return Promise.resolve(null);
+  const cuenta = shopCuentaPrecios();
   const cacheada = () =>
     campanias.length
-      ? productoCacheado(id, soloVisibles, disp, estructurados, ficha, cuotas, modal, agrupar, campanias)
+      ? productoCacheado(cuenta, id, soloVisibles, disp, estructurados, ficha, cuotas, modal, agrupar, campanias)
       : agrupar
-      ? productoCacheado(id, soloVisibles, disp, estructurados, ficha, cuotas, modal, true)
+      ? productoCacheado(cuenta, id, soloVisibles, disp, estructurados, ficha, cuotas, modal, true)
       : ficha.length || cuotas?.length || modal.length
-        ? productoCacheado(id, soloVisibles, disp, estructurados, ficha, cuotas, modal)
+        ? productoCacheado(cuenta, id, soloVisibles, disp, estructurados, ficha, cuotas, modal)
         : estructurados
-          ? productoCacheado(id, soloVisibles, disp, true)
-          : productoCacheado(id, soloVisibles, disp);
+          ? productoCacheado(cuenta, id, soloVisibles, disp, true)
+          : productoCacheado(cuenta, id, soloVisibles, disp);
   return conRespaldoSinCache("producto", cacheada, () =>
-    leerProducto(id, soloVisibles, disp, estructurados, ficha, cuotas, modal, agrupar, campanias),
+    leerProducto(cuenta, id, soloVisibles, disp, estructurados, ficha, cuotas, modal, agrupar, campanias),
   );
 }
 
-async function alternativaCacheada(id: string, soloVisibles: boolean, disp?: ContextoDisponibilidad): Promise<string | null> {
+async function alternativaCacheada(
+  cuenta: string,
+  id: string,
+  soloVisibles: boolean,
+  disp?: ContextoDisponibilidad,
+): Promise<string | null> {
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   cacheLife("catalogo");
   console.info("[cache] variante-alternativa miss");
-  return getIdAlternativoDeVariante(id, { soloVisibles, disp });
+  return getIdAlternativoDeVariante(cuenta, id, { soloVisibles, disp });
 }
 
 /**
@@ -412,10 +451,11 @@ export function alternativaDeVariantePublica(
   disp?: ContextoDisponibilidad,
 ): Promise<string | null> {
   if (!esIdProducto(id)) return Promise.resolve(null);
+  const cuenta = shopCuentaPrecios();
   return conRespaldoSinCache(
     "variante-alternativa",
-    () => (disp ? alternativaCacheada(id, soloVisibles, disp) : alternativaCacheada(id, soloVisibles)),
-    () => getIdAlternativoDeVariante(id, { soloVisibles, disp }),
+    () => (disp ? alternativaCacheada(cuenta, id, soloVisibles, disp) : alternativaCacheada(cuenta, id, soloVisibles)),
+    () => getIdAlternativoDeVariante(cuenta, id, { soloVisibles, disp }),
   );
 }
 
@@ -457,19 +497,29 @@ export function categoriasNav(
   /** Flag `variantes-selector`: los conteos que deciden qué categorías se ven cuentan un producto por modelo. */
   agrupar = false,
 ): Promise<string[]> {
+  const cuenta = shopCuentaPrecios();
   return conRespaldoSinCache(
     "categorias-nav",
-    () => (agrupar ? categoriasNavCacheadas(soloVisibles, disp, true) : categoriasNavCacheadas(soloVisibles, disp)),
-    () => leerCategoriasNav(soloVisibles, disp, agrupar).catch(() => []),
+    () =>
+      agrupar
+        ? categoriasNavCacheadas(cuenta, soloVisibles, disp, true)
+        : categoriasNavCacheadas(cuenta, soloVisibles, disp),
+    () => leerCategoriasNav(cuenta, soloVisibles, disp, agrupar).catch(() => []),
   );
 }
 
-function leerCategoriasNav(soloVisibles: boolean, disp: ContextoDisponibilidad | undefined, agrupar: boolean) {
-  if (agrupar) return getCategorias(soloVisibles, disp, true);
-  return disp ? getCategorias(soloVisibles, disp) : getCategorias(soloVisibles);
+function leerCategoriasNav(
+  cuenta: string,
+  soloVisibles: boolean,
+  disp: ContextoDisponibilidad | undefined,
+  agrupar: boolean,
+) {
+  if (agrupar) return getCategorias(cuenta, soloVisibles, disp, true);
+  return disp ? getCategorias(cuenta, soloVisibles, disp) : getCategorias(cuenta, soloVisibles);
 }
 
 async function categoriasNavCacheadas(
+  cuenta: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
   agrupar = false,
@@ -478,7 +528,7 @@ async function categoriasNavCacheadas(
   cacheTag(TAG_CATALOGO);
   console.info("[cache] categorias-nav miss");
   try {
-    const categorias = await leerCategoriasNav(soloVisibles, disp, agrupar);
+    const categorias = await leerCategoriasNav(cuenta, soloVisibles, disp, agrupar);
     cacheLife("catalogo");
     return categorias;
   } catch (err) {
@@ -518,24 +568,25 @@ interface ArgsDestacados {
 }
 
 export function destacadosHome(args: ArgsDestacados): Promise<Product[]> {
+  const cuenta = shopCuentaPrecios();
   return conRespaldoSinCache(
     "destacados",
-    () => destacadosCacheados(args),
-    async () => (await leerDestacados(args)).productos,
+    () => destacadosCacheados(cuenta, args),
+    async () => (await leerDestacados(cuenta, args)).productos,
   );
 }
 
-async function destacadosCacheados(args: ArgsDestacados): Promise<Product[]> {
+async function destacadosCacheados(cuenta: string, args: ArgsDestacados): Promise<Product[]> {
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   console.info("[cache] destacados miss");
-  const { productos, fallo } = await leerDestacados(args);
+  const { productos, fallo } = await leerDestacados(cuenta, args);
   if (fallo) cacheLife("degradado");
   else cacheLife("catalogo");
   return productos;
 }
 
-async function leerDestacados(args: ArgsDestacados): Promise<{ productos: Product[]; fallo: boolean }> {
+async function leerDestacados(cuenta: string, args: ArgsDestacados): Promise<{ productos: Product[]; fallo: boolean }> {
   const { skus, cantidad, soloVisibles, disp } = args;
   const agrupado = conAgrupar(args.agrupar);
   const { mediosPrecio } = conMedios(args);
@@ -547,14 +598,14 @@ async function leerDestacados(args: ArgsDestacados): Promise<{ productos: Produc
   // Los curados se piden por código: buscarlos en una tanda del catálogo
   // dejaba afuera, sin aviso, a casi todos los productos.
   const [iluminacion, curados] = await Promise.all([
-    getPaginaCatalogo({ filtros: args.base ?? { categorias: [CATEGORIA_DESTACADOS] }, orden: "destacados", pagina: 1, soloVisibles, ...agrupado, disp, mediosPrecio }).catch(
+    getPaginaCatalogo(cuenta, { filtros: args.base ?? { categorias: [CATEGORIA_DESTACADOS] }, orden: "destacados", pagina: 1, soloVisibles, ...agrupado, disp, mediosPrecio }).catch(
       (err: unknown): { productos: Product[] } => {
         registrar(err);
         return { productos: [] };
       },
     ),
     skus.length
-      ? getProductosPorSkus(skus, { soloVisibles, ...agrupado, disp, mediosPrecio }).catch((err: unknown): Product[] => {
+      ? getProductosPorSkus(cuenta, skus, { soloVisibles, ...agrupado, disp, mediosPrecio }).catch((err: unknown): Product[] => {
           registrar(err);
           return [];
         })
@@ -574,28 +625,29 @@ type ArgsPromo = Omit<ArgsDestacados, "cantidad" | "base">;
 
 export function productosPromo(args: ArgsPromo): Promise<Product[]> {
   if (args.skus.length === 0) return Promise.resolve([]);
+  const cuenta = shopCuentaPrecios();
   return conRespaldoSinCache(
     "promociones",
-    () => promoCacheados(args),
-    async () => (await leerPromo(args)).productos,
+    () => promoCacheados(cuenta, args),
+    async () => (await leerPromo(cuenta, args)).productos,
   );
 }
 
-async function promoCacheados(args: ArgsPromo): Promise<Product[]> {
+async function promoCacheados(cuenta: string, args: ArgsPromo): Promise<Product[]> {
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   console.info("[cache] promociones miss");
-  const { productos, fallo } = await leerPromo(args);
+  const { productos, fallo } = await leerPromo(cuenta, args);
   if (fallo) cacheLife("degradado");
   else cacheLife("catalogo");
   return productos;
 }
 
-async function leerPromo(args: ArgsPromo): Promise<{ productos: Product[]; fallo: boolean }> {
+async function leerPromo(cuenta: string, args: ArgsPromo): Promise<{ productos: Product[]; fallo: boolean }> {
   const { skus, soloVisibles, disp } = args;
   const { mediosPrecio } = conMedios(args);
   try {
-    const pool = await getProductosPorSkus(skus, { soloVisibles, ...conAgrupar(args.agrupar), disp, mediosPrecio });
+    const pool = await getProductosPorSkus(cuenta, skus, { soloVisibles, ...conAgrupar(args.agrupar), disp, mediosPrecio });
     // `elegirDestacados` ordena por los SKUs pedidos y completa con el resto: el relleno se descarta.
     const pedidos = new Set(skus.map((s) => s.trim().toUpperCase()));
     const enPromo = pool.filter(
@@ -609,6 +661,7 @@ async function leerPromo(args: ArgsPromo): Promise<{ productos: Product[]; fallo
 }
 
 async function primeraPaginaCategoria(
+  cuenta: string,
   categoria: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
@@ -621,7 +674,7 @@ async function primeraPaginaCategoria(
   cacheTag(TAG_CATALOGO);
   console.info("[cache] categoria-relacionados miss");
   try {
-    const { productos } = await getPaginaCatalogo({
+    const { productos } = await getPaginaCatalogo(cuenta, {
       filtros: { categorias: [categoria] },
       orden: "destacados",
       pagina: 1,
@@ -643,6 +696,7 @@ async function primeraPaginaCategoria(
 const TOPE_CATEGORIA_EXACTA = 24;
 
 async function categoriaExacta(
+  cuenta: string,
   categoriaId: string,
   soloVisibles: boolean,
   disp?: ContextoDisponibilidad,
@@ -655,7 +709,7 @@ async function categoriaExacta(
   cacheTag(TAG_CATALOGO);
   console.info("[cache] categoria-exacta miss");
   try {
-    const r = await getCategoriaExacta({
+    const r = await getCategoriaExacta(cuenta, {
       categoriaId,
       limit: TOPE_CATEGORIA_EXACTA,
       soloVisibles,
@@ -673,6 +727,7 @@ async function categoriaExacta(
 }
 
 async function candidatosCategoria(
+  cuenta: string,
   categoriaId: string,
   soloVisibles: boolean,
   agrupar: boolean,
@@ -682,7 +737,7 @@ async function candidatosCategoria(
   cacheTag(TAG_CATALOGO);
   console.info("[cache] categoria-candidatos miss");
   try {
-    const r = await getCandidatosCategoria({ categoriaId, soloVisibles, ...conAgrupar(agrupar), disp });
+    const r = await getCandidatosCategoria(cuenta, { categoriaId, soloVisibles, ...conAgrupar(agrupar), disp });
     cacheLife("catalogo");
     return r;
   } catch (err) {
@@ -693,6 +748,7 @@ async function candidatosCategoria(
 }
 
 async function candidatosHermanas(
+  cuenta: string,
   categoriaId: string,
   soloVisibles: boolean,
   agrupar: boolean,
@@ -702,7 +758,7 @@ async function candidatosHermanas(
   cacheTag(TAG_CATALOGO);
   console.info("[cache] categoria-hermanas miss");
   try {
-    const r = await getCandidatosHermanas({ categoriaId, soloVisibles, ...conAgrupar(agrupar), disp });
+    const r = await getCandidatosHermanas(cuenta, { categoriaId, soloVisibles, ...conAgrupar(agrupar), disp });
     cacheLife("catalogo");
     return r;
   } catch (err) {
@@ -713,6 +769,7 @@ async function candidatosHermanas(
 }
 
 async function productosPorIdsCacheados(
+  cuenta: string,
   ids: string[],
   soloVisibles: boolean,
   agrupar: boolean,
@@ -725,7 +782,7 @@ async function productosPorIdsCacheados(
   cacheTag(TAG_CATALOGO);
   console.info("[cache] relacionados-por-ids miss");
   try {
-    const mapa = await getProductosPorIds(ids, {
+    const mapa = await getProductosPorIds(cuenta, ids, {
       soloActivos: true,
       soloVisibles,
       ...conAgrupar(agrupar),
@@ -784,14 +841,16 @@ export async function relacionadosProducto(args: {
 }): Promise<Relacionados | null> {
   const recortar = (productos: Product[]) =>
     productos.filter((p) => p.id !== args.excluirId && !agotadoSinModalidad(p)).slice(0, args.cantidad);
+  // Afuera de toda caché: entra como argumento en cada lectura cacheada (es parte de la clave).
+  const cuenta = shopCuentaPrecios();
 
   if (args.categoriaPropiaId && args.origen) {
     const { categoriaPropiaId, origen, soloVisibles, disp } = args;
     const agrupar = args.agrupar ?? false;
     const lista = await conRespaldoSinCache(
       "categoria-candidatos",
-      () => candidatosCategoria(categoriaPropiaId, soloVisibles, agrupar, disp),
-      () => getCandidatosCategoria({ categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
+      () => candidatosCategoria(cuenta, categoriaPropiaId, soloVisibles, agrupar, disp),
+      () => getCandidatosCategoria(cuenta, { categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
     );
     if (lista) {
       let ids = ordenarRelacionados(origen, lista.candidatos, args.cantidad);
@@ -800,8 +859,8 @@ export async function relacionadosProducto(args: {
         // con el mismo criterio de parecido. Si esa lectura falla, se queda con lo que hay.
         const hermanas = await conRespaldoSinCache(
           "categoria-hermanas",
-          () => candidatosHermanas(categoriaPropiaId, soloVisibles, agrupar, disp),
-          () => getCandidatosHermanas({ categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
+          () => candidatosHermanas(cuenta, categoriaPropiaId, soloVisibles, agrupar, disp),
+          () => getCandidatosHermanas(cuenta, { categoriaId: categoriaPropiaId, soloVisibles, ...conAgrupar(agrupar), disp }).catch(() => null),
         );
         if (hermanas) {
           const yaEstan = new Set(ids);
@@ -813,7 +872,7 @@ export async function relacionadosProducto(args: {
       const destacado = args.destacado ?? null;
       const cuotas = args.cuotas ?? null;
       const campanias = args.campanias?.length ? args.campanias : null;
-      const productos = await productosPorIdsCacheados(ids, soloVisibles, agrupar, disp, destacado, cuotas, campanias);
+      const productos = await productosPorIdsCacheados(cuenta, ids, soloVisibles, agrupar, disp, destacado, cuotas, campanias);
       return { categoria: lista.nombre, productos: productos.filter((p) => !agotadoSinModalidad(p)) };
     }
   }
@@ -828,12 +887,12 @@ export async function relacionadosProducto(args: {
       "categoria-exacta",
       () =>
         campanias
-          ? categoriaExacta(categoriaPropiaId, soloVisibles, disp, destacado, cuotas, agrupar, campanias)
+          ? categoriaExacta(cuenta, categoriaPropiaId, soloVisibles, disp, destacado, cuotas, agrupar, campanias)
           : agrupar
-          ? categoriaExacta(categoriaPropiaId, soloVisibles, disp, destacado, cuotas, true)
-          : categoriaExacta(categoriaPropiaId, soloVisibles, disp, destacado, cuotas),
+          ? categoriaExacta(cuenta, categoriaPropiaId, soloVisibles, disp, destacado, cuotas, true)
+          : categoriaExacta(cuenta, categoriaPropiaId, soloVisibles, disp, destacado, cuotas),
       () =>
-        getCategoriaExacta({
+        getCategoriaExacta(cuenta, {
           categoriaId: categoriaPropiaId,
           limit: TOPE_CATEGORIA_EXACTA,
           soloVisibles,
@@ -854,12 +913,12 @@ export async function relacionadosProducto(args: {
     "categoria-relacionados",
     () =>
       campanias
-        ? primeraPaginaCategoria(categoria, soloVisibles, disp, destacado, cuotas, agrupar, campanias)
+        ? primeraPaginaCategoria(cuenta, categoria, soloVisibles, disp, destacado, cuotas, agrupar, campanias)
         : agrupar
-        ? primeraPaginaCategoria(categoria, soloVisibles, disp, destacado, cuotas, true)
-        : primeraPaginaCategoria(categoria, soloVisibles, disp, destacado, cuotas),
+        ? primeraPaginaCategoria(cuenta, categoria, soloVisibles, disp, destacado, cuotas, true)
+        : primeraPaginaCategoria(cuenta, categoria, soloVisibles, disp, destacado, cuotas),
     () =>
-      getPaginaCatalogo({ filtros: { categorias: [categoria] }, orden: "destacados", pagina: 1, soloVisibles, ...conAgrupar(agrupar), disp, ...conMedios({ destacado, cuotas, campanias }) })
+      getPaginaCatalogo(cuenta, { filtros: { categorias: [categoria] }, orden: "destacados", pagina: 1, soloVisibles, ...conAgrupar(agrupar), disp, ...conMedios({ destacado, cuotas, campanias }) })
         .then((r) => r.productos)
         .catch(() => []),
   );
@@ -872,7 +931,7 @@ export async function relacionadosProducto(args: {
  * la Runtime Cache. Si la base falla, TIRA (mejor un 502 que un feed vacío que dé de baja todo).
  */
 export function productosParaFeed(soloVisibles: boolean, agrupar = false): Promise<Product[]> {
-  return getCatalogo({ soloVisibles, ...conAgrupar(agrupar) });
+  return getCatalogo(shopCuentaPrecios(), { soloVisibles, ...conAgrupar(agrupar) });
 }
 
 /**
@@ -885,22 +944,23 @@ export function idsProductosPublicos(
   /** Flag `variantes-selector`: el sitemap lista un producto por modelo (el representante). */
   agrupar = false,
 ): Promise<string[]> {
+  const cuenta = shopCuentaPrecios();
   return conRespaldoSinCache(
     "ids-productos",
-    () => (agrupar ? idsProductosCacheados(soloVisibles, true) : idsProductosCacheados(soloVisibles)),
+    () => (agrupar ? idsProductosCacheados(cuenta, soloVisibles, true) : idsProductosCacheados(cuenta, soloVisibles)),
     () =>
-      getCatalogo({ soloVisibles, ...conAgrupar(agrupar) })
+      getCatalogo(cuenta, { soloVisibles, ...conAgrupar(agrupar) })
         .then((ps) => ps.map((p) => p.id))
         .catch(() => []),
   );
 }
 
-async function idsProductosCacheados(soloVisibles: boolean, agrupar = false): Promise<string[]> {
+async function idsProductosCacheados(cuenta: string, soloVisibles: boolean, agrupar = false): Promise<string[]> {
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   console.info("[cache] ids-productos miss");
   try {
-    const productos = await getCatalogo({ soloVisibles, ...conAgrupar(agrupar) });
+    const productos = await getCatalogo(cuenta, { soloVisibles, ...conAgrupar(agrupar) });
     cacheLife("catalogo");
     return productos.map((p) => p.id);
   } catch (err) {

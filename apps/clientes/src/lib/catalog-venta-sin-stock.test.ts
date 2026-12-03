@@ -84,7 +84,7 @@ const FILA = {
 
 describe("sin modalidades activas: el SQL de hoy", () => {
   it("sin modalidades activas el SQL es el de hoy (CRM 0094 sin aplicar)", async () => {
-    const consultas = await grabar(() => getPaginaCatalogo({ soloVisibles: false, filtros: { soloStock: true } }));
+    const consultas = await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true } }));
     expect(consultas.length).toBeGreaterThan(0);
     for (const c of consultas) expect(c.sql).not.toContain(COLUMNA);
   });
@@ -93,9 +93,9 @@ describe("sin modalidades activas: el SQL de hoy", () => {
     const disp = retiroEnA("ofrecer");
     const sinTraslado = { ...disp };
     delete sinTraslado.traslado;
-    const con = await grabar(() => getPaginaCatalogo({ soloVisibles: false, disp, filtros: { soloStock: true } }));
+    const con = await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, disp, filtros: { soloStock: true } }));
     const sin = await grabar(() =>
-      getPaginaCatalogo({ soloVisibles: false, disp: sinTraslado, filtros: { soloStock: true } }),
+      getPaginaCatalogo("principal", { soloVisibles: false, disp: sinTraslado, filtros: { soloStock: true } }),
     );
     expect(con.map((c) => c.sql)).toEqual(sin.map((c) => c.sql));
     expect(con.map((c) => c.params)).toEqual(sin.map((c) => c.params));
@@ -104,12 +104,12 @@ describe("sin modalidades activas: el SQL de hoy", () => {
 
   it("ninguna lectura del catálogo nombra la columna", async () => {
     const consultas = [
-      ...(await grabar(() => getCatalogo({ soloVisibles: false }))),
-      ...(await grabar(() => getProductosPorIds(["7"]))),
-      ...(await grabar(() => getProductosPorSkus(["GEN-1"], { soloVisibles: false }))),
-      ...(await grabar(() => getVariantesDeGrupo("g1", { soloVisibles: false }))),
-      ...(await grabar(() => getFacetas({ soloStock: true }, false))),
-      ...(await grabar(() => contarCatalogo({ soloVisibles: false, filtros: { soloStock: true } }))),
+      ...(await grabar(() => getCatalogo("principal", { soloVisibles: false }))),
+      ...(await grabar(() => getProductosPorIds("principal", ["7"]))),
+      ...(await grabar(() => getProductosPorSkus("principal", ["GEN-1"], { soloVisibles: false }))),
+      ...(await grabar(() => getVariantesDeGrupo("principal", "g1", { soloVisibles: false }))),
+      ...(await grabar(() => getFacetas("principal", { soloStock: true }, false))),
+      ...(await grabar(() => contarCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true } }))),
     ];
     for (const c of consultas) expect(c.sql).not.toContain(COLUMNA);
   });
@@ -122,7 +122,7 @@ describe("con modalidades activas", () => {
 
   it("con modalidades, 'Solo con stock' cuenta los a pedido", async () => {
     const [conteo, pagina] = sinLecturaDelArbol(
-      await grabar(() => getPaginaCatalogo({ soloVisibles: false, filtros: { soloStock: true } })),
+      await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true } })),
     );
     // crmOverlay es `publico.table`: va calificado.
     for (const c of [conteo, pagina]) expect(c.sql).toContain(A_PEDIDO);
@@ -132,10 +132,10 @@ describe("con modalidades activas", () => {
 
   it("una sola lectura de las modalidades por función", async () => {
     vi.mocked(modalidadesActivas).mockClear();
-    await grabar(() => getPaginaCatalogo({ soloVisibles: false, filtros: { soloStock: true } }));
+    await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true } }));
     expect(modalidadesActivas).toHaveBeenCalledTimes(1);
     vi.mocked(modalidadesActivas).mockClear();
-    await grabar(() => contarCatalogo({ soloVisibles: false, filtros: { soloStock: true } }));
+    await grabar(() => contarCatalogo("principal", { soloVisibles: false, filtros: { soloStock: true } }));
     expect(modalidadesActivas).toHaveBeenCalledTimes(1);
   });
 
@@ -144,10 +144,10 @@ describe("con modalidades activas", () => {
     // categorías, sin filtros, no lo lleva: es el total fijo de siempre).
     const STOCK_FILTRO = 'coalesce("stock_reservado"."qty", 0)) end) > 0';
     const conFiltro = (cs: ConsultaGrabada[]) => sinLecturaDelArbol(cs).filter((c) => c.sql.includes(STOCK_FILTRO));
-    const facetas = conFiltro(await grabar(() => getFacetas({ soloStock: true }, false)));
+    const facetas = conFiltro(await grabar(() => getFacetas("principal", { soloStock: true }, false)));
     expect(facetas.length).toBeGreaterThanOrEqual(4); // categorías, marcas, precio, atributos
     for (const c of facetas) expect(c.sql).toContain(`${STOCK_FILTRO} or ${A_PEDIDO})`);
-    const categorias = conFiltro(await grabar(() => getFacetaCategorias({ soloStock: true }, false)));
+    const categorias = conFiltro(await grabar(() => getFacetaCategorias("principal", { soloStock: true }, false)));
     expect(categorias.length).toBeGreaterThan(0);
     for (const c of categorias) expect(c.sql).toContain(`${STOCK_FILTRO} or ${A_PEDIDO})`);
 
@@ -158,16 +158,16 @@ describe("con modalidades activas", () => {
     };
     const [, filas] = sinLecturaDelArbol(
       await grabar(() =>
-        getPaginaCatalogo({ soloVisibles: false, filtros: { texto: { q: "lampara", plan } }, orden: "relevancia" }),
+        getPaginaCatalogo("principal", { soloVisibles: false, filtros: { texto: { q: "lampara", plan } }, orden: "relevancia" }),
       ),
     );
     expect(filas.sql.split(" order by ")[1]).toContain(A_PEDIDO);
   });
 
   it("orden destacados: a pedido pesa como stock corto (literal, sin parámetros nuevos)", async () => {
-    const con = sinLecturaDelArbol(await grabar(() => getPaginaCatalogo({ soloVisibles: false, orden: "destacados" })));
+    const con = sinLecturaDelArbol(await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, orden: "destacados" })));
     vi.mocked(modalidadesActivas).mockResolvedValue([]);
-    const sin = sinLecturaDelArbol(await grabar(() => getPaginaCatalogo({ soloVisibles: false, orden: "destacados" })));
+    const sin = sinLecturaDelArbol(await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, orden: "destacados" })));
     const ordenCon = con[1].sql.split(" order by ")[1];
     expect(ordenCon).toContain(`when 0 then (case when ${A_PEDIDO} then 1 else 8 end)`);
     expect(sin[1].sql.split(" order by ")[1]).toContain("when 0 then 8");
@@ -176,11 +176,11 @@ describe("con modalidades activas", () => {
 
   it("las demás lecturas traen la columna del overlay", async () => {
     for (const fn of [
-      () => getCatalogo({ soloVisibles: false }),
-      () => getProductosPorIds(["7"]),
-      () => getProductosPorSkus(["GEN-1"], { soloVisibles: false }),
-      () => getVariantesDeGrupo("g1", { soloVisibles: false }),
-      () => getCategoriaExacta({ categoriaId: U1, limit: 4, soloVisibles: false }),
+      () => getCatalogo("principal", { soloVisibles: false }),
+      () => getProductosPorIds("principal", ["7"]),
+      () => getProductosPorSkus("principal", ["GEN-1"], { soloVisibles: false }),
+      () => getVariantesDeGrupo("principal", "g1", { soloVisibles: false }),
+      () => getCategoriaExacta("principal", { categoriaId: U1, limit: 4, soloVisibles: false }),
     ]) {
       const consultas = await grabar(fn, (c) =>
         c.sql.includes('from "public"."shop_categories"') ? [["Rubro"]] : undefined,
@@ -191,7 +191,7 @@ describe("con modalidades activas", () => {
 
   it("relacionados (categoría exacta, sólo con stock) incluyen los a pedido", async () => {
     const consultas = await grabar(
-      () => getCategoriaExacta({ categoriaId: U1, limit: 4, soloVisibles: false }),
+      () => getCategoriaExacta("principal", { categoriaId: U1, limit: 4, soloVisibles: false }),
       (c) => (c.sql.includes('from "public"."shop_categories"') ? [["Rubro"]] : undefined),
     );
     expect(consultas.at(-1)!.sql).toContain(A_PEDIDO);
@@ -247,7 +247,7 @@ describe("retiro en un local sin stock, otro con stock (overlayCubreOtra)", () =
     const disp = retiroEnA("ofrecer");
     expect(disp.traslado).toBe(true);
     grabadora = dbGrabadora(() => [fila(true)]);
-    const p = await getProducto("7", { soloVisibles: false, disp });
+    const p = await getProducto("principal", "7", { soloVisibles: false, disp });
     expect(p?.stock).toBe("out");
     expect(p?.ventaSinStock).toBeUndefined();
     const [c] = grabadora.consultas;
@@ -258,14 +258,14 @@ describe("retiro en un local sin stock, otro con stock (overlayCubreOtra)", () =
 
   it("`ofrecer` y nadie más lo tiene: con ventaSinStock", async () => {
     grabadora = dbGrabadora(() => [fila(false)]);
-    const p = await getProducto("7", { soloVisibles: false, disp: retiroEnA("ofrecer") });
+    const p = await getProducto("principal", "7", { soloVisibles: false, disp: retiroEnA("ofrecer") });
     expect(p?.ventaSinStock).toEqual(M);
   });
 
   it("`bloquear`: sin unión (la modalidad aplica aunque otra sucursal lo tenga)", async () => {
     const disp = retiroEnA("bloquear");
     grabadora = dbGrabadora(() => [fila()]);
-    const p = await getProducto("7", { soloVisibles: false, disp });
+    const p = await getProducto("principal", "7", { soloVisibles: false, disp });
     expect(p?.ventaSinStock).toEqual(M);
     const [c] = grabadora.consultas;
     // sede-b sólo por la visibilidad (`activas`): no hay unión de stock.
@@ -275,7 +275,7 @@ describe("retiro en un local sin stock, otro con stock (overlayCubreOtra)", () =
   it("'Solo con stock' y destacados usan la misma condición (con traslado, excluye lo que cubre otra)", async () => {
     const [conteo, pagina] = sinLecturaDelArbol(
       await grabar(() =>
-        getPaginaCatalogo({ soloVisibles: false, disp: retiroEnA("ofrecer"), filtros: { soloStock: true }, orden: "destacados" }),
+        getPaginaCatalogo("principal", { soloVisibles: false, disp: retiroEnA("ofrecer"), filtros: { soloStock: true }, orden: "destacados" }),
       ),
     );
     // El predicado a pedido con traslado: modalidad asignada Y ninguna sucursal alcanzable la cubre.
@@ -302,7 +302,7 @@ describe("retiro en un local sin stock, otro con stock (overlayCubreOtra)", () =
 
   it("`bloquear`: el predicado es sólo la modalidad (sin unión)", async () => {
     const [conteo] = sinLecturaDelArbol(
-      await grabar(() => getPaginaCatalogo({ soloVisibles: false, disp: retiroEnA("bloquear"), filtros: { soloStock: true } })),
+      await grabar(() => getPaginaCatalogo("principal", { soloVisibles: false, disp: retiroEnA("bloquear"), filtros: { soloStock: true } })),
     );
     expect(conteo.sql).toContain(`> 0 or ${A_PEDIDO})`);
     expect(conteo.sql).not.toContain(`${A_PEDIDO} and not`);

@@ -27,19 +27,19 @@ const exigePrecioPositivo = (sql: string) =>
 
 describe("productos sin precio (precio 0)", () => {
   it("getCatalogo los excluye", async () => {
-    await getCatalogo({ soloVisibles: false, limit: 10 });
+    await getCatalogo("principal", { soloVisibles: false, limit: 10 });
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(1);
     exigePrecioPositivo(sinLecturaDelArbol(grabadora.consultas)[0].sql);
   });
 
   it("getPaginaCatalogo los excluye del conteo y de la página", async () => {
-    await getPaginaCatalogo({ soloVisibles: false, pagina: 1 });
+    await getPaginaCatalogo("principal", { soloVisibles: false, pagina: 1 });
     expect(sinLecturaDelArbol(grabadora.consultas)).toHaveLength(2);
     for (const c of sinLecturaDelArbol(grabadora.consultas)) exigePrecioPositivo(c.sql);
   });
 
   it("getFacetas no los cuenta en categorías, marcas, rango de precio ni atributos", async () => {
-    await getFacetas({}, false);
+    await getFacetas("principal", {}, false);
     const consultas = sinLecturaDelArbol(grabadora.consultas);
     expect(consultas).toHaveLength(4);
     for (const c of consultas) exigePrecioPositivo(c.sql);

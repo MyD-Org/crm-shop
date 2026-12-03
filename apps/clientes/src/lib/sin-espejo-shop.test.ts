@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Guarda estática de `catalogo-shop-desde-crm`: el catálogo del Shop se lee
- * SÓLO de las vistas del CRM (`public.catalog_products_shop` y
+ * SÓLO de las vistas del CRM (`public.catalog_products_shop_cuenta` y
  * `public.catalog_categories_shop`). La copia propia del Shop (tablas
  * catalog_products, catalog_categories y catalog_sync_log del esquema shop) y
  * su sync se retiraron: las tablas se dropean en la migración 0015. Esta guarda

@@ -6,7 +6,7 @@ let respuesta: { id: string }[] = [];
 let falla = false;
 
 vi.mock("@/lib/catalog", () => ({
-  getProductosPorSkus: async (skus: readonly string[], opts: Record<string, unknown>) => {
+  getProductosPorSkus: async (_cuenta: unknown, skus: readonly string[], opts: Record<string, unknown>) => {
     pedidos.push({ skus, opts });
     if (falla) throw new Error("db caída");
     return respuesta;

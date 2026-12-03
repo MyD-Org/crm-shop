@@ -290,7 +290,7 @@ describe("idListaGeneral (motivo otra_lista_precios)", () => {
     grabadora = dbGrabadora(() => [[[{ idPriceList: 5, price: 90, main: false }, { idPriceList: 1, price: 100, main: true }]]]);
     expect(await idListaGeneral()).toBe("1");
     const [consulta] = grabadora.consultas;
-    expect(consulta.sql).toMatch(/from "public"\."catalog_products_shop"/);
+    expect(consulta.sql).toMatch(/from "public"\."catalog_products_shop_cuenta"/);
     expect(consulta.sql).toContain('@> \'[{"main": true}]\'::jsonb');
     expect(consulta.params).toEqual(expect.arrayContaining(["tenant-test", true]));
   });

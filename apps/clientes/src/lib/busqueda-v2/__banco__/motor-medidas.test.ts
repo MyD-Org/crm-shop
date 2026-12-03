@@ -12,7 +12,7 @@ const entender = vi.fn();
 vi.mock("@/lib/catalog", () => ({
   PRODUCTOS_POR_PAGINA: 24,
   contarCatalogo: async () => 10,
-  getPaginaCatalogo: async (o: { sinConteo?: boolean }) => ({ productos: [prod("a"), prod("b")], total: 2, pagina: 1, paginas: 1, totalExacto: !o.sinConteo }),
+  getPaginaCatalogo: async (_cuenta: unknown, o: { sinConteo?: boolean }) => ({ productos: [prod("a"), prod("b")], total: 2, pagina: 1, paginas: 1, totalExacto: !o.sinConteo }),
 }));
 vi.mock("../entender/entender", () => ({ entender: (...a: unknown[]) => entender(...a) }));
 // Cobertura total y 50 productos en cualquier universo: la 2x20 de una térmica pasa a filtro duro.

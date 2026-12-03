@@ -35,7 +35,7 @@ const plan: CriterioPlan = {
 /** Las consultas de la página para unos filtros (sin las lecturas del árbol de categorías). */
 async function sqlDe(filtros: FiltrosCatalogo) {
   grabadora = dbGrabadora(conConteo);
-  await getPaginaCatalogo({ soloVisibles: true, filtros, orden: "relevancia" });
+  await getPaginaCatalogo("principal", { soloVisibles: true, filtros, orden: "relevancia" });
   return sinLecturaDelArbol(grabadora.consultas);
 }
 
@@ -77,7 +77,7 @@ describe("texto único: forma de pedirle texto al catálogo", () => {
 
 describe("getPaginaCatalogo con sinConteo", () => {
   it("no emite count(*), devuelve total = filas.length, pagina 1 y totalExacto false", async () => {
-    const r = await getPaginaCatalogo({
+    const r = await getPaginaCatalogo("principal", {
       soloVisibles: false,
       filtros: { texto: { q: "foco" } },
       orden: "relevancia",
@@ -94,7 +94,7 @@ describe("getPaginaCatalogo con sinConteo", () => {
   });
 
   it("sin la opción, el comportamiento de siempre y totalExacto true", async () => {
-    const r = await getPaginaCatalogo({ soloVisibles: false, filtros: { texto: { q: "foco" } }, orden: "relevancia" });
+    const r = await getPaginaCatalogo("principal", { soloVisibles: false, filtros: { texto: { q: "foco" } }, orden: "relevancia" });
     expect(grabadora.consultas.some((c) => c.sql.startsWith("select count(*)::int"))).toBe(true);
     expect(r.totalExacto).toBe(true);
     expect(r.total).toBe(1);

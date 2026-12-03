@@ -27,6 +27,7 @@ import {
   type LineaCarrito,
 } from "./carrito-cliente";
 import { shopTenantId } from "./tenant";
+import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 type Db = ReturnType<typeof getDb>;
 /** La transacción expone la misma API de consultas que el cliente. */
@@ -195,7 +196,7 @@ export async function enriquecer(
   // Campañas activas: el precio de referencia de la línea es el de campaña (el que se cobra).
   const conCampanias = campanias.length ? { mediosPrecio: { ...SIN_MEDIOS_PRECIO, campanias } } : {};
   const [productos, privados] = await Promise.all([
-    agrupar || campanias.length ? getProductosPorIds(ids, { ...(agrupar ? { agrupar: true } : {}), ...conCampanias }) : getProductosPorIds(ids),
+    agrupar || campanias.length ? getProductosPorIds(shopCuentaPrecios(), ids, { ...(agrupar ? { agrupar: true } : {}), ...conCampanias }) : getProductosPorIds(shopCuentaPrecios(), ids),
     idListaPrivada ? preciosPrivados(idListaPrivada, ids) : Promise.resolve(null),
   ]);
   return lineas.map(({ id, qty }) => {

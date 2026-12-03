@@ -486,3 +486,102 @@ describe("orquestación, concurrencia y guarda por cuenta", () => {
     expect((await ultimoLog("mdp")).status).toBe("parcial")
   })
 })
+
+describe("stock de MDP: claves en disputa (regresión 2026-12)", () => {
+  type Resumen = { stockAmbiguo?: { total: number; items: { alegraId: string; itemsCuenta: string[]; motivo: string }[] } }
+
+  it("un código que pasa de un producto de IGZ a otro: la fila vieja suelta el ítem y la corrida cierra OK", async () => {
+    items["tok-igz"] = [it_("1", "AAA", 5), it_("2", "BBB", 5)]
+    items["tok-mdp"] = [mdp("900", "AAA", 3), mdp("901", "BBB", 4)]
+    await syncTenant(cfg, "cron")
+    expect(await stockDe("mdp", "1")).toMatchObject({ item_id_cuenta: "900", stock: "3" })
+
+    // En IGZ se intercambian los códigos: antes esto tiraba "duplicate key ... css_sucursal_item_uniq".
+    items["tok-igz"] = [it_("1", "BBB", 5), it_("2", "AAA", 5)]
+    const r = await syncTenant(cfg, "cron")
+    expect(r.cuentas?.[0]).toMatchObject({ ok: true, pareados: 2 })
+    expect((await ultimoLog("mdp")).status).toBe("ok")
+    expect(await stockDe("mdp", "1")).toMatchObject({ item_id_cuenta: "901", stock: "4" })
+    expect(await stockDe("mdp", "2")).toMatchObject({ item_id_cuenta: "900", stock: "3" })
+  })
+
+  it("un producto nuevo de IGZ toma el código de otro que cambió de código: el par se mueve", async () => {
+    items["tok-igz"] = [it_("1", "AAA", 5)]
+    items["tok-mdp"] = [mdp("900", "AAA", 3)]
+    await syncTenant(cfg, "cron")
+    items["tok-igz"] = [it_("1", "AAA-VIEJO", 5), it_("2", "AAA", 1)]
+    const r = await syncTenant(cfg, "cron")
+    expect(r.cuentas?.[0]).toMatchObject({ ok: true, pareados: 1 })
+    expect(await stockDe("mdp", "2")).toMatchObject({ item_id_cuenta: "900", stock: "3" })
+    expect(await stockDe("mdp", "1")).toMatchObject({ item_id_cuenta: null, stock: "0" })
+  })
+
+  it("caso de prod: en IGZ se da de alta otro ítem con el código y el viejo deja de verse; MDP sigue pareado al nuevo", async () => {
+    items["tok-igz"] = [it_("10", "XYZ06-AB", 5), it_("11", "OTRO", 5)]
+    items["tok-mdp"] = [mdp("700", "XYZ06-AB", 3), mdp("701", "OTRO", 1)]
+    await syncTenant(cfg, "cron")
+    expect(await stockDe("mdp", "10")).toMatchObject({ item_id_cuenta: "700" })
+
+    // El viejo (10) desaparece de la lectura de IGZ (queda inactive) y el nuevo (99) trae el código.
+    items["tok-igz"] = [it_("11", "OTRO", 5), it_("99", "XYZ06-AB", 2)]
+    const r = await syncTenant(cfg, "cron", { aceptarBaja: true })
+    expect((await producto("10")).status).toBe("inactive")
+    expect(r.cuentas?.[0]).toMatchObject({ ok: true, pareados: 2 })
+    expect((await ultimoLog("mdp")).status).toBe("ok")
+    expect(await stockDe("mdp", "99")).toMatchObject({ item_id_cuenta: "700", stock: "3" })
+    expect(await stockDe("mdp", "10")).toMatchObject({ item_id_cuenta: null, stock: "0" })
+  })
+
+  it("un ítem en un par manual con otro producto no se mueve: se informa y la corrida no se cae", async () => {
+    items["tok-igz"] = [it_("1", "AAA", 5), it_("2", "BBB", 5)]
+    items["tok-mdp"] = [mdp("901", "BBB", 4)]
+    await syncTenant(cfg, "cron")
+    // El par manual (1 ↔ 901) lo excluye la sync; el webhook igual puede intentar escribirlo a 2.
+    await db().execute(sql`UPDATE catalog_stock_sucursal SET alegra_id = '1', origen = 'manual' WHERE tenant_id = ${A} AND sucursal = 'mdp' AND item_id_cuenta = '901'`)
+    const { escribirStock } = await import("@/lib/alegra-sync-cuenta")
+    const res = await escribirStock(A, ["mdp"], [{ alegraId: "2", itemIdCuenta: "901", stock: 9 }], new Date(), "webhook")
+    expect(res.ambiguas).toEqual([{ alegraId: "2", itemsCuenta: ["901"], motivo: "par_manual" }])
+    expect(await stockDe("mdp", "1")).toMatchObject({ item_id_cuenta: "901", origen: "manual" })
+    expect(await stockDe("mdp", "2")).toBeUndefined()
+  })
+
+  it("lote con la misma clave repetida: no escribe el par ambiguo, escribe el resto e informa en el resumen", async () => {
+    items["tok-igz"] = Array.from({ length: 600 }, (_, i) => it_(String(i + 1), `C${i}`, 1))
+    items["tok-mdp"] = Array.from({ length: 600 }, (_, i) => mdp(String(i + 10000), `C${i}`, 2))
+    await syncTenant(cfg, "cron")
+    const { escribirStock } = await import("@/lib/alegra-sync-cuenta")
+    const filasStock = Array.from({ length: 600 }, (_, i) => ({ alegraId: String(i + 1), itemIdCuenta: String(i + 10000), stock: 7 }))
+    filasStock.push({ alegraId: "600", itemIdCuenta: "99999", stock: 1 })
+    const res = await escribirStock(A, ["mdp"], filasStock, new Date(Date.now() + 1000))
+    expect(res.ambiguas).toEqual([{ alegraId: "600", itemsCuenta: ["10599", "99999"], motivo: "repetido" }])
+    expect(await stockDe("mdp", "1")).toMatchObject({ stock: "7" })
+    expect(await stockDe("mdp", "599")).toMatchObject({ stock: "7" })
+    expect(await stockDe("mdp", "600")).toMatchObject({ stock: "2", item_id_cuenta: "10599" })
+  })
+
+  it("el resumen de la corrida informa el stock ambiguo (lista vacía si no hay)", async () => {
+    items["tok-igz"] = [it_("1", "AAA", 5)]
+    items["tok-mdp"] = [mdp("900", "AAA", 3)]
+    await syncTenant(cfg, "cron")
+    expect(((await ultimoLog("mdp")).resumen as Resumen).stockAmbiguo).toEqual({ total: 0, items: [] })
+  })
+
+  it("si el INSERT falla, el log queda en error con la causa de Postgres y no sólo la query", async () => {
+    items["tok-igz"] = [it_("1", "AAA", 5)]
+    items["tok-mdp"] = [mdp("900", "AAA", 3)]
+    // Un CHECK que ninguna fila nueva cumple: cualquier error de Postgres en el INSERT sirve.
+    await db().execute(sql`ALTER TABLE catalog_stock_sucursal ADD CONSTRAINT css_test_falla CHECK (stock::numeric < 0) NOT VALID`)
+    try {
+      const r = await syncTenant(cfg, "cron")
+      expect(r.cuentas?.[0].ok).toBe(false)
+      const log = await ultimoLog("mdp")
+      expect(log.status).toBe("error")
+      expect(String(log.error)).toMatch(/^new row for relation "catalog_stock_sucursal" violates check constraint "css_test_falla"/)
+      expect(String(log.error)).toContain("código 23514")
+      expect(String(log.error).length).toBeLessThanOrEqual(2000)
+      expect(String(log.error)).not.toContain("params:")
+    } finally {
+      await db().execute(sql`ALTER TABLE catalog_stock_sucursal DROP CONSTRAINT css_test_falla`)
+    }
+  })
+})

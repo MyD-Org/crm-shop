@@ -1,6 +1,7 @@
 import { adminNotFoundResponse, requireSeccion } from "@/lib/admin-route-guard"
 import { esUuid } from "@/lib/precios-online-cambios"
 import { NO_STORE, leerClavesDePrevia, leerJson, respuestaDeError } from "@/lib/precios-online-http"
+import { fuenteDeMuestra } from "@/lib/precios-fuente-tiendas"
 import { aplicarReversion, previsualizarReversion } from "@/lib/precios-online-repo"
 
 // POST /api/admin/precios-online/historial/[id]/revertir
@@ -21,7 +22,7 @@ export async function POST(req: Request, { params }: Params) {
   try {
     if (body.previa === true) {
       const { resultado, cambios } = await previsualizarReversion(guard.tenantId, id)
-      return Response.json({ previa: resultado, cambios }, { headers: NO_STORE })
+      return Response.json({ previa: resultado, cambios, fuente: await fuenteDeMuestra(guard.tenantId, resultado.muestra) }, { headers: NO_STORE })
     }
     const claves = leerClavesDePrevia(body)
     if (claves instanceof Response) return claves

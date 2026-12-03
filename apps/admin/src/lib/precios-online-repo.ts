@@ -16,6 +16,7 @@ import {
   shopCategories,
 } from "@/db/schema"
 import { avisarShop } from "./aviso-shop"
+import { motivoBloqueoCambios } from "./precios-fuente-tiendas"
 import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
 import { combinarListasAlegra, leerListasDeAlegra, type ListaAlegraSelector } from "./listas-alegra-selector"
 import { getTenantByIdFromDb } from "./tenants"
@@ -861,6 +862,15 @@ async function simular(tx: Tx, tenantId: string, cambios: CambioPrecios[], cfg: 
   }
 }
 
+/**
+ * Con TODAS las tiendas en `alegra` el cálculo no se muestra en ninguna: editarlo se rechaza
+ * (precios-desde-listas-alegra, E6). Mientras alguna tienda siga en `calculo`, todo funciona igual.
+ */
+async function exigirCalculoEnUso(tx: Tx, tenantId: string, cambios: CambioPrecios[]): Promise<void> {
+  const motivo = await motivoBloqueoCambios(tx, tenantId, cambios)
+  if (motivo) throw new PreciosOnlineError(409, "calculo_sin_uso", motivo)
+}
+
 class Rollback extends Error {
   constructor(readonly resultado: ResultadoPrevia) {
     super("rollback")
@@ -872,6 +882,7 @@ export async function previsualizar(tenantId: string, cambios: CambioPrecios[]):
   try {
     await getDb().transaction(async (tx) => {
       await lockTenant(tx, tenantId)
+      await exigirCalculoEnUso(tx, tenantId, cambios)
       const cfg = await asegurarConfig(tx, tenantId)
       const { resultado } = await simular(tx, tenantId, cambios, cfg)
       throw new Rollback(resultado)
@@ -912,6 +923,7 @@ async function aplicarEnTx(
   usuario: UsuarioActor,
   entrada: EntradaAplicar,
 ): Promise<ResultadoAplicar> {
+  await exigirCalculoEnUso(tx, tenantId, entrada.cambios)
   const cfg = await asegurarConfig(tx, tenantId)
   if (cfg.version !== entrada.baseVersion) {
     throw new PreciosOnlineError(409, "previa_vencida", MSG_PREVIA_VENCIDA)

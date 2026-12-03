@@ -115,6 +115,8 @@ const MAPA: Record<string, Entrada> = {
   [`${API}precios-online`]: { secciones: ["catalogo", "cuotas"] },
   // Lista de Alegra por tienda y sitio de cada tienda: ListasPrecioPanel, en Catálogo (precios-desde-listas-alegra, E1).
   [`${API}precios-fuente`]: { secciones: ["catalogo"] },
+  // Avisos "Los precios de <tienda> salen de Alegra <cuenta>": Catálogo y MediosPagoShopCard (Pagos y cuotas) (E6).
+  [`${API}precios-fuente/tiendas`]: { secciones: ["catalogo", "cuotas"] },
   // MediosPagoShopCard (Pagos y cuotas) y CuponesPanel (Catálogo, sólo lectura del GET) (S2b-ii, 2b.0).
   [`${API}medios-pago-shop`]: { secciones: ["cuotas", "catalogo"] },
   [`${API}cuentas-bancarias-shop`]: { secciones: ["cuotas"] }, // CuentasBancariasShopCard (Pagos y cuotas)

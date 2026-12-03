@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { Alert, Button, Dialog, Field, Input, Spinner, Table, type TableColumn } from "@myd-org/ui"
 import type { CambioPrecios } from "@/lib/precios-online-cambios"
+import type { FuentePorTienda } from "@/lib/precios-fuente-tiendas"
 import type { FilaMuestra, ResultadoPrevia } from "@/lib/precios-online-repo"
+import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { TEXTOS, fmtPct, fmtPrecio } from "./precios-online-textos"
 import { api, ErrorApi } from "./tipos"
 
@@ -38,6 +40,8 @@ export function VistaPreviaDialog({ open, onClose, cambios, revertirId, titulo, 
   const [cambiosEfectivos, setCambiosEfectivos] = useState<CambioPrecios[] | null>(cambios)
   const [nombre, setNombre] = useState("")
   const [intento, setIntento] = useState(0)
+  // E6: tiendas que venden con los precios de Alegra (el cambio no las afecta) y su precio actual.
+  const [fuente, setFuente] = useState<FuentePorTienda | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -47,19 +51,21 @@ export function VistaPreviaDialog({ open, onClose, cambios, revertirId, titulo, 
       setNombre("")
       try {
         if (revertirId) {
-          const r = await api<{ previa: ResultadoPrevia; cambios: CambioPrecios[] }>(
+          const r = await api<{ previa: ResultadoPrevia; cambios: CambioPrecios[]; fuente?: FuentePorTienda }>(
             `/api/admin/precios-online/historial/${revertirId}/revertir`,
             { method: "POST", body: JSON.stringify({ previa: true }) },
           )
           if (cancelado) return
+          setFuente(r.fuente ?? null)
           setCambiosEfectivos(r.cambios)
           setFase({ tipo: "lista", previa: r.previa })
         } else {
-          const r = await api<{ previa: ResultadoPrevia }>("/api/admin/precios-online/previsualizar", {
+          const r = await api<{ previa: ResultadoPrevia; fuente?: FuentePorTienda }>("/api/admin/precios-online/previsualizar", {
             method: "POST",
             body: JSON.stringify({ cambios }),
           })
           if (cancelado) return
+          setFuente(r.fuente ?? null)
           setCambiosEfectivos(cambios)
           setFase({ tipo: "lista", previa: r.previa })
         }
@@ -93,6 +99,7 @@ export function VistaPreviaDialog({ open, onClose, cambios, revertirId, titulo, 
   const confirmado =
     !previa?.requiereConfirmacionExtra || nombre.trim().toLowerCase() === nombreParaConfirmar.trim().toLowerCase()
 
+  const tiendasAlegra = (fuente?.resumen.tiendas ?? []).filter((t) => t.modo === "alegra")
   const columnas: TableColumn<FilaMuestra>[] = [
     {
       key: "producto",
@@ -108,6 +115,23 @@ export function VistaPreviaDialog({ open, onClose, cambios, revertirId, titulo, 
     { key: "antes", header: TEXTOS.previa.columnaAntes, align: "right", render: (f) => fmtPrecio(f.antes) },
     { key: "despues", header: TEXTOS.previa.columnaDespues, align: "right", render: (f) => fmtPrecio(f.despues) },
     { key: "variacion", header: TEXTOS.previa.columnaVariacion, align: "right", render: (f) => fmtPct(f.variacionPct) },
+    ...tiendasAlegra.map(
+      (t, i): TableColumn<FilaMuestra> => ({
+        key: `tienda-${t.cuentaId}`,
+        header: (
+          <span>
+            {TEXTOS.fuenteTiendas.columna(t.tienda)}
+            <span className="block text-xs font-normal">{TEXTOS.fuenteTiendas.columnaAyuda(t.cuentaNombre)}</span>
+          </span>
+        ),
+        align: "right",
+        render: (f) => {
+          const p = fuente?.precios[f.alegraId]?.[i]
+          if (!p?.enCuenta) return <span className="text-xs" style={{ color: "var(--ink-faint)" }}>{TEXTOS.fuenteTiendas.fueraDeCuenta}</span>
+          return fmtPrecio(p.precios[f.listaId])
+        },
+      }),
+    ),
   ]
 
   return (
@@ -152,6 +176,12 @@ export function VistaPreviaDialog({ open, onClose, cambios, revertirId, titulo, 
         {fase.tipo === "error" && <Alert tone="danger">{fase.mensaje}</Alert>}
         {previa && (
           <>
+            {fuente && <AvisoFuenteTiendas contexto="calculo" resumen={fuente.resumen} />}
+            {tiendasAlegra.length > 0 && !fuente?.resumen.calculoBloqueado && (
+              <p className="text-sm" style={{ color: "var(--ink-soft)" }}>
+                {TEXTOS.fuenteTiendas.previaNoAfecta(tiendasAlegra.map((t) => t.tienda))}
+              </p>
+            )}
             {previa.productosAfectados === 0 && <Alert tone="neutral">{TEXTOS.previa.sinCambios}</Alert>}
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
               <Dato etiqueta={TEXTOS.previa.afectados} valor={String(previa.productosAfectados)} />

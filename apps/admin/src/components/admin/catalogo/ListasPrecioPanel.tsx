@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Checkbox, Dialog, EmptyState, Field, Input, Selec
 import type { CambioPrecios } from "@/lib/precios-online-cambios"
 import type { ConfigPrecios, ListaAlegraDto, ListaDto, MarcaDto } from "@/lib/precios-online-repo"
 import type { EstadoFuente } from "@/lib/precios-fuente-repo"
+import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { VistaPreviaDialog } from "./VistaPreviaDialog"
 import { FuentePreciosPanel } from "./FuentePreciosPanel"
 import { BuscadorProducto, type ProductoElegido } from "./BuscadorProducto"
@@ -461,6 +462,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       >
         {form && (
           <div className="flex flex-col gap-3">
+            <AvisoFuenteTiendas contexto="calculo" />
             {errorForm && <Alert tone="danger">{errorForm}</Alert>}
             <Field label={TEXTOS.listas.nombre}>
               <Input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} maxLength={60} />
@@ -550,6 +552,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       >
         {ajuste && (
           <div className="flex flex-col gap-3">
+            <AvisoFuenteTiendas contexto="calculo" />
             <Field label="Tipo de ajuste">
               <Select
                 value={ajuste.tipo}

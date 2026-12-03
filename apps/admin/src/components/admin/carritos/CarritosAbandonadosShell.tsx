@@ -33,7 +33,14 @@ interface ListaResponse {
   items: CarritoAbandonadoDto[]
   total: number
   montoTotalReferencial: number
+  /** El tenant tiene más de una tienda (E6): se muestra la tienda de cada cliente. */
+  variasTiendas?: boolean
 }
+
+/** Precios por tienda (precios-desde-listas-alegra, E6). Textos de precio en registro neutro. */
+const SIN_DETERMINAR = "Sin determinar"
+const SIN_DETERMINAR_AYUDA = "El sitio del cliente no coincide con ninguna tienda configurada."
+const textoTienda = (t: string | null) => (t ? `Tienda: ${t}` : "Tienda sin determinar")
 
 export function CarritosAbandonadosShell() {
   const [horas, setHoras] = useState(HORAS_DEFAULT)
@@ -45,6 +52,7 @@ export function CarritosAbandonadosShell() {
   const [items, setItems] = useState<CarritoAbandonadoDto[]>([])
   const [total, setTotal] = useState(0)
   const [montoTotal, setMontoTotal] = useState(0)
+  const [variasTiendas, setVariasTiendas] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState("")
 
@@ -61,6 +69,7 @@ export function CarritosAbandonadosShell() {
       setItems(data.items)
       setTotal(data.total)
       setMontoTotal(data.montoTotalReferencial ?? 0)
+      setVariasTiendas(data.variasTiendas === true)
       setError("")
     } else {
       // Red caída o respuesta !ok: no se borra lo que ya está en pantalla, sólo se avisa.
@@ -100,6 +109,9 @@ export function CarritosAbandonadosShell() {
         <>
           <div className="font-medium" style={{ color: "var(--ink)" }}>{nombreCliente(c)}</div>
           {c.nombre && c.email && <div className="text-xs" style={{ color: "var(--ink-faint)" }}>{c.email}</div>}
+          {(variasTiendas || c.precioSinDeterminar) && (
+            <div className="text-xs" style={{ color: "var(--ink-faint)" }}>{textoTienda(c.tienda)}</div>
+          )}
         </>
       ),
     },
@@ -135,16 +147,22 @@ export function CarritosAbandonadosShell() {
       header: "Monto referencial",
       align: "right",
       className: "tabular-nums",
-      render: (c) => (
-        <>
-          <div style={{ color: "var(--ink)" }}>{fmtMoneda(c.montoReferencial)}</div>
-          {c.faltantes > 0 && (
-            <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
-              monto parcial ({c.faltantes} {c.faltantes === 1 ? "producto sin precio" : "productos sin precio"})
-            </div>
-          )}
-        </>
-      ),
+      render: (c) =>
+        c.precioSinDeterminar ? (
+          <>
+            <div style={{ color: "var(--ink)" }}>{SIN_DETERMINAR}</div>
+            <div className="text-xs" style={{ color: "var(--ink-faint)" }}>{SIN_DETERMINAR_AYUDA}</div>
+          </>
+        ) : (
+          <>
+            <div style={{ color: "var(--ink)" }}>{fmtMoneda(c.montoReferencial)}</div>
+            {c.faltantes > 0 && (
+              <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
+                monto parcial ({c.faltantes} {c.faltantes === 1 ? "producto sin precio" : "productos sin precio"})
+              </div>
+            )}
+          </>
+        ),
     },
     {
       key: "desde",

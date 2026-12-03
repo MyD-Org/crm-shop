@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
   guarded: {} as Record<string, unknown>,
-  filas: {} as Record<string, { shopUrl: string; shopInternalUrl: string }>,
+  filas: {} as Record<string, { shopUrl: string; shopInternalUrl: string; shopDestinosExtra?: unknown }>,
   leidas: [] as string[],
 }))
 
@@ -125,8 +125,73 @@ describe("POST /api/admin/etiquetas/precios", () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>Próximamente</html>", { status: 200 }))
     const res = await POST(req({ ids: ["1"] }))
     expect(res.status).toBe(502)
-    expect((await res.json()).error).toBe("No se pudieron obtener los precios de la tienda web. Inténtelo nuevamente.")
+    expect((await res.json()).error).toBe("No se pudieron obtener los precios de la tienda web elegida. Inténtelo nuevamente.")
     fetchMock.mockRejectedValueOnce(new Error("red"))
     expect((await POST(req({ ids: ["1"] }))).status).toBe(502)
+  })
+
+  // Precios por tienda (precios-desde-listas-alegra, E6): el selector de tiendas elige el destino.
+  describe("destino elegido", () => {
+    const conExtras = () => {
+      state.filas["tenant-a"] = {
+        shopUrl: "https://tienda.cliente.example",
+        shopInternalUrl: "",
+        shopDestinosExtra: [
+          { etiqueta: "luz", url: "https://luz.cliente.example" },
+          { etiqueta: "sin-secreto", url: "https://otra-tienda.cliente.example" },
+        ],
+      }
+      vi.stubEnv("SHOP_CRM_SECRET_TENANT_A__LUZ", "secreto-luz")
+    }
+
+    it("destino extra: pide al Shop de ESA tienda con SU secreto", async () => {
+      conExtras()
+      fetchMock.mockResolvedValue(respuestaShop({ precios: { "1": { precioLista: 900, precioMedio: null } } }))
+      const { POST } = await import("./route")
+      const res = await POST(req({ ids: ["1"], destino: "luz" }))
+      expect(res.status).toBe(200)
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(url).toBe("https://luz.cliente.example/api/internal/etiquetas/precios")
+      expect(init.headers.authorization).toBe("Bearer secreto-luz")
+      expect(await res.json()).toEqual({ precios: { "1": { precioLista: 900, precioMedio: null } } })
+    })
+
+    it("sin destino rige la principal (compatibilidad)", async () => {
+      conExtras()
+      fetchMock.mockResolvedValue(respuestaShop({ precios: {} }))
+      const { POST } = await import("./route")
+      expect((await POST(req({ ids: ["1"] }))).status).toBe(200)
+      expect(fetchMock.mock.calls[0][0]).toBe("https://tienda.cliente.example/api/internal/etiquetas/precios")
+      expect(fetchMock.mock.calls[0][1].headers.authorization).toBe("Bearer secreto-a")
+    })
+
+    it("destino inválido o no configurado → 400 y no pide nada a ningún Shop", async () => {
+      conExtras()
+      const { POST } = await import("./route")
+      for (const destino of ["otra", "../x", "LUZ", 7, "https://luz.cliente.example"]) {
+        const res = await POST(req({ ids: ["1"], destino }))
+        expect(res.status).toBe(400)
+        expect((await res.json()).error).toBe("Seleccione una tienda válida.")
+      }
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it("destino configurado sin su secreto → 409; nunca usa el secreto ni la URL de la principal", async () => {
+      conExtras()
+      const { POST } = await import("./route")
+      const res = await POST(req({ ids: ["1"], destino: "sin-secreto" }))
+      expect(res.status).toBe(409)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it("el Shop del destino caído → 502, sin caer a los precios de otra tienda", async () => {
+      conExtras()
+      fetchMock.mockRejectedValue(new Error("red"))
+      const { POST } = await import("./route")
+      const res = await POST(req({ ids: ["1"], destino: "luz" }))
+      expect(res.status).toBe(502)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock.mock.calls[0][0]).toBe("https://luz.cliente.example/api/internal/etiquetas/precios")
+    })
   })
 })

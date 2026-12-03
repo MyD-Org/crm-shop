@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm"
 import { getDb } from "@/db"
 import { esUuid, normalizarMarca } from "./precios-online-cambios"
+import { fuentePorTienda, type PrecioTienda, type ResumenFuente } from "./precios-fuente-tiendas"
 import { idsSql } from "./precios-online-repo"
 
 // Grilla de precios online del admin (change `listas-precio-online`, rebanada B): filtrado, orden,
@@ -138,6 +139,11 @@ export interface FilaGrilla {
   enCampania: string | null
   precios: PrecioListaGrilla[]
   referenciaAlegra: ReferenciaAlegra[]
+  /**
+   * Precio por tienda que vende con los precios de Alegra (E6): uno por cada tienda en `alegra`,
+   * en el orden de `fuente.tiendas`. Las tiendas en `calculo` muestran `precios` (el cálculo).
+   */
+  porTienda: PrecioTienda[]
 }
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
@@ -213,7 +219,7 @@ export async function listarGrilla(
   tenantId: string,
   filtros: FiltrosGrilla,
   pag: { start: number; limit: number; orden: OrdenGrilla },
-): Promise<{ items: FilaGrilla[]; total: number }> {
+): Promise<{ items: FilaGrilla[]; total: number; fuente: ResumenFuente }> {
   const db = getDb()
   const where = condiciones(tenantId, filtros)
   const desde = sql`FROM catalog_products p LEFT JOIN catalog_overlay o ON o.tenant_id = p.tenant_id AND o.alegra_id = p.alegra_id`
@@ -248,8 +254,10 @@ export async function listarGrilla(
     LIMIT ${pag.limit} OFFSET ${pag.start}
   `)) as unknown as (FilaSql & { tienePrecios: boolean })[]
 
-  if (filas.length === 0) return { items: [], total }
   const ids = filas.map((f) => f.alegraId)
+  // Qué muestra cada tienda (E6): las tiendas en `alegra` llevan su precio de la sombra.
+  const fuente = await fuentePorTienda(tenantId, ids)
+  if (filas.length === 0) return { items: [], total, fuente: fuente.resumen }
 
   // Coeficiente y origen por lista: solo para los ids de ESTA página.
   const calc = (await db.execute(sql`
@@ -320,7 +328,8 @@ export async function listarGrilla(
       enCampania: f.enCampania,
       precios,
       referenciaAlegra,
+      porTienda: fuente.precios[f.alegraId] ?? [],
     }
   })
-  return { items, total }
+  return { items, total, fuente: fuente.resumen }
 }

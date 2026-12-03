@@ -1,4 +1,5 @@
 import { listarMarcas, type MarcaDto } from "@/lib/precios-online-repo"
+import { DESTINO_PRINCIPAL } from "@/lib/etiquetas-precios-shop"
 import { extrasPublicos, urlPublicaShopDeTenant, type EnvShop } from "@/lib/shop-destino"
 import { listarSucursales } from "@/lib/sucursales-repo"
 import { getTenantByIdFromDb } from "@/lib/tenants"
@@ -21,6 +22,11 @@ export interface TiendaEtiquetas {
   etiqueta: string
   /** Origin público, sin barra final. */
   url: string
+  /**
+   * Destino del Shop ("principal" o la etiqueta del sitio extra): a ESA tienda se le piden los
+   * precios de las etiquetas (E6). El servidor la valida contra la configuración del tenant.
+   */
+  destino: string
 }
 
 export interface ContextoEtiquetas {
@@ -48,9 +54,9 @@ export async function armarContexto(tenantId: string, env: EnvShop): Promise<Con
   const shopUrl = tenant ? urlPublicaShopDeTenant(tenant, env) : null
   const tiendas: TiendaEtiquetas[] = []
   if (tenant && shopUrl) {
-    tiendas.push({ etiqueta: tenant.name, url: shopUrl })
+    tiendas.push({ etiqueta: tenant.name, url: shopUrl, destino: DESTINO_PRINCIPAL })
     for (const e of extrasPublicos(tenant)) {
-      if (!tiendas.some((t) => t.url === e.url)) tiendas.push({ etiqueta: nombreDeMarca(e.marca), url: e.url })
+      if (!tiendas.some((t) => t.url === e.url)) tiendas.push({ etiqueta: nombreDeMarca(e.marca), url: e.url, destino: e.etiqueta })
     }
   }
   return {

@@ -46,6 +46,13 @@ const TIPOS: { value: TipoEtiqueta; label: string }[] = [
 const MENSAJE_SIN_SHOP = "La tienda no tiene dirección web configurada; no se pueden generar códigos QR."
 const MENSAJE_PRECIOS_PENDIENTES = "Espere a que se carguen los precios de la tienda web."
 const MANUAL = "__manual"
+const AYUDA_TIENDA: Record<TipoEtiqueta, string> = {
+  "codigos-29x20": "",
+  "precio-29x20": "Los precios son los de esta tienda.",
+  "qr-6up": "El código QR y la dirección impresa llevan a esta tienda.",
+  "precio-4up": "Los precios, el código QR y la dirección impresa son los de esta tienda.",
+  grande: "",
+}
 
 /** Precios conocidos por alegraId (`null` = el Shop no tiene ese producto). */
 type MapaPrecios = Record<string, PrecioEtiqueta | null>
@@ -71,7 +78,7 @@ export function EtiquetasClient() {
   const [sucursal, setSucursal] = useState<string | null>(null)
   const [tiendaElegida, setTiendaElegida] = useState<string | null>(null)
   const [invalidas, setInvalidas] = useState<Set<string>>(new Set())
-  const [confirmar, setConfirmar] = useState<number | null>(null)
+  const [confirmar, setConfirmar] = useState<{ etiquetas: number; omitidos: Omitido[] } | null>(null)
   const [preparando, setPreparando] = useState(false)
   const [resultado, setResultado] = useState<{ error?: string; omitidos: Omitido[] } | null>(null)
   const [precios, setPrecios] = useState<MapaPrecios>({})
@@ -87,6 +94,12 @@ export function EtiquetasClient() {
   }, [])
 
   const conPrecio = TIPOS_CON_PRECIO.includes(tipo)
+  const tiendas = useMemo(() => contexto?.tiendas ?? [], [contexto])
+  // Tienda elegida: destino del QR, host impreso y (E6) de dónde salen los precios. Por defecto, la principal.
+  const shopUrl = tiendas.length > 0 ? tiendaDelQr(tiendas, tiendaElegida) : (contexto?.tenant.shopUrl ?? null)
+  const tiendaActual = tiendas.find((t) => t.url === shopUrl) ?? null
+  const destino = tiendaActual?.destino ?? "principal"
+  const nombreTienda = tiendas.length > 1 && tiendaActual ? rotuloTienda(tiendaActual) : null
   // Ids de la lista sin precio pedido todavía (clave estable para el efecto).
   const faltantes = conPrecio ? lista.map((f) => f.alegraId).filter((id) => !(id in precios)) : []
   const claveFaltantes = faltantes.join(",")
@@ -102,7 +115,7 @@ export function EtiquetasClient() {
       setErrorPrecios(null)
       api<{ precios: Record<string, PrecioEtiqueta> }>("/api/admin/etiquetas/precios", {
         method: "POST",
-        body: JSON.stringify({ ids }),
+        body: JSON.stringify({ ids, destino }),
       })
         .then((r) => {
           if (!vigente) return
@@ -123,11 +136,7 @@ export function EtiquetasClient() {
       vigente = false
       clearTimeout(t)
     }
-  }, [claveFaltantes, reintentoPrecios])
-
-  const tiendas = useMemo(() => contexto?.tiendas ?? [], [contexto])
-  // Destino del QR (y host impreso): la tienda elegida; por defecto, la principal.
-  const shopUrl = tiendas.length > 0 ? tiendaDelQr(tiendas, tiendaElegida) : (contexto?.tenant.shopUrl ?? null)
+  }, [claveFaltantes, reintentoPrecios, destino])
   const sucursales = useMemo(() => (contexto?.sucursales ?? []).filter((s) => s.activa), [contexto])
   const { items } = useMemo(() => itemsDeLista(lista), [lista])
   const qrBloqueado = tipo === "qr-6up" && !shopUrl
@@ -179,7 +188,9 @@ export function EtiquetasClient() {
       setResultado({ error: "Ningún producto de la lista se puede imprimir con este tipo de etiqueta.", omitidos: prevision.omitidos })
       return
     }
-    setConfirmar(prevision.etiquetas)
+    // Antes de imprimir se avisa qué queda sin etiqueta (p. ej. sin precio en esta tienda) y los
+    // lugares vacíos de la última fila u hoja.
+    setConfirmar({ etiquetas: prevision.etiquetas, omitidos: prevision.omitidos })
   }
 
   const armarTrabajos = async () => {
@@ -277,15 +288,20 @@ export function EtiquetasClient() {
                 options={TIPOS}
               />
             </Field>
-            {(tipo === "qr-6up" || tipo === "precio-4up") && tiendas.length > 1 && (
-              <Field label="Tienda del código QR" hint="El código QR y la dirección impresa llevan a esta tienda.">
+            {(tipo === "qr-6up" || conPrecio) && tiendas.length > 1 && (
+              <Field label="Tienda" hint={AYUDA_TIENDA[tipo]}>
                 <Select
-                  aria-label="Tienda del código QR"
+                  aria-label="Tienda"
                   value={shopUrl ?? ""}
                   onValueChange={(v) => {
                     setTiendaElegida(v)
                     setConfirmar(null)
                     setResultado(null)
+                    // Cada tienda puede tener otros precios (E6): se piden de nuevo a la elegida.
+                    if (v !== shopUrl) {
+                      setPrecios({})
+                      setErrorPrecios(null)
+                    }
                   }}
                   options={tiendas.map((t) => ({ value: t.url, label: rotuloTienda(t) }))}
                   disabled={ocupada}
@@ -294,7 +310,9 @@ export function EtiquetasClient() {
             )}
             {conPrecio && (
               <p className="text-sm" style={{ color: "var(--ink-faint)" }}>
-                Los precios son los que muestra la tienda web: el del medio de pago destacado y el de lista, con IVA.
+                {nombreTienda
+                  ? `Los precios son los que muestra ${nombreTienda}: el del medio de pago destacado y el de lista, con IVA.`
+                  : "Los precios son los que muestra la tienda web: el del medio de pago destacado y el de lista, con IVA."}
               </p>
             )}
             {conPrecio && cargandoPrecios && (
@@ -382,7 +400,9 @@ export function EtiquetasClient() {
       <ConfirmarRollo
         tipo={tipo}
         abierto={confirmar !== null}
-        etiquetas={confirmar ?? 0}
+        etiquetas={confirmar?.etiquetas ?? 0}
+        omitidos={confirmar?.omitidos ?? []}
+        tienda={conPrecio ? nombreTienda : null}
         onCancelar={() => setConfirmar(null)}
         onConfirmar={() => void imprimir()}
       />

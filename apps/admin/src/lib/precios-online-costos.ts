@@ -3,6 +3,7 @@ import { getDb } from "@/db"
 import { preciosOnlineCambios, preciosOnlineRetenciones } from "@/db/schema"
 import { avisarShop } from "./aviso-shop"
 import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
+import { motivoBloqueoRetenidos } from "./precios-fuente-tiendas"
 import { PreciosOnlineError, idsSql, idsUuidSql, lockTenant, type Tx, type UsuarioActor } from "./precios-online-repo"
 
 // Costos que llegan desde Alegra (change `listas-precio-online`, rebanada B): recálculo de los
@@ -124,6 +125,9 @@ export async function aprobarRetenidos(
   const quien = usuario.email || usuario.id
   const r = await getDb().transaction(async (tx) => {
     await lockTenant(tx, tenantId)
+    // Con todas las tiendas en `alegra` el costo no cambia ningún precio mostrado (E6): se rechaza.
+    const bloqueo = await motivoBloqueoRetenidos(tx, tenantId)
+    if (bloqueo) throw new PreciosOnlineError(409, "calculo_sin_uso", bloqueo)
     const pendientes = await pendientesDe(tx, tenantId, ids)
     const aprobables = pendientes.filter((p) => p.costoPropuesto !== null)
     const omitidos = ids.filter((id) => !aprobables.some((p) => p.id === id))

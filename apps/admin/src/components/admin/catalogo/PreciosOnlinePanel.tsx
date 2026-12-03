@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, Badge, Button, Checkbox, EmptyState, SearchInput, Select, Table, Tabs, Input, type TableColumn } from "@myd-org/ui"
 import type { AlertasPrecios } from "@/lib/precios-online-costos"
+import type { PrecioTienda, ResumenFuente } from "@/lib/precios-fuente-tiendas"
 import type { EstadoGrilla, FilaGrilla, ProductoId, ReferenciaAlegra } from "@/lib/precios-online-grilla"
 import type { ListaDto } from "@/lib/precios-online-repo"
 import { AjusteProductosDialog } from "./AjusteProductosDialog"
+import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { HistorialPanel } from "./HistorialPanel"
 import { ListasPrecioPanel } from "./ListasPrecioPanel"
 import { RetenidosPanel } from "./RetenidosPanel"
@@ -71,6 +73,8 @@ export function PreciosOnlinePanel({ categorias }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.ayudaGeneral}</p>
+      {/* E6: de qué cuenta de Alegra salen los precios de cada tienda (nada si todas usan el cálculo). */}
+      <AvisoFuenteTiendas contexto="calculo" />
 
       {alertas && (
         <section className="flex flex-wrap items-center gap-2" aria-label="Pendientes">
@@ -134,7 +138,7 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
   const [estado, setEstado] = useState<EstadoGrilla | "">(estadoInicial)
   const [orden, setOrden] = useState<"nombre" | "precio" | "costo">("nombre")
   const [start, setStart] = useState(0)
-  const [data, setData] = useState<{ items: FilaGrilla[]; total: number } | null>(null)
+  const [data, setData] = useState<{ items: FilaGrilla[]; total: number; fuente?: ResumenFuente } | null>(null)
   const [error, setError] = useState("")
   const [cargando, setCargando] = useState(false)
   const [verReferencia, setVerReferencia] = useState(false)
@@ -197,7 +201,7 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
       const p = new URLSearchParams({ start: String(start), limit: String(PAGINA), orden })
       filtrosA(p)
       try {
-        const r = await api<{ items: FilaGrilla[]; total: number }>(`/api/admin/catalogo/precios-online?${p}`)
+        const r = await api<{ items: FilaGrilla[]; total: number; fuente?: ResumenFuente }>(`/api/admin/catalogo/precios-online?${p}`)
         if (!cancelado) {
           setData(r)
           setError("")
@@ -215,6 +219,9 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
   }, [consulta, categoria, estado, orden, start])
 
   const listasActivas = useMemo(() => listas.filter((l) => l.activa), [listas])
+  // Tiendas que venden con los precios de Alegra (E6): una columna con su precio por lista.
+  const tiendasAlegra = useMemo(() => (data?.fuente?.tiendas ?? []).filter((t) => t.modo === "alegra"), [data])
+  const tiendasCalculo = data?.fuente?.tiendasCalculo ?? []
   // Cuentas de Alegra presentes en la página, para agrupar las columnas de referencia.
   const cuentas = useMemo(() => {
     const m = new Map<string, string>()
@@ -271,6 +278,9 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
           <span>
             {l.nombre}
             {l.esReferencia ? ` (${TEXTOS.listas.referencia.toLowerCase()})` : ""}
+            {tiendasAlegra.length > 0 && (
+              <span className="block text-xs font-normal">{TEXTOS.fuenteTiendas.listaCalculo(tiendasCalculo)}</span>
+            )}
           </span>
         ),
         align: "right",
@@ -286,6 +296,18 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
             </span>
           )
         },
+      }),
+    ),
+    ...tiendasAlegra.map(
+      (t, i): TableColumn<FilaGrilla> => ({
+        key: `tienda-${t.cuentaId}`,
+        header: (
+          <span>
+            {TEXTOS.fuenteTiendas.columna(t.tienda)}
+            <span className="block text-xs font-normal">{TEXTOS.fuenteTiendas.columnaAyuda(t.cuentaNombre)}</span>
+          </span>
+        ),
+        render: (f) => <PrecioEnTienda precio={f.porTienda?.[i]} listas={listasActivas} />,
       }),
     ),
     ...(verReferencia
@@ -369,7 +391,9 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
           {seleccion.size > 0 && (
             <>
               <Badge tone="info">{TEXTOS.ajusteLote.cantidad(seleccion.size)}</Badge>
-              <Button size="sm" onClick={() => setAjustando(true)}>{TEXTOS.ajusteLote.ajustar}</Button>
+              <Button size="sm" onClick={() => setAjustando(true)} disabled={data?.fuente?.calculoBloqueado === true}>
+                {TEXTOS.ajusteLote.ajustar}
+              </Button>
               <Button size="sm" variant="ghost" onClick={limpiarSeleccion}>{TEXTOS.ajusteLote.limpiar}</Button>
             </>
           )}
@@ -414,6 +438,24 @@ function GrillaPrecios({ categorias, listas, estadoInicial, onCambio }: GrillaPr
         />
       )}
     </section>
+  )
+}
+
+/** Precio que muestra una tienda en `alegra` (la sombra), por lista activa. */
+function PrecioEnTienda({ precio, listas }: { precio: PrecioTienda | undefined; listas: ListaDto[] }) {
+  const T = TEXTOS.fuenteTiendas
+  if (!precio || !precio.enCuenta) return <span className="text-xs" style={{ color: "var(--ink-faint)" }}>{T.fueraDeCuenta}</span>
+  if (precio.motivo === "sin_referencia") return <span className="text-xs" style={{ color: "var(--ink-faint)" }}>{T.sinReferencia}</span>
+  const conPrecio = listas.filter((l) => precio.precios[l.id] !== undefined)
+  if (conPrecio.length === 0) return <span className="text-xs" style={{ color: "var(--ink-faint)" }}>{T.sinPrecio}</span>
+  return (
+    <ul className="text-xs tabular-nums">
+      {conPrecio.map((l) => (
+        <li key={l.id}>
+          {l.nombre}: {fmtPrecio(precio.precios[l.id])}
+        </li>
+      ))}
+    </ul>
   )
 }
 

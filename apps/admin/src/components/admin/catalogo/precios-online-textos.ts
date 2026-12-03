@@ -342,6 +342,29 @@ export const TEXTOS = {
     fuente_modo: "Fuente de precios de una tienda",
     fuente_informe_aprobado: "Informe de comparación aprobado",
   } as Record<string, string>,
+  // CRM por tienda (precios-desde-listas-alegra, E6): de dónde salen los precios de cada tienda.
+  fuenteTiendas: {
+    titulo: "Precios por tienda",
+    soloCalculo: (tiendas: string[]) =>
+      tiendas.length === 1
+        ? `Los coeficientes, ajustes y costos retenidos sólo cambian los precios de ${tiendas[0]}.`
+        : `Los coeficientes, ajustes y costos retenidos sólo cambian los precios de: ${tiendas.join(", ")}.`,
+    campanias: "Las campañas y los cupones se aplican también sobre esos precios.",
+    medios: "Los medios de pago y las cuotas se aplican sobre esos precios.",
+    bloqueado:
+      "Ninguna tienda usa los precios calculados: todas toman los precios de Alegra. Para editar coeficientes, ajustes o costos retenidos, vuelva primero una tienda al cálculo en Fuente de precios por tienda.",
+    calculado: "calculado",
+    columna: (tienda: string) => `Precio en ${tienda}`,
+    columnaAyuda: (cuenta: string) => `Alegra ${cuenta}`,
+    listaCalculo: (tiendas: string[]) => `Cálculo: ${tiendas.join(", ")}`,
+    fueraDeCuenta: "Sin stock en esta tienda",
+    sinReferencia: "Sin precio de referencia",
+    sinPrecio: "Sin precio",
+    previaNoAfecta: (tiendas: string[]) =>
+      tiendas.length === 1
+        ? `Este cambio no modifica los precios de ${tiendas[0]}: salen de Alegra.`
+        : `Este cambio no modifica los precios de: ${tiendas.join(", ")}. Salen de Alegra.`,
+  },
 } as const
 
 /** "150.00" -> "$ 150,00". Un valor ausente se muestra como un guion. */

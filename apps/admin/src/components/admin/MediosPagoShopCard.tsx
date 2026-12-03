@@ -25,6 +25,7 @@ import { MARCAS_TARJETA } from "@/lib/marcas-tarjeta"
 import { EditorChipsMedio } from "@/components/admin/EditorChipsMedio"
 import { TONO_BADGE_DE_CHIP, bannerDelMedio, type BannerMedio, type ChipMedio } from "@/lib/medios-pago-shop-chips"
 import { EditorBannerMedio } from "@/components/admin/EditorBannerMedio"
+import { AvisoFuenteTiendas } from "@/components/admin/catalogo/AvisoFuenteTiendas"
 import {
   OPCIONES_COBRO,
   ROTULO_OPCION,
@@ -445,6 +446,7 @@ export function MediosPagoShopCard() {
       title="Medios de pago del checkout"
       description="Son los medios que el cliente puede elegir al finalizar la compra. El pago se coordina con el cliente después: acá se define qué se le ofrece y qué instrucciones ve. Los cambios rigen para los pedidos nuevos."
     >
+      <AvisoFuenteTiendas contexto="medios" />
       {errorCarga && (
         <p className="text-sm" role="alert" style={{ color: "var(--red)" }}>
           No pudimos cargar los medios de pago. Recargue la página.

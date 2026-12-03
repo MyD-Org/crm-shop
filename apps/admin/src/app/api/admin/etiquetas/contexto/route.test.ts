@@ -77,7 +77,7 @@ describe("GET /api/admin/etiquetas/contexto", () => {
     expect(res.headers.get("Cache-Control")).toContain("no-store")
     expect(await res.json()).toEqual({
       tenant: { nombre: "Tienda A", rubro: "Iluminación", logoPath: "/logos/a.svg", shopUrl: "https://tienda.cliente.example" },
-      tiendas: [{ etiqueta: "Tienda A", url: "https://tienda.cliente.example" }],
+      tiendas: [{ etiqueta: "Tienda A", url: "https://tienda.cliente.example", destino: "principal" }],
       sucursales: [{ slug: "igz", nombre: "Iguazú", direccion: "Calle 1", ciudad: "Iguazú", whatsapp: "5491100000000", activa: true }],
       marcas: [{ clave: "acme", nombre: "ACME" }],
     })
@@ -105,9 +105,9 @@ describe("GET /api/admin/etiquetas/contexto", () => {
     const body = await (await GET(req())).json()
     expect(body.tenant.shopUrl).toBe("https://tienda.cliente.example")
     expect(body.tiendas).toEqual([
-      { etiqueta: "Tienda A", url: "https://tienda.cliente.example" },
-      { etiqueta: "Segunda tienda", url: "https://otra.cliente.example" },
-      { etiqueta: "", url: "https://alias.cliente.example" },
+      { etiqueta: "Tienda A", url: "https://tienda.cliente.example", destino: "principal" },
+      { etiqueta: "Segunda tienda", url: "https://otra.cliente.example", destino: "segunda" },
+      { etiqueta: "", url: "https://alias.cliente.example", destino: "sin-marca" },
     ])
   })
 

@@ -7,6 +7,8 @@
  * y matching (ver src/lib/catalogo-url.ts).
  */
 
+import { conTildes } from "./tildes-rubro";
+
 /** Acentos que el dato fuente pierde al venir en mayúsculas sin tildes. */
 const ACENTOS: Record<string, string> = {
   iluminacion: "iluminación",
@@ -49,15 +51,20 @@ function esMayusculaSostenida(rubro: string): boolean {
   return mayusculas.length / letras.length >= 0.8;
 }
 
+/** Palabras de enlace que van en minúscula en medio de un rubro ("Ventiladores y Extractores"). */
+const ENLACES = new Set(["y", "e", "o", "u", "de", "del", "la", "las", "el", "los", "para", "con", "en", "a", "al"]);
+
 export function formatRubro(rubro: string): string {
-  if (!esMayusculaSostenida(rubro)) return rubro;
+  // Un nombre ya presentable (las subcategorías del CRM) sólo recupera las tildes del rubro.
+  if (!esMayusculaSostenida(rubro)) return conTildes(rubro);
   return rubro
     .split(/\s+/)
     .filter(Boolean)
-    .map((palabra) => {
+    .map((palabra, i) => {
       const baja = palabra.toLowerCase();
       if (ACRONIMOS.has(baja)) return baja.toUpperCase();
-      const conAcento = ACENTOS[baja] ?? baja;
+      if (i > 0 && ENLACES.has(baja)) return baja;
+      const conAcento = ACENTOS[baja] ?? conTildes(baja);
       return conAcento.charAt(0).toUpperCase() + conAcento.slice(1);
     })
     .join(" ");
@@ -82,6 +89,8 @@ export function formatMarca(marca: string): string {
     .filter(Boolean)
     .map((palabra) => {
       if (palabra.replace(/[^a-zA-Z0-9]/g, "").length <= 3) return palabra;
+      // Una marca con números es una sigla o un código ("WD-40", "3M"): queda como viene.
+      if (/\d/.test(palabra)) return palabra;
       const baja = palabra.toLowerCase();
       return baja.charAt(0).toUpperCase() + baja.slice(1);
     })

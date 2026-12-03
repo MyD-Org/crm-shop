@@ -11,6 +11,8 @@ import { seedTenant, truncateAll } from "./helpers"
 const A = "tenant-a"
 const USUARIO = "usuario-1"
 const OTRO = "usuario-2"
+// Así se identifica la conexión de los tests (src/db/index.ts): local o el CI de Actions.
+const APLICACION = process.env.GITHUB_ACTIONS ? "crm-actions" : "crm-local"
 
 const db = () => getDb()
 
@@ -45,7 +47,7 @@ describe("historial del overlay (0113)", () => {
       ["alta", "nombre", null, "Lámpara de prueba", USUARIO],
       ["alta", "visible", false, true, USUARIO],
     ])
-    expect(filas[0].aplicacion).toBe("crm-local")
+    expect(filas[0].aplicacion).toBe(APLICACION)
     expect(filas[0].txid).toBe(filas[1].txid)
   })
 
@@ -68,6 +70,16 @@ describe("historial del overlay (0113)", () => {
     await db().execute(sql`UPDATE catalog_overlay SET nombre = 'Cambiado a mano' WHERE tenant_id = ${A} AND alegra_id = '100'`)
     const [fila] = (await historial("100")).filter((f) => f.operacion === "cambio")
     expect([fila.campo, fila.antes, fila.despues, fila.updatedBy]).toEqual(["nombre", "Original", "Cambiado a mano", null])
+  })
+
+  it("un script que mueve updated_at sin updated_by deja el autor anterior: lo distingue `aplicacion`", async () => {
+    await sembrar("100")
+    await guardarOverlay(A, "100", { nombre: "Original" }, USUARIO)
+    await db().execute(
+      sql`UPDATE catalog_overlay SET nombre = 'Desde un script', updated_at = now() + interval '1 minute' WHERE tenant_id = ${A} AND alegra_id = '100'`,
+    )
+    const [fila] = (await historial("100")).filter((f) => f.operacion === "cambio")
+    expect([fila.despues, fila.updatedBy, fila.aplicacion]).toEqual(["Desde un script", USUARIO, APLICACION])
   })
 
   it("tocar sólo updated_at (la sync de Alegra) no deja filas", async () => {

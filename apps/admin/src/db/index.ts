@@ -17,8 +17,8 @@ function buildDb() {
     idle_timeout: 20,
     max_lifetime: 60 * 30,
     // Lo anota el historial del catálogo (migración 0113, columna `aplicacion`): separa lo que
-    // escribió el admin desplegado de un script corrido en una máquina local.
-    connection: { application_name: process.env.VERCEL ? "crm-admin" : "crm-local" },
+    // escribió el admin desplegado, la sync programada (Actions) y un script local.
+    connection: { application_name: process.env.VERCEL ? "crm-admin" : process.env.GITHUB_ACTIONS ? "crm-actions" : "crm-local" },
   })
   return drizzle(client, { schema })
 }

@@ -13,11 +13,12 @@
 --                 `updated_at` solo, por ejemplo, no deja fila);
 --      'baja'   = se borró la fila: una fila con `campo = '*'` y `antes` = los campos seguidos.
 --    `updated_by` = el `updated_by` que dejó la escritura (el id del usuario del admin). Sólo se
---    toma si la escritura también movió `updated_at` (todas las del repo lo hacen); si no, NULL:
---    una escritura que no informa quién es no hereda el autor de la anterior.
---    `aplicacion` = `application_name` de la conexión (el admin se identifica como `crm-admin` en
---    Vercel y `crm-local` fuera; `psql` u otro cliente dicen el suyo). `txid` agrupa las filas de
---    una misma operación (por ejemplo, un movimiento masivo de categoría).
+--    toma si la escritura también movió `updated_at` (todas las del repo lo hacen); si no, NULL.
+--    OJO: una escritura que mueve `updated_at` SIN escribir `updated_by` (un script que quiere que
+--    el Shop se entere) deja el del editor anterior. Es confiable sólo con `aplicacion = 'crm-admin'`.
+--    `aplicacion` = `application_name` de la conexión (`crm-admin` en Vercel, `crm-actions` en la
+--    sync de GitHub Actions, `crm-local` en una máquina; `psql` u otro cliente dicen el suyo).
+--    `txid` agrupa las filas de una misma operación (por ejemplo, un movimiento masivo de categoría).
 --  - `catalog_overlay_registrar_historial()` + trigger AFTER INSERT OR UPDATE OR DELETE por fila.
 --
 -- Seguridad: sólo el CRM. SIN GRANT a `shop_app`.

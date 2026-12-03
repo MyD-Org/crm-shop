@@ -16,7 +16,8 @@ adelante, cambiar cuál es el principal. Dominios de ejemplo (reservados `.examp
   persona registrada en `cliente.example` no existe en `tienda-b.example` (se registra de nuevo). Los
   carritos tampoco se comparten entre dominios.
 - La base es una sola, por lo que pedidos, catálogo, listas de precio y stock son los mismos en los
-  dos.
+  dos. Los **precios** no: cada proyecto lee los de su cuenta de precios (`SHOP_CUENTA_ALEGRA`, ver
+  U4b, "Precios por cuenta").
 - **CRM (`apps/admin`)**: `tenants.shop_url` es el Shop principal. Los demás van en
   `tenants.shop_destinos_extra` (jsonb, migración 0099): lista de `{ etiqueta, url, urlInterna? }`,
   hasta 4. El ping de revalidación (catálogo, sucursales, marca) sale a **todos** los destinos en
@@ -77,7 +78,7 @@ La tabla sale de las `process.env.*` que lee `apps/clientes/src`. "Propia" = val
 | `SHOP_TENANT_ID` | Compartida | Mismo tenant. |
 | `REDIS_URL`, `UPSTASH_REDIS_REST_REDIS_URL` | Compartida | Rate limit. |
 | `ALEGRA_BASE_URL` | Compartida | Misma API de Alegra. |
-| `SHOP_CUENTA_ALEGRA` | Propia | Slug de la cuenta de Alegra del despliegue (`alegra_cuentas` del CRM). Ausente o vacía = `principal`. Ver U4b. |
+| `SHOP_CUENTA_ALEGRA` | Propia | Slug de la cuenta de Alegra del despliegue (`alegra_cuentas` del CRM). **Obligatoria en Production y Preview** (también `principal`, explícita): sin ella el catálogo no se lee. En local, ausente = `principal`. Ver U4b. |
 | `ALEGRA_EMAIL`, `ALEGRA_TOKEN` | Propia por proyecto | Credenciales de la cuenta `principal`. Sólo hacen falta si el proyecto opera con la principal. |
 | `ALEGRA_EMAIL_<SLUG>`, `ALEGRA_TOKEN_<SLUG>` | Propia por proyecto | Credenciales de la cuenta `SHOP_CUENTA_ALEGRA` cuando no es `principal` (Sensitive). Ver U4b. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Compartida | Ver U8 para el dominio remitente. |
@@ -125,6 +126,33 @@ Shop que opera con esa cuenta (`ALEGRA_TOKEN_MDP`). Actualizar los dos y redespl
 - `orders.cliente_cuenta` (default `principal`): el pedido guarda siempre la cuenta del despliegue.
   "Mis pedidos" (y detalle, PDF, comprobantes: todo lo que pasa por `esDeSuDueno`) filtra el código
   del cliente por código **y** cuenta; la llave por usuario de Clerk no cambia.
+
+**Precios por cuenta** (change `precios-desde-listas-alegra`, E4; vistas de la migración 0112 del
+CRM):
+
+- El Shop lee el catálogo de `public.catalog_products_shop_cuenta` y las listas privadas de
+  `public.catalog_products_shop_privados_cuenta`: una fila por producto **y** cuenta de precios. Toda
+  consulta filtra por tenant y por la cuenta del despliegue (`enTenantCatalogo(cuenta)` en
+  `src/lib/catalogo-fuente.ts`). La cuenta `principal` existe siempre; una cuenta en modo `calculo`
+  ve los precios de siempre y una en modo `alegra`, los de sus listas de Alegra. Un producto sin fila
+  en esa cuenta no aparece (nunca se usan los precios de otra cuenta).
+- La cuenta sale de `shopCuentaPrecios()` (`src/lib/cuenta-alegra.ts`). En Production y Preview
+  (`VERCEL_ENV`), si `SHOP_CUENTA_ALEGRA` falta o está vacía, **falla**: el catálogo, la cotización y
+  el build tiran error en vez de mostrar los precios de la principal. Cargarla en los **dos
+  proyectos y en los dos entornos** antes de desplegar este cambio (A: `principal`; B: su slug).
+- Caché: las funciones cacheadas del catálogo (`src/lib/catalogo-publico.ts`) reciben la cuenta como
+  primer argumento, así que la clave cambia con ella; la cuenta se lee afuera de cada scope
+  cacheado. Lo vigilan `src/cache-guardas.test.ts` y `src/lib/catalogo-tenant.test.ts`.
+- Card, ficha, carrito, cotización y pedido leen la misma vista con la misma cuenta: el precio que se
+  ve es el que se cobra (`test/integration/precios-por-cuenta.integration.test.ts`, con campaña,
+  cupón e IVA).
+- **Guarda de sitio al recotizar un pedido**: cambiar el medio de pago (`POST /api/pedidos/:id/medio`)
+  o pedir las cuotas (`POST /api/pedidos/:id/cuotas`) recotiza con la cuenta del despliegue, así que
+  sólo vale desde el sitio donde se hizo el pedido (`orders.sitio_origen` contra
+  `NEXT_PUBLIC_SITE_URL`). Desde otro sitio responde 409 `otro_sitio` con un texto en usted. Un
+  pedido sin `sitio_origen` (anterior a 0044) sólo se recotiza desde el despliegue de la cuenta
+  `principal`. El checkout siempre manda el total que mostró (`totalVisto`): si la recotización da
+  otro total, 409 `precio_cambio`.
 
 **Orden de activación**: hoy sólo está la resolución de la cuenta y sus credenciales (rebanada S1).
 Las lecturas del espejo de contactos, los vínculos y los pedidos por cuenta llegan en S2, S3 y S4.
@@ -271,5 +299,9 @@ Hacerlo con U15 ya aplicado y U14 verde.
 - El cron de conciliación apunta a un solo proyecto (U6).
 - El plan gratuito de Clerk limita a un dominio por app; si el plan cambia, se podría unificar y
   retirar este esquema.
+- Si `NEXT_PUBLIC_SITE_URL` de un proyecto cambia (otro dominio), sus pedidos anteriores quedan con
+  el `sitio_origen` viejo y ya no se pueden recotizar (cambio de medio o cuotas) desde el sitio
+  nuevo: 409 `otro_sitio`. Antes de cambiar el dominio, actualizar `sitio_origen` de los pedidos
+  abiertos con un UPDATE acotado como el de U15.
 - Un destino extra sin secreto o con URL inválida no avisa a nadie: aparece como `fallidos` y en el
   log del admin con la etiqueta (nunca la URL ni el secreto).

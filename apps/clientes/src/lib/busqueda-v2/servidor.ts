@@ -13,11 +13,11 @@
  * solos; ante cualquier otro error, `null` (la búsqueda sigue clásica).
  */
 import { getArbolCategorias } from "../catalog";
+import { categoriasTotalesPublicas } from "../catalogo-publico";
 import { atributosEstructuradosDisponibles } from "../catalogo-atributos-disponibles";
 import { busquedaMedidasHabilitada } from "../busqueda-medidas-flag";
 import { shopTenantId } from "../tenant";
 import { createHash } from "node:crypto";
-import { hashArbol } from "../busqueda-inteligente/cache";
 import { consultarJev } from "../busqueda-inteligente/jev";
 import { dentroDelTope, jevConTope } from "../busqueda-inteligente/limite";
 import { normalizarConsulta } from "../busqueda-inteligente/normalizar";
@@ -26,7 +26,7 @@ import { Lru, claveLru, guardarPlan, leerPlan, lru } from "./cache";
 import { contador } from "./conteo";
 import { entender, type ClienteJev } from "./entender/entender";
 import { calcularMedidas, coberturaConContar } from "./entender/medidas-plan";
-import type { PlanBusqueda } from "./plan";
+import { atenuarCategoriasChicas, planVigenteEnArbol, type PlanBusqueda } from "./plan";
 
 /**
  * El plan es el MISMO para todos los visitantes: la decisión duro/blando cuenta sobre el catálogo
@@ -69,18 +69,43 @@ export interface PlanObtenido {
  *     de la categoría ("aspiradora" no queda en una subcategoría que tiene sólo algunas).
  * v9: "base de carga" busca también cargadores (y al revés), y "base" y "carga" sueltas dejan de buscar;
  *     "60x60", "600 x 600" y "595x595" solos se buscan como una medida.
+ * v10: la clave deja de incluir el árbol de categorías (un plan guardado se valida contra el árbol de
+ *     hoy, `planVigenteEnArbol`) y un femenino en "-dora" toma los sinónimos de su forma en "-dor".
  */
-export const VERSION_REGLAS_PLAN = 9;
+export const VERSION_REGLAS_PLAN = 10;
 
 /**
- * Clave del plan en la caché: el árbol activo, el flag `catalogo-solo-visibles`, el flag
- * `variantes-selector` (sólo prendido) y la versión de las reglas (≤ 64 caracteres).
+ * Clave del plan en la caché: el flag `catalogo-solo-visibles`, el flag `variantes-selector` (sólo
+ * prendido) y la versión de las reglas (≤ 64 caracteres). El árbol de categorías NO entra: antes,
+ * cualquier reorganización (crear, mover o renombrar una categoría) tiraba todos los planes y cada
+ * búsqueda volvía a pasar por la IA. Ahora un plan guardado se usa sólo si cada categoría que nombra
+ * sigue existiendo (`planVigenteEnArbol`); si no, se rehace.
  */
-export function clavePlan(arbol: readonly NodoArbol[], soloVisibles: boolean, agrupar = false): string {
+export function clavePlan(soloVisibles: boolean, agrupar = false): string {
   return createHash("sha256")
-    .update(`${hashArbol(arbol)}:${soloVisibles ? 1 : 0}${agrupar ? ":g" : ""}:v${VERSION_REGLAS_PLAN}`)
+    .update(`plan:${soloVisibles ? 1 : 0}${agrupar ? ":g" : ""}:v${VERSION_REGLAS_PLAN}`)
     .digest("hex")
     .slice(0, 32);
+}
+
+/**
+ * Lo que la IA eligió como categoría blanda y hoy casi no tiene productos deja de recuperar
+ * (`atenuarCategoriasChicas`). El total por categoría es el de la caché compartida del panel (no
+ * suma consultas). Si no se puede leer, el plan queda como estaba. La usa también el banco
+ * (`__banco__/v2.ts`), así mide lo mismo que ve el cliente.
+ */
+export async function conCategoriasChicasAtenuadas(plan: PlanBusqueda, opciones: OpcionesPlan): Promise<PlanBusqueda> {
+  if (!plan.blandos.categorias.length) return plan;
+  try {
+    const totales = await (opciones.agrupar
+      ? categoriasTotalesPublicas(opciones.soloVisibles, undefined, true)
+      : categoriasTotalesPublicas(opciones.soloVisibles));
+    const porNombre = new Map(totales.map((t) => [t.label, t.count]));
+    return atenuarCategoriasChicas(plan, (nombre) => porNombre.get(nombre));
+  } catch (err) {
+    console.error(`[busqueda-v2] no se pudieron leer los totales por categoría: ${err instanceof Error ? err.name : "desconocido"}`);
+    return plan;
+  }
 }
 
 async function arbolSeguro(): Promise<NodoArbol[]> {
@@ -166,9 +191,12 @@ async function obtener(q: string, opciones: OpcionesPlan, modo: ModoObtener): Pr
     busquedaMedidasHabilitada().catch(() => false),
   ]);
   const obtenido = await obtenerBase(q, opciones, modo, arbol, estructurados);
-  if (!obtenido || !medidas) return obtenido;
-  const plan = await conMedidas(obtenido.plan, q, { tenant: shopTenantId(), hash: clavePlan(arbol, opciones.soloVisibles, opciones.agrupar), soloVisibles: opciones.soloVisibles, agrupar: opciones.agrupar, estructurados });
-  return { ...obtenido, plan };
+  if (!obtenido) return obtenido;
+  const conMedida = medidas
+    ? await conMedidas(obtenido.plan, q, { tenant: shopTenantId(), hash: clavePlan(opciones.soloVisibles, opciones.agrupar), soloVisibles: opciones.soloVisibles, agrupar: opciones.agrupar, estructurados })
+    : obtenido.plan;
+  const plan = await conCategoriasChicasAtenuadas(conMedida, opciones);
+  return plan === obtenido.plan ? obtenido : { ...obtenido, plan };
 }
 
 async function obtenerBase(
@@ -180,13 +208,15 @@ async function obtenerBase(
 ): Promise<PlanObtenido | null> {
   const tenant = shopTenantId();
   const norm = normalizarConsulta(q);
-  const hash = clavePlan(arbol, opciones.soloVisibles, opciones.agrupar);
+  const hash = clavePlan(opciones.soloVisibles, opciones.agrupar);
   const clave = norm ? claveLru(tenant, hash, norm) : null;
+  // Un plan guardado sirve si cada categoría que nombra sigue existiendo en el árbol de hoy.
+  const nombres = new Set(arbol.map((n) => n.nombre));
   if (norm && clave) {
     const enMemoria = lru.get(clave);
-    if (enMemoria) return { plan: { ...enMemoria.plan, consulta: q.trim(), fuente: "cache" }, msJev: null };
+    if (enMemoria && planVigenteEnArbol(enMemoria.plan, nombres)) return { plan: { ...enMemoria.plan, consulta: q.trim(), fuente: "cache" }, msJev: null };
     const enBase = await leerPlan(tenant, norm, hash, modo.sumarUso);
-    if (enBase) {
+    if (enBase && planVigenteEnArbol(enBase, nombres)) {
       lru.set(clave, { plan: enBase });
       return { plan: { ...enBase, consulta: q.trim() }, msJev: null };
     }

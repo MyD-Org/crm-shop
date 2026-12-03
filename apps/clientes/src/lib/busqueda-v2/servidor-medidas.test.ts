@@ -32,11 +32,6 @@ import type { PlanBusqueda } from "./plan";
 import { claveLru, lru } from "./cache";
 import { clavePlan, planParaBuscar, planParaPagina, reiniciarMemoMedidas } from "./servidor";
 
-const ARBOL = [
-  { id: "i", parentId: null, nombre: "ILUMINACION", orden: 1 },
-  { id: "e", parentId: null, nombre: "ELECTRICIDAD", orden: 2 },
-];
-
 const opciones = { soloVisibles: false };
 
 /** Un plan "guardado" en la base: sin medidas, como los de antes de este cambio. */
@@ -129,7 +124,7 @@ describe("flag prendido", () => {
     expect(hayMedida(guardadoEnBase)).toBe(false);
     expect(guardadoEnBase.duros.atributos).toEqual([]);
     // Ni en la memoria de planes: la página que lee de ahí recalcula las medidas, no las hereda guardadas.
-    const enMemoria = lru.get(claveLru("tenant-test", clavePlan(ARBOL, false), "termica 2x16"));
+    const enMemoria = lru.get(claveLru("tenant-test", clavePlan(false), "termica 2x16"));
     expect(hayMedida(enMemoria?.plan)).toBe(false);
   });
 
@@ -171,7 +166,7 @@ describe("flag prendido", () => {
     const a = await planParaPagina("termica 2x32", opciones);
     leerPlan.mockResolvedValue(guardado("termica 2x32", ["tono-calido"]));
     // Otro plan base para la misma consulta (la memoria de planes lo reemplaza, p. ej. por un /buscar con Jev).
-    lru.set(claveLru("tenant-test", clavePlan(ARBOL, false), "termica 2x32"), { plan: guardado("termica 2x32", ["tono-calido"]) });
+    lru.set(claveLru("tenant-test", clavePlan(false), "termica 2x32"), { plan: guardado("termica 2x32", ["tono-calido"]) });
     const b = await planParaPagina("termica 2x32", opciones);
     expect(a?.duros.atributos).toEqual(["polos:2", "corriente_a:32"]);
     expect(b?.duros.atributos).toEqual(["tono-calido", "polos:2", "corriente_a:32"]);

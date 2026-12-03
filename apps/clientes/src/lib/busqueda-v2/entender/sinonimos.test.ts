@@ -56,3 +56,12 @@ describe("sinónimos", () => {
     expect(Object.values(SINONIMOS).flat()).not.toContain("deco");
   });
 });
+
+describe("femenino en -dora", () => {
+  it("toma los sinónimos de su forma en -dor", () => {
+    expect(expansiones(["atornilladora"], "atornilladora")).toEqual(expansiones(["atornillador"], "atornillador"));
+  });
+  it("no se expande a su propia forma en -dor", () => {
+    expect(expansiones(["atornilladora"], "atornilladora")).not.toContain("atornillador");
+  });
+});

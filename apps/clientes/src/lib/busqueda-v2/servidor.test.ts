@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const consultarJev = vi.fn();
 const guardarPlan = vi.fn(async () => {});
-const leerPlan = vi.fn(async () => null);
+const leerPlan = vi.fn(async (): Promise<unknown> => null);
+const totalesCategorias = vi.fn(async (): Promise<{ label: string; count: number }[]> => []);
 
 vi.mock("../catalog", () => ({
   getArbolCategorias: async () => [
@@ -17,6 +18,7 @@ vi.mock("../catalog", () => ({
   ],
   contarCatalogo: async () => 10,
 }));
+vi.mock("../catalogo-publico", () => ({ categoriasTotalesPublicas: () => totalesCategorias() }));
 vi.mock("../catalogo-atributos-disponibles", () => ({ atributosEstructuradosDisponibles: async () => false }));
 vi.mock("../busqueda-inteligente/jev", async (original) => ({
   ...(await original<typeof import("../busqueda-inteligente/jev")>()),
@@ -39,7 +41,10 @@ beforeEach(() => {
   vi.stubEnv("JEV_API_KEY", "clave-de-prueba");
   consultarJev.mockReset();
   guardarPlan.mockClear();
-  leerPlan.mockClear();
+  leerPlan.mockReset();
+  leerPlan.mockResolvedValue(null);
+  totalesCategorias.mockReset();
+  totalesCategorias.mockResolvedValue([]);
 });
 
 describe("planParaPagina", () => {
@@ -84,17 +89,17 @@ describe("planParaBuscar", () => {
 describe("clave y cupo de la caché", () => {
   it("la clave cambia con el flag catalogo-solo-visibles (lo único que cambia el conteo)", async () => {
     const arbol = [{ id: "i", parentId: null, nombre: "ILUMINACION", orden: 1 }];
-    expect(clavePlan(arbol, true)).not.toBe(clavePlan(arbol, false));
-    expect(clavePlan(arbol, false)).toHaveLength(32);
+    expect(clavePlan(true)).not.toBe(clavePlan(false));
+    expect(clavePlan(false)).toHaveLength(32);
     // El flag variantes-selector cuenta un producto por modelo: otro conjunto, otra clave. Apagado
     // (o ausente) la clave es la de siempre, así los planes guardados siguen valiendo.
-    expect(clavePlan(arbol, false, true)).not.toBe(clavePlan(arbol, false));
-    expect(clavePlan(arbol, true, true)).not.toBe(clavePlan(arbol, true));
-    expect(clavePlan(arbol, false, false)).toBe(clavePlan(arbol, false));
-    expect(clavePlan(arbol, false, true)).toHaveLength(32);
-    // Los planes guardados con las reglas anteriores (sin versión en la clave) no se vuelven a leer.
+    expect(clavePlan(false, true)).not.toBe(clavePlan(false));
+    expect(clavePlan(true, true)).not.toBe(clavePlan(true));
+    expect(clavePlan(false, false)).toBe(clavePlan(false));
+    expect(clavePlan(false, true)).toHaveLength(32);
+    // Los planes guardados con la clave anterior (que incluía el árbol) no se vuelven a leer.
     const antes = createHash("sha256").update(`${hashArbol(arbol)}:0`).digest("hex").slice(0, 32);
-    expect(clavePlan(arbol, false)).not.toBe(antes);
+    expect(clavePlan(false)).not.toBe(antes);
     await planParaPagina("velador", { soloVisibles: true });
     await planParaPagina("velador", { soloVisibles: false });
     const hashes = leerPlan.mock.calls.map((c) => (c as unknown[])[2]);
@@ -110,5 +115,54 @@ describe("clave y cupo de la caché", () => {
     }
     expect(consultarJev).not.toHaveBeenCalled();
     expect(guardarPlan).toHaveBeenCalledTimes(JEV_POR_IP_POR_MINUTO);
+  });
+});
+
+/** Un plan como lo guarda la caché, con una categoría blanda. */
+function guardadoCon(consulta: string, categoria: string) {
+  return {
+    version: 1,
+    consulta,
+    intencion: "producto",
+    duros: { categorias: [], atributos: [] },
+    blandos: { categorias: [{ nombre: categoria, peso: 0.8 }], atributos: [], terminos: [{ texto: consulta, peso: 1 }] },
+    fuente: "cache",
+  };
+}
+
+describe("categorías chicas y árbol de hoy", () => {
+  it("una categoría blanda que casi no tiene productos deja de recuperar (también en un plan de la caché)", async () => {
+    leerPlan.mockResolvedValue(guardadoCon("tubo generico", "Tubos"));
+    totalesCategorias.mockResolvedValue([{ label: "Tubos", count: 1 }, { label: "ILUMINACION", count: 300 }]);
+    const plan = await planParaPagina("tubo generico", opciones);
+    expect(plan?.fuente).toBe("cache");
+    expect(plan?.blandos.categorias).toEqual([{ nombre: "Tubos", peso: 0.3 }]);
+  });
+
+  it("con productos suficientes la deja como estaba", async () => {
+    leerPlan.mockResolvedValue(guardadoCon("tubo generico", "Tubos"));
+    totalesCategorias.mockResolvedValue([{ label: "Tubos", count: 40 }]);
+    expect((await planParaPagina("tubo generico", opciones))?.blandos.categorias).toEqual([{ nombre: "Tubos", peso: 0.8 }]);
+  });
+
+  it("sin los totales (falla la lectura) el plan sigue igual", async () => {
+    leerPlan.mockResolvedValue(guardadoCon("tubo generico", "Tubos"));
+    totalesCategorias.mockRejectedValue(new Error("caída"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await planParaPagina("tubo generico", opciones))?.blandos.categorias).toEqual([{ nombre: "Tubos", peso: 0.8 }]);
+  });
+
+  it("un plan guardado que nombra una categoría que ya no existe no se usa: se rehace", async () => {
+    leerPlan.mockResolvedValue(guardadoCon("reflector para el patio", "Categoria borrada"));
+    const plan = await planParaPagina("reflector para el patio", opciones);
+    expect(plan?.fuente).toBe("deterministico");
+    expect(plan?.blandos.categorias.map((c) => c.nombre)).not.toContain("Categoria borrada");
+  });
+
+  it("reorganizar el árbol no cambia la clave: los planes que siguen valiendo se leen", async () => {
+    leerPlan.mockResolvedValue(guardadoCon("reflector para el patio", "Reflectores"));
+    const plan = await planParaPagina("reflector para el patio", opciones);
+    expect(plan?.fuente).toBe("cache");
+    expect(leerPlan).toHaveBeenCalledWith("tenant-test", "reflector para el patio", clavePlan(false), false);
   });
 });

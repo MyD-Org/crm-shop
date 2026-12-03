@@ -125,6 +125,15 @@ function clasificar<T extends { code: string | null; tipo?: TipoItem; varianteCl
   return { it, tipo, code, estado: "ok", clave: code }
 }
 
+/**
+ * Clave de pareo de un ítem vendible (`código` o `código#opción`), o null si no entra al pareo de
+ * vendibles (padre, sin código, variante sin opción). Misma regla que `parearPorCodigo`.
+ */
+export function claveDePareo(it: { code: string | null; tipo?: TipoItem; varianteClave?: string | null }): string | null {
+  const c = clasificar(it)
+  return c.estado === "ok" ? c.clave : null
+}
+
 function agrupar<T>(items: Clasificado<T>[]): Map<string, T[]> {
   const porClave = new Map<string, T[]>()
   for (const c of items) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formasTermino, normalizarCodigo, patronLike, raizPlural, terminosBusqueda } from "./catalogo-busqueda";
+import { formasTermino, masculinoDeAgente, normalizarCodigo, patronLike, raizPlural, terminosBusqueda } from "./catalogo-busqueda";
 
 describe("terminosBusqueda", () => {
   it("parte por palabras: el orden en que se escriben no importa", () => {
@@ -86,5 +86,33 @@ describe("normalizarCodigo", () => {
     expect(normalizarCodigo("")).toBe("");
     expect(normalizarCodigo(undefined)).toBe("");
     expect(normalizarCodigo("e27")).toBe("e27");
+  });
+});
+
+describe("masculinoDeAgente", () => {
+  it("el femenino de una herramienta o aparato da su forma en -dor/-tor/-sor", () => {
+    expect(masculinoDeAgente("atornilladora")).toBe("atornillador");
+    expect(masculinoDeAgente("destornilladora")).toBe("destornillador");
+    expect(masculinoDeAgente("ventiladora")).toBe("ventilador");
+    expect(masculinoDeAgente("compresora")).toBe("compresor");
+    expect(masculinoDeAgente("detectora")).toBe("detector");
+  });
+  it("no aplica a palabras cortas, al masculino ni a lo que no termina así", () => {
+    expect(masculinoDeAgente("dora")).toBeNull();
+    expect(masculinoDeAgente("lijador")).toBeNull();
+    expect(masculinoDeAgente("lampara")).toBeNull();
+    expect(masculinoDeAgente("hora")).toBeNull();
+    expect(masculinoDeAgente("e27dora")).toBeNull();
+  });
+});
+
+describe("formasTermino con femenino en -dora", () => {
+  it("suma la forma en -dor, también desde el plural", () => {
+    expect(formasTermino("atornilladora")).toEqual(["atornilladora", "atornillador"]);
+    expect(formasTermino("atornilladoras")).toEqual(["atornilladoras", "atornilladora", "atornillador"]);
+  });
+  it("el masculino queda como estaba (ya es el comienzo del femenino)", () => {
+    expect(formasTermino("lijador")).toEqual(["lijador"]);
+    expect(formasTermino("interruptores")).toEqual(["interruptores", "interruptor"]);
   });
 });

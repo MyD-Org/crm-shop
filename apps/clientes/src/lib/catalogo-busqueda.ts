@@ -56,15 +56,33 @@ export function raizPlural(termino: string): string {
 }
 
 /**
+ * La forma en "-dor/-tor/-sor" de un nombre de herramienta o aparato escrito en femenino:
+ * "atornilladora" → "atornillador", "ventiladora" → "ventilador". En la calle se dice de las dos
+ * maneras y el catálogo usa una sola. Al revés no hace falta: "lijador" ya es el comienzo de
+ * "lijadora". Sólo palabras de letras de 8 o más ("dora", "tora" sueltas no son nada); `null` si
+ * no aplica.
+ */
+export function masculinoDeAgente(termino: string): string | null {
+  const m = /^([a-zñ]{4,}(?:dor|tor|sor))a$/.exec(termino);
+  return m ? m[1] : null;
+}
+
+/**
  * Formas de un término que se buscan con `LIKE '%…%'`: el término tal cual y,
  * si difiere, su singular aproximado. Las dos, porque la regla "-ces" → "-z"
  * no deja el singular DENTRO del plural: sólo con "luz", "luces" dejaría de
  * encontrar "GUIRNALDA 50 LUCES". Un singular de menos de 3 letras no se usa
  * ("tres" → "tre" está bien; algo más corto encontraría casi todo).
+ *
+ * Un femenino en "-dora(s)" suma además su forma en "-dor" (`masculinoDeAgente`): "atornilladora"
+ * encuentra los "atornillador" del catálogo, como si fuera la misma palabra (no una expansión).
  */
 export function formasTermino(termino: string): string[] {
   const raiz = raizPlural(termino);
-  return raiz !== termino && raiz.length >= 3 ? [termino, raiz] : [termino];
+  const formas = raiz !== termino && raiz.length >= 3 ? [termino, raiz] : [termino];
+  const masculino = masculinoDeAgente(raiz);
+  if (masculino && !formas.includes(masculino)) formas.push(masculino);
+  return formas;
 }
 
 /** Escapa los comodines de LIKE (el escape por defecto es `\`). */

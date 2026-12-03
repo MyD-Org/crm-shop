@@ -3,9 +3,10 @@ import { busquedaIaHabilitada } from "@/lib/busqueda-ia-flag";
 import { busquedasQueCompletan } from "@/lib/busqueda-inteligente/cache";
 import { normalizarConsulta } from "@/lib/busqueda-inteligente/normalizar";
 import { esBusquedaPublicable, vocabularioConocido } from "@/lib/busqueda-inteligente/publicable";
+import { frasesQueCompletan, unirSugerencias } from "@/lib/buscador-frases";
 import { coincidenPorNombre, MAX_SUGERENCIAS } from "@/lib/buscador-sugerencias";
 import { getArbolCategorias } from "@/lib/catalog";
-import { categoriasTotalesPublicas, marcasDelCatalogoPublicas } from "@/lib/catalogo-publico";
+import { categoriasTotalesPublicas, frasesDelCatalogoPublicas, marcasDelCatalogoPublicas } from "@/lib/catalogo-publico";
 import { flagsPublicos } from "@/lib/flags-publicos";
 import { shopTenantId } from "@/lib/tenant";
 import { dispCatalogo } from "@/lib/zona-servidor";
@@ -21,7 +22,8 @@ const VACIO = { busquedas: [] as string[], categorias: [] as string[], marcas: [
  * Lo que el buscador del header sugiere mientras se escribe, además de los productos:
  * - `busquedas`: búsquedas reales de la tienda que completan lo escrito (caché de
  *   interpretaciones, sólo con el flag `busqueda-ia`; usadas varias veces, con resultado y con
- *   palabras conocidas del catálogo: nunca se exhibe lo que escribió una sola persona).
+ *   palabras conocidas del catálogo: nunca se exhibe lo que escribió una sola persona) y, en los
+ *   lugares que quedan, frases de los nombres de los productos con stock (`buscador-frases.ts`).
  * - `categorias` y `marcas`: las que tienen productos y cuyo nombre coincide con lo escrito
  *   (`coincidenPorNombre`), de las mismas listas cacheadas que el panel de filtros.
  *
@@ -46,8 +48,11 @@ async function sugerir(texto: string, norm: string): Promise<typeof VACIO> {
   const [conIa, flags, disp] = await Promise.all([busquedaIaHabilitada().catch(() => false), flagsPublicos(), dispCatalogo()]);
   const agrupar = !!flags.variantes;
 
-  const [busquedas, categorias, marcas] = await Promise.all([
+  const [frecuentes, frases, categorias, marcas] = await Promise.all([
     conIa ? completar(norm) : Promise.resolve([]),
+    frasesDelCatalogoPublicas(flags.soloVisibles, disp, agrupar)
+      .then((fs) => frasesQueCompletan(fs, texto, MAX_SUGERENCIAS * 2))
+      .catch(() => []),
     categoriasTotalesPublicas(flags.soloVisibles, disp, agrupar)
       .then((fs) => coincidenPorNombre(fs.filter((f) => f.count > 0).map((f) => f.label), texto))
       .catch(() => []),
@@ -55,7 +60,8 @@ async function sugerir(texto: string, norm: string): Promise<typeof VACIO> {
       .then((fs) => coincidenPorNombre(fs.filter((f) => f.count > 0).map((f) => f.label), texto))
       .catch(() => []),
   ]);
-  return { busquedas, categorias, marcas };
+  // Lo que la gente busca va primero; las frases del catálogo completan los lugares que quedan.
+  return { busquedas: unirSugerencias(frecuentes, frases, marcas, MAX_SUGERENCIAS), categorias, marcas };
 }
 
 async function completar(norm: string): Promise<string[]> {

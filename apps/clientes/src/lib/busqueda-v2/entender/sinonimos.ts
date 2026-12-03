@@ -21,7 +21,7 @@
  */
 
 import { PALABRAS_VACIAS } from "../../busqueda-inteligente/residuo";
-import { raizPlural } from "../../catalogo-busqueda";
+import { masculinoDeAgente, raizPlural } from "../../catalogo-busqueda";
 
 /** Peso de un término que sale de un sinónimo (el original pesa 1). */
 export const PESO_EXPANSION = 0.7;
@@ -142,7 +142,9 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   tester: ["multimetro", "buscapolo"],
   "medir tension": ["multimetro", "tester", "buscapolo"],
   multimetro: ["tester"],
-  atornillador: ["destornillador", "taladro"],
+  // Sólo "taladro" (el "taladro atornillador" es la misma herramienta). "destornillador" NO: el manual no
+  // reemplaza al eléctrico y traía las «puntas de destornillador» antes que los atornilladores.
+  atornillador: ["taladro"],
   // «Ajustar/apretar un tornillo»: el catálogo dice destornillador o atornillador.
   ajustar: ["destornill", "atornill"],
   ajustador: ["destornill", "atornill"],
@@ -241,9 +243,11 @@ export function expansiones(tokensSingular: readonly string[], consultaNorm: str
   const compacto = ` ${compactoDeFrase(consultaNorm)} `;
   const claves = [
     ...CLAVES_FRASE.filter((k) => tieneFrase(texto, compacto, k)),
-    ...tokensSingular.filter((t) => Object.hasOwn(SINONIMOS, t)),
+    // Un femenino en "-dora" toma los sinónimos de su forma en "-dor" ("atornilladora" los de
+    // "atornillador"), igual que la busca en el catálogo (`formasTermino`).
+    ...tokensSingular.map((t) => (Object.hasOwn(SINONIMOS, t) ? t : masculinoDeAgente(t))).filter((t): t is string => !!t && Object.hasOwn(SINONIMOS, t)),
   ];
-  const propios = new Set(tokensSingular);
+  const propios = new Set(tokensSingular.flatMap((t) => [t, masculinoDeAgente(t) ?? t]));
   const salida: string[] = [];
   for (const c of claves) {
     for (const e of SINONIMOS[c]) {

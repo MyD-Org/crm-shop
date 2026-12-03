@@ -70,6 +70,7 @@ import {
 } from "./nombre-exhibido";
 import {
   formasTermino,
+  masculinoDeAgente,
   normalizarCodigo,
   patronLike,
   patronPrefijo,
@@ -684,7 +685,10 @@ function relevanciaSql(q: string, tolerante: boolean, codigo = "") {
   // ("lamparita" no lo es de "lámpara"): alcanza con que el nombre empiece
   // con sus primeras 4 letras. Sin esto, "Dimmer para lámparas" le ganaba a
   // "Lámpara bulbo" por orden alfabético (los dos se parecen igual).
-  const prefijo = tolerante ? raizPlural(terminos[0]).slice(0, 4) : raizPlural(terminos[0]);
+  // Un femenino en "-dora" premia también al nombre que empieza con su forma en "-dor"
+  // ("destornilladora": "Destornillador phillips" antes que "Puntas de destornillador").
+  const raiz = raizPlural(terminos[0]);
+  const prefijo = tolerante ? raiz.slice(0, 4) : (masculinoDeAgente(raiz) ?? raiz);
   partes.push(sql`(case when ${nombre} LIKE ${patronPrefijo(prefijo)} then 2 else 0 end)`);
   if (tolerante) {
     for (const t of terminos.filter(admiteParecido)) {

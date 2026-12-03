@@ -12,6 +12,8 @@
  * `ORDER BY` en Postgres.
  */
 
+import { conTildes } from "./tildes-rubro";
+
 /** Siglas que se leen en mayúscula aunque el resto del nombre se formatee. */
 const ACRONIMOS = new Set([
   "led", "usb", "tv", "rgb", "rgbw", "pvc", "ac", "dc", "wifi", "hdmi", "vga",
@@ -48,7 +50,25 @@ const UNIDADES: Record<string, string> = {
   l: "L",
   kg: "kg",
   g: "g",
+  ma: "mA",
+  ka: "kA",
+  kw: "kW",
+  kva: "kVA",
+  ah: "Ah",
+  mah: "mAh",
+  lm: "lm",
+  nm: "Nm",
 };
+
+/**
+ * Unidades que pueden venir SUELTAS después de un número ("63 A", "230/400 V", "30 MA"): sin esto
+ * "A" quedaba como la preposición ("63 a") y "MA" en mayúscula. Sólo las eléctricas y de potencia:
+ * "m", "g" o "l" sueltas son ambiguas.
+ */
+const UNIDADES_SUELTAS = new Set(["v", "w", "a", "ma", "ka", "kw", "kva", "hz", "ah", "mah", "lm", "nm"]);
+
+/** ¿El token termina en número? ("63", "6-10", "230/400", "1,5", "(25"). */
+const terminaEnNumero = (t: string | undefined) => !!t && /\d[)\]]?$/.test(t);
 
 /** Sólo letras y dígitos, en mayúscula: para comparar sin que estorbe la puntuación. */
 const normalizarParaComparar = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -74,8 +94,8 @@ function estaEnMayusculas(texto: string): boolean {
 function comoUnidadPegada(token: string): string | null {
   const m = /^(\d+(?:[.,]\d+)?)([a-zA-Z]+)$/.exec(token);
   if (!m) return null;
-  const unidad = UNIDADES[m[2].toLowerCase()];
-  return unidad ? `${m[1]}${unidad}` : null;
+  const clave = m[2].toLowerCase();
+  return Object.hasOwn(UNIDADES, clave) ? `${m[1]}${UNIDADES[clave]}` : null;
 }
 
 function capitalizar(palabra: string): string {
@@ -83,6 +103,19 @@ function capitalizar(palabra: string): string {
   const i = palabra.search(/\p{L}/u);
   if (i < 0) return palabra.toLowerCase();
   return palabra.slice(0, i) + palabra.charAt(i).toUpperCase() + palabra.slice(i + 1).toLowerCase();
+}
+
+/**
+ * Una unidad suelta después de un número, en su forma canónica ("63 A", "30 mA"), con la puntuación
+ * que traiga ("A,"). `null` si no lo es. Excepción: "de 0 a 10" es un rango, no amperes.
+ */
+function unidadSuelta(token: string, anterior: string | undefined, antesDelAnterior: string | undefined): string | null {
+  const m = /^(\p{L}+)(\W*)$/u.exec(token);
+  if (!m || !terminaEnNumero(anterior)) return null;
+  const clave = m[1].toLowerCase();
+  if (!UNIDADES_SUELTAS.has(clave)) return null;
+  if (clave === "a" && /^(de|desde)$/i.test(antesDelAnterior ?? "")) return null;
+  return UNIDADES[clave] + m[2];
 }
 
 /** Una parte de palabra sin separadores internos ("ISO", "IEC", "24AWG"). */
@@ -106,7 +139,7 @@ function formatearParte(parte: string, marcaNormalizada: string | null, marcaDis
   if (clave.length >= 2 && clave.length <= 3 && !PALABRAS_CORTAS.has(clave)) return parte.toUpperCase();
   if (clave.length >= 2 && clave.length <= 5 && !/[aeiouáéíóú]/.test(clave)) return parte.toUpperCase();
 
-  return parte.toLowerCase();
+  return conTildes(parte.toLowerCase());
 }
 
 /**
@@ -125,16 +158,17 @@ export function formatNombreProducto(nombre: string, marca?: string | null): str
   const marcaNormalizada = marca ? normalizarParaComparar(marca) : null;
   const marcaDisplay = marca ?? null;
 
-  const resultado = nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    // "ISO/IEC", "USB-C", "AC/DC": cada parte se evalúa por separado.
-    .map((token) =>
-      token
+  const tokens = nombre.split(/\s+/).filter(Boolean);
+  const resultado = tokens
+    .map((token, i) => {
+      const suelta = unidadSuelta(token, tokens[i - 1], tokens[i - 2]);
+      if (suelta) return suelta;
+      // "ISO/IEC", "USB-C", "AC/DC": cada parte se evalúa por separado.
+      return token
         .split(/([/-])/)
         .map((parte) => (parte === "/" || parte === "-" ? parte : formatearParte(parte, marcaNormalizada, marcaDisplay)))
-        .join("")
-    )
+        .join("");
+    })
     .join(" ");
 
   // Formato oración: mayúscula al principio y después de cada punto (si ahí

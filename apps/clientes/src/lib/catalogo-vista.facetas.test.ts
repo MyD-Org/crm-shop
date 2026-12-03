@@ -39,7 +39,7 @@ describe("chips de características por tipo", () => {
     };
     const chips = chipsActivos(estado, null).map((c) => ({ ...c, etiqueta: sinEspaciosRaros(c.etiqueta) }));
     expect(chips.map((c) => c.etiqueta)).toEqual([
-      "Termicas",
+      "Térmicas",
       "Luz cálida",
       "Polos: 2",
       "Polos: 4",

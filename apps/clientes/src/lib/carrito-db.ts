@@ -207,7 +207,8 @@ export async function enriquecer(
           qty,
           name: nombreDeLinea(p),
           brand: p.brand,
-          price: privados ? menorConCampania(p, privados.get(id) ?? 0) : p.price,
+          // Fuera de la cuenta de precios de esta tienda (E5): sin precio, ni el privado (la cotización la marca sin stock).
+          price: p.fueraDeCuenta ? 0 : privados ? menorConCampania(p, privados.get(id) ?? 0) : p.price,
           // Precio de campaña: vale hasta el fin de la campaña (el mini-carrito no lo muestra después).
           ...(p.campania && (!privados || menorConCampania(p, privados.get(id) ?? 0) === p.price) ? { precioHasta: p.campania.fin } : {}),
           image: p.images?.[0]?.url,

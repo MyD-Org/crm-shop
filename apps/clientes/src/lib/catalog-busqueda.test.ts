@@ -73,7 +73,7 @@ describe("búsqueda del catálogo", () => {
     expect(orden).toMatch(/^ order by \(case when /);
     expect(orden).toContain("then 4 when");
     expect(orden).toContain("then 20 else 0 end");
-    expect(orden).toMatch(/ desc, \(case when "catalog_products_shop_cuenta"\."stock" is null then null else .+ end\) desc nulls last, "catalog_products_shop_cuenta"\."name" asc/);
+    expect(orden).toMatch(/ desc, \(case when \(not "catalog_products_shop_cuenta"\."en_cuenta"\) then 0 when "catalog_products_shop_cuenta"\."stock" is null then null else .+ end\) desc nulls last, "catalog_products_shop_cuenta"\."name" asc/);
   });
 
   it("la búsqueda tolerante suma el parecido por trigramas, calificado en public", async () => {

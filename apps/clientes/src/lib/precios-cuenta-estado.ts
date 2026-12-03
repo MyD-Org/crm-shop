@@ -53,10 +53,12 @@ export function sesionPorCookie(cookie: string): boolean {
  * alto, ése va tachado en `oldPrice`: ver `precio-cliente.ts`; salvo que una campaña de
  * precios lo deje más barato, que gana y tacha el privado) y se ocultan
  * "$X con medio", cuotas y descuentos por medio. Consulte: sin precio (la ficha ya dice "Consulte" y
- * bloquea el agregado). Sin estado devuelve el mismo objeto.
+ * bloquea el agregado). Sin estado, o fuera de cuenta (`fueraDeCuenta`), devuelve el mismo objeto.
  */
 export function aplicarEstadoPrecio(p: Product, estado: EstadoPrecioCuenta | undefined): Product {
-  if (!estado) return p;
+  // Fuera de la cuenta de precios de esta tienda (E5): agotado y sin precio para todos, también con
+  // lista privada (ni precio privado, ni "Consulte", ni marcador).
+  if (!estado || p.fueraDeCuenta) return p;
   const sinMedios = {
     precioMedio: undefined,
     preciosMedios: undefined,
@@ -103,3 +105,19 @@ export function aplicarEstadoPrecio(p: Product, estado: EstadoPrecioCuenta | und
   }
   return { ...p, ...sinMedios, precioCuenta: "pendiente" };
 }
+
+/**
+ * Qué muestra la fila de un producto en el desplegable de la búsqueda, a la derecha: «Sin stock» si
+ * está fuera de la cuenta de precios de la tienda (E5), el marcador mientras llega el precio de la
+ * cuenta, «Consulte» sin precio en su lista, o el precio (final con IVA si se conoce). `p` ya viene
+ * con el estado de la cuenta aplicado (`aplicarEstadoPrecio`).
+ */
+export type PrecioSugerencia = { tipo: "sin_stock" } | { tipo: "pendiente" } | { tipo: "consulte" } | { tipo: "precio"; valor: number };
+
+export function precioDeSugerencia(p: Pick<Product, "fueraDeCuenta" | "precioCuenta" | "precioFinal" | "price">): PrecioSugerencia {
+  if (p.fueraDeCuenta) return { tipo: "sin_stock" };
+  if (p.precioCuenta === "pendiente") return { tipo: "pendiente" };
+  if (p.precioCuenta === "consulte") return { tipo: "consulte" };
+  return { tipo: "precio", valor: p.precioFinal ?? p.price };
+}
+

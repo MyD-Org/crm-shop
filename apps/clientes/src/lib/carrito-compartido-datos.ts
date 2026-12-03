@@ -97,7 +97,8 @@ export async function productosCompartidos(
     }
     // Con lista privada: su neto (0 = sin precio en su lista, "Consulte") y su final con IVA; si una
     // campaña de precios lo deja más barato, el de campaña (decisión B: paga el menor).
-    const privado = privados ? (privados.get(id) ?? 0) : undefined;
+    // Fuera de la cuenta de precios de esta tienda (E5): sin precio, tampoco el privado.
+    const privado = privados && !p.fueraDeCuenta ? (privados.get(id) ?? 0) : undefined;
     const neto = privado === undefined ? p.price : p.campania && privado > 0 && p.price < privado ? p.price : privado;
     const exhibido = privados && neto !== p.price ? (precioFinal(neto, p.ivaPorcentaje) ?? neto) : (p.precioFinal ?? p.price);
     const item = { id, qty, name: nombreDeLinea(p), brand: p.brand, price: neto, image: p.images?.[0]?.url };

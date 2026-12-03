@@ -33,7 +33,8 @@ const U1 = "00000000-0000-4000-8000-000000000001";
 const M = { id: U1, texto: "Modalidad 48 h", plazoDias: 2, flujo: "en_linea" as const };
 
 const COLUMNA = "modalidad_sin_stock_id";
-const A_PEDIDO = `"public"."catalog_overlay"."modalidad_sin_stock_id" = any('{${U1}}'::uuid[])`;
+// E5: un producto fuera de la cuenta de precios nunca va a pedido (`en_cuenta and …`).
+const A_PEDIDO = `("catalog_products_shop_cuenta"."en_cuenta" and "public"."catalog_overlay"."modalidad_sin_stock_id" = any('{${U1}}'::uuid[]))`;
 
 const conConteo = (c: ConsultaGrabada) => (c.sql.startsWith("select count(*)::int") ? [[1]] : undefined);
 
@@ -127,7 +128,7 @@ describe("con modalidades activas", () => {
     // crmOverlay es `publico.table`: va calificado.
     for (const c of [conteo, pagina]) expect(c.sql).toContain(A_PEDIDO);
     expect(pagina.sql).toContain('"public"."catalog_overlay"."modalidad_sin_stock_id"');
-    expect(conteo.sql).toMatch(/> 0 or "public"\."catalog_overlay"\."modalidad_sin_stock_id" = any/);
+    expect(conteo.sql).toMatch(/> 0 or \("catalog_products_shop_cuenta"\."en_cuenta" and "public"\."catalog_overlay"\."modalidad_sin_stock_id" = any/);
   });
 
   it("una sola lectura de las modalidades por función", async () => {

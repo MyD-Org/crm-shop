@@ -62,7 +62,7 @@ describe("disponible = stock − reservado", () => {
 
   it("resta la reserva, nunca negativo (5 − 3 = 2; 5 − 6 → 0); stock null sigue null", () => {
     expect(consulta().sql).toContain(
-      '(case when "catalog_products_shop_cuenta"."stock" is null then null else greatest(0, "catalog_products_shop_cuenta"."stock" - coalesce("stock_reservado"."qty", 0)) end)',
+      '(case when (not "catalog_products_shop_cuenta"."en_cuenta") then 0 when "catalog_products_shop_cuenta"."stock" is null then null else greatest(0, "catalog_products_shop_cuenta"."stock" - coalesce("stock_reservado"."qty", 0)) end)',
     );
   });
 });

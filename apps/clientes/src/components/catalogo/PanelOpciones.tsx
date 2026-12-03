@@ -295,6 +295,8 @@ export function CuerpoPanelOpciones({
           <div className="min-w-0 flex-1" aria-live="polite">
             {pendiente ? (
               <Skeleton className="h-7 w-32" />
+            ) : elegida.fueraDeCuenta ? (
+              <p className="text-sm font-semibold text-muted">{TEXTOS_PANEL.fueraDeCuenta}</p>
             ) : sinPrecio ? (
               <p className="text-sm font-semibold text-muted">{TEXTOS_PANEL.sinPrecio}</p>
             ) : (

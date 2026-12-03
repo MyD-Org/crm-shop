@@ -69,6 +69,11 @@ export async function POST(req: Request) {
     });
     const precios: Record<string, PrecioEtiquetaShop> = {};
     for (const [id, p] of productos) {
+      // Fuera de la cuenta de precios de esta tienda (E5): sin precio de lista ni por medio.
+      if (p.fueraDeCuenta) {
+        precios[id] = { precioLista: null, precioMedio: null };
+        continue;
+      }
       const lista = p.precioFinal ?? p.price;
       const m = p.precioMedio;
       precios[id] = {

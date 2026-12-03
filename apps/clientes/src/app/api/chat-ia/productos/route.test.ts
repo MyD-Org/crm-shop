@@ -91,6 +91,21 @@ describe("GET /api/chat-ia/productos", () => {
     expect(permitir).toHaveBeenCalledWith("chat-ia-productos:42", 60, 60_000);
   });
 
+  it("fuera de la cuenta de precios (E5): la card sale sin precio y no disponible, también con lista privada", async () => {
+    const fuera = { ...prod("3"), price: 0, precioFinal: undefined, stock: "out", stockQty: 0, fueraDeCuenta: true };
+    getProductosPorIds.mockResolvedValue(new Map([["3", fuera]]));
+    const visitante = (await (await pedir("?ids=3")).json()) as { id: string; price?: number; available: boolean }[];
+    expect(visitante).toEqual([expect.objectContaining({ id: "3", available: false })]);
+    expect(visitante[0].price).toBeUndefined();
+
+    identidad.mockResolvedValue({ clerkUserId: "u", cliente: { codigocliente: "42" } });
+    listaPrivadaDelComprador.mockResolvedValue("lista-privada-a");
+    preciosPrivados.mockResolvedValue(new Map([["3", 500]]));
+    const cliente = (await (await pedir("?ids=3")).json()) as { id: string; price?: number; available: boolean }[];
+    expect(cliente).toEqual([expect.objectContaining({ id: "3", available: false })]);
+    expect(cliente[0].price).toBeUndefined();
+  });
+
   it("base caída ⇒ 502 sin detalle", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     getProductosPorIds.mockRejectedValue(new Error("detalle interno"));

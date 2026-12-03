@@ -191,6 +191,11 @@ interface FilaCatalogo {
   overlayCubreOtra?: boolean | null;
   /** Campañas de precios del CRM (0095), crudas: ver `campaniaParaExhibir`. Ausente = ninguna. */
   campaniasOnline?: unknown;
+  /**
+   * 0112 (E5): false = el producto sólo existe en el Alegra de otra tienda (`fueraDeCuenta`). Ausente
+   * o null = en cuenta (fixtures de test y modo `calculo`).
+   */
+  enCuenta?: boolean | null;
 }
 
 /**
@@ -217,6 +222,7 @@ export function mapFilaToProduct(
   /** Modalidades de venta sin stock activas (`modalidadesActivas()`). Vacía = el producto de siempre. */
   modalidades: readonly VentaSinStock[] = [],
 ): Product {
+  if (fila.enCuenta === false) return productoFueraDeCuenta(fila, hostsMedios, baseMedios);
   const qty = fila.stock != null ? Number(fila.stock) : null;
   const iva = fila.ivaPorcentaje != null ? Number(fila.ivaPorcentaje) : null;
   const stock = derivarStock(qty);
@@ -271,6 +277,40 @@ export function mapFilaToProduct(
     ...(fila.grupoId && fila.etiqueta?.trim() ? { opcion: fila.etiqueta.trim() } : {}),
     ...(ventaSinStock ? { ventaSinStock } : {}),
     // oldPrice / discount / badge → capa de marketing del shop, no de Alegra.
+  };
+}
+
+/**
+ * Producto FUERA de la cuenta de precios de esta tienda (change `precios-desde-listas-alegra`, E5):
+ * existe sólo en el Alegra de otra tienda. Se muestra como agotado y sin precio: `price` 0, stock
+ * `out`, sin modalidad de venta sin stock, sin "$X con <Medio>", cuotas, campaña ni descuento por
+ * cantidad. La card y la ficha lo dibujan con `fueraDeCuenta` (nunca un "$0").
+ */
+function productoFueraDeCuenta(
+  fila: FilaCatalogo,
+  hostsMedios: readonly string[],
+  baseMedios: string | null,
+): Product {
+  const atributosEstructurados = leerAtributosEstructurados(fila.atributos);
+  const especificaciones = caracteristicasDe(atributosEstructurados);
+  return {
+    id: fila.alegraId,
+    brand: fila.overlayMostrarMarca === false ? "" : fila.brand || fila.categoryName || "",
+    name: nombreExhibido(fila),
+    price: 0,
+    stock: "out",
+    stockQty: 0,
+    sku: fila.code || fila.name || undefined,
+    description: descripcionExhibida(fila),
+    category: fila.categoryName || undefined,
+    categoriaPropiaId: fila.overlayCategoriaId ?? undefined,
+    images: fotosPermitidas(urlsDeFotos(fila.overlayFotos, baseMedios), hostsMedios),
+    ...videosDeFicha(fila.overlayVideos),
+    fichaTecnicaUrl: urlDeFicha(fila.overlayFichaTecnica, baseMedios),
+    ...(atributosEstructurados ? { atributosEstructurados } : {}),
+    ...(especificaciones.length ? { especificaciones } : {}),
+    ...(fila.grupoId && fila.etiqueta?.trim() ? { opcion: fila.etiqueta.trim() } : {}),
+    fueraDeCuenta: true,
   };
 }
 
@@ -448,7 +488,13 @@ const columnasCatalogo = (
   // Campañas de precios (CRM 0095), siempre AL FINAL: una fila sin la columna (fixtures posicionales
   // de los tests) queda sin campañas, que es el precio de siempre.
   // Videos del overlay (CRM 0098) también al final, por lo mismo: sin la columna, sin videos.
-  return { ...conModalidad, campaniasOnline: crmCatalogo.campaniasOnline, overlayVideos: crmOverlay.videos };
+  // `en_cuenta` (0112, E5) también al final: una fila sin la columna queda en cuenta (como hoy).
+  return {
+    ...conModalidad,
+    campaniasOnline: crmCatalogo.campaniasOnline,
+    overlayVideos: crmOverlay.videos,
+    enCuenta: crmCatalogo.enCuenta,
+  };
 };
 
 /**
@@ -1208,7 +1254,8 @@ export async function conResumenDeVariantes(
       campaniasOnline: crmCatalogo.campaniasOnline,
     })
     .from(crmCatalogo)
-    .where(and(enTenantCatalogo(cuenta), inArray(crmCatalogo.grupoId, idsDeGrupo), activoSql, conPrecioSql));
+    // "Desde $X": sólo opciones con precio (una fuera de cuenta no tiene: no cuenta ni arrastra el mínimo a 0).
+    .where(and(enTenantCatalogo(cuenta), inArray(crmCatalogo.grupoId, idsDeGrupo), activoSql, conPrecioPositivoSql));
   const preciosPorGrupo = new Map<string, number[]>();
   const opcionesPorGrupo = new Map<string, { id: string; etiqueta: string }[]>();
   for (const h of hermanas) {
@@ -1255,7 +1302,7 @@ export async function getVariantesDeGrupo(
 ): Promise<(OpcionFicha & { esRepresentante: boolean })[]> {
   const propio = alias(crmOverlay, "overlay_propio");
   const modalidades = await modalidadesActivas();
-  const { campaniasOnline, overlayVideos, ...columnas } = columnasCatalogo(
+  const { campaniasOnline, overlayVideos, enCuenta, ...columnas } = columnasCatalogo(
     opts.disp,
     opts.atributosEstructurados,
     false,
@@ -1271,6 +1318,7 @@ export async function getVariantesDeGrupo(
       campaniasOnline, // al final, como en `columnasCatalogo`
       overlayVideos,
       videosPropios: propio.videos,
+      enCuenta, // al final, como en `columnasCatalogo`
     })
     .from(crmCatalogo)
     .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())
@@ -1574,13 +1622,24 @@ function precioExhibidoVigenteSql(idsCampanias: readonly string[] | undefined) {
     : precioExhibidoSql;
 }
 
+/** El producto está en la cuenta de precios del despliegue (0112). En modo `calculo`, siempre. */
+const enCuentaSql = sql<boolean>`${crmCatalogo.enCuenta}`;
+
 /**
  * Sólo productos con precio. Un ítem sin precio en Alegra resuelve a 0 en
  * `precioSql`; listarlo lo mostraría a "$ 0" con botón de comprar y la venta
  * saldría a precio cero. El control de fondo es la visibilidad del overlay del
  * CRM; esto es la red de seguridad del Shop para todo listado público.
+ *
+ * Excepción (E5): un producto FUERA de la cuenta de precios (`en_cuenta = false`) se lista igual,
+ * como agotado y sin precio (`mapFilaToProduct` → `fueraDeCuenta`); su stock ya es 0 (`stockSql`),
+ * así que "Solo con stock" lo saca como a cualquier agotado. Un producto EN cuenta sin precio sigue
+ * oculto.
  */
-export const conPrecioSql = sql`${precioSql} > 0`;
+export const conPrecioSql = sql`(${precioSql} > 0 or not ${enCuentaSql})`;
+
+/** Sólo precio positivo, sin la excepción de fuera de cuenta: para comparar precios ("Desde $X"). */
+const conPrecioPositivoSql = sql`${precioSql} > 0`;
 
 /**
  * "Solo con stock", en SQL. Replica `derivarStock`: null = no inventariable
@@ -1614,7 +1673,8 @@ const cubreOtraSql = (disp: ContextoDisponibilidad) =>
  * trae de otra y no es "a pedido"); esa parte sí lleva parámetros.
  */
 function aPedidoSql(modalidades: readonly VentaSinStock[], disp?: ContextoDisponibilidad) {
-  const asignada = sql`${crmOverlay.modalidadSinStockId} = any(${literal(literalUuids(modalidades.map((m) => m.id)))}::uuid[])`;
+  // Fuera de la cuenta de precios (E5): nunca a pedido.
+  const asignada = sql`(${enCuentaSql} and ${crmOverlay.modalidadSinStockId} = any(${literal(literalUuids(modalidades.map((m) => m.id)))}::uuid[]))`;
   const traslado = conTraslado(disp);
   return traslado ? sql`(${asignada} and not ${cubreOtraSql(traslado)})` : asignada;
 }
@@ -1981,6 +2041,8 @@ function condicionesDe(
     aplicar.precio && filtros.precioMax != null
       ? sql`${precioExhibidoVigenteSql(filtros.precioCampanias)} <= ${filtros.precioMax}`
       : undefined,
+    // Un rango de precio deja afuera lo que no tiene precio (fuera de cuenta, E5): su 0 no es un precio.
+    aplicar.precio && (filtros.precioMin != null || filtros.precioMax != null) ? enCuentaSql : undefined,
     aplicar.stock && filtros.soloStock ? conStock(disp, modalidades) : undefined,
     filtros.soloOfertas ? filtroOfertasSql(filtros.precioCampanias) : undefined,
   );
@@ -1995,13 +2057,14 @@ function filtroOfertasSql(idsCampanias: readonly string[] | undefined) {
   if (!idsCampanias?.length) return sql`false`;
   const ids = sql`array[${sql.join(idsCampanias.map((i) => sql`${i}`), sql`, `)}]::text[]`;
   const campanias = crmCatalogo.campaniasOnline;
-  return sql`(${precioVigenteSql(idsCampanias)} < ${precioSql} or exists (
+  // Fuera de cuenta (E5): sin precio, nunca en oferta.
+  return sql`(${enCuentaSql} and (${precioVigenteSql(idsCampanias)} < ${precioSql} or exists (
     select 1
     from jsonb_array_elements(case when jsonb_typeof(${campanias}) = 'array' then ${campanias} else '[]'::jsonb end) e
     where e->>'id' = any(${ids})
       and coalesce((e->>'minimo')::numeric, 1) > 1
       and (e->>'pct')::numeric > 0
-  ))`;
+  )))`;
 }
 
 /**
@@ -2174,18 +2237,22 @@ function ordenPropio(
       const codigo = texto.codigo ? normalizarCodigo(texto.q) : "";
       return [sql`${relevanciaSql(texto.q, !!texto.tolerante, codigo)} desc`, ...desempateRelevancia(disp)];
     }
+    // Los que no tienen precio (fuera de cuenta, E5) van al final en los órdenes por precio y descuento.
     case "precio-asc":
-      return [sql`${precioExhibidoVigenteSql(filtros.precioCampanias)} asc`, asc(crmCatalogo.name)];
+      return [sinPrecioAlFinal, sql`${precioExhibidoVigenteSql(filtros.precioCampanias)} asc`, asc(crmCatalogo.name)];
     case "precio-desc":
-      return [sql`${precioExhibidoVigenteSql(filtros.precioCampanias)} desc`, asc(crmCatalogo.name)];
+      return [sinPrecioAlFinal, sql`${precioExhibidoVigenteSql(filtros.precioCampanias)} desc`, asc(crmCatalogo.name)];
     case "descuento":
-      return [sql`${descuentoSql(filtros.precioCampanias)} desc`, asc(crmCatalogo.name)];
+      return [sinPrecioAlFinal, sql`${descuentoSql(filtros.precioCampanias)} desc`, asc(crmCatalogo.name)];
     case "destacados":
       return ordenDestacadosSql(destacados ?? contextoDestacados([]), disp, modalidades);
     default:
       return [asc(crmCatalogo.name)];
   }
 }
+
+/** Clave de orden: fuera de la cuenta de precios (sin precio, E5) al final. */
+const sinPrecioAlFinal = sql`(not ${enCuentaSql}) asc`;
 
 /** Página 1-based acotada al rango válido. */
 export function acotarPagina(pagina: number, paginas: number): number {
@@ -2625,8 +2692,9 @@ export async function getFacetas(
     // de los límites que muestra el slider.
     getDb()
       .select({
-        min: sql<number | null>`floor(min(${precioExhibidoVigenteSql(filtros.precioCampanias)}))::int`,
-        max: sql<number | null>`ceil(max(${precioExhibidoVigenteSql(filtros.precioCampanias)}))::int`,
+        // Sin los que no tienen precio (fuera de cuenta, E5): su 0 llevaría el mínimo del slider a $0.
+        min: sql<number | null>`floor(min(${precioExhibidoVigenteSql(filtros.precioCampanias)}) filter (where ${enCuentaSql}))::int`,
+        max: sql<number | null>`ceil(max(${precioExhibidoVigenteSql(filtros.precioCampanias)}) filter (where ${enCuentaSql}))::int`,
       })
       .from(crmCatalogo)
       .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())

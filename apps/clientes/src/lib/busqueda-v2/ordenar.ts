@@ -52,7 +52,7 @@ import { normalizarConsulta } from "../busqueda-inteligente/normalizar";
 import { raizPlural } from "../catalogo-busqueda";
 import { PESO_ORDEN_ESTRICTO, esMedidaDiscreta } from "../catalogo-atributos-medida";
 import { formatoPanelSuelto, medidasDeConsulta, pidePanelLed } from "./entender/medidas";
-import { ACCESORIO_EN_NOMBRE, expansiones, pideAccesorioIncluido } from "./entender/sinonimos";
+import { ACCESORIO_EN_NOMBRE, PESO_EXPANSION, expansiones, expansionesDeFrases, pideAccesorioIncluido } from "./entender/sinonimos";
 import { patronFrase, patronInicio, patronTermino, type CriterioPlan, type PiezasBusqueda } from "./piezas";
 
 export const PUNTOS = {
@@ -113,11 +113,19 @@ export function esConsultaDeCasa(consulta: string): boolean {
 
 /**
  * Por cada término original, él y sus expansiones (sinónimos) que el plan trae: cualquiera de ellos
- * cumple por el original ("foco" → lampara, bulbo).
+ * cumple por el original ("foco" → lampara, bulbo). Las de una frase del diccionario cuentan para cada
+ * palabra de la frase ("aplique doble rayo": un bidireccional cumple por "rayo").
  */
 export function gruposDeOriginales(originales: readonly string[], terminos: CriterioPlan["blandos"]["terminos"]): string[][] {
   const expandidos = new Set(terminos.filter((t) => t.peso < 1).map((t) => t.texto));
-  return originales.map((o) => [o, ...expansiones([raizPlural(o)], o).filter((e) => expandidos.has(e))]);
+  // La consulta sin las expansiones, en su orden: alcanza para reconocer las frases.
+  const consulta = terminos.filter((t) => t.peso !== PESO_EXPANSION).map((t) => t.texto).join(" ");
+  const porFrase = expansionesDeFrases(consulta);
+  return originales.map((o) => {
+    const raiz = raizPlural(o);
+    const candidatas = [...expansiones([raiz], o), ...(porFrase.get(raiz) ?? [])];
+    return [o, ...candidatas.filter((e, i) => e !== o && expandidos.has(e) && candidatas.indexOf(e) === i)];
+  });
 }
 
 const algunoEn = (campo: SQL, grupo: readonly string[]) =>

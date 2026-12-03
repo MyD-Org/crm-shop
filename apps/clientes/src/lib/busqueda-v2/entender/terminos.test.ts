@@ -134,6 +134,16 @@ describe("frases que resuelven un sustantivo ambiguo", () => {
     }
   });
 
+  it("«doble rayo» es el aplique bidireccional: «doble» no arrastra tomas ni teclas dobles", () => {
+    for (const q of ["doble rayo", "aplique doble rayo", "apliques doble rayo"]) {
+      expect(peso(q, "doble")).toBe(PESO_CONTEXTO);
+      expect(peso(q, "rayo")).toBe(1);
+      expect(peso(q, "bidireccional")).toBe(PESO_EXPANSION);
+    }
+    expect(peso("tomacorriente doble", "doble")).toBe(1);
+    expect(peso("aplique bidireccional", "doble rayo")).toBe(PESO_EXPANSION);
+  });
+
   it("«campana industrial»: tampoco «industrial» busca por su cuenta", () => {
     expect(peso("campana industrial", "industrial")).toBe(PESO_CONTEXTO);
   });

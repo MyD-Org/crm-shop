@@ -9,8 +9,8 @@ import { seedLista } from "./precios-online-helpers"
 
 // Cableado de la sombra de precios desde Alegra (0112, change `precios-desde-listas-alegra`, E2):
 //  - la sync de una cuenta secundaria y el webhook de un ítem re-materializan la sombra de ESA cuenta;
-//  - un cambio de vínculos re-materializa toda la cuenta; el aviso al Shop sólo si la cuenta está en
-//    `alegra`.
+//  - un cambio de vínculos SÓLO marca la sombra de la cuenta pendiente (0114): la recalcula por
+//    tramos `avanzarSombra`; el aviso al Shop, al completarse, sólo si la cuenta está en `alegra`.
 // Alegra mockeado; DB real (crm_test). Datos inventados.
 
 const items: Record<string, AlegraProduct[]> = { "tok-igz": [], "tok-mdp": [] }
@@ -26,6 +26,7 @@ vi.mock("@/lib/aviso-shop", () => ({ avisarShop: avisarShopMock }))
 const { syncCuentaSecundaria } = await import("@/lib/alegra-sync-cuenta")
 const { refrescarItemDeCuenta } = await import("@/lib/alegra-stock-cuenta")
 const { guardarVinculo } = await import("@/lib/precios-fuente-repo")
+const { avanzarSombra } = await import("@/lib/precios-alegra-sombra")
 
 const A = "tenant-cableado"
 const base = { id: A, alegraEmail: "igz@cliente.example", alegraToken: "tok-igz", alegraMock: false } as TenantConfig
@@ -72,6 +73,11 @@ async function sombra(cuenta: string, alegraId: string) {
   return f as { en_cuenta: boolean; precios_online: { price: number }[] } | undefined
 }
 
+async function pendiente(cuenta: string) {
+  const [f] = await filas(sql`SELECT sombra_pendiente, alerta FROM precios_fuente_cuenta WHERE tenant_id = ${A} AND cuenta_id = ${cuenta}::uuid`)
+  return f as { sombra_pendiente: boolean; alerta: string | null }
+}
+
 async function cuentaMdp() {
   return { id: M, slug: "mdp", nombre: "Mar del Plata", principal: false, alegraEmail: "mdp@cliente.example", alegraToken: "tok-mdp", alegraMock: false }
 }
@@ -105,21 +111,37 @@ afterAll(async () => {
 })
 
 describe("cambio de vínculos", () => {
-  it("re-materializa toda la cuenta; en `calculo` no avisa al Shop", async () => {
+  it("sólo guarda el vínculo y marca la sombra pendiente; los tramos la completan; en `calculo` no avisa al Shop", async () => {
     await guardarVinculo(A, usuario, { listaId: tarjeta, cuentaId: P, alegraPriceListId: "1" }, listasAlegra(LISTAS))
+    expect(await sombra(P, "1")).toBeUndefined()
+    expect((await pendiente(P)).sombra_pendiente).toBe(true)
+    const r = await avanzarSombra(A)
+    expect(r.continuar).toBe(false)
+    expect((await pendiente(P)).sombra_pendiente).toBe(false)
     expect(Number((await sombra(P, "1"))!.precios_online[0].price)).toBe(1000)
     expect(avisarShopMock).not.toHaveBeenCalled()
   })
 
-  it("con la cuenta en `alegra` avisa al Shop; quitar el vínculo deja la alerta y no pisa los precios", async () => {
+  it("con la cuenta en `alegra`: quitar el vínculo deja la alerta y no pisa los precios; al completarse avisa al Shop", async () => {
     await guardarVinculo(A, usuario, { listaId: tarjeta, cuentaId: P, alegraPriceListId: "1" }, listasAlegra(LISTAS))
+    await avanzarSombra(A)
     await db().execute(sql`UPDATE precios_fuente_cuenta SET modo = 'alegra' WHERE tenant_id = ${A} AND cuenta_id = ${P}::uuid`)
     await db().execute(sql`UPDATE catalog_products SET raw = '{"price":[{"idPriceList":"1","price":1100}]}'::jsonb WHERE tenant_id = ${A}`)
     await guardarVinculo(A, usuario, { listaId: tarjeta, cuentaId: P, alegraPriceListId: null }, listasAlegra(LISTAS))
-    expect(avisarShopMock).toHaveBeenCalledTimes(1)
+    // Trabada por configuración: no avanza, no pisa y no avisa.
+    const r = await avanzarSombra(A)
+    expect(r.continuar).toBe(false)
+    expect(avisarShopMock).not.toHaveBeenCalled()
     expect(Number((await sombra(P, "1"))!.precios_online[0].price)).toBe(1000)
-    const [f] = await filas(sql`SELECT alerta FROM precios_fuente_cuenta WHERE tenant_id = ${A} AND cuenta_id = ${P}::uuid`)
+    const f = await pendiente(P)
+    expect(f.sombra_pendiente).toBe(true)
     expect(f.alerta).toMatch(/^Falta indicar la lista de Alegra de Iguazú para: Tarjeta\./)
+    // Vuelve el vínculo: se completa, toma el precio nuevo y avisa una vez.
+    await guardarVinculo(A, usuario, { listaId: tarjeta, cuentaId: P, alegraPriceListId: "1" }, listasAlegra(LISTAS))
+    await avanzarSombra(A)
+    expect(avisarShopMock).toHaveBeenCalledTimes(1)
+    expect(Number((await sombra(P, "1"))!.precios_online[0].price)).toBe(1100)
+    expect(await pendiente(P)).toMatchObject({ sombra_pendiente: false, alerta: null })
   })
 })
 
@@ -129,13 +151,15 @@ describe("sync de la cuenta secundaria y webhook", () => {
   })
 
   it("la sync completa de mdp deja la sombra de mdp con el precio de SU espejo", async () => {
-    expect((await sombra(M, "1"))!.en_cuenta).toBe(false)
+    expect((await sombra(M, "1"))?.en_cuenta ?? false).toBe(false)
     items["tok-mdp"] = [mdp("900", "AAA", 2000)]
     const r = await syncCuentaSecundaria(base, await cuentaMdp(), "manual")
     expect(r.ok).toBe(true)
     const s = await sombra(M, "1")
     expect(s!.en_cuenta).toBe(true)
     expect(Number(s!.precios_online[0].price)).toBe(2000)
+    // El cierre de la sync de la cuenta completa la sombra (por tramos).
+    expect((await pendiente(M)).sombra_pendiente).toBe(false)
   })
 
   it("el webhook de un ítem pareado re-materializa ese producto en mdp", async () => {

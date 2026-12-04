@@ -265,6 +265,14 @@ export const TEXTOS = {
     traerSigue: "La lectura de Alegra sigue en curso. Vuelva a pulsar el botón para continuar.",
     traerError: "No se pudo completar la lectura de Alegra. Inténtelo nuevamente en unos minutos.",
     sinConexion: "No pudimos conectarnos. Revise su conexión e inténtelo nuevamente: la lectura retoma donde quedó.",
+    // Recálculo por tramos de los precios tomados de Alegra (0114)
+    preparando: (procesados: string, total: string) => `Preparando precios de Alegra… ${procesados} de ${total}`,
+    preparandoCuenta: (tienda: string, procesados: string, total: string) => `Preparando los precios de Alegra de ${tienda}: ${procesados} de ${total}.`,
+    preparar: "Preparar precios de Alegra",
+    prepararListo: "Los precios de Alegra quedaron preparados.",
+    prepararSigue: "Los precios de Alegra se siguen preparando. Vuelva a pulsar Preparar precios de Alegra para continuar.",
+    prepararError: "No se pudieron preparar los precios de Alegra. Inténtelo nuevamente en unos minutos.",
+    informeProvisorio: "Los precios de Alegra de esta tienda todavía se están preparando: este informe es provisorio y no se puede aprobar.",
     // Informe
     verInforme: "Ver informe de comparación",
     informeTitulo: (tienda: string) => `Informe de comparación de ${tienda}`,

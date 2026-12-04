@@ -60,6 +60,8 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
   const [errorFuente, setErrorFuente] = useState("")
   const [avisoFuente, setAvisoFuente] = useState("")
   const [sitios, setSitios] = useState<Record<string, string>>({})
+  // Sube con cada vínculo guardado: el panel de fuente prepara los precios de Alegra pendientes.
+  const [versionFuente, setVersionFuente] = useState(0)
 
   const cargarFuente = useCallback(async () => {
     try {
@@ -193,6 +195,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       setErrorFuente("")
       setAvisoFuente(TEXTOS.fuente.guardado)
       await cargarFuente()
+      setVersionFuente((v) => v + 1)
     } catch (err) {
       setErrorFuente(err instanceof ErrorApi ? err.message : TEXTOS.fuente.errorGuardar)
     }
@@ -268,7 +271,7 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
         <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.ayuda}</p>
       )}
       {fuente && fuente.cuentasConAviso.length > 0 && <Alert tone="warning">{TEXTOS.fuente.avisoListas(fuente.cuentasConAviso)}</Alert>}
-      {fuente && fuente.cuentas.length > 0 && <FuentePreciosPanel onCambio={() => void cargarFuente()} />}
+      {fuente && fuente.cuentas.length > 0 && <FuentePreciosPanel version={versionFuente} onCambio={() => void cargarFuente()} />}
 
       {listas?.map((l) => (
         <article key={l.id} className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }}>

@@ -4,7 +4,15 @@ import { NextRequest } from "next/server"
 import { getDb } from "@/db"
 import { crearSucursal } from "@/lib/sucursales-repo"
 import { seedOperator, seedShopCart, seedShopCliente, seedTenant, truncateAll } from "./helpers"
-import { aplicar, seedLista, seedProducto } from "./precios-online-helpers"
+import { aplicar as aplicarCalculo, seedLista, seedProducto } from "./precios-online-helpers"
+
+// Desde 0114 un recálculo completo (ids NULL) sólo deja la sombra pendiente; acá se completa en el
+// acto (la ruta completa en SQL, la misma que recorren los tramos) para probar la sombra resultante.
+async function aplicar(tenantId: string, ids: string[] | null, modo: "config" | "costo") {
+  const r = await aplicarCalculo(tenantId, ids, modo)
+  if (ids === null) await getDb().execute(sql`SELECT aplicar_precios_alegra(${tenantId})`)
+  return r
+}
 
 // CRM por tienda (change `precios-desde-listas-alegra`, E6) contra Postgres real (crm_test):
 // avisos según el modo de cada tienda, bloqueo del cálculo SÓLO con todas las tiendas en `alegra`,

@@ -1696,6 +1696,12 @@ export const preciosFuenteCuenta = pgTable(
     informeHuella: text("informe_huella"),
     modoCambiadoAt: timestamp("modo_cambiado_at", { withTimezone: true }),
     modoCambiadoPor: text("modo_cambiado_por"),
+    // 0114: recálculo de la sombra por tramos. Completa y vigente sólo con `sombraPendiente` false.
+    sombraPendiente: boolean("sombra_pendiente").notNull().default(true),
+    // Último alegra_id ya recalculado en la pasada en curso (NULL = desde el principio).
+    sombraCursor: text("sombra_cursor"),
+    sombraPendienteDesde: timestamp("sombra_pendiente_desde", { withTimezone: true }).defaultNow(),
+    sombraCompletaAt: timestamp("sombra_completa_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

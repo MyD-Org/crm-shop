@@ -3,7 +3,7 @@ import { getDb, type Db } from "@/db"
 import { avisarShop } from "./aviso-shop"
 import { CUENTA_ALEGRA_PRINCIPAL } from "./alegra-contacts-repo"
 import { leerListasDeAlegra, type ListasDeAlegra } from "./listas-alegra-selector"
-import { aplicarPreciosAlegra } from "./precios-alegra-sombra"
+import { conTimeouts, estadoSombra, type EstadoSombra } from "./precios-alegra-sombra"
 import { aprobacionVigente } from "./precios-fuente-informe-calc"
 import { huellaActual, leerAprobacion, MSG_CUENTA_INFORME, ultimaCorridaCompleta } from "./precios-fuente-informe"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
@@ -14,10 +14,12 @@ import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
 //
 // Pasar a `alegra` exige la configuración completa: cada lista web activa (pública y privada) con
 // un vínculo a una lista que exista en ESA cuenta de Alegra, la lista de referencia vinculada, (en
-// una secundaria) una corrida completa OK y el informe de comparación aprobado y vigente. En UNA
-// transacción, bajo el lock de precios del tenant: materializa la sombra de la cuenta
-// (`aplicar_precios_alegra(tenant, NULL, cuenta)`), verifica que el resultado sea el aprobado,
-// cambia el modo y deja historial `fuente_modo`. Después avisa al Shop. Si algo falla, el modo no
+// una secundaria) una corrida completa OK, la sombra de la cuenta completa y vigente (recalculada
+// por tramos ANTES, fuera de esta operación: `avanzarSombra`) y el informe de comparación aprobado.
+// En UNA transacción corta, bajo el lock de precios del tenant y con timeouts: re-verifica los
+// requisitos, compara la huella actual con la aprobada (lo que se activa es lo que se aprobó: si
+// cambió, 409 `informe_cambio`), cambia el modo y deja historial `fuente_modo`. Nada de recalcular
+// la cuenta adentro (incidente del 2026-12-03). Después avisa al Shop. Si algo falla, el modo no
 // cambia. Volver a `calculo` no pide requisitos (la pantalla muestra antes los costos retenidos).
 // Nada se escribe en Alegra.
 
@@ -32,7 +34,6 @@ export const MSG_ACTIVACION_RECHAZADA = (tienda: string) =>
   `No se puede pasar ${tienda} a los precios de Alegra todavía. Complete lo que falta e inténtelo nuevamente.`
 export const MSG_RESULTADO_CAMBIO =
   "Los precios tomados de Alegra cambiaron desde que aprobó el informe. Vuelva a generarlo, revíselo y apruébelo nuevamente."
-export const MSG_MATERIALIZACION = "No se pudieron preparar los precios de Alegra. El modo no cambió. Inténtelo nuevamente en unos minutos."
 
 export const FALTA = {
   sinVinculo: (cuenta: string, listas: string[]) => `Falta indicar la lista de Alegra de ${cuenta} para: ${listas.join(", ")}.`,
@@ -42,6 +43,8 @@ export const FALTA = {
   sinReferencia: "No hay una lista de referencia activa. Marque una lista como referencia.",
   referenciaSinVinculo: (cuenta: string, lista: string) => `La lista de referencia ${lista} no tiene lista de Alegra de ${cuenta}.`,
   sinCorrida: (cuenta: string) => `Todavía no hay una lectura completa de Alegra de ${cuenta}. Use Traer precios de Alegra ahora.`,
+  sombraPendiente: (cuenta: string, procesados: number, total: number) =>
+    `Los precios de Alegra de ${cuenta} se están preparando (${procesados.toLocaleString("es-AR")} de ${total.toLocaleString("es-AR")} productos). Espere a que terminen e inténtelo nuevamente.`,
   sinInforme: (tienda: string) => `Apruebe el informe de comparación de ${tienda} antes de activar.`,
   informeVencido: (tienda: string) =>
     `El informe aprobado de ${tienda} ya no está vigente: los precios cambiaron. Genérelo de nuevo, revíselo y apruébelo.`,
@@ -59,8 +62,6 @@ export interface DepsModo {
   leerListas?: (base: TenantConfig) => Promise<ListasDeAlegra>
   tenant?: (tenantId: string) => Promise<TenantConfig | null>
   avisar?: (tenantId: string) => Promise<unknown>
-  /** Sólo tests: materialización a usar dentro de la transacción. */
-  materializar?: (tenantId: string, cuentaId: string, tx: Tx) => Promise<unknown>
 }
 
 async function cuentaDelTenant(ej: Ejecutor, tenantId: string, cuentaId: string): Promise<CuentaModo> {
@@ -81,8 +82,18 @@ export async function contarRetenidos(tenantId: string, ej: Ejecutor = getDb()):
   return Number(r?.n ?? 0)
 }
 
-/** Requisitos que dependen sólo de la base (se re-verifican dentro de la transacción). */
-async function faltantesDeBase(ej: Ejecutor, tenantId: string, cuenta: CuentaModo): Promise<string[]> {
+/** Sombra pendiente de la cuenta (null = completa y vigente). Sin fila de fuente = nunca calculada. */
+async function sombraFaltante(ej: Ejecutor, tenantId: string, cuenta: CuentaModo): Promise<string | null> {
+  const [e] = await estadoSombra(tenantId, cuenta.id, ej)
+  if (e && !e.pendiente) return null
+  return FALTA.sombraPendiente(cuenta.nombre, e?.procesados ?? 0, e?.total ?? 0)
+}
+
+/**
+ * Requisitos que dependen sólo de la base (se re-verifican dentro de la transacción). `huella`
+ * false omite la vigencia del informe: dentro de la transacción se compara aparte (409 propio).
+ */
+async function faltantesDeBase(ej: Ejecutor, tenantId: string, cuenta: CuentaModo, opts: { huella: boolean } = { huella: true }): Promise<string[]> {
   const out: string[] = []
   const listas = await filas(
     ej,
@@ -98,9 +109,11 @@ async function faltantesDeBase(ej: Ejecutor, tenantId: string, cuenta: CuentaMod
   if (!ref) out.push(FALTA.sinReferencia)
   else if (!ref.alegra_price_list_id) out.push(FALTA.referenciaSinVinculo(cuenta.nombre, String(ref.nombre)))
   if (!cuenta.principal && !(await ultimaCorridaCompleta(ej, tenantId, cuenta))) out.push(FALTA.sinCorrida(cuenta.nombre))
+  const sombra = await sombraFaltante(ej, tenantId, cuenta)
+  if (sombra) out.push(sombra)
   const aprobacion = await leerAprobacion(ej, tenantId, cuenta.id)
   if (!aprobacion.huella) out.push(FALTA.sinInforme(cuenta.nombre))
-  else if (!aprobacionVigente(aprobacion.huella, await huellaActual(ej, tenantId, cuenta))) out.push(FALTA.informeVencido(cuenta.nombre))
+  else if (opts.huella && !aprobacionVigente(aprobacion.huella, await huellaActual(ej, tenantId, cuenta))) out.push(FALTA.informeVencido(cuenta.nombre))
   return out
 }
 
@@ -178,39 +191,36 @@ export async function cambiarModo(
     if (deAlegra.length > 0) throw new PreciosOnlineError(409, "configuracion_incompleta", MSG_ACTIVACION_RECHAZADA(previa.nombre), { faltantes: deAlegra })
   }
 
-  const cuenta = await db.transaction(async (tx) => {
-    await lockTenant(tx, tenantId)
-    const c = await cuentaDelTenant(tx, tenantId, entrada.cuentaId)
-    if (c.modo === entrada.modo) return null
-    if (entrada.modo === "alegra") {
-      const faltantes = await faltantesDeBase(tx, tenantId, c)
-      if (faltantes.length > 0) throw new PreciosOnlineError(409, "configuracion_incompleta", MSG_ACTIVACION_RECHAZADA(c.nombre), { faltantes })
-      const aprobada = (await leerAprobacion(tx, tenantId, c.id)).huella
-      // Con el modo todavía en `calculo`, la sombra se escribe completa (nunca con datos parciales).
-      try {
-        await (deps.materializar ?? ((t, id, x) => aplicarPreciosAlegra(t, null, id, x)))(tenantId, c.id, tx)
-      } catch (err) {
-        console.warn(`[precios-fuente] tenant=${tenantId} cuenta=${c.slug} materialización falló: ${err instanceof Error ? err.message : "error"}`)
-        throw new PreciosOnlineError(409, "materializacion", MSG_MATERIALIZACION)
+  // Transacción corta: sólo verificar y cambiar el modo. Con timeouts: si un lote de la sombra
+  // tiene el lock, se espera a lo sumo ese lote.
+  const cuenta = await db.transaction((tx0) =>
+    conTimeouts(tx0, async (tx) => {
+      await lockTenant(tx, tenantId)
+      const c = await cuentaDelTenant(tx, tenantId, entrada.cuentaId)
+      if (c.modo === entrada.modo) return null
+      if (entrada.modo === "alegra") {
+        const faltantes = await faltantesDeBase(tx, tenantId, c, { huella: false })
+        if (faltantes.length > 0) throw new PreciosOnlineError(409, "configuracion_incompleta", MSG_ACTIVACION_RECHAZADA(c.nombre), { faltantes })
+        // Lo que se activa es lo que se aprobó: la sombra ya está completa, sólo se compara la huella.
+        const aprobada = (await leerAprobacion(tx, tenantId, c.id)).huella
+        const actual = await huellaActual(tx, tenantId, c)
+        if (!aprobacionVigente(aprobada, actual)) throw new PreciosOnlineError(409, "informe_cambio", MSG_RESULTADO_CAMBIO)
+        await tx.execute(sql`
+          UPDATE precios_fuente_cuenta
+          SET modo = 'alegra', modo_cambiado_at = now(), modo_cambiado_por = ${usuario.email || usuario.id}, updated_at = now()
+          WHERE tenant_id = ${tenantId} AND cuenta_id = ${c.id}::uuid`)
+        await historialModo(tx, tenantId, usuario, c, "calculo", "alegra", { huella: actual })
+      } else {
+        const retenidos = await contarRetenidos(tenantId, tx)
+        await tx.execute(sql`
+          UPDATE precios_fuente_cuenta
+          SET modo = 'calculo', modo_cambiado_at = now(), modo_cambiado_por = ${usuario.email || usuario.id}, updated_at = now()
+          WHERE tenant_id = ${tenantId} AND cuenta_id = ${c.id}::uuid`)
+        await historialModo(tx, tenantId, usuario, c, "alegra", "calculo", { retenidos })
       }
-      // Lo que se activa es lo que se aprobó.
-      const actual = await huellaActual(tx, tenantId, c)
-      if (!aprobacionVigente(aprobada, actual)) throw new PreciosOnlineError(409, "informe_cambio", MSG_RESULTADO_CAMBIO)
-      await tx.execute(sql`
-        UPDATE precios_fuente_cuenta
-        SET modo = 'alegra', modo_cambiado_at = now(), modo_cambiado_por = ${usuario.email || usuario.id}, updated_at = now()
-        WHERE tenant_id = ${tenantId} AND cuenta_id = ${c.id}::uuid`)
-      await historialModo(tx, tenantId, usuario, c, "calculo", "alegra", { huella: actual })
-    } else {
-      const retenidos = await contarRetenidos(tenantId, tx)
-      await tx.execute(sql`
-        UPDATE precios_fuente_cuenta
-        SET modo = 'calculo', modo_cambiado_at = now(), modo_cambiado_por = ${usuario.email || usuario.id}, updated_at = now()
-        WHERE tenant_id = ${tenantId} AND cuenta_id = ${c.id}::uuid`)
-      await historialModo(tx, tenantId, usuario, c, "alegra", "calculo", { retenidos })
-    }
-    return c
-  })
+      return c
+    }),
+  )
   if (!cuenta) return { cuentaId: previa.id, modo: entrada.modo, cambio: false, avisado: false }
 
   // Después del commit: el Shop descarta su caché del catálogo.
@@ -240,6 +250,8 @@ export interface EstadoCuentaFuente {
   informeAprobadoPor: string | null
   modoCambiadoAt: string | null
   modoCambiadoPor: string | null
+  /** Recálculo de los precios de Alegra de la cuenta (null = la cuenta no está configurada). */
+  sombra: Pick<EstadoSombra, "pendiente" | "procesados" | "total" | "completaAt"> | null
 }
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null)
@@ -259,6 +271,7 @@ export async function estadoFuentePorCuenta(tenantId: string, ej: Ejecutor = get
         WHERE a.tenant_id = ${tenantId} AND (a.principal OR a.activa)
         ORDER BY a.principal DESC, a.slug`,
   )
+  const sombras = new Map((await estadoSombra(tenantId, null, ej)).map((e) => [e.cuentaId, e]))
   const cuentas = rows.map((r) => ({
     id: String(r.id),
     slug: String(r.slug),
@@ -272,6 +285,10 @@ export async function estadoFuentePorCuenta(tenantId: string, ej: Ejecutor = get
     informeAprobadoPor: r.informe_aprobado_por ? String(r.informe_aprobado_por) : null,
     modoCambiadoAt: iso(r.modo_cambiado_at),
     modoCambiadoPor: r.modo_cambiado_por ? String(r.modo_cambiado_por) : null,
+    sombra: (() => {
+      const e = sombras.get(String(r.id))
+      return e ? { pendiente: e.pendiente, procesados: e.procesados, total: e.total, completaAt: e.completaAt } : null
+    })(),
   }))
   return { cuentas, retenidos: await contarRetenidos(tenantId, ej) }
 }

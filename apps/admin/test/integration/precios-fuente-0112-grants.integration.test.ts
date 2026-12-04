@@ -112,6 +112,14 @@ describe("migración 0112: lo que shop_app lee de los precios por cuenta (DB rea
     expect(await comoShopApp(`SELECT aplicar_precios_alegra('${T}')`)).toEqual(SIN_PERMISO)
   })
 
+  it.each([
+    `SELECT marcar_sombra_pendiente('${T}')`,
+    `SELECT * FROM avanzar_sombra_precios_alegra('${T}', '00000000-0000-4000-8000-000000000001'::uuid, 10)`,
+    `SELECT aplicar_precios_alegra_ids('${T}', ARRAY['1']::text[], NULL::uuid)`,
+  ])("shop_app tampoco puede correr la sombra por tramos (0114): %s", async (stmt) => {
+    expect(await comoShopApp(stmt)).toEqual(SIN_PERMISO)
+  })
+
   it("la vista por cuenta no expone costo ni datos de la fuente", async () => {
     const cols = await sql`
       SELECT column_name FROM information_schema.columns

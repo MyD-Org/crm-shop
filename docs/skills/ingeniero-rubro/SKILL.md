@@ -88,7 +88,11 @@ tener la medición**.
    términos del rubro). Reproducir con un test unitario o un script de sondeo (`terminosDe`,
    `medidasDeConsulta`, `candidatos`) antes de cambiar nada.
 2. **Cambio mínimo.** Preferir una entrada de datos (sinónimo, contexto) a una regla. Rama nueva desde
-   `origin/main`, en un worktree; nunca apilar.
+   `origin/main`, en un worktree; nunca apilar. **Si cambia lo que decide el plan** (sinónimos, frases,
+   contexto, lugares, categoría dura), subir `VERSION_REGLAS_PLAN` en `busqueda-v2/servidor.ts`: los
+   planes se guardan sin vencimiento con los términos ya calculados, y sin subirla las consultas que ya
+   se hicieron siguen con las reglas viejas en producción (el banco no lo ve: no lee la caché).
+   `version-reglas.test.ts` falla si el diccionario cambia y la versión no.
 3. **Tests.** Parado en `apps/clientes`: `npm test` (proyecto unit; para iterar,
    `npm test -- src/lib/busqueda-v2/entender`) con el test nuevo del caso. Sumar el caso al banco (`banco.json`) si es una
    búsqueda representativa: genérica, sin marcas, con `categoria` y/o `debeIncluirEnTop24`.

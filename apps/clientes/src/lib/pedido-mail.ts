@@ -320,7 +320,7 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
     preheader: `${copy.titulo} · Pedido ${d.numero}`,
     logoUrl: d.logoUrl,
     nombreComercio: d.comercio,
-    colorFranja: c.marca,
+    colores: c,
     cuerpoHtml,
     sitioUrl: d.sitioUrl,
   });
@@ -464,7 +464,7 @@ export function armarMailPedidoOperador(d: DatosMailPedidoOperador): MailPedido 
     preheader: `${titulo} · ${d.numero} · ${moneda(d.total)}`,
     logoUrl: d.logoUrl,
     nombreComercio: d.comercio,
-    colorFranja: c.marca,
+    colores: c,
     cuerpoHtml,
     sitioUrl: d.sitioUrl,
   });

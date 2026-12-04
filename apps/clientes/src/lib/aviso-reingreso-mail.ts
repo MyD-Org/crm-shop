@@ -55,7 +55,7 @@ export function armarMailAviso(i: {
     preheader: MAIL.preheader(i.nombreProducto),
     logoUrl: i.logoUrl,
     nombreComercio: i.comercio,
-    colorFranja: c.marca,
+    colores: c,
     cuerpoHtml,
     pie: [MAIL.pieMotivo, MAIL.pieUnaVez],
     sitioUrl: i.sitioUrl,

@@ -93,7 +93,7 @@ export function armarMailArrepentimientoCliente(i: {
     preheader: `Código ${i.codigo}. El comercio se comunicará con usted.`,
     logoUrl: i.logoUrl,
     nombreComercio: encabezado,
-    colorFranja: (i.colores ?? COLORES_MAIL_DEFAULT).marca,
+    colores: i.colores,
     cuerpoHtml: cuerpo({ titulo: "Recibimos su solicitud", bajada, codigo: i.codigo, datos, colores: i.colores }),
     pie: [pie],
     sitioUrl: i.sitioUrl,
@@ -147,7 +147,7 @@ export function armarMailArrepentimientoComercio(i: {
   const html = tarjetaMail({
     preheader: `${i.codigo} de ${i.nombre}`,
     nombreComercio: encabezado,
-    colorFranja: (i.colores ?? COLORES_MAIL_DEFAULT).marca,
+    colores: i.colores,
     cuerpoHtml: cuerpo({ titulo: `Solicitud ${i.codigo}`, bajada, codigo: i.codigo, datos, colores: i.colores }),
     pie: [pie],
     sitioUrl: i.sitioUrl,

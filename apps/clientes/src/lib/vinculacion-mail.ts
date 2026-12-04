@@ -92,7 +92,7 @@ export function armarMailCodigoVinculacion(input: {
     preheader: `Su código es ${codigo}. ${vence}`,
     logoUrl,
     nombreComercio: tienda,
-    colorFranja: c.marca,
+    colores: c,
     cuerpoHtml,
     pie: [aviso],
     sitioUrl,

@@ -20,6 +20,7 @@ import { TAG_MARCA } from "@/lib/cache-tags";
 import { claveSitio, resolverSitioPorClave } from "@/lib/sitio";
 import { leerDestinosExtra } from "@/lib/sitio-datos";
 import { COLORES_MAIL_DEFAULT, coloresMailDeTema, type ColoresMail } from "@/lib/mail-layout";
+import { getMarca } from "@/lib/marca";
 import { sanearTemaTenant, type TemaTenant } from "@/lib/tema-tenant";
 import { shopTenantId } from "@/lib/tenant";
 
@@ -53,7 +54,8 @@ async function temaDelSitio(sitio: string): Promise<TemaTenant> {
  */
 export async function getColoresMail(): Promise<ColoresMail> {
   try {
-    return coloresMailDeTema((await getTemaTenant()).colores);
+    const [tema, marca] = await Promise.all([getTemaTenant(), getMarca()]);
+    return coloresMailDeTema(tema.colores, marca.colorMail);
   } catch (err) {
     console.error(`[tema] no se pudieron leer los colores del mail, uso los de siempre: ${err instanceof Error ? err.message : "desconocido"}`);
     return COLORES_MAIL_DEFAULT;

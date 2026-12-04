@@ -153,3 +153,12 @@ describe("emailCardHtml: color de marca", () => {
   })
 })
 
+describe("emailCardHtml: franja propia", () => {
+  it("la franja puede ir en otro color que el botón y el nombre", () => {
+    const html = emailCardHtml({ tenantName: "T", colorMarca: "#0f1e2e", colorFranja: "#ffb547", boton: { url: "https://cliente.example/x", texto: "Ver" } })
+    expect(html).toContain("border-top:3px solid #ffb547")
+    expect(html).toContain("background:#0f1e2e")
+    expect(html).toContain("text-transform:uppercase;color:#0f1e2e")
+  })
+})
+

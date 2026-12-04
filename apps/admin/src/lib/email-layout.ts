@@ -94,6 +94,8 @@ export interface EmailCardInput {
    */
   colorMarca?: string | null
   colorSobreMarca?: string | null
+  /** Franja superior; sin esto, la de `colorMarca`. */
+  colorFranja?: string | null
   /** Línea gris chica DEBAJO de la tarjeta (fuera del borde blanco), ej. "Portal de clientes de X". */
   footerExterno?: string
 }
@@ -120,6 +122,7 @@ export function emailCardHtml(input: EmailCardInput): string {
   const e = escapeHtml
   const marca = colorValido(input.colorMarca) ?? COLOR_MARCA_DEFAULT
   const sobreMarca = colorValido(input.colorSobreMarca) ?? "#ffffff"
+  const franja = colorValido(input.colorFranja) ?? marca
   const titulo = input.titulo
     ? `<p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:700">${e(input.titulo)}</p>`
     : ""
@@ -138,7 +141,7 @@ export function emailCardHtml(input: EmailCardInput): string {
   return `${input.preheader ? preheaderHtml(input.preheader) : ""}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${COLOR_FONDO};padding:32px 16px">
   <tr><td align="center">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:440px;background:#ffffff;border-radius:12px;border-top:3px solid ${marca}">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:440px;background:#ffffff;border-radius:12px;border-top:3px solid ${franja}">
       <tr><td style="padding:28px 32px 0">
         ${encabezado}
       </td></tr>

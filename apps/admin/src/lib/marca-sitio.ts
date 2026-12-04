@@ -19,6 +19,8 @@ export interface MarcaMail {
    */
   colorMarca: string | null
   colorSobreMarca: string | null
+  /** Franja superior del mail: `colorMail` de la marca del sitio; null = la de `colorMarca`. */
+  colorFranja: string | null
 }
 
 type TenantMarca = TenantShopUrls & { name: string; resendFrom: string; logoPath?: string | null }
@@ -46,7 +48,8 @@ export function marcaParaSitio(tenant: TenantMarca, sitioOrigen: string | null |
       resendFrom: extra.remitente ?? tenant.resendFrom,
       logoUrl: safeLogoUrl(texto(marca.logoMailUrl)),
       ...coloresDelTema(extra.tema),
+      colorFranja: colorValido(texto(marca.colorMail).toLowerCase()),
     }
   }
-  return { name: tenant.name, resendFrom: tenant.resendFrom, logoUrl: logoMailDeTenant(tenant), colorMarca: null, colorSobreMarca: null }
+  return { name: tenant.name, resendFrom: tenant.resendFrom, logoUrl: logoMailDeTenant(tenant), colorMarca: null, colorSobreMarca: null, colorFranja: null }
 }

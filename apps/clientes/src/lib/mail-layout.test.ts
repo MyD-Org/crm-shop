@@ -128,3 +128,15 @@ describe("logo y colores de marca en el mail", () => {
   });
 });
 
+describe("franja de los mails", () => {
+  it("colorMail cambia sólo la franja: botones y nombre siguen en el color de marca", () => {
+    const tema = { primary: "#0f1e2e", onPrimary: "#ffffff", bg: "#eceff0", text: "#0f1e2e" };
+    const c = coloresMailDeTema(tema, "#ffb547");
+    expect(c).toMatchObject({ franja: "#ffb547", marca: "#0f1e2e" });
+    expect(coloresMailDeTema(tema, "amarillo").franja).toBe("#0f1e2e");
+    const html = tarjetaMail({ preheader: "p", nombreComercio: "Tienda B", cuerpoHtml: "", colores: c });
+    expect(html).toContain("border-top:3px solid #ffb547");
+    expect(html).toContain("text-transform:uppercase;color:#0f1e2e");
+  });
+});
+

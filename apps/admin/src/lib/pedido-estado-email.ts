@@ -73,6 +73,7 @@ export interface PedidoEstadoEmailInput {
   /** Color de marca del sitio y del texto sobre él (`MarcaMail`). Sin esto, el azul de siempre. */
   colorMarca?: string | null
   colorSobreMarca?: string | null
+  colorFranja?: string | null
   /** "PED-00000123". */
   numero: string
   contactoNombre: string
@@ -133,6 +134,7 @@ export function buildPedidoEstadoEmail(input: PedidoEstadoEmailInput): { subject
       logoUrl: input.logoUrl,
       colorMarca: input.colorMarca,
       colorSobreMarca: input.colorSobreMarca,
+      colorFranja: input.colorFranja,
       preheader: cuerpo,
       titulo: copy.titulo,
       parrafos: [saludoTexto, cuerpo],

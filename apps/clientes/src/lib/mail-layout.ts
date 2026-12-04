@@ -31,7 +31,9 @@ export const COLOR_FRANJA_DEFAULT = "#1e5aa8";
  * propia (`tenants.shop_tema` o el `tema` de su sitio) los toma de ella con `coloresMailDeTema`.
  */
 export interface ColoresMail {
-  /** Franja superior, nombre en texto (sin logo), fondo de los botones y color de los enlaces. */
+  /** Franja superior del mail (`Marca.colorMail` si se cargó; si no, `marca`). */
+  franja: string;
+  /** Nombre en texto (sin logo), fondo de los botones y color de los enlaces. */
   marca: string;
   /** Texto sobre `marca` (botones). */
   sobreMarca: string;
@@ -42,6 +44,7 @@ export interface ColoresMail {
 }
 
 export const COLORES_MAIL_DEFAULT: ColoresMail = {
+  franja: COLOR_FRANJA_DEFAULT,
   marca: COLOR_FRANJA_DEFAULT,
   sobreMarca: "#ffffff",
   cajaFondo: "#e9f1fa",
@@ -64,11 +67,15 @@ function mezclar(a: string, b: string, t: number): string {
  */
 export function coloresMailDeTema(
   colores: { primary: string; onPrimary: string; bg: string; text: string } | null | undefined,
+  colorFranja?: string | null,
 ): ColoresMail {
-  if (!colores) return COLORES_MAIL_DEFAULT;
-  const { primary, onPrimary, bg, text } = colores;
-  if (![primary, onPrimary, bg, text].every((c) => HEX.test(c))) return COLORES_MAIL_DEFAULT;
-  return { marca: primary, sobreMarca: onPrimary, cajaFondo: bg, cajaBorde: mezclar(bg, text, 0.12), cajaTexto: text };
+  const base = ((): ColoresMail => {
+    if (!colores) return COLORES_MAIL_DEFAULT;
+    const { primary, onPrimary, bg, text } = colores;
+    if (![primary, onPrimary, bg, text].every((c) => HEX.test(c))) return COLORES_MAIL_DEFAULT;
+    return { franja: primary, marca: primary, sobreMarca: onPrimary, cajaFondo: bg, cajaBorde: mezclar(bg, text, 0.12), cajaTexto: text };
+  })();
+  return colorFranja && HEX.test(colorFranja) ? { ...base, franja: colorFranja } : base;
 }
 
 /**
@@ -113,6 +120,11 @@ export interface TarjetaMailInput {
   nombreComercio: string;
   /** Color de la franja superior y del sobretítulo/logo en texto. Default: `COLOR_FRANJA_DEFAULT`. */
   colorFranja?: string;
+  /**
+   * Colores de la marca (`getColoresMail()`): la franja sale de `franja` y el nombre en texto de `marca`
+   * (una franja clara, como un amarillo, no se leería como texto). Tienen prioridad sobre `colorFranja`.
+   */
+  colores?: ColoresMail;
   /** Color de fondo, fuera de la tarjeta blanca. */
   colorFondo?: string;
   /**
@@ -126,15 +138,15 @@ export interface TarjetaMailInput {
   sitioUrl?: string | null;
 }
 
-function encabezadoHtml(nombreComercio: string, logoUrl: string | null | undefined, colorFranja: string): string {
+function encabezadoHtml(nombreComercio: string, logoUrl: string | null | undefined, color: string): string {
   if (logoUrl && esLogoCentral(logoUrl)) {
-    return `<img src="${e(logoUrl)}" width="${ANCHO_LOGO}" height="${ALTO_LOGO}" alt="${e(nombreComercio)}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:${ANCHO_LOGO}px;max-width:${ANCHO_LOGO}px;font-family:${FUENTE_MAIL};font-size:16px;font-weight:700;color:${colorFranja}">`;
+    return `<img src="${e(logoUrl)}" width="${ANCHO_LOGO}" height="${ALTO_LOGO}" alt="${e(nombreComercio)}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:${ANCHO_LOGO}px;max-width:${ANCHO_LOGO}px;font-family:${FUENTE_MAIL};font-size:16px;font-weight:700;color:${color}">`;
   }
   if (logoUrl) {
     // Proporción desconocida: forzar 194×36 deformaba los logos de otras marcas.
-    return `<img src="${e(logoUrl)}" height="${ALTO_LOGO}" alt="${e(nombreComercio)}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:auto;max-width:${ANCHO_MAX_LOGO}px;font-family:${FUENTE_MAIL};font-size:16px;font-weight:700;color:${colorFranja}">`;
+    return `<img src="${e(logoUrl)}" height="${ALTO_LOGO}" alt="${e(nombreComercio)}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:auto;max-width:${ANCHO_MAX_LOGO}px;font-family:${FUENTE_MAIL};font-size:16px;font-weight:700;color:${color}">`;
   }
-  return `<div style="font-family:${FUENTE_MAIL};font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${colorFranja}">${e(nombreComercio)}</div>`;
+  return `<div style="font-family:${FUENTE_MAIL};font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${color}">${e(nombreComercio)}</div>`;
 }
 
 function pieHtml(nombreComercio: string, sitioUrl: string | null | undefined, pie: string[]): string {
@@ -153,7 +165,8 @@ function pieHtml(nombreComercio: string, sitioUrl: string | null | undefined, pi
 /** Tarjeta común: envuelve `cuerpoHtml` con el encabezado, el pie y el documento completo. */
 export function tarjetaMail(input: TarjetaMailInput): string {
   const { preheader, logoUrl, nombreComercio, cuerpoHtml, sitioUrl } = input;
-  const colorFranja = input.colorFranja ?? COLOR_FRANJA_DEFAULT;
+  const colorFranja = input.colores?.franja ?? input.colorFranja ?? COLOR_FRANJA_DEFAULT;
+  const colorNombre = input.colores?.marca ?? colorFranja;
   const colorFondo = input.colorFondo ?? "#f8f8f6";
   const pie = input.pie ?? [];
 
@@ -172,7 +185,7 @@ export function tarjetaMail(input: TarjetaMailInput): string {
   <tr><td align="center">
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:440px;background:#ffffff;border-radius:12px;border-top:3px solid ${colorFranja}">
       <tr><td style="padding:28px 32px 0">
-        ${encabezadoHtml(nombreComercio, logoUrl, colorFranja)}
+        ${encabezadoHtml(nombreComercio, logoUrl, colorNombre)}
       </td></tr>
 ${cuerpoHtml}${pieHtml(nombreComercio, sitioUrl, pie)}
     </table>

@@ -92,6 +92,8 @@ export async function avisarClientePedido(input: {
     const { subject, html, text } = buildPedidoEstadoEmail({
       tenantName: marca.name,
       logoUrl: marca.logoUrl,
+      colorMarca: marca.colorMarca,
+      colorSobreMarca: marca.colorSobreMarca,
       numero: formatearNumeroPedido(pedido.numero),
       contactoNombre: pedido.contactoNombre,
       aviso,

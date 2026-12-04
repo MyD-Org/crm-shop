@@ -133,3 +133,23 @@ describe("emailDocumentHtml", () => {
     expect(doc).not.toContain("<title>")
   })
 })
+
+describe("emailCardHtml: color de marca", () => {
+  it("sin color usa el azul de siempre; con color válido lo usa en franja y botón", () => {
+    const base = { tenantName: "T", titulo: "Hola", boton: { url: "https://cliente.example/x", texto: "Ver" } }
+    const azul = emailCardHtml(base)
+    expect(azul).toContain("border-top:3px solid #1e5aa8")
+    expect(azul).toContain("background:#1e5aa8;color:#ffffff")
+    const propio = emailCardHtml({ ...base, colorMarca: "#0f1e2e", colorSobreMarca: "#eceff0" })
+    expect(propio).toContain("border-top:3px solid #0f1e2e")
+    expect(propio).toContain("background:#0f1e2e;color:#eceff0")
+    expect(propio).not.toContain("#1e5aa8")
+  })
+
+  it("un color fuera de #rrggbb se ignora (va dentro de un style)", () => {
+    const html = emailCardHtml({ tenantName: "T", colorMarca: "red;background:url(x)" })
+    expect(html).toContain("border-top:3px solid #1e5aa8")
+    expect(html).not.toContain("url(x)")
+  })
+})
+

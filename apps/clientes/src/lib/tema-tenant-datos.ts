@@ -19,6 +19,7 @@ import { crmTenants } from "@/db/crm";
 import { TAG_MARCA } from "@/lib/cache-tags";
 import { claveSitio, resolverSitioPorClave } from "@/lib/sitio";
 import { leerDestinosExtra } from "@/lib/sitio-datos";
+import { COLORES_MAIL_DEFAULT, coloresMailDeTema, type ColoresMail } from "@/lib/mail-layout";
 import { sanearTemaTenant, type TemaTenant } from "@/lib/tema-tenant";
 import { shopTenantId } from "@/lib/tenant";
 
@@ -43,5 +44,18 @@ async function temaDelSitio(sitio: string): Promise<TemaTenant> {
     console.error(`[tema] no se pudo leer el tema, uso el de Central: ${err instanceof Error ? err.message : "desconocido"}`);
     cacheLife("degradado");
     return sanearTemaTenant(null);
+  }
+}
+
+/**
+ * Colores de marca para los mails de este sitio (`coloresMailDeTema`). Sin paleta propia: los de Central.
+ * NUNCA lanza: un mail no deja de salir por no poder leer el tema (fuera de Next, `cacheTag` tira).
+ */
+export async function getColoresMail(): Promise<ColoresMail> {
+  try {
+    return coloresMailDeTema((await getTemaTenant()).colores);
+  } catch (err) {
+    console.error(`[tema] no se pudieron leer los colores del mail, uso los de siempre: ${err instanceof Error ? err.message : "desconocido"}`);
+    return COLORES_MAIL_DEFAULT;
   }
 }

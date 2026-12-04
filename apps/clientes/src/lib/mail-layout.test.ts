@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REGISTRO, infracciones } from "@/test/registro-usted";
-import { FUENTE_MAIL, pieTexto, tarjetaMail, urlSitioMail } from "./mail-layout";
+import { armarMailPedido } from "./pedido-mail";
+import { COLORES_MAIL_DEFAULT, coloresMailDeTema, FUENTE_MAIL, pieTexto, tarjetaMail, urlSitioMail } from "./mail-layout";
 
 describe("tarjetaMail", () => {
   const base = {
@@ -97,3 +98,33 @@ describe("urlSitioMail", () => {
     expect(urlSitioMail("no es una url")).toBeNull();
   });
 });
+
+describe("logo y colores de marca en el mail", () => {
+  const base = { preheader: "p", nombreComercio: "Tienda B", cuerpoHtml: "" };
+
+  it("el logo de Central conserva su tamaño fijo; otro logo va con alto fijo y ancho proporcional", () => {
+    const central = tarjetaMail({ ...base, logoUrl: "https://cliente.example/images/central-led/logo-mail.png" });
+    expect(central).toContain('width="194" height="36"');
+    const otro = tarjetaMail({ ...base, logoUrl: "https://media.example/marca/b/logo-mail.png" });
+    expect(otro).not.toContain('width="194"');
+    expect(otro).toContain("height:36px;width:auto");
+  });
+
+  it("sin paleta propia, los colores de siempre; con paleta, los suyos", () => {
+    expect(coloresMailDeTema(null)).toBe(COLORES_MAIL_DEFAULT);
+    const c = coloresMailDeTema({ primary: "#0f1e2e", onPrimary: "#ffffff", bg: "#eceff0", text: "#0f1e2e" });
+    expect(c).toMatchObject({ marca: "#0f1e2e", sobreMarca: "#ffffff", cajaFondo: "#eceff0", cajaTexto: "#0f1e2e" });
+    expect(c.cajaBorde).toMatch(/^#[0-9a-f]{6}$/);
+    expect(coloresMailDeTema({ primary: "red", onPrimary: "#ffffff", bg: "#eceff0", text: "#0f1e2e" })).toBe(COLORES_MAIL_DEFAULT);
+  });
+
+  it("un mail de pedido con colores propios no lleva el azul de Central", () => {
+    const datos = { aviso: "recibido" as const, numero: "PED-00000001", contactoNombre: "Ana", comercio: "Tienda B", pedidosUrl: "https://tienda-b.example/cuenta/pedidos" };
+    expect(armarMailPedido(datos).html).toContain("#1e5aa8");
+    const propio = armarMailPedido({ ...datos, colores: coloresMailDeTema({ primary: "#0f1e2e", onPrimary: "#ffffff", bg: "#eceff0", text: "#0f1e2e" }) }).html;
+    expect(propio).not.toContain("#1e5aa8");
+    expect(propio).toContain("border-top:3px solid #0f1e2e");
+    expect(propio).toContain("background:#0f1e2e;color:#ffffff");
+  });
+});
+

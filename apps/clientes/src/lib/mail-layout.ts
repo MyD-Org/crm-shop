@@ -27,11 +27,68 @@ export const FUENTE_MAIL = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif
 export const COLOR_FRANJA_DEFAULT = "#1e5aa8";
 
 /**
- * Tamaño del logo en el mail (el PNG es 2x: 387×72, logo de la tienda sobre placa blanca redondeada para
- * el modo oscuro). Se genera con `node scripts/logo-mail.mjs` desde src/assets/central-led-logo.svg.
+ * Colores de marca de los mails. Sin paleta propia (Central) son los de siempre; una tienda con paleta
+ * propia (`tenants.shop_tema` o el `tema` de su sitio) los toma de ella con `coloresMailDeTema`.
  */
+export interface ColoresMail {
+  /** Franja superior, nombre en texto (sin logo), fondo de los botones y color de los enlaces. */
+  marca: string;
+  /** Texto sobre `marca` (botones). */
+  sobreMarca: string;
+  /** Caja del código (vinculación, arrepentimiento): fondo, borde y número. */
+  cajaFondo: string;
+  cajaBorde: string;
+  cajaTexto: string;
+}
+
+export const COLORES_MAIL_DEFAULT: ColoresMail = {
+  marca: COLOR_FRANJA_DEFAULT,
+  sobreMarca: "#ffffff",
+  cajaFondo: "#e9f1fa",
+  cajaBorde: "#d3e2f4",
+  cajaTexto: "#16283f",
+};
+
+const HEX = /^#[0-9a-f]{6}$/;
+
+/** Mezcla lineal en sRGB: `t` = parte de `b`. Sólo con colores que ya pasaron `HEX`. */
+function mezclar(a: string, b: string, t: number): string {
+  const ca = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const cb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return `#${ca.map((c, i) => Math.round(c + (cb[i] - c) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Colores del mail desde la paleta de la tienda (`TemaTenant.colores`, ya saneada). Sin paleta propia,
+ * o con un color fuera de formato, los de siempre: el mail de Central no cambia.
+ */
+export function coloresMailDeTema(
+  colores: { primary: string; onPrimary: string; bg: string; text: string } | null | undefined,
+): ColoresMail {
+  if (!colores) return COLORES_MAIL_DEFAULT;
+  const { primary, onPrimary, bg, text } = colores;
+  if (![primary, onPrimary, bg, text].every((c) => HEX.test(c))) return COLORES_MAIL_DEFAULT;
+  return { marca: primary, sobreMarca: onPrimary, cajaFondo: bg, cajaBorde: mezclar(bg, text, 0.12), cajaTexto: text };
+}
+
+/**
+ * Ruta del logo de mail de Central: PNG 2x de 387×72 (logo sobre placa blanca redondeada para el modo
+ * oscuro), generado con `node scripts/logo-mail.mjs`. Sólo se usa con `recursosCentral` (`urlLogoMarca`)
+ * y va con ancho y alto fijos, como siempre.
+ */
+export const RUTA_LOGO_MAIL = "/images/central-led/logo-mail.png";
 const ANCHO_LOGO = 194;
 const ALTO_LOGO = 36;
+/** Otro logo (el `logoMailUrl` de una marca): alto fijo y ancho proporcional, como en los mails del CRM. */
+const ANCHO_MAX_LOGO = 220;
+
+function esLogoCentral(logoUrl: string): boolean {
+  try {
+    return new URL(logoUrl).pathname === RUTA_LOGO_MAIL;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * URL absoluta a la raíz del sitio (`NEXT_PUBLIC_SITE_URL`), sin barra final,
@@ -54,7 +111,7 @@ export interface TarjetaMailInput {
   logoUrl?: string | null;
   /** Nombre del comercio: sobretítulo (sin logo), `alt` de la imagen y primera línea del pie. */
   nombreComercio: string;
-  /** Color de la franja superior y del sobretítulo/logo en texto. */
+  /** Color de la franja superior y del sobretítulo/logo en texto. Default: `COLOR_FRANJA_DEFAULT`. */
   colorFranja?: string;
   /** Color de fondo, fuera de la tarjeta blanca. */
   colorFondo?: string;
@@ -70,8 +127,12 @@ export interface TarjetaMailInput {
 }
 
 function encabezadoHtml(nombreComercio: string, logoUrl: string | null | undefined, colorFranja: string): string {
-  if (logoUrl) {
+  if (logoUrl && esLogoCentral(logoUrl)) {
     return `<img src="${e(logoUrl)}" width="${ANCHO_LOGO}" height="${ALTO_LOGO}" alt="${e(nombreComercio)}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:${ANCHO_LOGO}px;max-width:${ANCHO_LOGO}px;font-family:${FUENTE_MAIL};font-size:16px;font-weight:700;color:${colorFranja}">`;
+  }
+  if (logoUrl) {
+    // Proporción desconocida: forzar 194×36 deformaba los logos de otras marcas.
+    return `<img src="${e(logoUrl)}" height="${ALTO_LOGO}" alt="${e(nombreComercio)}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:auto;max-width:${ANCHO_MAX_LOGO}px;font-family:${FUENTE_MAIL};font-size:16px;font-weight:700;color:${colorFranja}">`;
   }
   return `<div style="font-family:${FUENTE_MAIL};font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${colorFranja}">${e(nombreComercio)}</div>`;
 }

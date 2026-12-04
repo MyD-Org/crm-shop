@@ -10,7 +10,7 @@
  * Todo dato del comprador pasa por `escapeHtml`, y el asunto sale en una sola línea.
  */
 import { escapeHtml as e } from "./escape-html";
-import { FUENTE_MAIL, pieTexto, tarjetaMail } from "./mail-layout";
+import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, tarjetaMail, type ColoresMail } from "./mail-layout";
 import { textoPagaConMedio } from "./medios-pago";
 import { SLUG_TRANSFERENCIA, type CuentaPagoSnapshot } from "./cuentas-bancarias";
 import { TEXTO_PLAZO_COMPROBANTE } from "./comprobantes/pedido";
@@ -51,6 +51,8 @@ export interface DatosMailPedido {
   comercio: string;
   /** null = sin logo: va el nombre en texto. */
   logoUrl?: string | null;
+  /** Colores de la marca del sitio (`getColoresMail()`); default, los de Central. */
+  colores?: ColoresMail;
   /** Link absoluto a "Mis pedidos". Sin él, el mail no lleva botón. */
   pedidosUrl?: string | null;
   /** Sólo "pago_rechazado": link absoluto al checkout para reintentar el pago o elegir otro medio. */
@@ -200,9 +202,10 @@ const COPY: Record<AvisoPedidoShop, { asunto: string; titulo: string; bajada: (d
   },
 };
 
-const ESTILO_BOTON =
-  "display:inline-block;background:#1e5aa8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px";
-const ESTILO_ENLACE = "display:inline-block;color:#1e5aa8;text-decoration:underline;font-size:14px;font-weight:600;padding:10px 12px";
+const estiloBoton = (c: ColoresMail) =>
+  `display:inline-block;background:${c.marca};color:${c.sobreMarca};text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px`;
+const estiloEnlace = (c: ColoresMail) =>
+  `display:inline-block;color:${c.marca};text-decoration:underline;font-size:14px;font-weight:600;padding:10px 12px`;
 
 /** Texto que acompaña a «Cree su cuenta» en el mail del invitado. */
 export const TEXTO_CREE_SU_CUENTA =
@@ -280,6 +283,7 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
   // Invitado: «Pagar su pedido» (en "pago_rechazado" lo cubre «Reintentar el pago») y «Cree su cuenta».
   const pagar = d.aviso !== "pago_rechazado" ? d.pagarUrl : undefined;
   const cuenta = d.cuentaUrl || undefined;
+  const c = d.colores ?? COLORES_MAIL_DEFAULT;
 
   const cuerpoHtml = `
       <tr><td style="padding:20px 32px 0;font-family:${FUENTE_MAIL};color:#1c2733">
@@ -296,17 +300,17 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
       <tr><td style="padding:24px 32px 28px;font-family:${FUENTE_MAIL}">
         ${
           reintento
-            ? `<a href="${e(reintento)}" style="display:inline-block;background:#1e5aa8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px">Reintentar el pago</a>${
+            ? `<a href="${e(reintento)}" style="${estiloBoton(c)}">Reintentar el pago</a>${
                 d.pedidosUrl
-                  ? ` <a href="${e(d.pedidosUrl)}" style="display:inline-block;color:#1e5aa8;text-decoration:underline;font-size:14px;font-weight:600;padding:10px 12px">Ver mis pedidos</a>`
+                  ? ` <a href="${e(d.pedidosUrl)}" style="${estiloEnlace(c)}">Ver mis pedidos</a>`
                   : ""
               }`
             : d.pedidosUrl
-            ? `<a href="${e(d.pedidosUrl)}" style="display:inline-block;background:#1e5aa8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px">Ver mis pedidos</a>`
+            ? `<a href="${e(d.pedidosUrl)}" style="${estiloBoton(c)}">Ver mis pedidos</a>`
             : ""
-        }${pagar ? `<a href="${e(pagar)}" style="${ESTILO_BOTON}">Pagar su pedido</a>` : ""}${
+        }${pagar ? `<a href="${e(pagar)}" style="${estiloBoton(c)}">Pagar su pedido</a>` : ""}${
           cuenta
-            ? `${pagar || reintento ? " " : ""}<a href="${e(cuenta)}" style="${ESTILO_ENLACE}">Cree su cuenta</a>
+            ? `${pagar || reintento ? " " : ""}<a href="${e(cuenta)}" style="${estiloEnlace(c)}">Cree su cuenta</a>
         <p style="margin:8px 0 0;font-size:13px;line-height:1.55;color:#77808a">${e(TEXTO_CREE_SU_CUENTA)}</p>`
             : ""
         }
@@ -316,6 +320,7 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
     preheader: `${copy.titulo} · Pedido ${d.numero}`,
     logoUrl: d.logoUrl,
     nombreComercio: d.comercio,
+    colorFranja: c.marca,
     cuerpoHtml,
     sitioUrl: d.sitioUrl,
   });
@@ -388,6 +393,8 @@ export interface DatosMailPedidoOperador {
   /** Link absoluto al pedido en el administrador (`CRM_ADMIN_URL`). Sin él, el mail va sin botón. */
   pedidoUrl?: string | null;
   logoUrl?: string | null;
+  /** Colores de la marca del sitio (`getColoresMail()`); default, los de Central. */
+  colores?: ColoresMail;
   sitioUrl?: string | null;
   /**
    * El comprador le cambió el medio a un pedido que el local ya conocía (por ejemplo, de
@@ -399,6 +406,7 @@ export interface DatosMailPedidoOperador {
 
 /** Mail al local: "Nuevo pedido". Puro; todo dato del comprador pasa por `escapeHtml`. */
 export function armarMailPedidoOperador(d: DatosMailPedidoOperador): MailPedido {
+  const c = d.colores ?? COLORES_MAIL_DEFAULT;
   const cambio = d.medioAnterior?.trim();
   const titulo = cambio ? "Cambió el medio de pago" : "Nuevo pedido";
   const subject = `${oneLine(d.comercio)} — ${cambio ? `Pedido ${d.numero}: cambió el medio de pago` : `Nuevo pedido ${d.numero}`}`.slice(0, 200);
@@ -447,7 +455,7 @@ export function armarMailPedidoOperador(d: DatosMailPedidoOperador): MailPedido 
       <tr><td style="padding:24px 32px 28px;font-family:${FUENTE_MAIL}">
         ${
           d.pedidoUrl
-            ? `<a href="${e(d.pedidoUrl)}" style="display:inline-block;background:#1e5aa8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px">Ver el pedido</a>`
+            ? `<a href="${e(d.pedidoUrl)}" style="${estiloBoton(c)}">Ver el pedido</a>`
             : ""
         }
       </td></tr>`;
@@ -456,6 +464,7 @@ export function armarMailPedidoOperador(d: DatosMailPedidoOperador): MailPedido 
     preheader: `${titulo} · ${d.numero} · ${moneda(d.total)}`,
     logoUrl: d.logoUrl,
     nombreComercio: d.comercio,
+    colorFranja: c.marca,
     cuerpoHtml,
     sitioUrl: d.sitioUrl,
   });

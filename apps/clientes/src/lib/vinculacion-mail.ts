@@ -20,7 +20,7 @@
 
 import { escapeHtml } from "./escape-html";
 import type { Marca } from "./marca-base";
-import { FUENTE_MAIL, pieTexto, tarjetaMail } from "./mail-layout";
+import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, RUTA_LOGO_MAIL, tarjetaMail, type ColoresMail } from "./mail-layout";
 
 export interface MailCodigoVinculacion {
   subject: string;
@@ -33,8 +33,8 @@ function agrupar(codigo: string): string {
   return /^\d{6}$/.test(codigo) ? `${codigo.slice(0, 3)} ${codigo.slice(3)}` : codigo;
 }
 
-/** Ruta del logo para mails de Central: PNG (Gmail y Outlook no muestran SVG), a 2x de 194×36. */
-export const RUTA_LOGO_MAIL = "/images/central-led/logo-mail.png";
+/** Ruta del logo para mails de Central (vive en `mail-layout.ts`, que la reconoce para fijarle el tamaño). */
+export { RUTA_LOGO_MAIL };
 
 /**
  * Logo de los mails de una marca: el `logoMailUrl` que cargó (PNG/JPG absoluto) o, sólo si es la
@@ -61,10 +61,13 @@ export function armarMailCodigoVinculacion(input: {
   tienda: string;
   /** null = sin logo: va el nombre de la tienda en texto, como antes. */
   logoUrl?: string | null;
+  /** Colores de la marca del sitio (`getColoresMail()`); default, los de Central. */
+  colores?: ColoresMail;
   /** `urlSitioMail()`: si está, el pie lleva un link al sitio. */
   sitioUrl?: string | null;
 }): MailCodigoVinculacion {
   const e = escapeHtml;
+  const c = input.colores ?? COLORES_MAIL_DEFAULT;
   const { codigo, vigenciaMin, tienda, logoUrl, sitioUrl } = input;
   const vence = `Vence en ${vigenciaMin} minutos.`;
   const aviso = "Si no lo pidió, ignore este mensaje: nadie puede acceder a su cuenta sin este código.";
@@ -77,9 +80,9 @@ export function armarMailCodigoVinculacion(input: {
         <p style="margin:0;font-size:15px;line-height:1.55;color:#77808a">Use este código para asociar su cuenta de cliente a su usuario de la tienda.</p>
       </td></tr>
       <tr><td style="padding:24px 32px 0">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#e9f1fa;border:1px solid #d3e2f4;border-radius:10px">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${c.cajaFondo};border:1px solid ${c.cajaBorde};border-radius:10px">
           <tr><td align="center" style="padding:20px 16px 18px">
-            <div style="font-family:${FUENTE_MAIL};font-size:34px;line-height:1;font-weight:700;letter-spacing:0.12em;color:#16283f;font-variant-numeric:tabular-nums;white-space:nowrap">${e(agrupar(codigo))}</div>
+            <div style="font-family:${FUENTE_MAIL};font-size:34px;line-height:1;font-weight:700;letter-spacing:0.12em;color:${c.cajaTexto};font-variant-numeric:tabular-nums;white-space:nowrap">${e(agrupar(codigo))}</div>
             <div style="font-family:${FUENTE_MAIL};font-size:13px;line-height:1.4;color:#77808a;margin-top:12px">${e(vence)}</div>
           </td></tr>
         </table>
@@ -89,6 +92,7 @@ export function armarMailCodigoVinculacion(input: {
     preheader: `Su código es ${codigo}. ${vence}`,
     logoUrl,
     nombreComercio: tienda,
+    colorFranja: c.marca,
     cuerpoHtml,
     pie: [aviso],
     sitioUrl,

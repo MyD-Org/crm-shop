@@ -24,7 +24,7 @@ const PERMITIDOS: Record<string, string> = {
   "components/home/hero-lights.ts": "fotos del hero interactivo de Central (public/images/central-led/)",
   "components/home/editores/EditorHero.tsx": "texto alternativo de la foto del estudio de Central (sólo se ofrece con base central)",
   "lib/chat-ia-textos.ts": "ruta del avatar del chat (public/images/central-led/): sólo con recursosCentral",
-  "lib/vinculacion-mail.ts": "ruta del logo de mail de Central (RUTA_LOGO_MAIL): sólo con recursosCentral; otra marca usa su logoMailUrl o nada",
+  "lib/mail-layout.ts": "ruta del logo de mail de Central (RUTA_LOGO_MAIL): sólo con recursosCentral (urlLogoMarca); otra marca usa su logoMailUrl o nada",
   "lib/tema-ip.ts": "clave de la cookie de tema: NO cambia (preferencias de los clientes de Central)",
   "lib/carrito-cliente.ts": "claves del carrito en localStorage: NO cambian (carritos de los clientes de Central)",
 };

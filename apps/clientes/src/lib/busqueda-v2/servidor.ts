@@ -71,8 +71,11 @@ export interface PlanObtenido {
  *     "60x60", "600 x 600" y "595x595" solos se buscan como una medida.
  * v10: la clave deja de incluir el árbol de categorías (un plan guardado se valida contra el árbol de
  *     hoy, `planVigenteEnArbol`) y un femenino en "-dora" toma los sinónimos de su forma en "-dor".
+ * v11: "doble rayo" ↔ "bidireccional" (y "doble" es contexto dentro de la frase) y "motosierra"/"sierra"
+ *     → electrosierra. Sin subirla, los planes guardados antes seguían sin esos sinónimos. Desde acá, un
+ *     test (`version-reglas.test.ts`) falla si el diccionario cambia y la versión no.
  */
-export const VERSION_REGLAS_PLAN = 10;
+export const VERSION_REGLAS_PLAN = 11;
 
 /**
  * Clave del plan en la caché: el flag `catalogo-solo-visibles`, el flag `variantes-selector` (sólo

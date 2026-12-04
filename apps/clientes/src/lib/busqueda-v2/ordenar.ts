@@ -34,13 +34,15 @@
  *   240 W;
  * - con stock +200: un escalón por encima de todo lo textual (los sin stock se muestran, pero después) y por
  *   debajo de la medida discreta: el que cumple la medida pedida va antes aunque no tenga stock, y entre los que
- *   la cumplen (o entre los sin dato) primero los que tienen. Con el filtro "Solo con stock" todos lo suman;
+ *   la cumplen (o entre los sin dato) primero los que tienen. Con el filtro "Solo con stock" todos lo suman.
+ *   Con sucursales propias (las de la cuenta de la tienda), el stock en una de ellas +200 más: primero lo que
+ *   hay en la tienda, después lo que hay sólo en otra sucursal, al final lo que no hay;
  * - consulta que empieza pidiendo un accesorio que otros productos traen incluido ("cargador de batería"): el que
- *   ES el accesorio +300, un escalón por encima del stock. Primero los cargadores con stock, después los
+ *   ES el accesorio +500, un escalón por encima del stock (propio). Primero los cargadores con stock, después los
  *   cargadores sin stock y al final las herramientas que "incluyen cargador";
  * - panel LED con medida ("panel 60x60"): el que la cumple (en cualquiera de sus lecturas: 600x600 o 595x595)
- *   +300, una sola vez: el tamaño decide la compra, así que va antes que un panel de otro tamaño con stock. No
- *   resta nada a los demás (muchos no tienen el dato). Dentro de esos, +250 al que cumple la medida tal cual se la
+ *   +500, una sola vez: el tamaño decide la compra, así que va antes que un panel de otro tamaño con stock. No
+ *   resta nada a los demás (muchos no tienen el dato). Dentro de esos, +450 al que cumple la medida tal cual se la
  *   escribió: todos los 600x600 y después los 595x595 (o al revés si se pide 595). Igual con la medida sola ("600x600") y con "panel para
  *   oficina" (el de 60x60).
  *
@@ -68,12 +70,18 @@ export const PUNTOS = {
   atributo: 3,
   /** Escalón del stock: mayor que la suma de las partes textuales, menor que la medida discreta. */
   stock: 200,
-  /** Escalón de lo que ES el accesorio pedido, no lo que lo trae incluido: mayor que el stock más lo textual. */
-  accesorio: 300,
-  /** Escalón de la medida pedida en un panel LED: mayor que el stock más lo textual. */
-  medidaPanel: 300,
-  /** Lo que cumple EXACTAMENTE la medida escrita, antes que la otra lectura del mismo panel: mayor que el stock. */
-  medidaPanelExacta: 250,
+  /**
+   * Escalón extra del stock en una sucursal de la cuenta de la tienda (se suma a `stock`): mayor que
+   * la suma de las partes textuales, así el que tiene stock propio va antes que el que sólo tiene en
+   * otra sucursal. Sólo con sucursales propias (`PiezasBusqueda.conStockPropio`).
+   */
+  stockPropio: 200,
+  /** Escalón de lo que ES el accesorio pedido, no lo que lo trae incluido: mayor que el stock (propio) más lo textual. */
+  accesorio: 500,
+  /** Escalón de la medida pedida en un panel LED: mayor que el stock (propio) más lo textual. */
+  medidaPanel: 500,
+  /** Lo que cumple EXACTAMENTE la medida escrita, antes que la otra lectura del mismo panel: mayor que el stock (propio). */
+  medidaPanelExacta: 450,
   /** Lo industrial o de alta potencia en una consulta de la casa (se resta). */
   industrialEnCasa: 2,
   /** Escalón del orden estricto de las medidas discretas: mayor que toda la suma de las demás partes, con holgura. */
@@ -206,5 +214,6 @@ export function puntajeBusqueda(plan: CriterioPlan, p: PiezasBusqueda, opciones:
     partes.push(sql`-${si(sql`(${p.nombre} ~ ${patronTermino("industrial")}${potente})`, n(PUNTOS.industrialEnCasa))}`);
   }
   partes.push(si(p.conStock, n(PUNTOS.stock)));
+  if (p.conStockPropio) partes.push(si(p.conStockPropio, n(PUNTOS.stockPropio)));
   return sql.join(partes, sql` + `);
 }

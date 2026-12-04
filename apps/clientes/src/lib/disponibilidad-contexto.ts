@@ -37,6 +37,14 @@ export interface ContextoDisponibilidad {
    * la modalidad de venta sin stock en un producto que el pedido resolverá con un traslado.
    */
   traslado?: true;
+  /**
+   * Sucursales de la cuenta de Alegra de la tienda (`SHOP_CUENTA_ALEGRA`, vista
+   * `sucursales_cuenta_shop` del CRM), activas y ordenadas. SÓLO ordena el catálogo: con stock en
+   * alguna de éstas (dentro de `contarEn`) primero, después con stock sólo en otras, al final sin
+   * stock (ver `ordenDe` en catalog.ts). No cambia qué se muestra como stock ni qué se puede comprar.
+   * Ausente cuando no hay ninguna o son todas las activas: el orden es el de siempre.
+   */
+  propias?: string[];
 }
 
 /**
@@ -53,7 +61,22 @@ export function contextoUnion(
     activas: ctx.activas,
     contarEn: ctx.activas,
     stockHeredado: ctx.stockHeredado,
+    ...(ctx.propias ? { propias: ctx.propias } : {}),
   };
+}
+
+/**
+ * Sucursales propias normalizadas para el contexto: sólo las activas, en el orden de `activas` (así
+ * la clave de la caché no depende del orden de lectura). `undefined` si no queda ninguna o si son
+ * todas las activas: en los dos casos no hay nada que separar.
+ */
+export function propiasDelContexto(
+  activas: readonly string[],
+  propias: readonly string[] | undefined,
+): string[] | undefined {
+  if (!propias?.length) return undefined;
+  const elegidas = activas.filter((slug) => propias.includes(slug));
+  return elegidas.length && elegidas.length < activas.length ? elegidas : undefined;
 }
 
 const ordenadas = (sucursales: SucursalDato[]) =>
@@ -72,6 +95,8 @@ export function contextoDisponibilidad(entrada: {
   modalidad?: "envio" | "retiro";
   /** Local de retiro (sólo modalidad retiro). */
   local?: string | null;
+  /** Sucursales de la cuenta de la tienda (ver `ContextoDisponibilidad.propias`). */
+  propias?: readonly string[];
 }): ContextoDisponibilidad | null {
   const vivas = ordenadas(entrada.sucursales);
   if (vivas.length === 0) return null;
@@ -96,6 +121,7 @@ export function contextoDisponibilidad(entrada: {
   // Retiro sin local válido cuenta como el envío: la regla que vale es la del envío.
   const traslado =
     contarEn.length < activas.length && permiteRespaldo(local ? "retiro" : "envio", entrada.reglas);
+  const propias = propiasDelContexto(activas, entrada.propias);
   return {
     zona,
     activas,
@@ -103,5 +129,6 @@ export function contextoDisponibilidad(entrada: {
     stockHeredado: activas[0],
     ...(local ? { local } : {}),
     ...(traslado ? { traslado: true as const } : {}),
+    ...(propias ? { propias } : {}),
   };
 }

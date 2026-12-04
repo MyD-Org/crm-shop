@@ -26,6 +26,11 @@ export interface PiezasBusqueda {
   contradiceAtributo?: (id: string) => SQL | undefined;
   /** El producto tiene disponibilidad (según el contexto de sucursal). */
   conStock: SQL;
+  /**
+   * El producto tiene stock en una sucursal de la cuenta de la tienda (implica `conStock`). Opcional:
+   * sin sucursales propias no hay escalón propio y el puntaje es el de siempre.
+   */
+  conStockPropio?: SQL;
   /** Potencia estructurada (W) del producto, numeric o NULL. Opcional: sin ella, lo industrial se lee sólo del nombre. */
   potencia?: SQL;
 }

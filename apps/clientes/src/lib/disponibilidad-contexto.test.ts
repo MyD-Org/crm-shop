@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextoDisponibilidad, contextoUnion } from "./disponibilidad-contexto";
+import { contextoDisponibilidad, contextoUnion, propiasDelContexto } from "./disponibilidad-contexto";
 import type { SucursalDato } from "./sucursales";
 
 const s = (
@@ -111,5 +111,28 @@ describe("contextoDisponibilidad: traslado (venta sin stock)", () => {
   it("contextoUnion no lo lleva (ya cuenta todas)", () => {
     const c = retiro();
     expect(c && "traslado" in contextoUnion(c)).toBe(false);
+  });
+});
+
+describe("sucursales propias (orden con stock propio primero)", () => {
+  it("lleva las propias activas, en el orden de las activas, y contextoUnion las conserva", () => {
+    const c = contextoDisponibilidad({ zona: null, sucursales, propias: ["sede-c", "sede-b"] });
+    expect(c?.propias).toEqual(["sede-b"]);
+    expect(contextoUnion(c!).propias).toEqual(["sede-b"]);
+  });
+  it("sin propias, ninguna activa o todas las activas: sin el campo (el orden de siempre)", () => {
+    expect(contextoDisponibilidad({ zona: null, sucursales })).not.toHaveProperty("propias");
+    expect(contextoDisponibilidad({ zona: null, sucursales, propias: [] })).not.toHaveProperty("propias");
+    expect(contextoDisponibilidad({ zona: null, sucursales, propias: ["sede-c"] })).not.toHaveProperty("propias");
+    expect(contextoDisponibilidad({ zona: null, sucursales, propias: ["sede-b", "sede-a"] })).not.toHaveProperty("propias");
+    expect(contextoUnion(contextoDisponibilidad({ zona: null, sucursales })!)).not.toHaveProperty("propias");
+  });
+  it("retiro: las propias quedan en el contexto aunque el local sea de otra cuenta", () => {
+    const c = contextoDisponibilidad({ zona: null, sucursales, modalidad: "retiro", local: "sede-a", propias: ["sede-b"] });
+    expect(c).toMatchObject({ contarEn: ["sede-a"], propias: ["sede-b"] });
+  });
+  it("propiasDelContexto: la misma clave sin importar el orden de lectura", () => {
+    expect(propiasDelContexto(["a", "b", "c"], ["c", "a"])).toEqual(["a", "c"]);
+    expect(propiasDelContexto(["a", "b"], undefined)).toBeUndefined();
   });
 });

@@ -18,6 +18,7 @@ import {
   leerConfigDespacho,
   leerConfigEnvio,
   leerReglasVenta,
+  leerSucursalesDeCuenta,
   leerSucursalesYZonas,
   type DatosSucursales,
   type ReglasVentaTenant,
@@ -81,5 +82,32 @@ async function reglasVentaDeCache(envioZona: boolean): Promise<ReglasVentaTenant
     console.error("[sucursales-datos] no se pudieron leer las reglas de venta:", err);
     cacheLife("degradado");
     return REGLAS_VENTA_DEFAULT;
+  }
+}
+
+/**
+ * Sucursales de la cuenta de la tienda, para ORDENAR el catálogo (ver
+ * `ContextoDisponibilidad.propias`). `cuenta` entra como argumento (la resuelve el que llama con
+ * `shopCuentaPrecios()`, afuera de la caché) y es parte de la clave. Mismo tag y perfil que las
+ * sucursales. Falla (vista 0115 sin aplicar, sin permiso) = ninguna, con el perfil `degradado`: el
+ * orden queda como antes y nada más cambia.
+ */
+export function sucursalesPropiasCacheadas(cuenta: string): Promise<string[]> {
+  return conRespaldoSinCache("sucursales-propias", () => sucursalesPropiasDeCache(cuenta), () =>
+    leerSucursalesDeCuenta(cuenta).catch(() => []),
+  );
+}
+
+async function sucursalesPropiasDeCache(cuenta: string): Promise<string[]> {
+  "use cache: remote";
+  cacheTag(TAG_SUCURSALES);
+  try {
+    const slugs = await leerSucursalesDeCuenta(cuenta);
+    cacheLife("sucursales");
+    return slugs;
+  } catch (err) {
+    console.error("[sucursales-datos] no se pudieron leer las sucursales de la cuenta:", err);
+    cacheLife("degradado");
+    return [];
   }
 }

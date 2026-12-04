@@ -520,6 +520,20 @@ export const crmSucursales = publico.table("sucursales", {
 });
 
 /**
+ * Cuenta de Alegra de cada sucursal (`public.sucursales_cuenta_shop`, migración 0115 del CRM): slug de
+ * la cuenta ('principal' o el de la secundaria activa) por sucursal. Sólo el par; `cuenta_alegra_id`
+ * y `alegra_cuentas` siguen cerradas. Sucursal sin cuenta asignada: sin fila. La lee
+ * `leerSucursalesDeCuenta` de forma tolerante (sin la vista, ninguna sucursal es propia).
+ */
+export const crmSucursalesCuenta = publico
+  .view("sucursales_cuenta_shop", {
+    tenantId: text("tenant_id").notNull(),
+    slug: text("slug").notNull(),
+    cuenta: text("cuenta").notNull(),
+  })
+  .existing();
+
+/**
  * Zonas: provincia -> sucursal (`public.zonas`, migración 0041 del CRM). SELECT de la tabla entera
  * (no tiene nada sensible). Una fila por provincia y tenant; sin fila = sucursal predeterminada.
  */

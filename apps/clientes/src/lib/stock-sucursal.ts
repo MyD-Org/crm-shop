@@ -107,6 +107,29 @@ export function stockSucursalSql(ctx: ContextoDisponibilidad) {
   );
 }
 
+/**
+ * Sucursales propias que cuentan para "hay stock" en este contexto (`propias` ∩ `contarEn`). Vacío =
+ * no hay orden por stock propio: las consultas emiten el SQL de siempre.
+ */
+export function propiasQueCuentan(ctx?: ContextoDisponibilidad): string[] {
+  if (!ctx?.propias?.length) return [];
+  return ctx.contarEn.filter((slug) => ctx.propias!.includes(slug));
+}
+
+/**
+ * Como `stockSucursalSql` pero sólo con las sucursales propias que cuentan (`propiasQueCuentan`):
+ * mismo disponible neto por sucursal (reservas, ocultamiento, respaldo de la transición), así que
+ * "con stock propio" implica "con stock". `null` = no inventariable. Exige `propias` no vacías.
+ */
+function stockPropioSql(ctx: ContextoDisponibilidad, propias: string[]) {
+  const tenant = shopTenantId();
+  const mejor = sql`coalesce(greatest(${sql.join(
+    propias.map((slug) => disponibleEnSucursalSql(slug, ctx, tenant)),
+    sql`, `,
+  )}), 0)`;
+  return sql`(case when ${fueraDeCuentaSql} then 0 when ${crmCatalogo.stock} is null then null else ${mejor} end)`;
+}
+
 /** Alias del join lateral de `joinStock`. */
 const ALIAS_STOCK = "stock_sucursal";
 
@@ -127,6 +150,12 @@ export const disponibleSucursalSql = sql<string | null>`${sql.identifier(ALIAS_S
 );
 
 /**
+ * El disponible en las sucursales propias (ver `propiasQueCuentan`), leído del mismo join lateral.
+ * Sólo existe cuando el contexto tiene propias que cuentan: si no, la columna no está.
+ */
+export const disponiblePropioSql = sql<string | null>`${sql.identifier(ALIAS_STOCK)}."propio"`.mapWith(crmCatalogo.stock);
+
+/**
  * El join del stock de toda consulta del catálogo (base `crmCatalogo`, después del join al
  * overlay): `.leftJoin(...joinStock(disp))`.
  * - Sin `disp`: la reserva de siempre (`shop.stock_reservado`, ver `stockSql`).
@@ -136,8 +165,16 @@ export const disponibleSucursalSql = sql<string | null>`${sql.identifier(ALIAS_S
  */
 export function joinStock(disp?: ContextoDisponibilidad): [SQL, SQL] {
   if (!disp) return [sql`${stockReservado}`, joinReserva() ?? sql`true`];
+  const propias = propiasQueCuentan(disp);
+  if (!propias.length)
+    return [
+      sql`lateral (select max(d.v) as "disponible" from (select ${stockSucursalSql(disp)} as v) d) ${sql.identifier(ALIAS_STOCK)}`,
+      sql`true`,
+    ];
+  // Con sucursales propias, una segunda columna para el orden (`ordenDe`). Si la consulta no la
+  // lee (el conteo, las facetas), Postgres la saca del plan.
   return [
-    sql`lateral (select max(d.v) as "disponible" from (select ${stockSucursalSql(disp)} as v) d) ${sql.identifier(ALIAS_STOCK)}`,
+    sql`lateral (select max(d.v) as "disponible", max(d.p) as "propio" from (select ${stockSucursalSql(disp)} as v, ${stockPropioSql(disp, propias)} as p) d) ${sql.identifier(ALIAS_STOCK)}`,
     sql`true`,
   ];
 }

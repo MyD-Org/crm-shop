@@ -74,8 +74,9 @@ export interface PlanObtenido {
  * v11: "doble rayo" ↔ "bidireccional" (y "doble" es contexto dentro de la frase) y "motosierra"/"sierra"
  *     → electrosierra. Sin subirla, los planes guardados antes seguían sin esos sinónimos. Desde acá, un
  *     test (`version-reglas.test.ts`) falla si el diccionario cambia y la versión no.
+ * v12: "sierra", "motosierra" y "electrosierra" traen también la "sierra de poda" (electrosierra chica).
  */
-export const VERSION_REGLAS_PLAN = 11;
+export const VERSION_REGLAS_PLAN = 12;
 
 /**
  * Clave del plan en la caché: el flag `catalogo-solo-visibles`, el flag `variantes-selector` (sólo

@@ -51,10 +51,10 @@ describe("sinónimos", () => {
     expect(expansiones(["abrochadora"], "abrochadora")).toEqual(["engramp", "engrap"]);
   });
 
-  it("sierra, motosierra y electrosierra se encuentran entre sí (el catálogo las escribe en una palabra)", () => {
-    expect(expansiones(["motosierra"], "motosierra")).toEqual(["electrosierra"]);
-    expect(expansiones(["electrosierra"], "electrosierra")).toEqual(["motosierra"]);
-    expect(expansiones(["sierra"], "sierra")).toEqual(["electrosierra", "motosierra"]);
+  it("sierra, motosierra y electrosierra se encuentran entre sí y traen la sierra de poda (el catálogo las escribe en una palabra)", () => {
+    expect(expansiones(["motosierra"], "motosierra")).toEqual(["electrosierra", "sierra de poda"]);
+    expect(expansiones(["electrosierra"], "electrosierra")).toEqual(["motosierra", "sierra de poda"]);
+    expect(expansiones(["sierra"], "sierra")).toEqual(["electrosierra", "motosierra", "sierra de poda"]);
   });
 
   it("«deco» (línea de teclas) no expande ni es destino: no arrastra interruptores a «decorativa»", () => {

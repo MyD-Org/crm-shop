@@ -6,7 +6,7 @@
  */
 import { escapeHtml as e } from "./escape-html";
 import { MAIL } from "./aviso-reingreso-textos";
-import { FUENTE_MAIL, pieTexto, tarjetaMail } from "./mail-layout";
+import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, tarjetaMail, type ColoresMail } from "./mail-layout";
 
 export interface MailAviso {
   subject: string;
@@ -31,8 +31,11 @@ export function armarMailAviso(i: {
   tokenBaja: string;
   comercio: string;
   logoUrl?: string | null;
+  /** Colores de la marca del sitio (`getColoresMail()`); default, los de Central. */
+  colores?: ColoresMail;
 }): MailAviso {
   const { pagina, unClic } = enlacesBaja(i.sitioUrl, i.tokenBaja);
+  const c = i.colores ?? COLORES_MAIL_DEFAULT;
   const bajada = MAIL.bajada(i.nombreProducto);
 
   const cuerpoHtml = `
@@ -42,7 +45,7 @@ export function armarMailAviso(i: {
         <p style="margin:0;font-size:14px;line-height:1.55;color:#77808a">${e(MAIL.aclaracion)}</p>
       </td></tr>
       <tr><td align="center" style="padding:24px 32px 0">
-        <a href="${e(i.urlProducto)}" style="display:inline-block;background:#1e5aa8;color:#ffffff;font-family:${FUENTE_MAIL};font-size:15px;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:8px">${e(MAIL.boton)}</a>
+        <a href="${e(i.urlProducto)}" style="display:inline-block;background:${c.marca};color:${c.sobreMarca};font-family:${FUENTE_MAIL};font-size:15px;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:8px">${e(MAIL.boton)}</a>
       </td></tr>
       <tr><td style="padding:16px 32px 0;font-family:${FUENTE_MAIL};font-size:12px;line-height:1.55;color:#77808a">
         ${e(MAIL.pieBaja)} <a href="${e(pagina)}" style="color:#77808a;text-decoration:underline">${e(pagina.replace(/^https?:\/\//, ""))}</a>
@@ -52,6 +55,7 @@ export function armarMailAviso(i: {
     preheader: MAIL.preheader(i.nombreProducto),
     logoUrl: i.logoUrl,
     nombreComercio: i.comercio,
+    colores: c,
     cuerpoHtml,
     pie: [MAIL.pieMotivo, MAIL.pieUnaVez],
     sitioUrl: i.sitioUrl,

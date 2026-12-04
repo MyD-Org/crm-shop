@@ -102,6 +102,9 @@ export async function enviarFacturaPedido(input: {
     const { subject, html, text } = buildPedidoFacturaEmail({
       tenantName: marca.name,
       logoUrl: marca.logoUrl,
+      colorMarca: marca.colorMarca,
+      colorSobreMarca: marca.colorSobreMarca,
+      colorFranja: marca.colorFranja,
       numeroPedido: formatearNumeroPedido(pedido.numero),
       numeroFactura,
       contactoNombre: pedido.contactoNombre,

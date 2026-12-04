@@ -24,6 +24,8 @@ vi.mock("./cuenta-corriente/tenant-cc", () => ({ datosTenant: async () => ({ nom
 vi.mock("./medios-pago-repo", () => ({ leerMediosPagoTolerante: async () => [] }));
 vi.mock("./contacto-pedido-repo", () => ({ contactoDeSucursal: async () => null }));
 const enviarEmail = vi.fn();
+// Los colores del mail (tema del sitio) no pasan por la cola de la base simulada.
+vi.mock("./tema-tenant-datos", async () => ({ getColoresMail: async () => (await import("./mail-layout")).COLORES_MAIL_DEFAULT }));
 vi.mock("./email", () => ({ enviarEmail: (o: unknown) => enviarEmail(o) }));
 
 import { avisarCobro, avisarOperadorPedidoNuevo, avisarPedidoRecibido, avisoOperadorAlCrear } from "./pedido-avisos";

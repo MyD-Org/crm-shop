@@ -58,6 +58,7 @@ import { armarMailCodigoVinculacion, urlLogoMarca } from "./vinculacion-mail";
 import { getMarca } from "./marca";
 import { permitirAsync } from "./rate-limit";
 import { shopCuentaAlegra } from "./cuenta-alegra";
+import { getColoresMail } from "@/lib/tema-tenant-datos";
 
 /** Ventana de validez del código. */
 const VIGENCIA_MIN = 10;
@@ -486,6 +487,7 @@ export async function solicitarVinculacion(
       vigenciaMin: VIGENCIA_MIN,
       tienda: marca.nombre,
       logoUrl: urlLogoMarca(marca),
+      colores: await getColoresMail(),
       sitioUrl: urlSitioMail(),
     }),
   });

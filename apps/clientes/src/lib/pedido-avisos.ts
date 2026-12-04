@@ -33,6 +33,7 @@ import { sitioParaMailDelPedido } from "./sitio-origen";
 import { urlLogoMarca } from "./vinculacion-mail";
 import { getMarca } from "./marca";
 import { leerSnapshot, pedidoAConfirmarPorModalidad } from "./venta-sin-stock";
+import { getColoresMail } from "@/lib/tema-tenant-datos";
 
 const RUTA_PEDIDOS = "/mi-cuenta/pedidos";
 const RUTA_CHECKOUT = "/checkout";
@@ -178,6 +179,7 @@ async function enviarAviso(
       contactoNombre: pedido.contactoNombre,
       comercio: comercio || "Su pedido",
       logoUrl: urlLogoMarca(await getMarca(), sitio),
+      colores: await getColoresMail(),
       pedidosUrl: invitado ? null : urlPedidos(sitio),
       checkoutUrl:
         aviso !== "pago_rechazado"
@@ -476,6 +478,7 @@ export async function avisarOperadorPedidoNuevo(
         : {}),
       pedidoUrl: urlPedidoAdmin(pedidoId),
       logoUrl: urlLogoMarca(await getMarca(), sitio),
+      colores: await getColoresMail(),
       sitioUrl: urlSitioMail(sitio),
       ...(cambio ? { medioAnterior: nombreDelPago(cambio.medioAnterior, null) } : {}),
     });

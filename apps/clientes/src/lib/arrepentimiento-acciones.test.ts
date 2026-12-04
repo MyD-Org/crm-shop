@@ -26,6 +26,8 @@ const responder = (c: ConsultaGrabada) => {
 };
 let grabadora = dbGrabadora(responder);
 let getDbFalla = false;
+// Los colores del mail (tema del sitio) no pasan por la base simulada.
+vi.mock("./tema-tenant-datos", async () => ({ getColoresMail: async () => (await import("./mail-layout")).COLORES_MAIL_DEFAULT }));
 vi.mock("@/db", () => ({
   getDb: () => {
     if (getDbFalla) throw new Error("DATABASE_URL no configurada");

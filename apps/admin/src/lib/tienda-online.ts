@@ -37,7 +37,11 @@ export interface ShopMarca {
   ogImagenUrl?: string
   ogTextos?: ShopMarcaOgTextos
   emailContacto?: string
+  /** Franja superior de los mails (`#rrggbb`). Ausente = el color de marca del tema (o el azul de siempre). */
+  colorMail?: string
 }
+
+const COLOR_MAIL_RE = /^#[0-9a-f]{6}$/
 
 export type Parse<T> = { ok: true; value: T } | { ok: false; error: string; campo: string }
 
@@ -194,6 +198,14 @@ export function parseShopMarca(raw: unknown, ctx: ContextoMedia): Parse<ShopMarc
   if (mail.value !== undefined) {
     if (!EMAIL_RE.test(mail.value)) return falla("emailContacto", "El email de contacto no es válido")
     out.emailContacto = mail.value
+  }
+
+  if (b.colorMail !== undefined && b.colorMail !== null && b.colorMail !== "") {
+    const color = typeof b.colorMail === "string" ? b.colorMail.trim().toLowerCase() : ""
+    if (!COLOR_MAIL_RE.test(color)) {
+      return falla("colorMail", "El color de la franja de los mails debe tener el formato #rrggbb, por ejemplo #ffb547")
+    }
+    out.colorMail = color
   }
 
   return { ok: true, value: out }

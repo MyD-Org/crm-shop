@@ -7,7 +7,7 @@
 // (ej. en_camino → preparacion) son errores del operador que se deshacen: mandar
 // "Su pedido está en preparación" después de "Su pedido está en camino" confunde al cliente.
 
-import { emailCardHtml, emailDocumentHtml, escapeHtml, oneLine, saludo } from "@/lib/email-layout"
+import { colorValido, emailCardHtml, emailDocumentHtml, escapeHtml, oneLine, saludo } from "@/lib/email-layout"
 import type { EstadoPedido } from "@/lib/pedidos-transiciones"
 
 /** Orden del camino feliz. `cancelado` queda afuera: se avisa siempre. */
@@ -70,6 +70,10 @@ export interface PedidoEstadoEmailInput {
   tenantName: string
   /** URL del logo del tenant, ya validada con `safeLogoUrl`. Sin esto, la cabecera va en texto. */
   logoUrl?: string | null
+  /** Color de marca del sitio y del texto sobre él (`MarcaMail`). Sin esto, el azul de siempre. */
+  colorMarca?: string | null
+  colorSobreMarca?: string | null
+  colorFranja?: string | null
   /** "PED-00000123". */
   numero: string
   contactoNombre: string
@@ -117,7 +121,7 @@ export function buildPedidoEstadoEmail(input: PedidoEstadoEmailInput): { subject
   const contenidoHtml = input.invitado && cuentaUrl
     ? `<p style="margin:12px 0 0;font-size:14px;color:#77808a">${escapeHtml(TEXTO_CREE_SU_CUENTA)}${
         cuentaAparte
-          ? ` <a href="${escapeHtml(cuentaUrl)}" style="color:#1e5aa8;font-weight:600">Cree su cuenta</a>`
+          ? ` <a href="${escapeHtml(cuentaUrl)}" style="color:${colorValido(input.colorMarca) ?? "#1e5aa8"};font-weight:600">Cree su cuenta</a>`
           : ""
       }</p>`
     : undefined
@@ -128,6 +132,9 @@ export function buildPedidoEstadoEmail(input: PedidoEstadoEmailInput): { subject
     emailCardHtml({
       tenantName: input.tenantName,
       logoUrl: input.logoUrl,
+      colorMarca: input.colorMarca,
+      colorSobreMarca: input.colorSobreMarca,
+      colorFranja: input.colorFranja,
       preheader: cuerpo,
       titulo: copy.titulo,
       parrafos: [saludoTexto, cuerpo],

@@ -32,7 +32,32 @@ describe("marcaParaSitio", () => {
       name: "Tienda B",
       resendFrom: "pedidos@tienda-b.example",
       logoUrl: "https://tienda-b.example/logo-mail.png",
+      colorMarca: null,
+      colorSobreMarca: null,
+      colorFranja: null,
     })
+  })
+
+  it("sitio propio con paleta: el color de marca sale de su tema (primary/onPrimary)", () => {
+    const conTema = {
+      ...tenant,
+      shopDestinosExtra: [
+        {
+          etiqueta: "con-tema",
+          url: "https://con-tema.example",
+          marca: { nombre: "Con Tema", colorMail: "#FFB547" },
+          tema: { colores: { primary: "#0f1e2e", onPrimary: "#ffffff" } },
+        },
+        {
+          etiqueta: "tema-roto",
+          url: "https://tema-roto.example",
+          marca: { nombre: "Tema Roto" },
+          tema: { colores: { primary: "red;background:url(x)", onPrimary: "#ffffff" } },
+        },
+      ],
+    }
+    expect(marcaParaSitio(conTema, "https://con-tema.example")).toMatchObject({ colorMarca: "#0f1e2e", colorSobreMarca: "#ffffff", colorFranja: "#ffb547" })
+    expect(marcaParaSitio(conTema, "https://tema-roto.example")).toMatchObject({ colorMarca: null, colorSobreMarca: null, colorFranja: null })
   })
 
   it("sitio propio sin remitente: conserva el del tenant", () => {
@@ -47,7 +72,7 @@ describe("marcaParaSitio", () => {
   })
 
   it("alias, principal, sitio desconocido o null: lo de siempre", () => {
-    const base = { name: "Empresa Central", resendFrom: "ventas@cliente.example", logoUrl: "https://cliente.example/logo-central.png" }
+    const base = { name: "Empresa Central", resendFrom: "ventas@cliente.example", logoUrl: "https://cliente.example/logo-central.png", colorMarca: null, colorSobreMarca: null, colorFranja: null }
     expect(marcaParaSitio(tenant, "https://alias.example")).toEqual(base)
     expect(marcaParaSitio(tenant, "https://cliente.example")).toEqual(base)
     expect(marcaParaSitio(tenant, "https://ajeno.example")).toEqual(base)

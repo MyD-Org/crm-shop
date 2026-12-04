@@ -8,7 +8,8 @@ import type { ConfigPrecios, ListaAlegraDto, ListaDto, MarcaDto } from "@/lib/pr
 import type { EstadoFuente } from "@/lib/precios-fuente-repo"
 import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
 import { VistaPreviaDialog } from "./VistaPreviaDialog"
-import { FuentePreciosPanel } from "./FuentePreciosPanel"
+import { FuentePreciosPanel, ID_MATRIZ_VINCULOS } from "./FuentePreciosPanel"
+import { usoDelCalculo, type Vinculadas } from "./fuente-precios-ui"
 import { BuscadorProducto, type ProductoElegido } from "./BuscadorProducto"
 import { TEXTOS, fmtCoef } from "./precios-online-textos"
 import { api, ErrorApi, type CategoriaDto } from "./tipos"
@@ -37,9 +38,13 @@ type FormAjuste = {
 const aPunto = (v: string) => v.trim().replace(",", ".")
 
 /**
- * Solapa "Listas": alta, edición, referencia, activación y baja de las listas de precio online,
- * sus ajustes por producto, marca o categoría y los umbrales. Ningún cambio se aplica directo: todos pasan
- * por la vista previa (VistaPreviaDialog), que muestra el efecto y exige confirmación.
+ * Solapa "Listas", en tres partes: (1) «Fuente de precios», una tarjeta por tienda con los pasos
+ * para usar los precios de Alegra (FuentePreciosPanel); (2) «Listas de Alegra por tienda», la
+ * matriz lista web × tienda con la lista de Alegra de la cuenta de cada tienda; (3) «Cálculo del
+ * CRM», plegable: alta, edición, referencia, activación y baja de las listas de precio online, sus
+ * ajustes por producto, marca o categoría, los clientes de cuenta corriente de las privadas y los
+ * umbrales. Ningún cambio del cálculo se aplica directo: todos pasan por la vista previa
+ * (VistaPreviaDialog), que muestra el efecto y exige confirmación.
  */
 export function ListasPrecioPanel({ categorias, onCambio }: Props) {
   const [listas, setListas] = useState<ListaDto[] | null>(null)
@@ -55,11 +60,12 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
   const [errorForm, setErrorForm] = useState("")
   const [previa, setPrevia] = useState<Previa | null>(null)
   const [umbrales, setUmbrales] = useState({ confirmacion: "", retencion: "" })
-  // Fuente de precios por tienda (vínculos con listas de Alegra por cuenta y sitio de cada tienda).
+  // Fuente de precios por tienda (vínculos con listas de Alegra por cuenta; el sitio de cada tienda se deduce).
   const [fuente, setFuente] = useState<EstadoFuente | null>(null)
   const [errorFuente, setErrorFuente] = useState("")
   const [avisoFuente, setAvisoFuente] = useState("")
-  const [sitios, setSitios] = useState<Record<string, string>>({})
+  // Sección plegable del cálculo: null = según el modo de las tiendas (abierta si todas calculan).
+  const [calculoAbierto, setCalculoAbierto] = useState<boolean | null>(null)
   // Sube con cada vínculo guardado: el panel de fuente prepara los precios de Alegra pendientes.
   const [versionFuente, setVersionFuente] = useState(0)
 
@@ -67,7 +73,6 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
     try {
       const r = await api<EstadoFuente>("/api/admin/precios-fuente/vinculos")
       setFuente(r)
-      setSitios(Object.fromEntries(r.cuentas.map((c) => [c.id, c.sitioOrigen ?? ""])))
       setErrorFuente("")
     } catch (err) {
       setErrorFuente(err instanceof ErrorApi ? err.message : TEXTOS.fuente.errorCarga)
@@ -185,8 +190,6 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
     pedirPrevia([cambio], TEXTOS.listas.agregarEnlace, lista?.nombre, () => setEnlace(anterior))
   }
 
-  const nombreCuentaFuente = (c: EstadoFuente["cuentas"][number]) => (c.principal ? `${c.nombre} (${TEXTOS.fuente.cuentaPrincipal})` : c.nombre)
-
   /** Guarda o quita (`alegraPriceListId = null`) el vínculo de una lista con una lista de Alegra de la cuenta. */
   const guardarVinculo = async (listaId: string, cuentaId: string, alegraPriceListId: string | null) => {
     setAvisoFuente("")
@@ -201,58 +204,45 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
     }
   }
 
-  const guardarSitio = async (cuentaId: string) => {
-    setAvisoFuente("")
-    try {
-      await api("/api/admin/precios-fuente/vinculos", { method: "PATCH", body: JSON.stringify({ cuentaId, sitioOrigen: sitios[cuentaId] ?? "" }) })
-      setErrorFuente("")
-      setAvisoFuente(TEXTOS.fuente.sitioGuardado)
-      await cargarFuente()
-    } catch (err) {
-      setErrorFuente(err instanceof ErrorApi ? err.message : TEXTOS.fuente.errorGuardar)
-    }
-  }
+  const cuentasFuente = fuente?.cuentas ?? []
+  const listasActivas = (listas ?? []).filter((l) => l.activa)
+  /** Listas web activas con lista de Alegra, por cuenta (paso 1 de cada tienda). */
+  const vinculadas: Record<string, Vinculadas> = Object.fromEntries(
+    cuentasFuente.map((c) => [
+      c.id,
+      { n: listasActivas.filter((l) => fuente?.vinculos.some((v) => v.listaId === l.id && v.cuentaId === c.id)).length, total: listasActivas.length },
+    ]),
+  )
+  const uso = usoDelCalculo(cuentasFuente)
+  const abierto = calculoAbierto ?? !uso.algunaEnAlegra
 
-  const bloqueFuente = (l: ListaDto) => {
-    if (!fuente || fuente.cuentas.length === 0) return null
+  /** Celda de la matriz: la lista de Alegra de la cuenta de la tienda para la lista web. */
+  const celdaVinculo = (l: ListaDto, c: EstadoFuente["cuentas"][number]) => {
+    if (!fuente) return null
+    const vinculo = fuente.vinculos.find((v) => v.listaId === l.id && v.cuentaId === c.id)
+    const opciones = fuente.listasAlegra[c.id] ?? []
+    // Un vínculo a una lista que Alegra ya no devuelve se sigue mostrando.
+    const conActual =
+      vinculo && !opciones.some((o) => o.id === vinculo.alegraPriceListId)
+        ? [...opciones, { id: vinculo.alegraPriceListId, nombre: vinculo.alegraPriceListNombre }]
+        : opciones
+    if (conActual.length === 0) return <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.fuente.sinListas}</p>
     return (
-      <div className="flex flex-col gap-2">
-        <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.titulo}</h4>
-        <ul className="flex flex-col gap-2">
-          {fuente.cuentas.map((c) => {
-            const vinculo = fuente.vinculos.find((v) => v.listaId === l.id && v.cuentaId === c.id)
-            const opciones = fuente.listasAlegra[c.id] ?? []
-            // Un vínculo a una lista que Alegra ya no devuelve se sigue mostrando.
-            const conActual =
-              vinculo && !opciones.some((o) => o.id === vinculo.alegraPriceListId)
-                ? [...opciones, { id: vinculo.alegraPriceListId, nombre: vinculo.alegraPriceListNombre }]
-                : opciones
-            return (
-              <li key={c.id} className="flex flex-wrap items-end gap-2 text-sm">
-                <div className="min-w-[16rem] flex-1">
-                  <Field label={nombreCuentaFuente(c)}>
-                    {conActual.length === 0 ? (
-                      <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.fuente.sinListas}</p>
-                    ) : (
-                      <Select
-                        value={vinculo?.alegraPriceListId ?? ""}
-                        onValueChange={(v) => void guardarVinculo(l.id, c.id, v)}
-                        placeholder={TEXTOS.fuente.seleccione}
-                        options={conActual.map((o) => ({ value: o.id, label: o.nombre }))}
-                      />
-                    )}
-                  </Field>
-                </div>
-                {c.modo === "alegra" && <Badge tone="info">{TEXTOS.fuente.modoAlegra}</Badge>}
-                {vinculo && (
-                  <Button size="sm" variant="ghost" onClick={() => void guardarVinculo(l.id, c.id, null)}>
-                    {TEXTOS.fuente.quitar}
-                  </Button>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <Select
+            value={vinculo?.alegraPriceListId ?? ""}
+            onValueChange={(v) => void guardarVinculo(l.id, c.id, v)}
+            placeholder={TEXTOS.fuente.seleccione}
+            options={conActual.map((o) => ({ value: o.id, label: o.nombre }))}
+            aria-label={TEXTOS.fuente.selectLabel(l.nombre, c.tienda)}
+          />
+        </div>
+        {vinculo && (
+          <Button size="sm" variant="ghost" aria-label={TEXTOS.fuente.quitarLabel(l.nombre, c.tienda)} onClick={() => void guardarVinculo(l.id, c.id, null)}>
+            {TEXTOS.fuente.quitar}
+          </Button>
+        )}
       </div>
     )
   }
@@ -266,155 +256,210 @@ export function ListasPrecioPanel({ categorias, onCambio }: Props) {
       {error && <Alert tone="danger">{error}</Alert>}
       {listas && listas.length === 0 && <EmptyState title={TEXTOS.listas.sinListas} description={TEXTOS.ayudaGeneral} />}
       {errorFuente && <Alert tone="danger">{errorFuente}</Alert>}
-      {avisoFuente && <Alert tone="success">{avisoFuente}</Alert>}
-      {fuente && fuente.cuentas.length > 0 && listas && listas.length > 0 && (
-        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.ayuda}</p>
-      )}
       {fuente && fuente.cuentasConAviso.length > 0 && <Alert tone="warning">{TEXTOS.fuente.avisoListas(fuente.cuentasConAviso)}</Alert>}
-      {fuente && fuente.cuentas.length > 0 && <FuentePreciosPanel version={versionFuente} onCambio={() => void cargarFuente()} />}
 
-      {listas?.map((l) => (
-        <article key={l.id} className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }}>
-          <header className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-medium">{l.nombre}</h3>
-            <span className="text-sm tabular-nums">× {fmtCoef(l.coeficiente)}</span>
-            {l.esReferencia && <Badge tone="info">{TEXTOS.listas.referencia}</Badge>}
-            {l.privada && <Badge tone="warning">{TEXTOS.listas.privada}</Badge>}
-            {!l.activa && <Badge tone="neutral">{TEXTOS.listas.inactiva}</Badge>}
-            <span className="flex-1" />
-            <Button size="sm" variant="outline" onClick={() => setForm({ id: l.id, nombre: l.nombre, coeficiente: fmtCoef(l.coeficiente), orden: String(l.orden), privada: l.privada })}>
-              {TEXTOS.listas.editar}
-            </Button>
-            {!l.esReferencia && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  l.privada
-                    ? setConfirmarPublica(l)
-                    : pedirPrevia([{ op: "editarLista", listaId: l.id, privada: true }], TEXTOS.listas.hacerPrivada, l.nombre)
-                }
-              >
-                {l.privada ? TEXTOS.listas.hacerPublica : TEXTOS.listas.hacerPrivada}
-              </Button>
-            )}
-            {!l.esReferencia && l.activa && (
-              <Button size="sm" variant="outline" onClick={() => pedirPrevia([{ op: "setReferencia", listaId: l.id }], TEXTOS.listas.marcarReferencia, l.nombre)}>
-                {TEXTOS.listas.marcarReferencia}
-              </Button>
-            )}
-            {!l.esReferencia && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => pedirPrevia([{ op: "editarLista", listaId: l.id, activa: !l.activa }], l.activa ? TEXTOS.listas.desactivar : TEXTOS.listas.activar, l.nombre)}
-              >
-                {l.activa ? TEXTOS.listas.desactivar : TEXTOS.listas.activar}
-              </Button>
-            )}
-            {!l.esReferencia && (
-              <Button size="sm" variant="danger" onClick={() => setConfirmarBaja(l)}>
-                {TEXTOS.listas.eliminar}
-              </Button>
-            )}
-          </header>
+      {/* 1. Fuente de precios: una tarjeta por tienda, con el paso que falta. */}
+      {cuentasFuente.length > 0 && (
+        <FuentePreciosPanel
+          version={versionFuente}
+          vinculadas={vinculadas}
+          onCambio={() => {
+            void cargarFuente()
+            onCambio()
+          }}
+        />
+      )}
 
-          {l.privada && (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.listas.enlaces}</h4>
-                <Button size="sm" variant="ghost" onClick={() => setEnlace({ listaId: l.id, clave: "" })}>
-                  {TEXTOS.listas.agregarEnlace}
-                </Button>
-              </div>
-              {l.mapeos.length === 0 ? (
-                <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.listas.sinEnlaces}</p>
-              ) : (
-                <ul className="flex flex-col gap-1">
-                  {l.mapeos.map((m) => (
-                    <li key={m.id} className="flex items-center gap-2 text-sm">
-                      <span>{nombreDelEnlace(m)}</span>
-                      <span className="flex-1" />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          pedirPrevia(
-                            [{ op: "setMapeo", alegraAccount: m.alegraAccount, alegraPriceListId: m.alegraPriceListId, listaId: null }],
-                            TEXTOS.listas.quitarEnlace,
-                            l.nombre,
-                          )
-                        }
-                      >
-                        {TEXTOS.listas.quitarEnlace}
-                      </Button>
-                    </li>
+      {/* 2. Listas de Alegra por tienda: lista web × tienda. */}
+      {cuentasFuente.length > 0 && listas && listas.length > 0 && (
+        <section id={ID_MATRIZ_VINCULOS} className="flex scroll-mt-4 flex-col gap-3" aria-labelledby="matriz-vinculos-titulo">
+          <h3 id="matriz-vinculos-titulo" className="text-base font-medium">{TEXTOS.fuente.titulo}</h3>
+          <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.ayuda}</p>
+          {avisoFuente && <Alert tone="success">{avisoFuente}</Alert>}
+          <div className="rounded-[var(--radius)] border px-4" style={{ borderColor: "var(--line)" }}>
+            {/* En mobile cada fila se apila: la tienda va como rótulo de su celda. */}
+            <table className="w-full text-sm">
+              <thead className="hidden md:table-header-group">
+                <tr style={{ color: "var(--ink-soft)" }}>
+                  <th scope="col" className="py-2 pr-3 text-left font-normal">{TEXTOS.fuente.columnaLista}</th>
+                  {cuentasFuente.map((c) => (
+                    <th key={c.id} scope="col" className="py-2 pr-3 text-left font-normal">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {TEXTOS.fuente.columnaTienda(c.tienda, c.nombre)}
+                        {c.modo === "alegra" && <Badge tone="info">{TEXTOS.fuente.modoAlegra}</Badge>}
+                      </span>
+                    </th>
                   ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {bloqueFuente(l)}
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.listas.ajustes}</h4>
-              <Button size="sm" variant="ghost" onClick={() => setAjuste({ listaId: l.id, tipo: "marca", marca: "", categoriaId: "", productos: [], coeficiente: "" })}>
-                {TEXTOS.listas.nuevoAjuste}
-              </Button>
-            </div>
-            {l.overrides.length === 0 ? (
-              <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.listas.sinAjustes}</p>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {l.overrides.map((o) => (
-                  <li key={o.id} className="flex items-center gap-2 text-sm">
-                    <span className="min-w-0 truncate">{textoAjuste(o)}</span>
-                    <span className="tabular-nums">× {fmtCoef(o.coeficiente)}</span>
-                    <span className="flex-1" />
-                    <Button size="sm" variant="ghost" onClick={() => pedirPrevia([{ op: "borrarOverride", overrideId: o.id }], TEXTOS.listas.quitarAjuste, l.nombre)}>
-                      {TEXTOS.listas.quitarAjuste}
-                    </Button>
-                  </li>
+                </tr>
+              </thead>
+              <tbody>
+                {listas.map((l, i) => (
+                  <tr
+                    key={l.id}
+                    className={`flex flex-col gap-2 py-3 md:table-row md:py-0 ${i > 0 ? "border-t" : "md:border-t"}`}
+                    style={{ borderColor: "var(--line)" }}
+                  >
+                    <th scope="row" className="text-left font-medium md:py-2 md:pr-3 md:align-middle">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {l.nombre}
+                        {l.esReferencia && <Badge tone="info">{TEXTOS.listas.referencia}</Badge>}
+                        {l.privada && <Badge tone="warning">{TEXTOS.listas.privada}</Badge>}
+                        {!l.activa && <Badge tone="neutral">{TEXTOS.listas.inactiva}</Badge>}
+                      </span>
+                    </th>
+                    {cuentasFuente.map((c) => (
+                      <td key={c.id} className="flex flex-col gap-1 md:table-cell md:min-w-[14rem] md:py-2 md:pr-3 md:align-middle">
+                        <span className="text-xs md:hidden" style={{ color: "var(--ink-soft)" }} aria-hidden="true">
+                          {TEXTOS.fuente.columnaTienda(c.tienda, c.nombre)}
+                        </span>
+                        {celdaVinculo(l, c)}
+                      </td>
+                    ))}
+                  </tr>
                 ))}
-              </ul>
-            )}
+              </tbody>
+            </table>
           </div>
-        </article>
-      ))}
-
-      {fuente && fuente.cuentas.length > 1 && (
-        <section className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }} aria-label={TEXTOS.fuente.sitiosTitulo}>
-          <h3 className="text-sm font-medium">{TEXTOS.fuente.sitiosTitulo}</h3>
-          <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.sitiosAyuda}</p>
-          {fuente.cuentas.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[16rem] flex-1">
-                <Field label={TEXTOS.fuente.sitio(nombreCuentaFuente(c))} hint={c.principal ? TEXTOS.fuente.sitioPrincipalAyuda : undefined}>
-                  <Input
-                    inputMode="url"
-                    value={sitios[c.id] ?? ""}
-                    onChange={(e) => setSitios((x) => ({ ...x, [c.id]: e.target.value }))}
-                    maxLength={300}
-                  />
-                </Field>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => void guardarSitio(c.id)} disabled={(sitios[c.id] ?? "") === (c.sitioOrigen ?? "")}>
-                {TEXTOS.fuente.guardarSitio}
-              </Button>
-            </div>
-          ))}
         </section>
       )}
 
-      {config && (
-        <div>
-          <Button variant="ghost" size="sm" onClick={() => setAvanzados(true)}>
-            <Settings size={14} aria-hidden="true" />
-            {TEXTOS.listas.ajustesAvanzados}
-          </Button>
-        </div>
+      {/* 3. Cálculo del CRM: plegable; cerrado si alguna tienda ya vende con los precios de Alegra. */}
+      {listas && listas.length > 0 && (
+        <details
+          open={abierto}
+          onToggle={(e) => setCalculoAbierto((e.currentTarget as HTMLDetailsElement).open)}
+          className="rounded-[var(--radius)] border"
+          style={{ borderColor: "var(--line)" }}
+        >
+          <summary className="cursor-pointer px-4 py-3 text-base font-medium">{TEXTOS.fuente.calculoTitulo}</summary>
+          <div className="flex flex-col gap-4 px-4 pb-4">
+            {cuentasFuente.length > 0 &&
+              (uso.sinUso ? (
+                <Alert tone="warning">{TEXTOS.fuente.calculoSinUso}</Alert>
+              ) : (
+                <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.fuente.calculoUsadoEn(uso.tiendas)}</p>
+              ))}
+            {listas?.map((l) => (
+              <article key={l.id} className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }}>
+                <header className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-medium">{l.nombre}</h3>
+                  <span className="text-sm tabular-nums">× {fmtCoef(l.coeficiente)}</span>
+                  {l.esReferencia && <Badge tone="info">{TEXTOS.listas.referencia}</Badge>}
+                  {l.privada && <Badge tone="warning">{TEXTOS.listas.privada}</Badge>}
+                  {!l.activa && <Badge tone="neutral">{TEXTOS.listas.inactiva}</Badge>}
+                  <span className="flex-1" />
+                  <Button size="sm" variant="outline" onClick={() => setForm({ id: l.id, nombre: l.nombre, coeficiente: fmtCoef(l.coeficiente), orden: String(l.orden), privada: l.privada })}>
+                    {TEXTOS.listas.editar}
+                  </Button>
+                  {!l.esReferencia && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        l.privada
+                          ? setConfirmarPublica(l)
+                          : pedirPrevia([{ op: "editarLista", listaId: l.id, privada: true }], TEXTOS.listas.hacerPrivada, l.nombre)
+                      }
+                    >
+                      {l.privada ? TEXTOS.listas.hacerPublica : TEXTOS.listas.hacerPrivada}
+                    </Button>
+                  )}
+                  {!l.esReferencia && l.activa && (
+                    <Button size="sm" variant="outline" onClick={() => pedirPrevia([{ op: "setReferencia", listaId: l.id }], TEXTOS.listas.marcarReferencia, l.nombre)}>
+                      {TEXTOS.listas.marcarReferencia}
+                    </Button>
+                  )}
+                  {!l.esReferencia && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => pedirPrevia([{ op: "editarLista", listaId: l.id, activa: !l.activa }], l.activa ? TEXTOS.listas.desactivar : TEXTOS.listas.activar, l.nombre)}
+                    >
+                      {l.activa ? TEXTOS.listas.desactivar : TEXTOS.listas.activar}
+                    </Button>
+                  )}
+                  {!l.esReferencia && (
+                    <Button size="sm" variant="danger" onClick={() => setConfirmarBaja(l)}>
+                      {TEXTOS.listas.eliminar}
+                    </Button>
+                  )}
+                </header>
+
+                {l.privada && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-col">
+                        <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.listas.enlaces}</h4>
+                        <p className="text-xs" style={{ color: "var(--ink-faint)" }}>{TEXTOS.listas.enlacesLinea}</p>
+                      </div>
+                      <Button size="sm" variant="ghost" onClick={() => setEnlace({ listaId: l.id, clave: "" })}>
+                        {TEXTOS.listas.agregarEnlace}
+                      </Button>
+                    </div>
+                    {l.mapeos.length === 0 ? (
+                      <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.listas.sinEnlaces}</p>
+                    ) : (
+                      <ul className="flex flex-col gap-1">
+                        {l.mapeos.map((m) => (
+                          <li key={m.id} className="flex items-center gap-2 text-sm">
+                            <span>{nombreDelEnlace(m)}</span>
+                            <span className="flex-1" />
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                pedirPrevia(
+                                  [{ op: "setMapeo", alegraAccount: m.alegraAccount, alegraPriceListId: m.alegraPriceListId, listaId: null }],
+                                  TEXTOS.listas.quitarEnlace,
+                                  l.nombre,
+                                )
+                              }
+                            >
+                              {TEXTOS.listas.quitarEnlace}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.listas.ajustes}</h4>
+                    <Button size="sm" variant="ghost" onClick={() => setAjuste({ listaId: l.id, tipo: "marca", marca: "", categoriaId: "", productos: [], coeficiente: "" })}>
+                      {TEXTOS.listas.nuevoAjuste}
+                    </Button>
+                  </div>
+                  {l.overrides.length === 0 ? (
+                    <p className="text-sm" style={{ color: "var(--ink-faint)" }}>{TEXTOS.listas.sinAjustes}</p>
+                  ) : (
+                    <ul className="flex flex-col gap-1">
+                      {l.overrides.map((o) => (
+                        <li key={o.id} className="flex items-center gap-2 text-sm">
+                          <span className="min-w-0 truncate">{textoAjuste(o)}</span>
+                          <span className="tabular-nums">× {fmtCoef(o.coeficiente)}</span>
+                          <span className="flex-1" />
+                          <Button size="sm" variant="ghost" onClick={() => pedirPrevia([{ op: "borrarOverride", overrideId: o.id }], TEXTOS.listas.quitarAjuste, l.nombre)}>
+                            {TEXTOS.listas.quitarAjuste}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </article>
+            ))}
+            {config && (
+              <div>
+                <Button variant="ghost" size="sm" onClick={() => setAvanzados(true)}>
+                  <Settings size={14} aria-hidden="true" />
+                  {TEXTOS.listas.ajustesAvanzados}
+                </Button>
+              </div>
+            )}
+          </div>
+        </details>
       )}
 
       <Dialog

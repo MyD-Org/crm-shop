@@ -83,7 +83,7 @@ describe("formato", () => {
 describe("listas privadas", () => {
   it("la ayuda y los avisos explican en usted quién ve la lista y qué pasa al quitar enlaces", () => {
     expect(TEXTOS.listas.privadaAyuda).toContain("clientes con cuenta corriente")
-    expect(TEXTOS.listas.enlaces).toBe("Corresponde a la lista de Alegra")
+    expect(TEXTOS.listas.enlaces).toBe("Clientes de cuenta corriente")
     expect(TEXTOS.listas.confirmarPublica("L5", 2)).toContain("Se quitarán sus 2 enlaces con listas de Alegra")
     expect(TEXTOS.listas.confirmarPublica("L5", 1)).toContain("Se quitará su enlace con listas de Alegra")
     expect(TEXTOS.listas.confirmarPublica("L5", 0)).not.toContain("enlace")

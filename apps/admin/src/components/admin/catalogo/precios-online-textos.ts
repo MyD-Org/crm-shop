@@ -4,6 +4,9 @@
 
 import type { OrigenCoeficiente } from "@/lib/precios-online-grilla"
 
+/** "A", "A y B", "A, B y C". */
+export const enumerar = (xs: string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`)
+
 export const TEXTOS = {
   /** Indicador de la grilla: el producto está en una campaña de precios activa. */
   campania: (etiqueta: string) => `En campaña: ${etiqueta}`,
@@ -108,7 +111,8 @@ export const TEXTOS = {
           ? `${enlaces === 1 ? "Se quitará su enlace" : `Se quitarán sus ${enlaces} enlaces`} con listas de Alegra. `
           : ""
       }Dejará de ser exclusiva de los clientes con cuenta corriente. Se mostrará una vista previa antes de aplicar el cambio.`,
-    enlaces: "Corresponde a la lista de Alegra",
+    enlaces: "Clientes de cuenta corriente",
+    enlacesLinea: "Lista de Alegra que identifica a los clientes de cuenta corriente que ven esta lista en la tienda.",
     enlacesAyuda:
       "Los clientes con cuenta corriente cuya lista en Alegra sea una de estas verán los precios de esta lista. Se ofrecen todas las listas de precios de cada cuenta de Alegra.",
     sinEnlaces: "Esta lista privada todavía no está enlazada a ninguna lista de Alegra: ningún cliente la ve.",
@@ -216,38 +220,51 @@ export const TEXTOS = {
     remiteListas: "Para ajustar muchos productos a la vez, selecciónelos en la solapa Productos y use Ajustar porcentajes.",
   },
   fuente: {
-    titulo: "Lista de Alegra por tienda",
+    // Matriz «Listas de Alegra por tienda»: lista web × tienda -> lista de Alegra de su cuenta.
+    titulo: "Listas de Alegra por tienda",
     ayuda:
-      "Indique de qué lista de Alegra de cada cuenta tomará esta lista su precio cuando la tienda pase a usar los precios de Alegra. Por ahora no cambia ningún precio publicado.",
-    cuentaPrincipal: "Cuenta principal",
+      "Indique de qué lista de Alegra de la cuenta de cada tienda toma su precio cada lista web cuando esa tienda usa los precios de Alegra. Vincular no cambia ningún precio publicado.",
+    columnaLista: "Lista web",
+    columnaTienda: (tienda: string, cuenta: string) => `${tienda} · Alegra ${cuenta}`,
+    selectLabel: (lista: string, tienda: string) => `Lista de Alegra de ${tienda} para ${lista}`,
+    quitarLabel: (lista: string, tienda: string) => `Quitar la lista de Alegra de ${tienda} para ${lista}`,
     seleccione: "Seleccione una lista de Alegra",
     sinListas: "No hay listas de Alegra disponibles en esta cuenta.",
+    sinListasWeb: "Todavía no hay listas web activas para vincular.",
     quitar: "Quitar",
     guardado: "Vínculo guardado.",
     errorCarga: "No se pudieron cargar las listas de Alegra de las tiendas. Inténtelo nuevamente.",
     errorGuardar: "No se pudo guardar el vínculo. Inténtelo nuevamente.",
     avisoListas: (cuentas: string[]) => `No se pudieron leer las listas de Alegra de: ${cuentas.join(", ")}. Inténtelo nuevamente en unos minutos.`,
-    sitiosTitulo: "Sitio de cada tienda",
-    sitiosAyuda: "Dirección del sitio web que vende con los precios de cada cuenta de Alegra (por ejemplo, https://tienda.cliente.example).",
-    sitio: (cuenta: string) => `Sitio de ${cuenta}`,
-    sitioPrincipalAyuda: "Vacío = el sitio principal de la tienda.",
-    guardarSitio: "Guardar sitio",
-    sitioGuardado: "Sitio guardado.",
     modoAlegra: "Usa los precios de Alegra",
+    // Sección plegable con el cálculo del CRM.
+    calculoTitulo: "Cálculo del CRM (coeficientes y ajustes)",
+    calculoUsadoEn: (tiendas: string[]) => `Se usa en: ${tiendas.join(", ")}.`,
+    calculoSinUso:
+      "Ninguna tienda lo usa: todas venden con los precios de Alegra. Para editar coeficientes o ajustes, vuelva primero una tienda a los precios calculados.",
   },
   // Panel "Fuente de precios por tienda" (precios-desde-listas-alegra, E3).
   fuentePanel: {
-    titulo: "Fuente de precios por tienda",
+    titulo: "Fuente de precios",
     ayuda:
       "Cada tienda vende con los precios calculados por el CRM o con los de las listas de Alegra de su cuenta. El cambio se hace por tienda, con el informe de comparación aprobado.",
+    tiendaCuenta: (tienda: string, cuenta: string) => `${tienda} · Alegra ${cuenta}`,
+    sinSitio:
+      "No se pudo identificar el sitio de esta tienda. Declare la cuenta de Alegra de este sitio en la configuración de los sitios de la tienda online.",
+    pasosTitulo: (tienda: string) => `Pasos para usar los precios de Alegra en ${tienda}`,
+    pasoVinculadas: (n: number, total: number) => `Listas vinculadas: ${n} de ${total} listas web activas`,
+    pasoPreparados: "Precios de Alegra preparados",
+    pasoPreparando: (procesados: string, total: string) => `Preparando precios de Alegra… ${procesados} de ${total}`,
+    pasoSinPreparar: "Precios de Alegra sin preparar",
+    pasoInforme: (aprobado: string | null) => (aprobado ? `Informe de comparación aprobado el ${aprobado}` : "Informe de comparación sin revisar"),
+    pasoActivo: (activo: boolean) => (activo ? "Precios de Alegra activos" : "Precios de Alegra sin activar"),
+    estadoPaso: { done: "completo", current: "paso actual", pending: "pendiente" },
+    vincular: "Vincular listas",
     recordatorioMasivo: "Después de cambiar precios en forma masiva en Alegra, use Traer precios de Alegra ahora.",
-    cuentaPrincipal: "cuenta principal",
     modoCalculo: "Precios calculados por el CRM",
     modoAlegra: "Precios de las listas de Alegra",
     ultimaLectura: (fecha: string) => `Última lectura completa de Alegra: ${fecha}`,
     sinLectura: "Todavía no hay una lectura completa de Alegra.",
-    informeAprobado: (fecha: string, usuario: string) => `Informe aprobado el ${fecha} por ${usuario}.`,
-    sinInformeAprobado: "Informe de comparación sin aprobar.",
     errorCarga: "No se pudo cargar la fuente de precios de las tiendas. Inténtelo nuevamente.",
     // Traer precios
     traer: "Traer precios de Alegra ahora",
@@ -267,7 +284,6 @@ export const TEXTOS = {
     sinConexion: "No pudimos conectarnos. Revise su conexión e inténtelo nuevamente: la lectura retoma donde quedó.",
     // Recálculo por tramos de los precios tomados de Alegra (0114)
     preparando: (procesados: string, total: string) => `Preparando precios de Alegra… ${procesados} de ${total}`,
-    preparandoCuenta: (tienda: string, procesados: string, total: string) => `Preparando los precios de Alegra de ${tienda}: ${procesados} de ${total}.`,
     preparar: "Preparar precios de Alegra",
     prepararListo: "Los precios de Alegra quedaron preparados.",
     prepararSigue: "Los precios de Alegra se siguen preparando. Vuelva a pulsar Preparar precios de Alegra para continuar.",
@@ -316,7 +332,7 @@ export const TEXTOS = {
     sinPrecio: "Sin precio",
     // Modo
     pasarAlegra: "Pasar a precios de Alegra",
-    volverCalculo: "Volver al cálculo",
+    volverCalculo: "Volver a precios calculados",
     confirmarAlegraTitulo: (tienda: string) => `Pasar ${tienda} a precios de Alegra`,
     confirmarAlegraAyuda:
       "La tienda pasará a mostrar y cobrar los precios de las listas de Alegra de esta cuenta, con las campañas vigentes. Puede volver al cálculo en cualquier momento.",
@@ -358,6 +374,10 @@ export const TEXTOS = {
   // CRM por tienda (precios-desde-listas-alegra, E6): de dónde salen los precios de cada tienda.
   fuenteTiendas: {
     titulo: "Precios por tienda",
+    // Texto de arriba de Precios online cuando alguna tienda usa los precios de Alegra.
+    vendeAlegra: (tienda: string, cuenta: string) => `${tienda} vende con los precios de las listas de Alegra ${cuenta}.`,
+    vendeCalculo: (tiendas: string[]) =>
+      `${enumerar(tiendas)} ${tiendas.length === 1 ? "vende" : "venden"} con los precios calculados por el CRM (costo × coeficiente).`,
     soloCalculo: (tiendas: string[]) =>
       tiendas.length === 1
         ? `Los coeficientes, ajustes y costos retenidos sólo cambian los precios de ${tiendas[0]}.`
@@ -365,7 +385,7 @@ export const TEXTOS = {
     campanias: "Las campañas y los cupones se aplican también sobre esos precios.",
     medios: "Los medios de pago y las cuotas se aplican sobre esos precios.",
     bloqueado:
-      "Ninguna tienda usa los precios calculados: todas toman los precios de Alegra. Para editar coeficientes, ajustes o costos retenidos, vuelva primero una tienda al cálculo en Fuente de precios por tienda.",
+      "Ninguna tienda usa los precios calculados: todas toman los precios de Alegra. Para editar coeficientes, ajustes o costos retenidos, vuelva primero una tienda al cálculo en Fuente de precios, en la solapa Listas.",
     calculado: "calculado",
     columna: (tienda: string) => `Precio en ${tienda}`,
     columnaAyuda: (cuenta: string) => `Alegra ${cuenta}`,

@@ -43,6 +43,8 @@
 import { cacheLife, cacheTag } from "next/cache";
 import type { Product } from "@/data/products";
 import { esIdProducto } from "./id-producto";
+import { frasesDeNombres, type FraseCatalogo } from "./buscador-frases";
+import { SINONIMOS } from "./busqueda-v2/entender/sinonimos";
 import {
   getCatalogo,
   getProductosPorSkus,
@@ -55,6 +57,7 @@ import {
   getFacetaCategorias,
   getIdAlternativoDeVariante,
   getMarcasDelCatalogo,
+  getNombresConStock,
   getPaginaCatalogo,
   getProducto,
   getRutaCategoriaPropia,
@@ -324,6 +327,41 @@ export function marcasDelCatalogoPublicas(
         ? marcasDelCatalogoCacheadas(cuenta, soloVisibles, disp, true)
         : marcasDelCatalogoCacheadas(cuenta, soloVisibles, disp),
     () => getMarcasDelCatalogo(cuenta, soloVisibles, disp, agrupar),
+  );
+}
+
+async function frasesCacheadas(
+  cuenta: string,
+  soloVisibles: boolean,
+  disp?: ContextoDisponibilidad,
+  agrupar = false,
+): Promise<FraseCatalogo[]> {
+  "use cache: remote";
+  cacheTag(TAG_CATALOGO);
+  cacheLife("catalogo");
+  console.info("[cache] catalogo-frases miss");
+  return leerFrases(cuenta, soloVisibles, disp, agrupar);
+}
+
+async function leerFrases(cuenta: string, soloVisibles: boolean, disp?: ContextoDisponibilidad, agrupar = false): Promise<FraseCatalogo[]> {
+  return frasesDeNombres(await getNombresConStock(cuenta, soloVisibles, disp, agrupar), Object.keys(SINONIMOS));
+}
+
+/**
+ * Frases para autocompletar el buscador del header (`buscador-frases.ts`): salen de los nombres de
+ * los productos con stock y se recalculan cuando cambia el catálogo (tag `catalogo`), sin tabla ni
+ * cron. Una sola clave por zona, igual que `marcasDelCatalogoPublicas`. Si la base falla, TIRA.
+ */
+export function frasesDelCatalogoPublicas(
+  soloVisibles: boolean,
+  disp?: ContextoDisponibilidad,
+  agrupar = false,
+): Promise<FraseCatalogo[]> {
+  const cuenta = shopCuentaPrecios();
+  return conRespaldoSinCache(
+    "catalogo-frases",
+    () => (agrupar ? frasesCacheadas(cuenta, soloVisibles, disp, true) : frasesCacheadas(cuenta, soloVisibles, disp)),
+    () => leerFrases(cuenta, soloVisibles, disp, agrupar),
   );
 }
 

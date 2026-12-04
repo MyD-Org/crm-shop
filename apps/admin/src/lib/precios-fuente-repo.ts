@@ -1,17 +1,19 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, sql } from "drizzle-orm"
 import { getDb, type Db } from "@/db"
 import { alegraCuentas, listaPrecioFuenteAlegra, listasPrecioOnline, preciosFuenteCuenta, preciosOnlineCambios } from "@/db/schema"
 import type { AlegraPriceList } from "./alegra"
 import { CUENTA_ALEGRA_PRINCIPAL } from "./alegra-contacts-repo"
 import { leerListasDeAlegra, type ListasDeAlegra } from "./listas-alegra-selector"
 import { marcarSombraPendiente } from "./precios-alegra-sombra"
+import { leerCuentasConSitio } from "./precios-fuente-tiendas"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
 import { origenSeguro } from "./shop-destino"
 import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
 
 // Fuente de precios por cuenta de Alegra (change `precios-desde-listas-alegra`, E1): vínculos
-// "lista web × cuenta -> lista de precios de Alegra de esa cuenta" y el sitio de la tienda de cada
-// cuenta. Guardar un vínculo crea la fila de la cuenta en `precios_fuente_cuenta` en modo
+// "lista web × cuenta -> lista de precios de Alegra de esa cuenta". El sitio de la tienda de cada
+// cuenta se deduce (`precios-fuente-sitios.ts`); `guardarSitioCuenta` sólo guarda el respaldo (c)
+// de esa deducción y no tiene pantalla. Guardar un vínculo crea la fila de la cuenta en `precios_fuente_cuenta` en modo
 // `calculo` (no cambia ningún precio mostrado) y deja su sombra pendiente de recalcular por tramos. Todo filtra por el tenant de la sesión; cada cambio
 // deja historial en `precios_online_cambios` (tipo `fuente_vinculo`). Textos en usted.
 
@@ -32,6 +34,9 @@ export interface CuentaFuenteDto {
   principal: boolean
   /** `calculo` si la cuenta todavía no tiene fila. */
   modo: "calculo" | "alegra"
+  /** Nombre de la tienda de la cuenta ("Luz Atlántica"). */
+  tienda: string
+  /** Sitio deducido de la tienda (`resolverSitiosDeCuentas`); null = sin sitio. */
   sitioOrigen: string | null
   alerta: string | null
   configurada: boolean
@@ -71,33 +76,27 @@ const claveListas = (c: { slug: string; principal: boolean }) => (c.principal ? 
 const opciones = (xs: AlegraPriceList[] | undefined): ListaAlegraOpcion[] =>
   (xs ?? []).map((l) => ({ id: String(l.alegraId), nombre: l.name.trim() || `Lista ${l.alegraId}` }))
 
-/** Principal + secundarias activas del tenant, con su fila de fuente (si existe). */
-export async function listarCuentasFuente(tenantId: string): Promise<CuentaFuenteDto[]> {
-  const filas = await getDb()
-    .select({
-      id: alegraCuentas.id,
-      slug: alegraCuentas.slug,
-      nombre: alegraCuentas.nombre,
-      principal: alegraCuentas.principal,
-      activa: alegraCuentas.activa,
-      modo: preciosFuenteCuenta.modo,
-      sitioOrigen: preciosFuenteCuenta.sitioOrigen,
-      alerta: preciosFuenteCuenta.alerta,
-      fuenteCuenta: preciosFuenteCuenta.cuentaId,
-    })
-    .from(alegraCuentas)
-    .leftJoin(preciosFuenteCuenta, and(eq(preciosFuenteCuenta.tenantId, alegraCuentas.tenantId), eq(preciosFuenteCuenta.cuentaId, alegraCuentas.id)))
-    .where(and(eq(alegraCuentas.tenantId, tenantId), sql`(${alegraCuentas.principal} OR ${alegraCuentas.activa})`))
-    .orderBy(desc(alegraCuentas.principal), asc(alegraCuentas.slug))
-  return filas.map((f) => ({
-    id: f.id,
-    slug: f.slug,
-    nombre: f.nombre,
-    principal: f.principal,
-    modo: f.modo === "alegra" ? "alegra" : "calculo",
-    sitioOrigen: f.sitioOrigen ?? null,
-    alerta: f.alerta ?? null,
-    configurada: f.fuenteCuenta !== null,
+/**
+ * Principal + secundarias activas del tenant, con su fila de fuente (si existe), el nombre de su
+ * tienda y el sitio DEDUCIDO de las tiendas del tenant (`leerCuentasConSitio`).
+ */
+export async function listarCuentasFuente(tenantId: string, tenant?: TenantConfig | null): Promise<CuentaFuenteDto[]> {
+  const db = getDb()
+  const [cuentas, alertas] = await Promise.all([
+    leerCuentasConSitio(tenantId, db, tenant),
+    db.select({ cuentaId: preciosFuenteCuenta.cuentaId, alerta: preciosFuenteCuenta.alerta }).from(preciosFuenteCuenta).where(eq(preciosFuenteCuenta.tenantId, tenantId)),
+  ])
+  const alerta = new Map(alertas.map((a) => [a.cuentaId, a.alerta]))
+  return cuentas.map((c) => ({
+    id: c.cuentaId,
+    slug: c.slug,
+    nombre: c.cuentaNombre,
+    principal: c.principal,
+    modo: c.modo,
+    tienda: c.tienda,
+    sitioOrigen: c.sitioOrigen,
+    alerta: alerta.get(c.cuentaId) ?? null,
+    configurada: c.configurada,
   }))
 }
 
@@ -125,7 +124,8 @@ async function listasDeAlegraDelTenant(tenantId: string, deps: DepsFuente): Prom
 
 /** Estado para la pantalla: cuentas, vínculos y las listas de Alegra de cada cuenta. */
 export async function leerEstadoFuente(tenantId: string, deps: DepsFuente = {}): Promise<EstadoFuente> {
-  const [cuentas, vinculos, api] = await Promise.all([listarCuentasFuente(tenantId), listarVinculos(tenantId), listasDeAlegraDelTenant(tenantId, deps)])
+  const tenant = deps.tenant ? await deps.tenant(tenantId) : undefined
+  const [cuentas, vinculos, api] = await Promise.all([listarCuentasFuente(tenantId, tenant), listarVinculos(tenantId), listasDeAlegraDelTenant(tenantId, deps)])
   const listasAlegra: Record<string, ListaAlegraOpcion[]> = {}
   const cuentasConAviso: string[] = []
   for (const c of cuentas) {

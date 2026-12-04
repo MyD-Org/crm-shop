@@ -2660,6 +2660,29 @@ export async function getMarcasDelCatalogo(
     .orderBy(sql`count(*) desc`, sql`${marcaSql} asc`);
 }
 
+/**
+ * Nombres (el exhibido) de los productos que muestra el catálogo sin búsqueda ni filtros, con el
+ * default de stock («Solo con stock», con los a pedido): de ahí salen las frases del autocompletado
+ * (`frasesDeNombres`), así una sugerencia siempre lleva a productos que se pueden comprar.
+ */
+export async function getNombresConStock(
+  cuenta: string,
+  soloVisibles: boolean,
+  disp?: ContextoDisponibilidad,
+  agrupar = false,
+): Promise<string[]> {
+  const modalidades = await modalidadesActivas();
+  const where = condicionesDe(cuenta, { soloStock: true }, APLICAR_TODOS, soloVisibles, agrupar, disp, modalidades);
+  const filas = await getDb()
+    .selectDistinct({ nombre: nombreExhibidoSql })
+    .from(crmCatalogo)
+    .leftJoin(crmCategoriasAlegra, joinCategoriasAlegra())
+    .leftJoin(crmOverlay, joinOverlay(agrupar))
+    .leftJoin(...joinStock(disp))
+    .where(where);
+  return filas.map((f) => f.nombre).filter((n): n is string => typeof n === "string" && n.length > 0);
+}
+
 export async function getFacetas(
   /** Cuenta de precios del despliegue: va en el WHERE de cada conteo. */
   cuenta: string,

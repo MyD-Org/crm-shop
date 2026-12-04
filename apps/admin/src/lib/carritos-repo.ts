@@ -2,7 +2,7 @@ import { sql, type SQL } from "drizzle-orm"
 import { getDb } from "@/db"
 import { patronBusqueda } from "@/lib/clientes-tienda-repo"
 import { formatearNumeroPedido } from "@/lib/pagos-intentos-repo"
-import { leerTiendasFuente, origenPrincipal } from "@/lib/precios-fuente-tiendas"
+import { leerTiendasFuente } from "@/lib/precios-fuente-tiendas"
 import { getTenantByIdFromDb } from "@/lib/tenants"
 
 // "Carritos abandonados" del admin: carritos del Shop (`shop.carts`, sólo compradores con sesión)
@@ -19,8 +19,8 @@ import { getTenantByIdFromDb } from "@/lib/tenants"
 //    No replica precios por medio de pago ni listas propias de la cuenta: la UI lo rotula así.
 //    Los ítems sin espejo o sin precio online se cuentan como `faltantes` (monto parcial).
 //  - Por tienda (precios-desde-listas-alegra, E6): el precio es el de la TIENDA del cliente. La
-//    tienda sale de `shop.clientes.sitio_origen` cruzado con `precios_fuente_cuenta.sitio_origen`
-//    (NULL en el cliente = sitio principal). Tienda en `calculo` ⇒ `precios_online` como siempre;
+//    tienda sale de `shop.clientes.sitio_origen` cruzado con el sitio DEDUCIDO de cada cuenta
+//    (`resolverSitiosDeCuentas`; NULL en el cliente = sitio principal). Tienda en `calculo` ⇒ `precios_online` como siempre;
 //    en `alegra` ⇒ la sombra de esa cuenta (`catalog_precios_web_alegra`; fuera de la cuenta =
 //    faltante). Sin coincidencia la tienda queda "sin determinar": si todas las tiendas usan el
 //    cálculo el precio es el mismo en todas y se muestra; si no, el monto queda sin determinar.
@@ -218,17 +218,19 @@ export async function listarCarritosAbandonados(
   const tiendas = await leerTiendasFuente(tenantId, undefined, tenant)
   const nombres = new Map(tiendas.map((t) => [t.cuentaId, t.tienda]))
   const todasCalculo = tiendas.every((t) => t.modo === "calculo")
-  const principal = origenPrincipal(tenant)
+  // El sitio de cada tienda es el DEDUCIDO (`resolverSitiosDeCuentas`), no `sitio_origen` directo.
+  const tiendasSql: SQL =
+    tiendas.length === 0
+      ? sql`SELECT NULL::uuid AS cuenta_id, false AS principal, 'calculo'::text AS modo, NULL::text AS sitio WHERE false`
+      : sql`SELECT v.cuenta_id::uuid AS cuenta_id, v.principal, v.modo, v.sitio
+            FROM (VALUES ${sql.join(
+              tiendas.map((t) => sql`(${t.cuentaId}::text, ${t.principal}::boolean, ${t.modo}::text, ${t.sitioOrigen}::text)`),
+              sql`, `,
+            )}) AS v(cuenta_id, principal, modo, sitio)`
 
   // Precio general de la web: ver `precioWebSql`.
   const base = sql`
-    WITH tiendas AS (
-      SELECT a.id AS cuenta_id, a.principal, coalesce(f.modo, 'calculo') AS modo,
-             CASE WHEN a.principal THEN coalesce(f.sitio_origen, ${principal}::text) ELSE f.sitio_origen END AS sitio
-      FROM public.alegra_cuentas a
-      LEFT JOIN public.precios_fuente_cuenta f ON f.tenant_id = a.tenant_id AND f.cuenta_id = a.id
-      WHERE a.tenant_id = ${tenantId} AND (a.principal OR (a.activa AND f.cuenta_id IS NOT NULL))
-    ),
+    WITH tiendas AS (${tiendasSql}),
     base AS (
       SELECT c.clerk_user_id, cl.nombre, cl.email,
              jsonb_array_length(c.items)::int AS lineas,

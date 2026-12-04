@@ -157,6 +157,11 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   engrampadora: ["engrap", "abroch"],
   engrapadora: ["engramp", "abroch"],
   abrochadora: ["engramp", "engrap"],
+  // Motosierra (a nafta) y electrosierra (a batería): la misma herramienta para el que la pide. «Sierra» no
+  // las encuentra sola porque el catálogo las escribe en una palabra y se busca desde el comienzo.
+  motosierra: ["electrosierra"],
+  electrosierra: ["motosierra"],
+  sierra: ["electrosierra", "motosierra"],
   mecha: ["broca"],
   broca: ["mecha"],
   // La base de carga de una batería de herramienta figura como «cargador»; la de un velador, como «base de

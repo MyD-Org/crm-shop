@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { getPaginaCatalogo, type FiltrosCatalogo, type OrdenCatalogo } from "@/lib/catalog";
+import { getPaginaCatalogo, type FiltrosCatalogo } from "@/lib/catalog";
+import type { OrdenCatalogo } from "@/lib/catalogo-url";
 import { contextoDisponibilidad, contextoUnion, type ContextoDisponibilidad } from "@/lib/disponibilidad-contexto";
 import { leerSucursalesDeCuenta } from "@/lib/sucursales-repo";
 import type { SucursalDato } from "@/lib/sucursales";

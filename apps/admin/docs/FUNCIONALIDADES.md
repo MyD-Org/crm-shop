@@ -515,6 +515,7 @@ cualquier otro objeto de `public` le da 42501:
 | `sucursales` | tabla | SELECT por columna: las de 0041 (`tenant_id, slug, nombre, direccion, ciudad, provincia, whatsapp, horario, acepta_retiro, acepta_envio, envio_ciudades, orden, activa, predeterminada`) más `schedule, schedule_exceptions` (0051). Siguen afuera `id`, `deposito_alegra_id`, `cuenta_alegra_id` y los timestamps | 0041, 0051 |
 | `cuentas_bancarias_shop` | tabla (cuentas a las que el Shop pide transferir) | SELECT por columna: `id, tenant_id, alias, cbu, banco, titular, cuit, todas_las_sucursales, sucursal_slugs, monto_min, monto_max, activa, predeterminada, orden`. Sin `created_at` ni `updated_at`; sin escritura | 0055 |
 | `modalidades_sin_stock` | tabla (modalidades de venta sin stock por tenant) | SELECT; sin escritura. El Shop lee las activas (`apps/clientes/src/lib/venta-sin-stock-repo.ts`) y, sin el permiso, se comporta como si no hubiera ninguna | 0094 |
+| `sucursales_cuenta_shop` | vista (sucursal → slug de su cuenta de Alegra: `principal` o el de la secundaria activa; sin cuenta asignada, sin fila) | SELECT. El Shop la usa sólo para ordenar el catálogo (con stock en las sucursales de su cuenta primero); sin el permiso o sin la vista, el orden es el de siempre. `cuenta_alegra_id` y `alegra_cuentas` siguen cerradas | 0115 |
 
 Sin permiso, a propósito: las tablas base `catalog_products`, `catalog_categories` y
 `alegra_contacts` (el Shop las ve sólo por sus vistas), `contactos_acceso_facturacion` (guarda

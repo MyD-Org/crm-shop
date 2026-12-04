@@ -88,6 +88,14 @@ export interface EmailCardInput {
   /** Línea gris chica al pie, DENTRO de la tarjeta. */
   pie?: string
   boton?: { url: string; texto: string } | null
+  /**
+   * Color de marca del sitio (franja, botón y nombre en texto) y del texto sobre él. Sin esto, el azul de
+   * siempre (`marcaParaSitio` lo toma del tema del sitio con marca propia).
+   */
+  colorMarca?: string | null
+  colorSobreMarca?: string | null
+  /** Franja superior; sin esto, la de `colorMarca`. */
+  colorFranja?: string | null
   /** Línea gris chica DEBAJO de la tarjeta (fuera del borde blanco), ej. "Portal de clientes de X". */
   footerExterno?: string
 }
@@ -97,7 +105,12 @@ export interface EmailCardInput {
  * para que un cliente reciba mails iguales los mande el CRM o la tienda. Si se cambia uno, cambiar el otro.
  */
 const FUENTE = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"
-const COLOR_MARCA = "#1e5aa8"
+const COLOR_MARCA_DEFAULT = "#1e5aa8"
+const HEX = /^#[0-9a-fA-F]{6}$/
+/** Sólo `#rrggbb`: el color va dentro de un `style`, nada de texto libre. */
+export function colorValido(c: string | null | undefined): string | null {
+  return c && HEX.test(c) ? c : null
+}
 const COLOR_TEXTO = "#1c2733"
 const COLOR_SUAVE = "#77808a"
 const COLOR_FONDO = "#f8f8f6"
@@ -107,17 +120,20 @@ const ALTO_LOGO = 36
 /** Tarjeta blanca con el encabezado del tenant, título, cuerpo, pie y botón opcional. */
 export function emailCardHtml(input: EmailCardInput): string {
   const e = escapeHtml
+  const marca = colorValido(input.colorMarca) ?? COLOR_MARCA_DEFAULT
+  const sobreMarca = colorValido(input.colorSobreMarca) ?? "#ffffff"
+  const franja = colorValido(input.colorFranja) ?? marca
   const titulo = input.titulo
     ? `<p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:700">${e(input.titulo)}</p>`
     : ""
   const parrafos = (input.parrafos ?? []).map((p) => `\n        <p style="margin:0 0 8px">${e(p)}</p>`).join("")
   const pie = input.pie ? `<p style="margin:12px 0 0;font-size:14px;color:${COLOR_SUAVE}">${e(input.pie)}</p>` : ""
   const boton = input.boton
-    ? `<a href="${e(input.boton.url)}" style="display:inline-block;background:${COLOR_MARCA};color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px">${e(input.boton.texto)}</a>`
+    ? `<a href="${e(input.boton.url)}" style="display:inline-block;background:${marca};color:${sobreMarca};text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px">${e(input.boton.texto)}</a>`
     : ""
   const encabezado = input.logoUrl
-    ? `<img src="${e(input.logoUrl)}" alt="${e(input.tenantName)}" height="${ALTO_LOGO}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:auto;max-width:220px;font-family:${FUENTE};font-size:16px;font-weight:700;color:${COLOR_MARCA}" />`
-    : `<div style="font-family:${FUENTE};font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${COLOR_MARCA}">${e(input.tenantName)}</div>`
+    ? `<img src="${e(input.logoUrl)}" alt="${e(input.tenantName)}" height="${ALTO_LOGO}" style="display:block;border:0;outline:none;text-decoration:none;height:${ALTO_LOGO}px;width:auto;max-width:220px;font-family:${FUENTE};font-size:16px;font-weight:700;color:${marca}" />`
+    : `<div style="font-family:${FUENTE};font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${marca}">${e(input.tenantName)}</div>`
   const footerExterno = input.footerExterno
     ? `\n    <div style="font-family:${FUENTE};font-size:12px;color:#9aa3ad;padding:16px 0 0;text-align:center">${e(input.footerExterno)}</div>`
     : ""
@@ -125,7 +141,7 @@ export function emailCardHtml(input: EmailCardInput): string {
   return `${input.preheader ? preheaderHtml(input.preheader) : ""}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${COLOR_FONDO};padding:32px 16px">
   <tr><td align="center">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:440px;background:#ffffff;border-radius:12px;border-top:3px solid ${COLOR_MARCA}">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:440px;background:#ffffff;border-radius:12px;border-top:3px solid ${franja}">
       <tr><td style="padding:28px 32px 0">
         ${encabezado}
       </td></tr>

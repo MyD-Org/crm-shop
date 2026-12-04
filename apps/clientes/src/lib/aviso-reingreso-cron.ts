@@ -28,6 +28,8 @@ import { getMarca } from "./marca";
 import { urlSitioMail } from "./mail-layout";
 import { leerSucursalesYZonas } from "./sucursales-repo";
 import { urlLogoMarca } from "./vinculacion-mail";
+import { getColoresMail } from "@/lib/tema-tenant-datos";
+import type { ColoresMail } from "@/lib/mail-layout";
 
 export interface ResultadoAvisos {
   /** El flag estaba apagado: no se envió ni se marcó nada. */
@@ -46,7 +48,7 @@ export interface DependenciasAvisos {
   sucursales: () => Promise<Parameters<typeof hayDisponible>[1]["sucursales"]>;
   enviar: (o: OpcionesEmail) => Promise<EmailEnviado>;
   sitio: () => string | null;
-  marca: () => Promise<{ nombre: string; logoUrl: string | null }>;
+  marca: () => Promise<{ nombre: string; logoUrl: string | null; colores?: ColoresMail }>;
 }
 
 async function dependenciasPorDefecto(): Promise<DependenciasAvisos> {
@@ -60,7 +62,7 @@ async function dependenciasPorDefecto(): Promise<DependenciasAvisos> {
     sitio: () => urlSitioMail(),
     marca: async () => {
       const m = await getMarca();
-      return { nombre: m.nombre, logoUrl: urlLogoMarca(m) };
+      return { nombre: m.nombre, logoUrl: urlLogoMarca(m), colores: await getColoresMail() };
     },
   };
 }
@@ -108,6 +110,7 @@ export async function procesarAvisos(deps?: DependenciasAvisos): Promise<Resulta
         tokenBaja: aviso.tokenBaja,
         comercio: marca.nombre,
         logoUrl: marca.logoUrl,
+        colores: marca.colores,
       });
       const envio = await d.enviar({
         to: aviso.email,

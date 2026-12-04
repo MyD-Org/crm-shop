@@ -10,7 +10,7 @@
  * beneficios extra: el alcance legal está en /terminos y /arrepentimiento.
  */
 import { escapeHtml as e } from "./escape-html";
-import { FUENTE_MAIL, pieTexto, tarjetaMail } from "./mail-layout";
+import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, tarjetaMail, type ColoresMail } from "./mail-layout";
 
 export interface MailArrepentimiento {
   subject: string;
@@ -40,18 +40,19 @@ function tablaDatos(datos: Fila[]): string {
 }
 
 /** Cuerpo propio de estos mails: título, bajada, código destacado y tabla de datos. */
-function cuerpo(input: { titulo: string; bajada: string; codigo: string; datos: Fila[] }): string {
+function cuerpo(input: { titulo: string; bajada: string; codigo: string; datos: Fila[]; colores?: ColoresMail }): string {
   const { titulo, bajada, codigo, datos } = input;
+  const c = input.colores ?? COLORES_MAIL_DEFAULT;
   return `
       <tr><td style="padding:20px 32px 0;font-family:${FUENTE_MAIL};color:#1c2733">
         <p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:700">${e(titulo)}</p>
         <p style="margin:0;font-size:15px;line-height:1.55;color:#77808a">${e(bajada)}</p>
       </td></tr>
       <tr><td style="padding:24px 32px 0">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#e9f1fa;border:1px solid #d3e2f4;border-radius:10px">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${c.cajaFondo};border:1px solid ${c.cajaBorde};border-radius:10px">
           <tr><td align="center" style="padding:18px 16px">
             <div style="font-family:${FUENTE_MAIL};font-size:13px;line-height:1.4;color:#77808a;margin-bottom:8px">Código de la solicitud</div>
-            <div style="font-family:${FUENTE_MAIL};font-size:28px;line-height:1;font-weight:700;letter-spacing:0.06em;color:#16283f;font-variant-numeric:tabular-nums;white-space:nowrap">${e(codigo)}</div>
+            <div style="font-family:${FUENTE_MAIL};font-size:28px;line-height:1;font-weight:700;letter-spacing:0.06em;color:${c.cajaTexto};font-variant-numeric:tabular-nums;white-space:nowrap">${e(codigo)}</div>
           </td></tr>
         </table>
       </td></tr>
@@ -73,6 +74,8 @@ export function armarMailArrepentimientoCliente(i: {
   comercio?: string;
   /** null/ausente = sin logo: va el nombre en texto. */
   logoUrl?: string | null;
+  /** Colores de la marca del sitio (`getColoresMail()`); default, los de Central. */
+  colores?: ColoresMail;
   /** `urlSitioMail()`: si está, el pie lleva un link al sitio. */
   sitioUrl?: string | null;
 }): MailArrepentimiento {
@@ -90,7 +93,8 @@ export function armarMailArrepentimientoCliente(i: {
     preheader: `Código ${i.codigo}. El comercio se comunicará con usted.`,
     logoUrl: i.logoUrl,
     nombreComercio: encabezado,
-    cuerpoHtml: cuerpo({ titulo: "Recibimos su solicitud", bajada, codigo: i.codigo, datos }),
+    colores: i.colores,
+    cuerpoHtml: cuerpo({ titulo: "Recibimos su solicitud", bajada, codigo: i.codigo, datos, colores: i.colores }),
     pie: [pie],
     sitioUrl: i.sitioUrl,
   });
@@ -122,6 +126,8 @@ export function armarMailArrepentimientoComercio(i: {
   pedido?: string;
   motivo?: string;
   fecha: Date;
+  /** Colores de la marca del sitio (`getColoresMail()`); default, los de Central. */
+  colores?: ColoresMail;
   /** `urlSitioMail()`: si está, el pie lleva un link al sitio. */
   sitioUrl?: string | null;
 }): MailArrepentimiento {
@@ -141,7 +147,8 @@ export function armarMailArrepentimientoComercio(i: {
   const html = tarjetaMail({
     preheader: `${i.codigo} de ${i.nombre}`,
     nombreComercio: encabezado,
-    cuerpoHtml: cuerpo({ titulo: `Solicitud ${i.codigo}`, bajada, codigo: i.codigo, datos }),
+    colores: i.colores,
+    cuerpoHtml: cuerpo({ titulo: `Solicitud ${i.codigo}`, bajada, codigo: i.codigo, datos, colores: i.colores }),
     pie: [pie],
     sitioUrl: i.sitioUrl,
   });

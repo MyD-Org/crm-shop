@@ -35,6 +35,7 @@ import { urlSitioMail } from "./mail-layout";
 import { permitirAsync } from "./rate-limit";
 import { urlLogoMarca } from "./vinculacion-mail";
 import { getMarca } from "./marca";
+import { getColoresMail } from "@/lib/tema-tenant-datos";
 
 const ERROR_GENERICO = "No se pudo registrar la solicitud. Inténtelo de nuevo en unos minutos.";
 const ERROR_DEMASIADAS = "Recibimos demasiadas solicitudes. Inténtelo nuevamente más tarde.";
@@ -126,6 +127,7 @@ export async function enviarSolicitudArrepentimiento(
   }
 
   const sitioUrl = urlSitioMail();
+  const colores = await getColoresMail();
   const mailCliente = armarMailArrepentimientoCliente({
     codigo,
     nombre: valores.nombre,
@@ -133,6 +135,7 @@ export async function enviarSolicitudArrepentimiento(
     motivo: valores.motivo || undefined,
     comercio: tenant?.nombre || legal.razonSocial,
     logoUrl: urlLogoMarca(await getMarca()),
+    colores,
     sitioUrl,
   });
   const mailComercio = armarMailArrepentimientoComercio({
@@ -143,6 +146,7 @@ export async function enviarSolicitudArrepentimiento(
     pedido: valores.pedido || undefined,
     motivo: valores.motivo || undefined,
     fecha,
+    colores,
     sitioUrl,
   });
   const tags = [{ name: "tipo", value: "arrepentimiento" }];

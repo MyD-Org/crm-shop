@@ -12,6 +12,10 @@ export interface PedidoFacturaEmailInput {
   tenantName: string
   /** URL del logo del tenant, ya validada con `safeLogoUrl`. Sin esto, la cabecera va en texto. */
   logoUrl?: string | null
+  /** Color de marca del sitio y del texto sobre él (`MarcaMail`). Sin esto, el azul de siempre. */
+  colorMarca?: string | null
+  colorSobreMarca?: string | null
+  colorFranja?: string | null
   /** "PED-00000123". */
   numeroPedido: string
   /** Número de la factura en Alegra ("00201-00007040"). null = Alegra no lo informó. */
@@ -45,6 +49,9 @@ export function buildPedidoFacturaEmail(input: PedidoFacturaEmailInput): { subje
     emailCardHtml({
       tenantName: input.tenantName,
       logoUrl: input.logoUrl,
+      colorMarca: input.colorMarca,
+      colorSobreMarca: input.colorSobreMarca,
+      colorFranja: input.colorFranja,
       preheader: cuerpo,
       titulo,
       parrafos: [saludo, cuerpo],

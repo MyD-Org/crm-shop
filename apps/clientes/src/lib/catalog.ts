@@ -86,7 +86,14 @@ import { armarPreciosMedios, type MediosPrecio } from "./medios-precio";
 import { campaniaParaExhibir, porCantidadParaExhibir } from "./campanias/exhibicion";
 import { mapCampanias } from "./campanias/precio";
 import { quedanParaEntradas } from "./campanias/unidades";
-import { disponibleSucursalSql, joinStock, stockSucursalSql, visibleEnSucursalSql } from "./stock-sucursal";
+import {
+  disponiblePropioSql,
+  disponibleSucursalSql,
+  joinStock,
+  propiasQueCuentan,
+  stockSucursalSql,
+  visibleEnSucursalSql,
+} from "./stock-sucursal";
 import {
   columnasConteoAtributos,
   contradiccionSql,
@@ -1654,6 +1661,15 @@ export const conStock = (disp?: ContextoDisponibilidad, modalidades: readonly Ve
   return sql`(${stock} is null or ${stock} > 0 or ${aPedidoSql(modalidades, disp)})`;
 };
 
+/**
+ * "Con stock en una sucursal de la cuenta de la tienda" (`ContextoDisponibilidad.propias`), del join
+ * lateral (`joinStock`). No inventariable cuenta como propio; a pedido, no (no tiene stock en
+ * ninguna). Implica `conStock`. `undefined` sin propias que cuenten: el orden es el de siempre.
+ * Sólo ORDENA: el filtro, la etiqueta de stock y lo que se puede comprar siguen con `conStock`.
+ */
+export const conStockPropio = (disp?: ContextoDisponibilidad) =>
+  propiasQueCuentan(disp).length ? sql`(${disponiblePropioSql} is null or ${disponiblePropioSql} > 0)` : undefined;
+
 /** El contexto si admite traslado (ver `ContextoDisponibilidad.traslado`); si no, undefined. */
 const conTraslado = (disp?: ContextoDisponibilidad) => (disp?.traslado ? disp : undefined);
 
@@ -1977,6 +1993,7 @@ function piezasBusqueda(
     cumpleAtributo: (id) => cumpleAtributoSql(ctx, id),
     contradiceAtributo: (id) => contradiceIdAtributoSql(ctx, id),
     conStock: conStock(disp, modalidades),
+    conStockPropio: conStockPropio(disp),
     potencia: potenciaSql(),
   };
 }
@@ -2151,7 +2168,11 @@ function ordenDestacadosSql(
   // expresiones afuera hacía que Postgres las evaluara de nuevo.
   // Venta sin stock: un producto a pedido (sin stock, con modalidad activa) pesa como stock corto (1).
   const sinStock = modalidades.length ? sql`(case when ${aPedidoSql(modalidades, disp)} then 1 else 8 end)` : sql`8`;
-  const escalon = sql`((case ${nivelStock} when 0 then ${sinStock} when ${holgado} then 0 else 1 end) + ${sinFoto} * 4 + ${accesorio} * 2)`;
+  // Con sucursales propias, el stock sólo en otras (o a pedido) es un escalón más (16): `ordenDe` ya
+  // los separa con su primera clave, y así la ronda se cuenta dentro de cada nivel, no entre los dos.
+  const propio = conStockPropio(disp);
+  const otraSucursal = propio ? sql` + (case when ${propio} then 0 else 16 end)` : sql``;
+  const escalon = sql`((case ${nivelStock} when 0 then ${sinStock} when ${holgado} then 0 else 1 end) + ${sinFoto} * 4 + ${accesorio} * 2${otraSucursal})`;
   const ventana = sql`over (
     partition by ${escalon}, ${grupo}
     order by ${tramoPrecio} desc, ${crmCatalogo.name}, ${crmCatalogo.alegraId})`;
@@ -2195,6 +2216,11 @@ const desempateRelevancia = (disp?: ContextoDisponibilidad, categorias?: string[
  * regla que el filtro (`conStock`): no inventariable y a pedido cuentan como con stock. Con el
  * filtro prendido todos tienen stock y la clave sobra. Excepción: la búsqueda con plan, donde coincidir con la
  * medida pedida pesa más que el stock (ver `puntajeBusqueda`).
+ *
+ * Con sucursales propias (`ContextoDisponibilidad.propias`, las de la cuenta de la tienda) son tres
+ * niveles: (a) con stock en alguna propia (`conStockPropio`), (b) con stock sólo en otras (o a
+ * pedido), (c) sin stock. Con "Solo con stock" quedan (a) y (b). Dentro de cada nivel, el orden
+ * elegido de siempre. En la búsqueda con plan, (a) suma un escalón más al puntaje (`PUNTOS.stockPropio`).
  */
 function ordenDe(
   orden: OrdenCatalogo,
@@ -2204,11 +2230,16 @@ function ordenDe(
   modalidades: readonly VentaSinStock[] = [],
 ) {
   const propio = ordenPropio(orden, filtros, disp, destacados, modalidades);
-  if (filtros.soloStock) return propio;
-  // Búsqueda con plan: el stock ya es un escalón del puntaje (`PUNTOS.stock`), por debajo de la medida
-  // pedida. Un diferencial 2x40 exacto sin stock va antes que uno de otra medida con stock.
+  // Búsqueda con plan: el stock ya es un escalón del puntaje (`PUNTOS.stock` y `PUNTOS.stockPropio`),
+  // por debajo de la medida pedida. Un diferencial 2x40 exacto sin stock va antes que uno de otra
+  // medida con stock.
   if (orden === "relevancia" && textoDe(filtros).plan) return propio;
-  return [sql`(case when ${conStock(disp, modalidades)} then 0 else 1 end) asc`, ...propio];
+  const enPropia = conStockPropio(disp);
+  if (filtros.soloStock) return enPropia ? [sql`(case when ${enPropia} then 0 else 1 end) asc`, ...propio] : propio;
+  const nivel = enPropia
+    ? sql`(case when ${enPropia} then 0 when ${conStock(disp, modalidades)} then 1 else 2 end) asc`
+    : sql`(case when ${conStock(disp, modalidades)} then 0 else 1 end) asc`;
+  return [nivel, ...propio];
 }
 
 function ordenPropio(

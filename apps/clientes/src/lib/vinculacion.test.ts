@@ -43,6 +43,8 @@ function responder(c: ConsultaGrabada): unknown[][] | undefined {
 }
 
 let grabadora = dbGrabadora(responder);
+// Los colores del mail (tema del sitio) no pasan por la base simulada.
+vi.mock("./tema-tenant-datos", async () => ({ getColoresMail: async () => (await import("./mail-layout")).COLORES_MAIL_DEFAULT }));
 vi.mock("@/db", () => ({ getDb: () => grabadora.db }));
 
 // --- Alegra en vivo: contadores ------------------------------------------------

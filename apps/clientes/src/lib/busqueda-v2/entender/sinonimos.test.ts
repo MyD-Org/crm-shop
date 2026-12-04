@@ -51,6 +51,12 @@ describe("sinónimos", () => {
     expect(expansiones(["abrochadora"], "abrochadora")).toEqual(["engramp", "engrap"]);
   });
 
+  it("sierra, motosierra y electrosierra se encuentran entre sí (el catálogo las escribe en una palabra)", () => {
+    expect(expansiones(["motosierra"], "motosierra")).toEqual(["electrosierra"]);
+    expect(expansiones(["electrosierra"], "electrosierra")).toEqual(["motosierra"]);
+    expect(expansiones(["sierra"], "sierra")).toEqual(["electrosierra", "motosierra"]);
+  });
+
   it("«deco» (línea de teclas) no expande ni es destino: no arrastra interruptores a «decorativa»", () => {
     expect(Object.hasOwn(SINONIMOS, "deco")).toBe(false);
     expect(Object.values(SINONIMOS).flat()).not.toContain("deco");

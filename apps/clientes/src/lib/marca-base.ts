@@ -46,6 +46,8 @@ export interface Marca {
   ogImagenUrl?: string;
   ogTextos: MarcaOgTextos;
   emailContacto?: string;
+  /** Franja superior de los mails (`#rrggbb`); ausente = el color de marca del tema. */
+  colorMail?: string;
 }
 
 /** Forma cruda de `tenants.shop_marca`: todo opcional. */
@@ -60,6 +62,7 @@ export interface ShopMarcaCruda {
   ogImagenUrl?: string;
   ogTextos?: Partial<MarcaOgTextos>;
   emailContacto?: string;
+  colorMail?: string;
 }
 
 /** Los textos de Central Led de siempre. NO editar sin querer cambiar la tienda de Central. */
@@ -120,6 +123,7 @@ export const EMAIL_MAX = 120;
 const EXTENSIONES_IMAGEN = ["svg", "png", "webp", "jpg"] as const;
 const EXTENSIONES_MAIL = ["png", "jpg"] as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const COLOR_RE = /^#[0-9a-f]{6}$/;
 
 const limpiar = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -191,6 +195,9 @@ export function sanearMarca(raw: unknown, hosts: readonly string[]): ShopMarcaCr
   const mail = texto(b.emailContacto, EMAIL_MAX);
   if (mail && EMAIL_RE.test(mail)) out.emailContacto = mail;
 
+  const color = typeof b.colorMail === "string" ? b.colorMail.trim().toLowerCase() : "";
+  if (COLOR_RE.test(color)) out.colorMail = color;
+
   return out;
 }
 
@@ -223,6 +230,7 @@ export function resolverMarca(
       ...(m.faviconUrl ? { faviconUrl: m.faviconUrl } : {}),
       ...(m.ogImagenUrl ? { ogImagenUrl: m.ogImagenUrl } : {}),
       ...(m.emailContacto ? { emailContacto: m.emailContacto } : {}),
+      ...(m.colorMail ? { colorMail: m.colorMail } : {}),
     };
   }
 
@@ -242,6 +250,7 @@ export function resolverMarca(
     ...(m.faviconUrl ? { faviconUrl: m.faviconUrl } : {}),
     ...(m.ogImagenUrl ? { ogImagenUrl: m.ogImagenUrl } : {}),
     ...(m.emailContacto ? { emailContacto: m.emailContacto } : {}),
+    ...(m.colorMail ? { colorMail: m.colorMail } : {}),
   };
 }
 

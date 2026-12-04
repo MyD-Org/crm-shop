@@ -4,7 +4,7 @@
  * pedido (dentro de la transacción): lo cacheado sirve para mostrar, no para
  * decidir. `sucursales-datos.ts` la envuelve con caché para el selector de zona.
  */
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   crmMetodosEnvio,
@@ -13,6 +13,7 @@ import {
   crmMetodosEnvioZonas,
   crmReglasVenta,
   crmSucursales,
+  crmSucursalesCuenta,
   crmZonas,
 } from "@/db/crm";
 import { shopTenantId } from "./tenant";
@@ -53,6 +54,19 @@ export interface SucursalVista extends SucursalDato {
 export interface DatosSucursales {
   sucursales: SucursalVista[];
   zonas: ZonaDato[];
+}
+
+/**
+ * Slugs de las sucursales de una cuenta de Alegra (`cuenta` = slug de la cuenta, el de
+ * `shopCuentaPrecios()`), por la vista `sucursales_cuenta_shop` (migración 0115 del CRM). Tira si la
+ * vista no existe o falta el permiso: quien la cachea (`sucursalesPropiasCacheadas`) cae a "ninguna".
+ */
+export async function leerSucursalesDeCuenta(cuenta: string, db: Ejecutor = getDb()): Promise<string[]> {
+  const filas = await db
+    .select({ slug: crmSucursalesCuenta.slug })
+    .from(crmSucursalesCuenta)
+    .where(and(eq(crmSucursalesCuenta.tenantId, shopTenantId()), eq(crmSucursalesCuenta.cuenta, cuenta)));
+  return filas.map((f) => f.slug).sort();
 }
 
 /** Lo mínimo que hace falta de una conexión o transacción de drizzle. */

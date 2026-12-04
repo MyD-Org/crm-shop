@@ -249,6 +249,13 @@ export function TiendaOnlineForm({ initial, imagenesDisponibles }: Props) {
               <Field label="Email de contacto" hint={`Hasta ${EMAIL_MAX} caracteres.`} error={err("emailContacto")}>
                 <Input type="email" value={form.emailContacto} maxLength={EMAIL_MAX} onChange={(e) => cambiar("emailContacto", e.target.value)} />
               </Field>
+              <Field
+                label="Color de la franja de los mails"
+                hint="La línea de color arriba de cada mail. Formato #rrggbb, por ejemplo #ffb547. Vacío: el color principal de la tienda."
+                error={err("colorMail")}
+              >
+                <Input value={form.colorMail} placeholder="#rrggbb" maxLength={7} onChange={(e) => cambiar("colorMail", e.target.value)} />
+              </Field>
             </div>
           </Card>
 

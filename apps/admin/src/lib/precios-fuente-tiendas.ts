@@ -2,12 +2,14 @@ import { sql } from "drizzle-orm"
 import { getDb, type Db } from "@/db"
 import type { CambioPrecios } from "./precios-online-cambios"
 import type { Tx } from "./precios-online-repo"
-import { extrasPublicos, origenSeguro, urlPublicaShopDeTenant } from "./shop-destino"
+import { resolverSitiosDeCuentas } from "./precios-fuente-sitios"
+import { extrasPublicos } from "./shop-destino"
 import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
 
 // El CRM "por tienda" (change `precios-desde-listas-alegra`, E6). Cada tienda del tenant vende con
 // los precios de UNA cuenta de Alegra: la principal (implícita en todo tenant, sitio principal) y
-// cada secundaria configurada en `precios_fuente_cuenta` (con su sitio). El modo de la cuenta dice
+// cada secundaria configurada en `precios_fuente_cuenta`. El sitio de cada tienda se DEDUCE de las
+// tiendas del tenant (`precios-fuente-sitios.ts`), no se pregunta. El modo de la cuenta dice
 // si esa tienda muestra el cálculo del CRM (`calculo`) o la sombra de Alegra (`alegra`).
 //
 // Este módulo da, sin escribir nada:
@@ -33,12 +35,15 @@ export interface TiendaFuente {
   tienda: string
   principal: boolean
   modo: ModoFuente
-  /** Origen del sitio de la tienda; null = sitio principal del tenant. */
+  /**
+   * Origen del sitio de la tienda, deducido de las tiendas del tenant (`resolverSitiosDeCuentas`):
+   * la principal, el sitio principal del tenant; null = sin sitio (o, en la principal, tenant sin URL).
+   */
   sitioOrigen: string | null
 }
 
 export const MSG_CALCULO_SIN_USO =
-  "Ninguna tienda usa los precios calculados: todas toman los precios de Alegra. Para editar coeficientes, ajustes o costos retenidos, vuelva primero una tienda al cálculo en Fuente de precios por tienda."
+  "Ninguna tienda usa los precios calculados: todas toman los precios de Alegra. Para editar coeficientes, ajustes o costos retenidos, vuelva primero una tienda al cálculo en Fuente de precios, en la solapa Listas."
 
 const hostDeOrigen = (origen: string): string => {
   try {
@@ -67,6 +72,62 @@ export function nombreTienda(
   return c.cuentaNombre
 }
 
+export interface CuentaConSitio {
+  cuentaId: string
+  slug: string
+  /** Slug de la cuenta en la vista por cuenta (`principal` para la principal). */
+  cuenta: string
+  cuentaNombre: string
+  principal: boolean
+  /** La cuenta tiene fila en `precios_fuente_cuenta` (es una tienda configurada). */
+  configurada: boolean
+  modo: ModoFuente
+  /** Sitio deducido (`resolverSitiosDeCuentas`); null = sin sitio. */
+  sitioOrigen: string | null
+  tienda: string
+}
+
+/**
+ * Principal + secundarias ACTIVAS del tenant con su sitio DEDUCIDO de las tiendas del tenant
+ * (`resolverSitiosDeCuentas`: nunca se lee `sitio_origen` directo) y el nombre de su tienda.
+ * Principal primero. Es la única lectura del sitio de cada cuenta: todo consumidor pasa por acá.
+ */
+export async function leerCuentasConSitio(
+  tenantId: string,
+  ej: Ejecutor = getDb(),
+  tenant?: TenantConfig | null,
+): Promise<CuentaConSitio[]> {
+  const rows = await filas(
+    ej,
+    sql`SELECT a.id, a.slug, a.nombre, a.principal, f.cuenta_id AS fuente, f.modo, f.sitio_origen
+        FROM alegra_cuentas a
+        LEFT JOIN precios_fuente_cuenta f ON f.tenant_id = a.tenant_id AND f.cuenta_id = a.id
+        WHERE a.tenant_id = ${tenantId} AND (a.principal OR a.activa)
+        ORDER BY a.principal DESC, a.slug`,
+  )
+  const t = tenant === undefined ? await getTenantByIdFromDb(tenantId) : tenant
+  const sitios = resolverSitiosDeCuentas(
+    t,
+    rows.map((r) => ({ id: String(r.id), slug: String(r.slug), principal: r.principal === true, sitioGuardado: r.sitio_origen ? String(r.sitio_origen) : null })),
+  )
+  return rows.map((r) => {
+    const base = {
+      principal: r.principal === true,
+      cuentaNombre: String(r.nombre),
+      sitioOrigen: sitios.get(String(r.id))?.sitio ?? null,
+    }
+    return {
+      ...base,
+      cuentaId: String(r.id),
+      slug: String(r.slug),
+      cuenta: base.principal ? "principal" : String(r.slug),
+      configurada: r.fuente !== null && r.fuente !== undefined,
+      tienda: nombreTienda(base, t),
+      modo: r.modo === "alegra" ? "alegra" : "calculo",
+    }
+  })
+}
+
 /**
  * Tiendas del tenant: la principal (siempre, `calculo` si no tiene fila) y las secundarias ACTIVAS
  * con fila en `precios_fuente_cuenta` (las que tienen tienda configurada). Principal primero.
@@ -76,29 +137,17 @@ export async function leerTiendasFuente(
   ej: Ejecutor = getDb(),
   tenant?: TenantConfig | null,
 ): Promise<TiendaFuente[]> {
-  const rows = await filas(
-    ej,
-    sql`SELECT a.id, a.slug, a.nombre, a.principal, f.modo, f.sitio_origen
-        FROM alegra_cuentas a
-        LEFT JOIN precios_fuente_cuenta f ON f.tenant_id = a.tenant_id AND f.cuenta_id = a.id
-        WHERE a.tenant_id = ${tenantId} AND (a.principal OR (a.activa AND f.cuenta_id IS NOT NULL))
-        ORDER BY a.principal DESC, a.slug`,
-  )
-  const t = tenant === undefined ? await getTenantByIdFromDb(tenantId) : tenant
-  return rows.map((r) => {
-    const base = {
-      principal: r.principal === true,
-      cuentaNombre: String(r.nombre),
-      sitioOrigen: r.sitio_origen ? String(r.sitio_origen) : null,
-    }
-    return {
-      ...base,
-      cuentaId: String(r.id),
-      cuenta: base.principal ? "principal" : String(r.slug),
-      tienda: nombreTienda(base, t),
-      modo: r.modo === "alegra" ? "alegra" : "calculo",
-    }
-  })
+  return (await leerCuentasConSitio(tenantId, ej, tenant))
+    .filter((c) => c.principal || c.configurada)
+    .map((c) => ({
+      cuentaId: c.cuentaId,
+      cuenta: c.cuenta,
+      cuentaNombre: c.cuentaNombre,
+      tienda: c.tienda,
+      principal: c.principal,
+      modo: c.modo,
+      sitioOrigen: c.sitioOrigen,
+    }))
 }
 
 export interface ResumenFuente {
@@ -255,10 +304,4 @@ export async function fuentePorTienda(tenantId: string, ids: readonly string[], 
 /** Para la vista previa: la fuente de los productos de la muestra. */
 export async function fuenteDeMuestra(tenantId: string, muestra: readonly { alegraId: string }[]): Promise<FuentePorTienda> {
   return fuentePorTienda(tenantId, [...new Set(muestra.map((m) => m.alegraId))])
-}
-
-/** Origen del sitio principal del tenant (minúsculas), para cruzar con `shop.clientes.sitio_origen`. */
-export function origenPrincipal(tenant: TenantConfig | null): string | null {
-  if (!tenant) return null
-  return origenSeguro(urlPublicaShopDeTenant(tenant, process.env))?.toLowerCase() ?? null
 }

@@ -128,7 +128,16 @@ export interface DestinoExtra {
   tema?: Record<string, unknown>
   /** Dirección desde la que salen los mails de los pedidos hechos en este sitio. */
   remitente?: string
+  /**
+   * Slug de la cuenta de Alegra cuyos precios vende este sitio (change `precios-desde-listas-alegra`).
+   * Opcional: sin declarar, el CRM lo deduce (`resolverSitiosDeCuentas`). Mismo formato que
+   * `alegra_cuentas.slug`; un valor inválido se ignora sin descartar el destino.
+   */
+  cuenta?: string
 }
+
+/** Formato de `alegra_cuentas.slug` (CHECK de 0042). */
+const CUENTA_RE = /^[a-z0-9-]{2,12}$/
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -136,9 +145,9 @@ function objetoPlano(v: unknown): Record<string, unknown> | null {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 }
 
-/** Marca, tema y remitente del destino: lo inválido se ignora sin descartar el destino (el ping sigue). */
-function marcaDelDestino(obj: Record<string, unknown>, nombre: string): Pick<DestinoExtra, "marca" | "tema" | "remitente"> {
-  const out: Pick<DestinoExtra, "marca" | "tema" | "remitente"> = {}
+/** Marca, tema, remitente y cuenta del destino: lo inválido se ignora sin descartar el destino (el ping sigue). */
+function marcaDelDestino(obj: Record<string, unknown>, nombre: string): Pick<DestinoExtra, "marca" | "tema" | "remitente" | "cuenta"> {
+  const out: Pick<DestinoExtra, "marca" | "tema" | "remitente" | "cuenta"> = {}
   const marca = objetoPlano(obj.marca)
   if (marca) out.marca = marca
   const tema = objetoPlano(obj.tema)
@@ -147,6 +156,10 @@ function marcaDelDestino(obj: Record<string, unknown>, nombre: string): Pick<Des
     const r = obj.remitente.trim()
     if (EMAIL_RE.test(r)) out.remitente = r
     else console.warn(`[shop-destino] el remitente del destino extra "${nombre}" no es un email: se ignora`)
+  }
+  if (obj.cuenta !== undefined && obj.cuenta !== null) {
+    if (typeof obj.cuenta === "string" && CUENTA_RE.test(obj.cuenta)) out.cuenta = obj.cuenta
+    else console.warn(`[shop-destino] la cuenta del destino extra "${nombre}" no es válida: se ignora`)
   }
   return out
 }

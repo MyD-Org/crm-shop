@@ -90,7 +90,8 @@ beforeEach(async () => {
 
   tarjeta = await seedLista(A, "Tarjeta", "1.6", { esReferencia: true, orden: 0 })
   await db().execute(sql`INSERT INTO precios_fuente_cuenta (tenant_id, cuenta_id) VALUES (${A}, ${P}::uuid)`)
-  await db().execute(sql`INSERT INTO precios_fuente_cuenta (tenant_id, cuenta_id, sitio_origen) VALUES (${A}, ${M}::uuid, 'https://luz.cliente.example')`)
+  // Sin sitio guardado: el de Luz se DEDUCE (un solo destino extra y una sola secundaria).
+  await db().execute(sql`INSERT INTO precios_fuente_cuenta (tenant_id, cuenta_id) VALUES (${A}, ${M}::uuid)`)
   await vincular(P, tarjeta, "1")
   await vincular(M, tarjeta, "1")
   await db().execute(sql`
@@ -275,6 +276,19 @@ describe("carritos: precio de la tienda del cliente", () => {
     expect(c.user_otro).toMatchObject({ tienda: null, montoReferencial: 0, faltantes: 0, precioSinDeterminar: true })
     // El total no suma los carritos sin determinar.
     expect(montoTotalReferencial).toBe(160 + 160 + 4000 + 2000)
+  })
+
+  it("el sitio de cada tienda se deduce de las tiendas del tenant: con dos extras sin declarar no hay; declarando la cuenta, sí", async () => {
+    await modo(M, "alegra")
+    const extras = (luz: Record<string, unknown>) =>
+      db().execute(sql`UPDATE tenants SET shop_destinos_extra = ${JSON.stringify([{ etiqueta: "otro", url: "https://otro.cliente.example" }, luz])}::jsonb WHERE id = ${A}`)
+    await extras({ etiqueta: "luz", url: "https://luz.cliente.example", marca: { nombre: "Luz Atlántica" } })
+    let { c } = await porCliente()
+    expect(c.user_luz).toMatchObject({ tienda: null, precioSinDeterminar: true })
+    await extras({ etiqueta: "luz", url: "https://luz.cliente.example", marca: { nombre: "Luz Atlántica" }, cuenta: "mdp" })
+    ;({ c } = await porCliente())
+    expect(c.user_luz).toMatchObject({ tienda: "Luz Atlántica", montoReferencial: 4000 })
+    expect(c.user_otro).toMatchObject({ tienda: null, precioSinDeterminar: true })
   })
 
   it("la principal en Alegra: sus clientes ven Alegra IGZ", async () => {

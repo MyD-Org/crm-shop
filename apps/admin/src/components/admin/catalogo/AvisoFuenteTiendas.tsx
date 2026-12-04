@@ -16,25 +16,28 @@ const T = TEXTOS.fuenteTiendas
 
 // Una sola lectura por pantalla, compartida por los avisos que se montan a la vez (10 s).
 let cache: { at: number; p: Promise<ResumenFuente | null> } | null = null
-export function leerResumenFuente(): Promise<ResumenFuente | null> {
-  if (cache && Date.now() - cache.at < 10_000) return cache.p
+export function leerResumenFuente(forzar = false): Promise<ResumenFuente | null> {
+  if (!forzar && cache && Date.now() - cache.at < 10_000) return cache.p
   const p = api<ResumenFuente>("/api/admin/precios-fuente/tiendas").catch(() => null)
   cache = { at: Date.now(), p }
   return p
 }
 
-/** El resumen de la fuente de precios (null mientras carga o si falla: no se avisa nada). */
-export function useResumenFuente(): ResumenFuente | null {
+/**
+ * El resumen de la fuente de precios (null mientras carga o si falla: no se avisa nada). Cada vez
+ * que `version` cambia (y no es 0) se vuelve a leer sin la caché compartida.
+ */
+export function useResumenFuente(version = 0): ResumenFuente | null {
   const [r, setR] = useState<ResumenFuente | null>(null)
   useEffect(() => {
     let vivo = true
-    void leerResumenFuente().then((x) => {
+    void leerResumenFuente(version > 0).then((x) => {
       if (vivo) setR(x)
     })
     return () => {
       vivo = false
     }
-  }, [])
+  }, [version])
   return r
 }
 

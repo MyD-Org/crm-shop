@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Download, RefreshCw } from "lucide-react"
-import { Alert, Badge, Button, Dialog, Progress } from "@myd-org/ui"
+import { Alert, Badge, Button, Dialog, Progress, Stepper } from "@myd-org/ui"
 import type { Informe } from "@/lib/precios-fuente-informe"
 import type { EstadoCuentaFuente, Requisitos } from "@/lib/precios-fuente-modo"
+import { pasosTienda, type Vinculadas } from "./fuente-precios-ui"
 import { TEXTOS, fmtPct, fmtPrecio } from "./precios-online-textos"
 import { api, ErrorApi, fmtFechaHora } from "./tipos"
 
-// Panel "Fuente de precios por tienda" de Listas de precios (change `precios-desde-listas-alegra`,
-// E3): por cuenta, el modo (cálculo del CRM o listas de Alegra), la última lectura completa de
-// Alegra y la alerta de configuración; el informe de comparación (ver, descargar, aprobar); el
-// cambio de modo con confirmación; y el botón "Traer precios de Alegra ahora", que retoma la
+// Panel "Fuente de precios" de Listas de precios (change `precios-desde-listas-alegra`, E3): una
+// tarjeta por tienda con su modo (cálculo del CRM o listas de Alegra), los pasos para usar los
+// precios de Alegra (vínculos, precios preparados, informe, activación) con UNA acción primaria
+// (el paso que falta), la última lectura completa de Alegra y la alerta de configuración; el informe
+// de comparación (ver, descargar, aprobar); el cambio de modo con confirmación; y el botón
+// "Traer precios de Alegra ahora", que retoma la
 // lectura por tramos hasta que termina. Si los precios tomados de Alegra de alguna cuenta quedaron
 // pendientes (vínculo nuevo, sync), los prepara por tramos (/api/admin/precios-fuente/sombra) y
 // muestra «Preparando precios de Alegra… N de M». Textos en usted (precios-online-textos.ts).
@@ -104,8 +107,18 @@ function Tabla({ cols, filas }: { cols: string[]; filas: ReactNode[][] }) {
 
 const producto = (p: { codigo: string | null; nombre: string }) => (p.codigo ? `${p.codigo} · ${p.nombre}` : p.nombre)
 
-/** `version` cambia cuando se guardó un vínculo: el panel recarga y prepara los precios pendientes. */
-export function FuentePreciosPanel({ onCambio, version = 0 }: { onCambio?: () => void; version?: number }) {
+/** Destino del paso «Listas vinculadas» (la tabla de ListasPrecioPanel). */
+export const ID_MATRIZ_VINCULOS = "listas-alegra-por-tienda"
+
+interface Props {
+  onCambio?: () => void
+  /** Cambia cuando se guardó un vínculo: el panel recarga y prepara los precios pendientes. */
+  version?: number
+  /** Listas web activas vinculadas por cuenta (id de cuenta → n de total). */
+  vinculadas?: Record<string, Vinculadas>
+}
+
+export function FuentePreciosPanel({ onCambio, version = 0, vinculadas = {} }: Props) {
   const [cuentas, setCuentas] = useState<EstadoCuentaFuente[] | null>(null)
   const [error, setError] = useState("")
   const [aviso, setAviso] = useState("")
@@ -185,7 +198,7 @@ export function FuentePreciosPanel({ onCambio, version = 0 }: { onCambio?: () =>
     })()
   }, [cargar, preparar, version])
 
-  const tienda = (c: EstadoCuentaFuente) => (c.principal ? `${c.nombre} (${T.cuentaPrincipal})` : c.nombre)
+  const tienda = (c: EstadoCuentaFuente) => c.tienda
 
   async function traer() {
     setTrayendo(true)
@@ -290,11 +303,11 @@ export function FuentePreciosPanel({ onCambio, version = 0 }: { onCambio?: () =>
   const puedeActivar = modoDe?.destino === "calculo" || (requisitos !== null && requisitos.faltantes.length === 0)
 
   return (
-    <section className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }} aria-label={T.titulo}>
+    <section className="flex flex-col gap-3" aria-labelledby="fuente-precios-titulo">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{T.titulo}</h3>
+        <h3 id="fuente-precios-titulo" className="text-base font-medium">{T.titulo}</h3>
         <Button variant="secondary" size="sm" loading={trayendo} disabled={preparando} onClick={() => void traer()}>
-          <RefreshCw size={13} /> {T.traer}
+          <RefreshCw size={13} aria-hidden="true" /> {T.traer}
         </Button>
       </div>
       <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{T.ayuda}</p>
@@ -316,34 +329,49 @@ export function FuentePreciosPanel({ onCambio, version = 0 }: { onCambio?: () =>
       {error && <Alert tone="danger">{error}</Alert>}
       {aviso && <Alert tone="success">{aviso}</Alert>}
 
-      <ul className="flex flex-col gap-3">
-        {(cuentas ?? []).map((c) => (
-          <li key={c.id} className="flex flex-col gap-2 border-t pt-3" style={{ borderColor: "var(--line)" }}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">{tienda(c)}</span>
-              <Badge tone={c.modo === "alegra" ? "info" : "neutral"}>{c.modo === "alegra" ? T.modoAlegra : T.modoCalculo}</Badge>
-            </div>
-            <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
-              {c.ultimaLecturaCompleta ? T.ultimaLectura(fmtFechaHora(c.ultimaLecturaCompleta)) : T.sinLectura}
-              {" · "}
-              {c.informeAprobadoAt ? T.informeAprobado(fmtFechaHora(c.informeAprobadoAt), c.informeAprobadoPor ?? "") : T.sinInformeAprobado}
-            </p>
-            {c.alerta && <Alert tone="warning">{c.alerta}</Alert>}
-            {c.sombra?.pendiente && !c.alerta && (
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {(cuentas ?? []).map((c) => {
+          const { pasos, accion } = pasosTienda(c, vinculadas[c.id] ?? { n: 0, total: 0 }, fmtFechaHora)
+          const idTitulo = `fuente-tienda-${c.id}`
+          return (
+            <li
+              key={c.id}
+              className="flex min-w-0 flex-col gap-3 rounded-[var(--radius)] border p-4"
+              style={{ borderColor: "var(--line)" }}
+              aria-labelledby={idTitulo}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 id={idTitulo} className="text-sm font-medium">{T.tiendaCuenta(c.tienda, c.nombre)}</h4>
+                <Badge tone={c.modo === "alegra" ? "info" : "neutral"}>{c.modo === "alegra" ? T.modoAlegra : T.modoCalculo}</Badge>
+              </div>
               <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
-                {T.preparandoCuenta(tienda(c), num(c.sombra.procesados), num(c.sombra.total))}
+                {c.ultimaLecturaCompleta ? T.ultimaLectura(fmtFechaHora(c.ultimaLecturaCompleta)) : T.sinLectura}
               </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => void abrirInforme(c)}>{T.verInforme}</Button>
-              {c.modo === "calculo" ? (
-                <Button size="sm" variant="outline" onClick={() => void abrirModo(c, "alegra")}>{T.pasarAlegra}</Button>
-              ) : (
-                <Button size="sm" variant="outline" onClick={() => void abrirModo(c, "calculo")}>{T.volverCalculo}</Button>
-              )}
-            </div>
-          </li>
-        ))}
+              {!c.principal && !c.sitio && <Alert tone="warning">{T.sinSitio}</Alert>}
+              {c.alerta && <Alert tone="warning">{c.alerta}</Alert>}
+              <Stepper steps={pasos} orientation="vertical" size="sm" ariaLabel={T.pasosTitulo(c.tienda)} stateLabels={T.estadoPaso} />
+              <div className="flex flex-wrap gap-2">
+                {/* La acción que toca ahora va primero y es la única primaria. */}
+                {accion === "vincular" && (
+                  <Button size="sm" href={`#${ID_MATRIZ_VINCULOS}`}>{T.vincular}</Button>
+                )}
+                {accion === "preparar" && (
+                  <Button size="sm" loading={preparando} disabled={trayendo} onClick={() => void preparar(true)}>{T.preparar}</Button>
+                )}
+                {accion === "activar" && <Button size="sm" onClick={() => void abrirModo(c, "alegra")}>{T.pasarAlegra}</Button>}
+                <Button size="sm" variant={accion === "informe" ? "primary" : "outline"} onClick={() => void abrirInforme(c)}>
+                  {T.verInforme}
+                </Button>
+                {c.modo === "calculo" && accion !== "activar" && (
+                  <Button size="sm" variant="outline" onClick={() => void abrirModo(c, "alegra")}>{T.pasarAlegra}</Button>
+                )}
+                {c.modo === "alegra" && (
+                  <Button size="sm" variant="outline" onClick={() => void abrirModo(c, "calculo")}>{T.volverCalculo}</Button>
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ul>
 
       <Dialog

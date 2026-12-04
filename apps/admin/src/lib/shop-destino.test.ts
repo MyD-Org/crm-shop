@@ -166,6 +166,15 @@ describe("parsearDestinosExtra", () => {
     expect(r.validos[0]).toEqual({ etiqueta: "tienda-b", url: "https://tienda-b.example", urlInterna: "https://tienda-b.example" })
   })
 
+  it("cuenta de Alegra opcional: válida se conserva; inválida se ignora sin descartar el destino", () => {
+    expect(parsearDestinosExtra([item({ cuenta: "mdp" })]).validos[0].cuenta).toBe("mdp")
+    for (const cuenta of ["MDP", "x", "una-cuenta-larga", 3, {}]) {
+      const r = parsearDestinosExtra([item({ cuenta })])
+      expect(r.descartados).toEqual([])
+      expect("cuenta" in r.validos[0]).toBe(false)
+    }
+  })
+
   it("urlInterna propia se respeta y se normaliza", () => {
     const r = parsearDestinosExtra([item({ urlInterna: "https://interno-b.example/" })])
     expect(r.validos[0].urlInterna).toBe("https://interno-b.example")

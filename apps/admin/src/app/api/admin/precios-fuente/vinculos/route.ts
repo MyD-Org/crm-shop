@@ -10,7 +10,8 @@ import { NO_STORE, leerJson, respuestaDeError } from "@/lib/precios-online-http"
 //           de cada cuenta.
 //  POST  { listaId, cuentaId, alegraPriceListId | null } -> guarda o quita el vínculo de una lista
 //           web con una lista de Alegra de ESA cuenta. No cambia ningún precio mostrado.
-//  PATCH { cuentaId, sitioOrigen } -> sitio de la tienda de la cuenta.
+//  PATCH { cuentaId, sitioOrigen } -> sitio guardado de la cuenta: sólo el RESPALDO de la deducción
+//           (`resolverSitiosDeCuentas`, paso c). Sin pantalla: el sitio se deduce de las tiendas del tenant.
 
 export async function GET(req: Request) {
   const guard = await requireSeccion(req, "catalogo")

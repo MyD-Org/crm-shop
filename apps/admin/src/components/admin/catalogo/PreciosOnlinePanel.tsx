@@ -7,7 +7,8 @@ import type { PrecioTienda, ResumenFuente } from "@/lib/precios-fuente-tiendas"
 import type { EstadoGrilla, FilaGrilla, ProductoId, ReferenciaAlegra } from "@/lib/precios-online-grilla"
 import type { ListaDto } from "@/lib/precios-online-repo"
 import { AjusteProductosDialog } from "./AjusteProductosDialog"
-import { AvisoFuenteTiendas } from "./AvisoFuenteTiendas"
+import { AvisoFuenteTiendas, useResumenFuente } from "./AvisoFuenteTiendas"
+import { textoFuenteGeneral } from "./fuente-precios-ui"
 import { HistorialPanel } from "./HistorialPanel"
 import { ListasPrecioPanel } from "./ListasPrecioPanel"
 import { RetenidosPanel } from "./RetenidosPanel"
@@ -40,6 +41,8 @@ export function PreciosOnlinePanel({ categorias }: Props) {
   const [alertas, setAlertas] = useState<AlertasPrecios | null>(null)
   const [listas, setListas] = useState<ListaDto[]>([])
   const [version, setVersion] = useState(0)
+  // Se vuelve a leer con cada cambio (p. ej. una tienda que pasó a los precios de Alegra).
+  const resumenFuente = useResumenFuente(version)
 
   const recargarAlertas = useCallback(async () => {
     try {
@@ -72,9 +75,10 @@ export function PreciosOnlinePanel({ categorias }: Props) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{TEXTOS.ayudaGeneral}</p>
-      {/* E6: de qué cuenta de Alegra salen los precios de cada tienda (nada si todas usan el cálculo). */}
-      <AvisoFuenteTiendas contexto="calculo" />
+      {/* E6: qué precio usa cada tienda (el texto de siempre si todas usan el cálculo). Con todas en
+          Alegra, el aviso de que el cálculo quedó bloqueado. */}
+      <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{textoFuenteGeneral(resumenFuente)}</p>
+      {resumenFuente?.calculoBloqueado && <AvisoFuenteTiendas contexto="calculo" resumen={resumenFuente} />}
 
       {alertas && (
         <section className="flex flex-wrap items-center gap-2" aria-label="Pendientes">

@@ -5,6 +5,7 @@ import { CUENTA_ALEGRA_PRINCIPAL } from "./alegra-contacts-repo"
 import { leerListasDeAlegra, type ListasDeAlegra } from "./listas-alegra-selector"
 import { conTimeouts, estadoSombra, type EstadoSombra } from "./precios-alegra-sombra"
 import { aprobacionVigente } from "./precios-fuente-informe-calc"
+import { leerCuentasConSitio } from "./precios-fuente-tiendas"
 import { huellaActual, leerAprobacion, MSG_CUENTA_INFORME, ultimaCorridaCompleta } from "./precios-fuente-informe"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
 import { getTenantByIdFromDb, type TenantConfig } from "./tenants"
@@ -243,6 +244,10 @@ export interface EstadoCuentaFuente {
   principal: boolean
   modo: Modo
   configurada: boolean
+  /** Nombre de la tienda que vende con los precios de la cuenta ("Luz Atlántica"). */
+  tienda: string
+  /** Sitio deducido de la tienda (`resolverSitiosDeCuentas`); null = sin sitio. */
+  sitio: string | null
   alerta: string | null
   /** Fin de la última lectura completa de Alegra de la cuenta (ISO) o null. */
   ultimaLecturaCompleta: string | null
@@ -272,6 +277,7 @@ export async function estadoFuentePorCuenta(tenantId: string, ej: Ejecutor = get
         ORDER BY a.principal DESC, a.slug`,
   )
   const sombras = new Map((await estadoSombra(tenantId, null, ej)).map((e) => [e.cuentaId, e]))
+  const conSitio = new Map((await leerCuentasConSitio(tenantId, ej)).map((c) => [c.cuentaId, c]))
   const cuentas = rows.map((r) => ({
     id: String(r.id),
     slug: String(r.slug),
@@ -279,6 +285,8 @@ export async function estadoFuentePorCuenta(tenantId: string, ej: Ejecutor = get
     principal: r.principal === true,
     modo: (r.modo === "alegra" ? "alegra" : "calculo") as Modo,
     configurada: r.fuente !== null && r.fuente !== undefined,
+    tienda: conSitio.get(String(r.id))?.tienda ?? String(r.nombre),
+    sitio: conSitio.get(String(r.id))?.sitioOrigen ?? null,
     alerta: r.alerta ? String(r.alerta) : null,
     ultimaLecturaCompleta: iso(r.ultima),
     informeAprobadoAt: iso(r.informe_aprobado_at),

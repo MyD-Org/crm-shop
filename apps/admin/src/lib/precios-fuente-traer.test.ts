@@ -33,24 +33,40 @@ describe("traerPreciosTramo", () => {
     expect(r.status).toBe(409)
   })
 
-  it("tramo intermedio => continuar con el avance, sin fechas", async () => {
+  it("tramo intermedio => continuar con el avance, sin fechas ni recálculo de la sombra", async () => {
     const progreso = { cuenta: "principal", leidos: 300, estimado: 1000, restantes: 1 }
-    const r = await traerPreciosTramo(cfg, { sync: async () => ({ ok: true, ...base, continuar: true, progreso }) })
+    const sombra = vi.fn(async () => ({ continuar: false }))
+    const r = await traerPreciosTramo(cfg, { sync: async () => ({ ok: true, ...base, continuar: true, progreso }), sombra })
     expect(r).toEqual({ status: 200, cuerpo: { ok: true, continuar: true, progreso } })
+    expect(sombra).not.toHaveBeenCalled()
   })
 
-  it("al terminar => última lectura completa por cuenta", async () => {
-    const r = await traerPreciosTramo(cfg, { sync: async () => ({ ok: true, ...base }) })
+  it("al terminar => última lectura completa por cuenta y un tramo del recálculo de la sombra", async () => {
+    const sombra = vi.fn<(tenantId: string, presupuestoMs: number) => Promise<{ continuar: boolean }>>(async () => ({ continuar: true }))
+    const r = await traerPreciosTramo(cfg, { sync: async () => ({ ok: true, ...base }), sombra })
+    expect(sombra).toHaveBeenCalledOnce()
+    expect(sombra.mock.calls[0][0]).toBe("tenant-a")
     expect(r.status).toBe(200)
     expect(r.cuerpo).toEqual({
       ok: true,
       continuar: false,
       parcial: false,
+      sombraPendiente: true,
       cuentas: [
         { id: "c1", slug: "igz", nombre: "Iguazú", principal: true, ultimaLecturaCompleta: "2026-12-01T10:00:00.000Z" },
         { id: "c2", slug: "mdp", nombre: "Mar del Plata", principal: false, ultimaLecturaCompleta: null },
       ],
     })
+  })
+
+  it("si el recálculo de la sombra falla, la lectura igual termina (queda pendiente)", async () => {
+    const r = await traerPreciosTramo(cfg, {
+      sync: async () => ({ ok: true, ...base }),
+      sombra: async () => {
+        throw new Error("canceling statement due to statement timeout")
+      },
+    })
+    expect(r.cuerpo).toMatchObject({ ok: true, continuar: false, sombraPendiente: true })
   })
 
   it("falla de la lectura => 502 sin detalle interno", async () => {

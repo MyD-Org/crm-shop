@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Download, RefreshCw } from "lucide-react"
 import { Alert, Badge, Button, Dialog, Progress } from "@myd-org/ui"
 import type { Informe } from "@/lib/precios-fuente-informe"
@@ -12,10 +12,14 @@ import { api, ErrorApi, fmtFechaHora } from "./tipos"
 // E3): por cuenta, el modo (cálculo del CRM o listas de Alegra), la última lectura completa de
 // Alegra y la alerta de configuración; el informe de comparación (ver, descargar, aprobar); el
 // cambio de modo con confirmación; y el botón "Traer precios de Alegra ahora", que retoma la
-// lectura por tramos hasta que termina. Textos en usted (precios-online-textos.ts).
+// lectura por tramos hasta que termina. Si los precios tomados de Alegra de alguna cuenta quedaron
+// pendientes (vínculo nuevo, sync), los prepara por tramos (/api/admin/precios-fuente/sombra) y
+// muestra «Preparando precios de Alegra… N de M». Textos en usted (precios-online-textos.ts).
 
 const T = TEXTOS.fuentePanel
 const MAX_TRAMOS = 15
+// Tramos de ~20 s del recálculo de la sombra por vuelta del panel (unos 10 min como máximo).
+const MAX_TRAMOS_SOMBRA = 30
 const FILAS_MAX = 50
 
 interface Progreso {
@@ -27,7 +31,27 @@ interface Progreso {
 
 type RespuestaTraer =
   | { ok: true; continuar: true; progreso: Progreso | null }
-  | { ok: true; continuar: false; parcial: boolean; cuentas: { id: string; ultimaLecturaCompleta: string | null }[] }
+  | { ok: true; continuar: false; parcial: boolean; sombraPendiente?: boolean; cuentas: { id: string; ultimaLecturaCompleta: string | null }[] }
+
+interface EstadoSombraDto {
+  cuentaId: string
+  pendiente: boolean
+  procesados: number
+  total: number
+  alerta: string | null
+}
+
+interface RespuestaSombra {
+  continuar: boolean
+  cuentas: EstadoSombraDto[]
+}
+
+/** Avance total del recálculo de las cuentas que faltan. */
+function avanceSombra(cuentas: EstadoSombraDto[]): { procesados: number; total: number } | null {
+  const pend = cuentas.filter((c) => c.pendiente && !c.alerta)
+  if (pend.length === 0) return null
+  return { procesados: pend.reduce((a, c) => a + c.procesados, 0), total: pend.reduce((a, c) => a + c.total, 0) }
+}
 
 const num = (n: number) => n.toLocaleString("es-AR")
 
@@ -80,13 +104,23 @@ function Tabla({ cols, filas }: { cols: string[]; filas: ReactNode[][] }) {
 
 const producto = (p: { codigo: string | null; nombre: string }) => (p.codigo ? `${p.codigo} · ${p.nombre}` : p.nombre)
 
-export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
+/** `version` cambia cuando se guardó un vínculo: el panel recarga y prepara los precios pendientes. */
+export function FuentePreciosPanel({ onCambio, version = 0 }: { onCambio?: () => void; version?: number }) {
   const [cuentas, setCuentas] = useState<EstadoCuentaFuente[] | null>(null)
   const [error, setError] = useState("")
   const [aviso, setAviso] = useState("")
   // Traer precios
   const [trayendo, setTrayendo] = useState(false)
   const [progreso, setProgreso] = useState<Progreso | null>(null)
+  // Preparar precios de Alegra (recálculo de la sombra por tramos)
+  const [preparando, setPreparando] = useState(false)
+  const [avance, setAvance] = useState<{ procesados: number; total: number } | null>(null)
+  const preparandoRef = useRef(false)
+  // El callback del padre cambia en cada render: se lee de una ref para no re-disparar el efecto.
+  const onCambioRef = useRef(onCambio)
+  useEffect(() => {
+    onCambioRef.current = onCambio
+  }, [onCambio])
   // Informe
   const [informeDe, setInformeDe] = useState<EstadoCuentaFuente | null>(null)
   const [informe, setInforme] = useState<{ informe: Informe; aprobacion: { vigente: boolean; huella: string | null } } | null>(null)
@@ -98,21 +132,58 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
   const [errorModo, setErrorModo] = useState("")
   const [cambiando, setCambiando] = useState(false)
 
-  const cargar = useCallback(async () => {
+  const cargar = useCallback(async (): Promise<EstadoCuentaFuente[] | null> => {
     try {
       const r = await api<{ cuentas: EstadoCuentaFuente[] }>("/api/admin/precios-fuente/modo")
       setCuentas(r.cuentas)
       setError("")
+      return r.cuentas
     } catch (err) {
       setError(err instanceof ErrorApi ? err.message : T.errorCarga)
+      return null
     }
   }, [])
 
+  /** Prepara por tramos los precios de Alegra pendientes; cada tramo es una llamada corta. */
+  const preparar = useCallback(
+    async (avisarAlTerminar: boolean) => {
+      if (preparandoRef.current) return
+      preparandoRef.current = true
+      setPreparando(true)
+      try {
+        for (let tramo = 1; tramo <= MAX_TRAMOS_SOMBRA; tramo++) {
+          let r: RespuestaSombra
+          try {
+            r = await api<RespuestaSombra>("/api/admin/precios-fuente/sombra", { method: "POST" })
+          } catch (err) {
+            setError(err instanceof ErrorApi ? err.message : T.prepararError)
+            return
+          }
+          setAvance(avanceSombra(r.cuentas))
+          if (!r.continuar) {
+            if (avisarAlTerminar) setAviso(T.prepararListo)
+            await cargar()
+            onCambioRef.current?.()
+            return
+          }
+        }
+        setError(T.prepararSigue)
+      } finally {
+        preparandoRef.current = false
+        setPreparando(false)
+        setAvance(null)
+      }
+    },
+    [cargar],
+  )
+
   useEffect(() => {
     void (async () => {
-      await cargar()
+      const cs = await cargar()
+      // Precios de Alegra pendientes (un vínculo recién guardado, una sync): se preparan solos.
+      if (cs?.some((c) => c.sombra?.pendiente && !c.alerta)) await preparar(version > 0)
     })()
-  }, [cargar])
+  }, [cargar, preparar, version])
 
   const tienda = (c: EstadoCuentaFuente) => (c.principal ? `${c.nombre} (${T.cuentaPrincipal})` : c.nombre)
 
@@ -135,6 +206,11 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
           setAviso(r.parcial ? T.traerParcial : T.traerListo)
           await cargar()
           onCambio?.()
+          // La lectura terminó; si quedaron precios de Alegra por preparar, se siguen por tramos.
+          if (r.sombraPendiente) {
+            setTrayendo(false)
+            await preparar(true)
+          }
           return
         }
         setProgreso(r.progreso)
@@ -217,7 +293,7 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
     <section className="flex flex-col gap-3 rounded-[var(--radius)] border p-4" style={{ borderColor: "var(--line)" }} aria-label={T.titulo}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{T.titulo}</h3>
-        <Button variant="secondary" size="sm" loading={trayendo} onClick={() => void traer()}>
+        <Button variant="secondary" size="sm" loading={trayendo} disabled={preparando} onClick={() => void traer()}>
           <RefreshCw size={13} /> {T.traer}
         </Button>
       </div>
@@ -227,6 +303,14 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
         <div className="flex flex-col gap-1" role="status">
           <span className="text-xs" style={{ color: "var(--ink-soft)" }}>{textoProgreso(progreso)}</span>
           {progreso?.estimado ? <Progress value={Math.min(100, Math.round((progreso.leidos / progreso.estimado) * 100))} /> : null}
+        </div>
+      )}
+      {preparando && (
+        <div className="flex flex-col gap-1" role="status">
+          <span className="text-xs" style={{ color: "var(--ink-soft)" }}>
+            {avance ? T.preparando(num(avance.procesados), num(avance.total)) : T.preparando("…", "…")}
+          </span>
+          {avance && avance.total > 0 ? <Progress value={Math.min(100, Math.round((avance.procesados / avance.total) * 100))} /> : null}
         </div>
       )}
       {error && <Alert tone="danger">{error}</Alert>}
@@ -245,6 +329,11 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
               {c.informeAprobadoAt ? T.informeAprobado(fmtFechaHora(c.informeAprobadoAt), c.informeAprobadoPor ?? "") : T.sinInformeAprobado}
             </p>
             {c.alerta && <Alert tone="warning">{c.alerta}</Alert>}
+            {c.sombra?.pendiente && !c.alerta && (
+              <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+                {T.preparandoCuenta(tienda(c), num(c.sombra.procesados), num(c.sombra.total))}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => void abrirInforme(c)}>{T.verInforme}</Button>
               {c.modo === "calculo" ? (
@@ -275,7 +364,7 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
                 <Download size={13} /> {T.descargarCsv}
               </a>
             )}
-            {i && !informe?.aprobacion.vigente && (
+            {i && !i.sombra.pendiente && !informe?.aprobacion.vigente && (
               <Button loading={aprobando} onClick={() => void aprobar()}>{T.aprobar}</Button>
             )}
           </div>
@@ -289,6 +378,7 @@ export function FuentePreciosPanel({ onCambio }: { onCambio?: () => void }) {
             <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
               {i.corrida?.terminadaAt ? T.corrida(fmtFechaHora(i.corrida.terminadaAt)) : T.sinCorrida}
             </p>
+            {i.sombra.pendiente && <Alert tone="warning">{T.informeProvisorio}</Alert>}
             {i.sinCalcular > 0 && <Alert tone="warning">{T.sinCalcular(i.sinCalcular)}</Alert>}
             {informe.aprobacion.vigente ? (
               <Alert tone="success">{T.aprobadoVigente}</Alert>

@@ -1,6 +1,7 @@
 import type { TenantConfig } from "./tenants"
 import { syncTenant, type EventoProgreso, type SyncTenantResult } from "./alegra-sync-tenant"
 import { limpiarColaCubiertaPorSync } from "./alegra-stock-cola"
+import { avanzarSombra } from "./precios-alegra-sombra"
 
 // Lógica del runner de la sync programada (scripts/alegra-sync.ts), separada del script para poder
 // testearla: parseo de args, resumen sin secretos y la corrida completa de cada tenant en un solo
@@ -155,6 +156,21 @@ async function limpiarCola(
 }
 
 /** Sincroniza COMPLETAS (principal + secundarias) las cuentas de cada tenant, de a uno. */
+/**
+ * Precios desde Alegra (0114): el cierre de la sync deja pendiente la sombra de las cuentas; el
+ * runner (sin tope de 300 s) la completa por tramos, lote por lote en transacciones cortas (los
+ * webhooks pasan entre lotes). Best-effort: un error no cambia el resultado de la sync.
+ */
+async function completarSombra(tenantId: string, log?: (linea: string) => void): Promise<void> {
+  try {
+    const r = await avanzarSombra(tenantId, { presupuestoMs: Number.POSITIVE_INFINITY })
+    const pendientes = r.cuentas.filter((c) => c.pendiente).length
+    if (r.cuentas.length > 0) (log ?? console.log)(`[alegra-sync] tenant=${tenantId} precios de Alegra: ${r.cuentas.length - pendientes} cuentas al día, ${pendientes} pendientes`)
+  } catch (err) {
+    console.error(`[alegra-sync] tenant=${tenantId} recálculo de precios de Alegra falló: ${err instanceof Error ? err.name : "error"}`)
+  }
+}
+
 export async function correrSync(
   configs: TenantConfig[],
   opts: { aceptarBaja?: boolean; log?: (linea: string) => void } = {},
@@ -185,6 +201,7 @@ export async function correrSync(
       r = { ok: false, itemsSynced: 0, categoriesSynced: 0, error: "sync_failed" }
     }
     await limpiarCola(cfg.id, r, terminadas, inicio, opts.log)
+    await completarSombra(cfg.id, opts.log)
     resumenes.push(resumir(cfg.id, r))
   }
   return { resumenes, exitCode: resumenes.some(hayProblema) ? 1 : 0 }

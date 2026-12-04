@@ -12,6 +12,7 @@ import {
   UMBRAL_DIFERENCIA_PCT,
   type FilaCsv,
 } from "./precios-fuente-informe-calc"
+import { estadoSombra } from "./precios-alegra-sombra"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
 
 // Informe de comparación de la fuente de precios (change `precios-desde-listas-alegra`, E3).
@@ -31,6 +32,8 @@ const num = (v: unknown): number | null => (v === null || v === undefined || v =
 const txt = (v: unknown): string | null => (v === null || v === undefined ? null : String(v))
 
 export const MSG_CUENTA_INFORME = "La cuenta de Alegra indicada no existe o no está activa."
+export const MSG_SOMBRA_PENDIENTE =
+  "Los precios de Alegra de esta tienda todavía se están preparando. Espere a que terminen, vuelva a generar el informe y apruébelo."
 export const MSG_HUELLA_DISTINTA =
   "El informe cambió desde que lo generó. Vuelva a generarlo, revíselo y apruébelo nuevamente."
 
@@ -102,6 +105,11 @@ export interface Informe {
   ivaDistinto: ParIvaDistinto[]
   /** Productos vendibles sin fila en la sombra (la cuenta nunca se materializó). */
   sinCalcular: number
+  /**
+   * Recálculo de los precios de Alegra de la cuenta (0114). `pendiente` = la sombra no está
+   * completa y vigente: el informe es provisorio y no se puede aprobar.
+   */
+  sombra: { pendiente: boolean; procesados: number; total: number; completaAt: string | null }
   huella: string
 }
 
@@ -166,6 +174,13 @@ async function hashResultado(ej: Ejecutor, tenantId: string, cuentaId: string): 
   return String(r.h)
 }
 
+/** Estado del recálculo de la sombra de la cuenta. Sin fila de fuente = pendiente (nunca calculada). */
+async function sombraDeCuenta(ej: Ejecutor, tenantId: string, cuentaId: string): Promise<Informe["sombra"]> {
+  const [e] = await estadoSombra(tenantId, cuentaId, ej)
+  if (!e) return { pendiente: true, procesados: 0, total: 0, completaAt: null }
+  return { pendiente: e.pendiente, procesados: e.procesados, total: e.total, completaAt: e.completaAt }
+}
+
 /** Huella actual de la cuenta (sin armar el informe completo). */
 export async function huellaActual(ej: Ejecutor, tenantId: string, cuenta: { id: string; principal: boolean }): Promise<string> {
   const corrida = await ultimaCorridaCompleta(ej, tenantId, cuenta)
@@ -184,6 +199,7 @@ const precioDe = (xs: unknown, listaId: string): number | null => {
 export async function generarInforme(tenantId: string, cuentaId: string, ej: Ejecutor = getDb()): Promise<Informe> {
   const cuenta = await cuentaDelTenant(ej, tenantId, cuentaId)
   const corrida = await ultimaCorridaCompleta(ej, tenantId, cuenta)
+  const sombra = await sombraDeCuenta(ej, tenantId, cuenta.id)
 
   const listasDb = await filas(
     ej,
@@ -289,6 +305,7 @@ export async function generarInforme(tenantId: string, cuentaId: string, ej: Eje
     paresAmbiguos: [],
     ivaDistinto,
     sinCalcular: 0,
+    sombra,
   }
   informe.resumen.vinculosFaltantes = informe.vinculosFaltantes.length
   const ref = listas.find((l) => l.esReferencia) ?? null
@@ -405,7 +422,7 @@ export async function aprobacionVigenteDeCuenta(ej: Ejecutor, tenantId: string, 
 
 /**
  * Aprueba el informe que el usuario vio (`huella`). Se rechaza (409) si el resultado ya no es el
- * mismo. Crea la fila de la cuenta en `calculo` si no existe. Historial `fuente_informe_aprobado`.
+ * mismo o si la sombra de la cuenta todavía se está recalculando. Crea la fila de la cuenta en `calculo` si no existe. Historial `fuente_informe_aprobado`.
  * No cambia ningún precio.
  */
 export async function aprobarInforme(
@@ -416,6 +433,8 @@ export async function aprobarInforme(
   return getDb().transaction(async (tx) => {
     await lockTenant(tx, tenantId)
     const cuenta = await cuentaDelTenant(tx, tenantId, entrada.cuentaId)
+    // Sólo se aprueba un informe sobre la sombra completa y vigente (0114).
+    if ((await sombraDeCuenta(tx, tenantId, cuenta.id)).pendiente) throw new PreciosOnlineError(409, "sombra_pendiente", MSG_SOMBRA_PENDIENTE)
     const actual = await huellaActual(tx, tenantId, cuenta)
     if (actual !== entrada.huella) throw new PreciosOnlineError(409, "informe_cambio", MSG_HUELLA_DISTINTA, { huella: actual })
     const previa = await leerAprobacion(tx, tenantId, cuenta.id)

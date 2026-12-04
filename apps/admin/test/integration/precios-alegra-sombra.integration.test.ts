@@ -6,7 +6,15 @@ import { recalcularGrupos } from "@/lib/catalogo-variantes-repo"
 import { crearSucursal } from "@/lib/sucursales-repo"
 import { TEST_DATABASE_URL, assertLocalTestDb } from "./db-url"
 import { seedTenant, truncateAll } from "./helpers"
-import { aplicar, seedCampania, seedLista, seedProducto, seedRegla } from "./precios-online-helpers"
+import { aplicar as aplicarCalculo, seedCampania, seedLista, seedProducto, seedRegla } from "./precios-online-helpers"
+
+// Desde 0114 un recálculo completo (ids NULL) sólo deja la sombra pendiente; acá se completa en el
+// acto (la ruta completa en SQL, la misma que recorren los tramos) para probar la sombra resultante.
+async function aplicar(tenantId: string, ids: string[] | null, modo: "config" | "costo") {
+  const r = await aplicarCalculo(tenantId, ids, modo)
+  if (ids === null) await getDb().execute(sql`SELECT aplicar_precios_alegra(${tenantId})`)
+  return r
+}
 
 // Precios web desde Alegra por cuenta, en sombra (0112, change `precios-desde-listas-alegra`, E2)
 // contra Postgres real: `precios_desde_alegra`, `aplicar_precios_alegra`, campañas y representantes

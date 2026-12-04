@@ -10,9 +10,10 @@ import { NO_STORE, leerJson, respuestaDeError } from "@/lib/precios-online-http"
 //                      cantidad de costos retenidos.
 //  GET ?cuentaId=   -> requisitos para pasar esa cuenta a `alegra` (`faltantes`, vacío = se puede)
 //                      y costos retenidos.
-//  POST { cuentaId, modo, confirmar: true } -> cambia el modo. `alegra`: valida, materializa y
-//                      cambia en una transacción (409 con `faltantes` si falta algo); después avisa
-//                      al Shop. `calculo`: sin requisitos.
+//  POST { cuentaId, modo, confirmar: true } -> cambia el modo. `alegra`: con la sombra ya completa
+//                      (por tramos, /sombra), valida, compara la huella aprobada y cambia en una
+//                      transacción corta (409 con `faltantes` si falta algo, 409 `informe_cambio`
+//                      si la huella cambió); después avisa al Shop. `calculo`: sin requisitos.
 
 export const maxDuration = 60
 

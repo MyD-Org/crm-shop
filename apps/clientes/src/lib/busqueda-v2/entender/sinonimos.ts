@@ -37,6 +37,10 @@ export const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
   spot: ["embut", "dicro", "cabezal"],
   "ojo de buey": ["embut"],
   plafonier: ["plafon"],
+  // Aplique que tira luz para arriba y para abajo: en la calle «doble rayo», en el catálogo casi
+  // siempre «bidireccional» (y algún modelo se llama «Doble Rayo»).
+  "doble rayo": ["bidireccional"],
+  bidireccional: ["doble rayo"],
   proyector: ["reflector"],
   reflector: ["proyector"],
   fluorescente: ["tubo"],
@@ -197,6 +201,8 @@ function tieneFrase(texto: string, compacto: string, frase: string): boolean {
  */
 export const FRASES_QUE_RESUELVEN: Readonly<Record<string, readonly string[]>> = {
   "llave termica": ["llave"],
+  // El aplique «doble rayo»: «doble» sola trae tomacorrientes, frentes y teclas dobles.
+  "doble rayo": ["doble"],
   // La campana industrial (galponera): «campana» deja de traer colgantes y campanas de cocina.
   "campana led": ["campana"],
   "campana industrial": ["campana", "industrial"],
@@ -229,6 +235,25 @@ export function resueltasPorFrase(tokensSingular: readonly string[]): Set<string
   const salida = new Set<string>();
   for (const [frase, palabras] of Object.entries(FRASES_QUE_RESUELVEN)) {
     if (tieneFrase(texto, compacto, frase)) for (const p of palabras) salida.add(p);
+  }
+  return salida;
+}
+
+/**
+ * Sinónimos de las frases del diccionario que están en la consulta, por cada palabra de la frase (en
+ * singular, sin las vacías): en «aplique doble rayo», «bidireccional» vale por «doble» y por «rayo».
+ * Lo usa el orden para que un producto que nombra el sinónimo cumpla las palabras de la frase.
+ */
+export function expansionesDeFrases(consultaNorm: string): Map<string, string[]> {
+  const texto = ` ${consultaNorm} `;
+  const compacto = ` ${compactoDeFrase(consultaNorm)} `;
+  const salida = new Map<string, string[]>();
+  for (const k of CLAVES_FRASE) {
+    if (!tieneFrase(texto, compacto, k)) continue;
+    for (const palabra of compactoDeFrase(k).split(" ")) {
+      const previas = salida.get(palabra) ?? [];
+      salida.set(palabra, [...previas, ...SINONIMOS[k].filter((e) => !previas.includes(e))]);
+    }
   }
   return salida;
 }

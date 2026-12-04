@@ -252,6 +252,27 @@ describe("ordenar", () => {
     expect(params).toContain(patronTermino("bulbo"));
   });
 
+  it("los sinónimos de una frase cuentan para cada palabra de la frase («aplique doble rayo»: bidireccional cumple por «rayo»)", () => {
+    const terminos = [
+      { texto: "aplique", peso: 1 },
+      { texto: "doble", peso: 0.3 },
+      { texto: "rayo", peso: 1 },
+      { texto: "bidireccional", peso: 0.7 },
+    ];
+    expect(gruposDeOriginales(["aplique", "rayo"], terminos)).toEqual([["aplique"], ["rayo", "bidireccional"]]);
+    // «llave de luz»: interruptor y tecla cumplen por las dos palabras de la frase.
+    const llave = [
+      { texto: "llave", peso: 1 },
+      { texto: "luz", peso: 1 },
+      { texto: "interruptor", peso: 0.7 },
+      { texto: "tecla", peso: 0.7 },
+    ];
+    expect(gruposDeOriginales(["llave", "luz"], llave)).toEqual([
+      ["llave", "interruptor", "tecla"],
+      ["luz", "interruptor", "tecla"],
+    ]);
+  });
+
   it("con la categoría filtrada que nombra a un original, «todos» pide sólo el resto ('foco inteligente' en Lámparas)", () => {
     const terminos = [{ texto: "foco", peso: 1 }, { texto: "inteligente", peso: 1 }, { texto: "lampara", peso: 0.7 }, { texto: "smart", peso: 0.7 }];
     const { sql: texto } = render(puntajeBusqueda(plan({ terminos }, "foco inteligente"), piezas, { categoriasFiltro: ["Lámparas"] }));

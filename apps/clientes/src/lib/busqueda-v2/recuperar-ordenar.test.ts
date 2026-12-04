@@ -333,14 +333,30 @@ describe("orden de las medidas discretas: el que cumple, antes que el que contra
   });
 
   it("la penalidad y el premio superan por mucho cualquier otra parte del puntaje", () => {
-    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "stockPropio", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
     expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.stock + 10 * otras);
   });
 
   it("el stock es un escalón entre lo textual y la medida: con stock primero, salvo que el otro cumpla la medida", () => {
-    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "stockPropio", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
     expect(PUNTOS.stock).toBeGreaterThan(3 * otras);
-    expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.stock + 3 * otras);
+    expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.stock + PUNTOS.stockPropio + 3 * otras);
+  });
+
+  it("el stock propio es otro escalón: primero lo que hay en la tienda, después lo de otra sucursal, salvo la medida", () => {
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "stockPropio", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    expect(PUNTOS.stockPropio).toBeGreaterThan(3 * otras);
+    // Los escalones de la medida siguen por encima del stock propio con todo lo textual.
+    expect(PUNTOS.accesorio).toBeGreaterThan(PUNTOS.stock + PUNTOS.stockPropio + otras);
+    expect(PUNTOS.medidaPanel).toBeGreaterThan(PUNTOS.stock + PUNTOS.stockPropio + otras);
+    expect(PUNTOS.medidaPanelExacta).toBeGreaterThan(PUNTOS.stock + PUNTOS.stockPropio);
+    expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.accesorio + PUNTOS.stock + PUNTOS.stockPropio + otras);
+    // Con la pieza, el escalón aparece; sin ella (sin sucursales propias), el puntaje es el de siempre.
+    const p = plan({ terminos: [{ texto: "reflector", peso: 1 }] }, "reflector");
+    expect(render(puntajeBusqueda(p, { ...piezas, conStockPropio: sql`CON_STOCK_PROPIO` })).sql).toContain(
+      `(case when CON_STOCK_PROPIO then ${PUNTOS.stockPropio} else 0 end)`,
+    );
+    expect(render(puntajeBusqueda(p, piezas)).sql).not.toContain("CON_STOCK_PROPIO");
   });
 
   it("lo que ES el accesorio pedido va antes que lo que lo trae incluido, con o sin stock", () => {
@@ -353,9 +369,9 @@ describe("orden de las medidas discretas: el que cumple, antes que el que contra
     for (const q of ["velador con cargador", "taladro con base de carga", "descargador", "base fusible"]) {
       expect(sqlDe(q).sql).not.toContain(escalon);
     }
-    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
-    expect(PUNTOS.accesorio).toBeGreaterThan(PUNTOS.stock + otras);
-    expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.accesorio + PUNTOS.stock + otras);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "stockPropio", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((t, [, v]) => t + v, 0);
+    expect(PUNTOS.accesorio).toBeGreaterThan(PUNTOS.stock + PUNTOS.stockPropio + otras);
+    expect(PUNTOS.medidaDiscreta).toBeGreaterThan(PUNTOS.accesorio + PUNTOS.stock + PUNTOS.stockPropio + otras);
     const esAccesorio = new RegExp(ACCESORIO_EN_NOMBRE);
     expect(esAccesorio.test("cargador de baterias li-ion")).toBe(true);
     expect(esAccesorio.test("base de carga para veladores")).toBe(true);
@@ -379,11 +395,11 @@ describe("orden de las medidas discretas: el que cumple, antes que el que contra
     expect(PUNTOS.medidaPanelExacta).toBeGreaterThan(PUNTOS.stock);
     expect(PUNTOS.medidaPanelExacta).toBeLessThan(PUNTOS.medidaPanel);
     // La medida sola: el escalón es para los paneles, no para un gabinete de esa medida.
-    expect(sqlDe("600 x 600")).toMatch(/\(ATRIBUTO_medidas_mm:600x600 or ATRIBUTO_medidas_mm:595x595\) and NOMBRE ~ \$\d+ then 300/);
+    expect(sqlDe("600 x 600")).toMatch(new RegExp(`\\(ATRIBUTO_medidas_mm:600x600 or ATRIBUTO_medidas_mm:595x595\\) and NOMBRE ~ \\$\\d+ then ${PUNTOS.medidaPanel}`));
     expect(sqlDe("panel 60x60")).not.toContain("CONTRADICE");
     for (const q of ["gabinete 60x60", "panel solar 60x60", "caja panel 60x60"]) expect(sqlDe(q)).not.toContain(escalon);
     expect(sqlDe("panel 24w", [])).not.toContain(`then ${PUNTOS.medidaPanel} else 0 end`);
-    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((s, [, v]) => s + v, 0);
+    const otras = Object.entries(PUNTOS).filter(([k]) => !["medidaDiscreta", "contradiceMedida", "stock", "stockPropio", "accesorio", "medidaPanel", "medidaPanelExacta"].includes(k)).reduce((s, [, v]) => s + v, 0);
     expect(PUNTOS.medidaPanel).toBeGreaterThan(PUNTOS.stock + otras);
   });
 

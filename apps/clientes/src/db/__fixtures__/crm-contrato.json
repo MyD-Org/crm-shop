@@ -177,6 +177,11 @@
     "activa": "boolean",
     "predeterminada": "boolean"
   },
+  "public.sucursales_cuenta_shop": {
+    "tenant_id": "text",
+    "slug": "text",
+    "cuenta": "text"
+  },
   "public.zonas": {
     "id": "uuid",
     "tenant_id": "text",

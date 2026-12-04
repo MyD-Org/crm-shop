@@ -14,7 +14,8 @@ import {
   contextoUnion,
   type ContextoDisponibilidad,
 } from "./disponibilidad-contexto";
-import { reglasVentaCacheadas, sucursalesCacheadas } from "./sucursales-datos";
+import { reglasVentaCacheadas, sucursalesCacheadas, sucursalesPropiasCacheadas } from "./sucursales-datos";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import {
   aplicarRetiro,
   opcionesCheckout,
@@ -84,6 +85,20 @@ export const dispDelVisitante = cache(async (): Promise<ContextoDisponibilidad |
 });
 
 /**
+ * Sucursales de la cuenta de la tienda (orden «con stock propio primero» del catálogo). La cuenta se
+ * lee acá, afuera de la caché, y viaja como argumento. Si no se puede resolver, ninguna: el catálogo
+ * se ordena como siempre (no se pierde el contexto de disponibilidad por esto).
+ */
+async function sucursalesPropias(): Promise<string[]> {
+  try {
+    return await sucursalesPropiasCacheadas(shopCuentaPrecios());
+  } catch (err) {
+    console.error("[zona] no se pudieron leer las sucursales de la cuenta:", err);
+    return [];
+  }
+}
+
+/**
  * Contexto de disponibilidad del CATÁLOGO (listado, facetas, ficha, relacionados, menú, home,
  * búsquedas del chat). No depende del visitante: "hay stock" = stock en CUALQUIER local activo y
  * se muestra todo lo que alguna sucursal ofrece. La zona recién importa en la entrega (carrito y
@@ -95,8 +110,8 @@ export const dispDelVisitante = cache(async (): Promise<ContextoDisponibilidad |
 export const dispCatalogo = cache(async (): Promise<ContextoDisponibilidad | undefined> => {
   if (!(await disponibilidadSucursalHabilitada())) return undefined;
   try {
-    const [datos, reglas] = await Promise.all([sucursalesCacheadas(), reglasVentaCacheadas()]);
-    const base = contextoDisponibilidad({ zona: null, sucursales: datos.sucursales, reglas });
+    const [datos, reglas, propias] = await Promise.all([sucursalesCacheadas(), reglasVentaCacheadas(), sucursalesPropias()]);
+    const base = contextoDisponibilidad({ zona: null, sucursales: datos.sucursales, reglas, propias });
     return base ? contextoUnion(base) : undefined;
   } catch (err) {
     console.error("[zona] no se pudo armar el contexto del catálogo:", err);
@@ -127,7 +142,7 @@ export async function localesDeRetiro(): Promise<{ slug: string; nombre: string 
 export async function dispConStockEn(slug: string): Promise<ContextoDisponibilidad | undefined> {
   if (!(await disponibilidadSucursalHabilitada())) return undefined;
   try {
-    const [datos, reglas] = await Promise.all([sucursalesCacheadas(), reglasVentaCacheadas()]);
+    const [datos, reglas, propias] = await Promise.all([sucursalesCacheadas(), reglasVentaCacheadas(), sucursalesPropias()]);
     const local = datos.sucursales.find((s) => s.slug === slug && s.activa && s.aceptaRetiro);
     if (!local) return undefined;
     return (
@@ -137,6 +152,7 @@ export async function dispConStockEn(slug: string): Promise<ContextoDisponibilid
         reglas,
         modalidad: "retiro",
         local: slug,
+        propias,
       }) ?? undefined
     );
   } catch (err) {

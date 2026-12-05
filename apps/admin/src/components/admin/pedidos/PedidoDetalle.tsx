@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Card, Dialog, Field, Select, Stepper, Table, Text
 import type { PedidoDetalleDto, PedidoItemDto } from "@/lib/pedidos-repo"
 import { lineasFaltaStock, textoLineaAPedido, tituloAPedido } from "@/lib/pedido-venta-sin-stock"
 import { reglaATexto, whatsappLink, type NombresSucursal } from "@/lib/sucursales-texto"
+import { whatsappClienteLink } from "@/lib/whatsapp-cliente"
 import { ESTADO_PEDIDO_LABEL, MOTIVO_MAX, type EntregaTipo, type EstadoPedido } from "@/lib/pedidos-transiciones"
 import { AlertaCobroOtraCuenta } from "./AlertaCobroOtraCuenta"
 import { CuentaFacturaInfo } from "./CuentaFacturaInfo"
@@ -203,6 +204,7 @@ export function PedidoDetalle({
   const whatsappRaw = pedido.sucursal ? whatsappsSucursal[pedido.sucursal] : undefined
   const whatsappHref = whatsappLink(whatsappRaw)
   const whatsappSucursal = whatsappHref && whatsappRaw ? { href: whatsappHref, texto: whatsappRaw.trim() } : null
+  const whatsappCliente = whatsappClienteLink(pedido.contacto.telefono)
   const revision = pedido.requiereRevision
     ? revisionInfo({
         motivo: pedido.motivoRevision,
@@ -379,7 +381,22 @@ export function PedidoDetalle({
                 <SubTitulo>Cliente</SubTitulo>
                 <dl className="flex flex-col gap-3">
                   <Dato label="Nombre">{pedido.contacto.nombre}</Dato>
-                  <Dato label="Teléfono">{pedido.contacto.telefono}</Dato>
+                  <Dato label="Teléfono">
+                    {whatsappCliente ? (
+                      <a
+                        href={whatsappCliente}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline"
+                        style={{ color: "var(--blue)" }}
+                        title="Escribirle por WhatsApp"
+                      >
+                        {pedido.contacto.telefono}
+                      </a>
+                    ) : (
+                      pedido.contacto.telefono
+                    )}
+                  </Dato>
                   <Dato label="Email">{pedido.cliente.email}</Dato>
                   <Dato label="Cliente">
                     {[pedido.cliente.razonSocial, pedido.cliente.codigo && `Cód. ${pedido.cliente.codigo}`]

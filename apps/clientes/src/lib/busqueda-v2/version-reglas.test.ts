@@ -16,6 +16,7 @@ import { VERSION_REGLAS_PLAN } from "./servidor";
  */
 const HUELLA_POR_VERSION: Readonly<Record<number, string>> = {
   11: "d4fc6f48f70fcb2d",
+  12: "4b95beb48357861f",
 };
 
 function huellaDiccionario(): string {

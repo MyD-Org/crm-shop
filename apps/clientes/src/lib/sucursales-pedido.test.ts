@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MENSAJE_SIN_ENVIO,
+  MENSAJE_SIN_RETIRO,
+  MENSAJE_SIN_RETIRO_PRODUCTOS,
+  MENSAJE_SIN_STOCK,
   decidirSucursalDePedido,
   localDeRetiro,
+  mensajeNoServible,
+  mensajeSucursalPedido,
   SucursalPedidoError,
 } from "./sucursales-pedido";
+import { textosDe } from "./registro";
 import type { DatosSucursales, SucursalVista } from "./sucursales-repo";
 
 const suc = (
@@ -196,5 +203,19 @@ describe("localDeRetiro", () => {
       sucursales: datos.sucursales.map((s) => ({ ...s, aceptaRetiro: false })),
     };
     expect(localDeRetiro({ entregaTipo: "retiro", provincia: "misiones" }, sinRetiro)).toBeNull();
+  });
+});
+
+describe("mensajeSucursalPedido: trato de la marca", () => {
+  const mensajes = [MENSAJE_SIN_RETIRO, MENSAJE_SIN_ENVIO, MENSAJE_SIN_RETIRO_PRODUCTOS, MENSAJE_SIN_STOCK, mensajeNoServible(1), mensajeNoServible(3)];
+
+  it("usted: el mismo mensaje", () => {
+    for (const m of mensajes) expect(mensajeSucursalPedido(m, textosDe("usted"))).toBe(m);
+  });
+
+  it("vos: sin marcas de usted", () => {
+    const vos = mensajes.map((m) => mensajeSucursalPedido(m, textosDe("vos")));
+    expect(vos.filter((t) => /\b(?:Seleccione|Revise|Quítelos|su|sus)\b/.test(t))).toEqual([]);
+    expect(vos[3]).toBe("No hay disponibilidad de algunos productos para la sucursal que atiende tu pedido. Revisá el carrito.");
   });
 });

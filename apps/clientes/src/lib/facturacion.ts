@@ -14,6 +14,7 @@
  */
 
 import { provinciaCanonica } from "./provincias";
+import type { ElegirTexto } from "./registro";
 
 /** País del documento. Define qué documentos se ofrecen y cómo se validan. */
 export type Pais = "AR" | "BR" | "PY";
@@ -316,9 +317,13 @@ export function formatearCuit(raw: string): string {
  * Valida un juego de datos de facturación. Devuelve los errores por campo para
  * que el formulario pueda marcarlos donde corresponde, en vez de un mensaje
  * genérico arriba de todo.
+ *
+ * `r`: el trato de la marca (`lib/registro.ts`) para los mensajes. Quien sólo mira QUÉ campos
+ * fallan (no muestra el texto) puede pasar `textosDe("usted")`.
  */
 export function validarFacturacion(
   datos: Partial<DatosFacturacion>,
+  r: ElegirTexto,
 ): Record<string, string> {
   const errores: Record<string, string> = {};
 
@@ -327,22 +332,22 @@ export function validarFacturacion(
   const pais = datos.pais ?? PAIS_DEFAULT;
   const esArgentina = pais === "AR";
   if (!(pais in PAIS_LABEL)) {
-    errores.pais = "Seleccione un país.";
+    errores.pais = r("Seleccione un país.", "Elegí un país.");
   }
 
   // La condición frente al IVA es un concepto argentino: a un extranjero no se
   // le pregunta, y el servidor la guarda como consumidor final.
   const condicion = datos.condicionIva;
   if (esArgentina && (!condicion || !(condicion in CONDICION_IVA_LABEL))) {
-    errores.condicionIva = "Elija su condición frente al IVA.";
+    errores.condicionIva = r("Elija su condición frente al IVA.", "Elegí tu condición frente al IVA.");
   }
 
   if (!datos.razonSocial?.trim()) {
     errores.razonSocial = !esArgentina
-      ? "Ingrese el nombre y apellido o la razón social."
+      ? r("Ingrese el nombre y apellido o la razón social.", "Ingresá el nombre y apellido o la razón social.")
       : condicion === "consumidor_final"
-        ? "Ingrese su nombre y apellido."
-        : "Ingrese la razón social.";
+        ? r("Ingrese su nombre y apellido.", "Ingresá tu nombre y apellido.")
+        : r("Ingrese la razón social.", "Ingresá la razón social.");
   }
 
   const tipoDoc = datos.tipoDoc;
@@ -381,12 +386,15 @@ export function validarFacturacion(
     tipoDoc && tiposDelPais.includes(tipoDoc) ? tipoDoc : tiposDelPais[0];
   const nro = normalizarDoc(tipoParaValidar, datos.nroDoc ?? "");
   if (!nro) {
-    errores.nroDoc = "Ingrese su número de documento.";
+    errores.nroDoc = r("Ingrese su número de documento.", "Ingresá tu número de documento.");
   } else if (!VALIDADOR_DOC[tipoParaValidar](nro)) {
     errores.nroDoc =
       tipoParaValidar === "DNI"
         ? "Ese DNI no es válido."
-        : `El número de ${TIPO_DOC_LABEL[tipoParaValidar]} no es válido. Revise los números.`;
+        : r(
+            `El número de ${TIPO_DOC_LABEL[tipoParaValidar]} no es válido. Revise los números.`,
+            `El número de ${TIPO_DOC_LABEL[tipoParaValidar]} no es válido. Revisá los números.`,
+          );
   }
 
   // Domicilio obligatorio para TODOS, no solo para quien discrimina IVA.
@@ -398,16 +406,16 @@ export function validarFacturacion(
   // acá es lo normal. Pedirlo siempre evita tener que salir a buscar el dato
   // justo cuando hay que emitir el comprobante.
   if (!datos.domicilioCalle?.trim()) {
-    errores.domicilioCalle = "Ingrese el domicilio fiscal.";
+    errores.domicilioCalle = r("Ingrese el domicilio fiscal.", "Ingresá el domicilio fiscal.");
   }
   if (!datos.domicilioCiudad?.trim()) {
-    errores.domicilioCiudad = "Ingrese la ciudad.";
+    errores.domicilioCiudad = r("Ingrese la ciudad.", "Ingresá la ciudad.");
   }
   // La provincia es opcional, pero en Argentina tiene que ser una de la lista
   // (se elige de un desplegable; "CABA" y otros alias valen, ver provincias.ts).
   const provincia = datos.domicilioProvincia?.trim();
   if (esArgentina && provincia && !provinciaCanonica(provincia)) {
-    errores.domicilioProvincia = "Seleccione una provincia de la lista.";
+    errores.domicilioProvincia = r("Seleccione una provincia de la lista.", "Elegí una provincia de la lista.");
   }
 
   // El teléfono no frena el guardado del perfil (el checkout lo pide igual),
@@ -415,7 +423,7 @@ export function validarFacturacion(
   // un pedido sin contacto mañana.
   const telefono = datos.telefono?.trim();
   if (telefono && !telefonoValido(telefono)) {
-    errores.telefono = "Ingrese un teléfono válido, con código de área.";
+    errores.telefono = r("Ingrese un teléfono válido, con código de área.", "Ingresá un teléfono válido, con código de área.");
   }
 
   return errores;

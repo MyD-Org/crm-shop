@@ -6,9 +6,9 @@ import { ChispaIcon } from "@/components/catalogo/iconos";
 import { Reveal } from "@/components/Reveal";
 import { busquedaIaHabilitada } from "@/lib/busqueda-ia-flag";
 import { RUTA_BUSCAR, hrefBuscar } from "@/lib/busqueda-v2/enlaces";
-import { TEXTOS_CUENTENOS } from "@/lib/iniciativa/textos";
+import { textosCuentenos } from "@/lib/iniciativa/textos";
 import { getMarca } from "@/lib/marca";
-import { elegirRegistro, type Registro } from "@/lib/registro";
+import { textosDe, type Registro } from "@/lib/registro";
 import {
   clasesVisibilidad,
   sinCamposOcultos,
@@ -29,7 +29,7 @@ import { SeccionEditable } from "./SeccionEditable";
  * el 307 de `/buscar`) y sin JS es un `<form method="get">` común.
  *
  * Textos y ejemplos editables desde la home (sección `busquedaAsistida`); la
- * etiqueta y el botón quedan fijos en `TEXTOS_CUENTENOS`.
+ * etiqueta y el botón quedan fijos en `textosCuentenos(r)`.
  */
 export function CuentenosQueNecesita({
   contenido,
@@ -39,7 +39,8 @@ export function CuentenosQueNecesita({
   /** Trato de la marca, para la etiqueta fija del campo. */
   registro?: Registro;
 }) {
-  const etiqueta = elegirRegistro(registro, TEXTOS_CUENTENOS.etiqueta, "Qué necesitás");
+  const T = textosCuentenos(textosDe(registro));
+  const { etiqueta } = T;
   const { eyebrow, titulo, tituloMobile, bajada, bajadaMobile, placeholder, ejemplosTitulo, visibilidadTextos } =
     sinCamposOcultos(contenido);
   const ejemplos = sinItemsOcultos(contenido.ejemplos);
@@ -109,7 +110,7 @@ export function CuentenosQueNecesita({
                   type="submit"
                   className="shrink-0 rounded-full bg-accent px-5 py-2.5 text-sm font-extrabold text-white transition-colors hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  {TEXTOS_CUENTENOS.buscar}
+                  {T.buscar}
                 </button>
               </Form>
 
@@ -122,7 +123,7 @@ export function CuentenosQueNecesita({
                         <Link
                           href={hrefBuscar(ejemplo)}
                           prefetch={false}
-                          aria-label={TEXTOS_CUENTENOS.buscarEjemplo(ejemplo)}
+                          aria-label={T.buscarEjemplo(ejemplo)}
                           className="block max-w-full truncate whitespace-nowrap rounded-full border border-border bg-surface px-3 py-1 text-sm text-text transition-colors hover:border-primary hover:text-primary"
                         >
                           {ejemplo}

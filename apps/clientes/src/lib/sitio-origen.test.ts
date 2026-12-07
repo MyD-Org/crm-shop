@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MENSAJE_PEDIDO_DE_OTRO_SITIO,
+  mensajePedidoDeOtroSitio,
   normalizarOrigenSitio,
   pedidoEsDeEsteSitio,
   sitioOrigenDeEntorno,
   sitioParaMailDelPedido,
 } from "./sitio-origen";
+import { textosDe } from "./registro";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -83,5 +85,10 @@ describe("pedidoEsDeEsteSitio (guarda al recotizar un pedido)", () => {
   it("el mensaje del 409 va en usted", () => {
     expect(MENSAJE_PEDIDO_DE_OTRO_SITIO).toMatch(/Cambie/);
     expect(MENSAJE_PEDIDO_DE_OTRO_SITIO).not.toMatch(/\b(tu|tus|vos|te)\b/i);
+    expect(mensajePedidoDeOtroSitio(textosDe("usted"))).toBe(MENSAJE_PEDIDO_DE_OTRO_SITIO);
+  });
+
+  it("de vos: «Cambiá el medio de pago…»", () => {
+    expect(mensajePedidoDeOtroSitio(textosDe("vos"))).toMatch(/^Este pedido se hizo en otra tienda\. Cambiá /);
   });
 });

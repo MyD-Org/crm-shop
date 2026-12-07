@@ -11,6 +11,7 @@ import { categoriasTotalesPublicas } from "./catalogo-publico";
 import { flagsPublicos } from "./flags-publicos";
 import { dispCatalogo } from "./zona-servidor";
 import { hrefCanonico, leerEstado } from "./catalogo-url";
+import type { ElegirTexto } from "./registro";
 
 /** Nombres de las categorías con productos publicados. */
 export async function categoriasIndexables(): Promise<string[]> {
@@ -31,10 +32,20 @@ export function rutaDeCategoria(nombre: string): string {
   return hrefCanonico(leerEstado({ categoria: nombre }));
 }
 
-/** Título y descripción de la página de una categoría (la plantilla del layout suma el nombre de la tienda). */
-export function metadataDeCategoria(nombre: string, pagina: number): { title: string; description: string } {
+/**
+ * Título y descripción de la página de una categoría (la plantilla del layout suma el nombre de la
+ * tienda). La descripción, con el trato de la marca (`r`, `lib/registro.ts`).
+ */
+export function metadataDeCategoria(
+  nombre: string,
+  pagina: number,
+  r: ElegirTexto,
+): { title: string; description: string } {
   return {
     title: pagina > 1 ? `${nombre} (página ${pagina})` : nombre,
-    description: `${nombre}: precios, stock y medios de pago actualizados. Compre online.`,
+    description: r(
+      `${nombre}: precios, stock y medios de pago actualizados. Compre online.`,
+      `${nombre}: precios, stock y medios de pago actualizados. Comprá online.`,
+    ),
   };
 }

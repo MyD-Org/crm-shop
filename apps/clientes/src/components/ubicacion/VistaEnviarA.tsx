@@ -56,7 +56,7 @@ export function VistaEnviarA(p: VistaEnviarAProps) {
 
   const vigenteId = p.vigente?.startsWith("dir:") ? p.vigente.slice(4) : undefined;
   const dirs = p.direcciones.estado === "ok" ? p.direcciones.direcciones : [];
-  const opcionesRetiro = p.locales ? opcionesLocales(p.locales) : [];
+  const opcionesRetiro = p.locales ? opcionesLocales(p.locales, T) : [];
 
   return (
     <div className="space-y-5">
@@ -68,7 +68,7 @@ export function VistaEnviarA(p: VistaEnviarAProps) {
             <RadioGroup
               legend={T.legendDirecciones}
               name="enviar-a-direccion"
-              options={opcionesDirecciones(dirs, vigenteId, p.onEditar)}
+              options={opcionesDirecciones(dirs, vigenteId, p.onEditar, T)}
               value={p.valor}
               onValueChange={p.onValor}
               disabled={p.enviando}

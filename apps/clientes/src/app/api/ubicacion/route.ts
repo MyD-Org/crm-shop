@@ -49,7 +49,7 @@ async function textos() {
 }
 
 export async function POST(req: Request) {
-  if (!await permitirAsync(`ubicacion-elegir:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas();
+  if (!await permitirAsync(`ubicacion-elegir:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas(await textos());
 
   const body: unknown = await req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return invalida();

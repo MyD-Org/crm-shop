@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@myd-org/ui";
 import { guardarEleccion } from "@/lib/enviar-a";
-import { TEXTOS_UBICACION } from "@/lib/ubicacion";
+import { useTextosUbicacion } from "@/components/ubicacion/useTextosUbicacion";
 
 /** "Cambiar": elige ese local como retiro (POST /api/ubicacion) y refresca la ficha. */
 export function CambiarRetiro({ sucursal }: { sucursal: string }) {
+  const T = useTextosUbicacion();
   const router = useRouter();
   const [enviando, setEnviando] = useState(false);
   return (
@@ -17,12 +18,12 @@ export function CambiarRetiro({ sucursal }: { sucursal: string }) {
       loading={enviando}
       onClick={async () => {
         setEnviando(true);
-        const r = await guardarEleccion(fetch, { tipo: "retiro", sucursal });
+        const r = await guardarEleccion(fetch, { tipo: "retiro", sucursal }, T);
         setEnviando(false);
         if (r.ok) router.refresh();
       }}
     >
-      {TEXTOS_UBICACION.cambiarLocal}
+      {T.cambiarLocal}
     </Button>
   );
 }

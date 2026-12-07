@@ -34,9 +34,10 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
   }
 
   // Pedido a confirmar por modalidad (venta sin stock): el bloque de contacto de la sucursal.
-  const contacto = pedido.aConfirmar ? await contactoDelPedido(pedido.id, pedido.numero) : null;
+  const { registro } = await getMarca();
+  const contacto = pedido.aConfirmar ? await contactoDelPedido(pedido.id, registro, pedido.numero) : null;
 
   return (
-    <PedidoDetalle pedido={pedido} medioPago={medioPago} contacto={contacto} registro={(await getMarca()).registro} />
+    <PedidoDetalle pedido={pedido} medioPago={medioPago} contacto={contacto} registro={registro} />
   );
 }

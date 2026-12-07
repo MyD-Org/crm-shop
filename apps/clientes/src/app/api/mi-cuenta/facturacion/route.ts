@@ -126,7 +126,7 @@ export async function PUT(req: Request) {
   // Se revalida en el servidor con la MISMA función que usa el formulario: si
   // solo validara el cliente, un POST directo metería un CUIT inválido en una
   // factura real.
-  const errores = validarFacturacion(datos);
+  const errores = validarFacturacion(datos, textosDe((await getMarca()).registro));
   if (Object.keys(errores).length > 0) {
     return NextResponse.json({ error: (await mensajes()).revisarDatos, errores }, { status: 400 });
   }
@@ -161,7 +161,7 @@ async function completarVinculado(
       return NextResponse.json({ error: (await mensajes()).sinDatos }, { status: 503 });
     }
 
-    const r = validarComplemento(dc.interno.lectura, body);
+    const r = validarComplemento(dc.interno.lectura, body, textosDe((await getMarca()).registro));
     if (!r.ok && r.motivo === "campo_de_alegra") {
       return NextResponse.json(
         {

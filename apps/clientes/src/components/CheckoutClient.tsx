@@ -1082,7 +1082,7 @@ export function CheckoutClient({
   /** Paso «Sus datos» del invitado: contacto y documento (el domicilio se pide en la entrega). */
   function continuarDesdeInvitado() {
     const errores = validarContactoInvitado(datosInv, r);
-    const fact = erroresFacturacionInvitado(datosInv, entregaInvitado);
+    const fact = erroresFacturacionInvitado(datosInv, entregaInvitado, r);
     if (fact && !camposDomicilio.includes(fact.campo)) errores[fact.campo] = fact.error;
     setErroresInv(errores);
     if (Object.keys(errores).length > 0) {
@@ -1103,7 +1103,7 @@ export function CheckoutClient({
 
   function validarEntrega(): boolean {
     if (invitadoActivo) {
-      const fact = erroresFacturacionInvitado(datosInv, entregaInvitado);
+      const fact = erroresFacturacionInvitado(datosInv, entregaInvitado, r);
       if (fact) {
         setErroresInv({ [fact.campo]: fact.error });
         setErrorPaso(fact.error);

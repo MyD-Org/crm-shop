@@ -10,6 +10,8 @@ import {
 import { indexable } from "@/lib/catalogo-vista";
 import { armarCatalogo } from "@/lib/catalogo-armado";
 import { categoriasIndexables, metadataDeCategoria } from "@/lib/catalogo-seo";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 import { CatalogoClient } from "@/components/CatalogoClient";
 import { CatalogoSkeleton } from "@/components/catalogo/CatalogoSkeleton";
 import type { ContextoDisponibilidad } from "@/lib/disponibilidad-contexto";
@@ -62,7 +64,7 @@ export async function generateMetadata({
   const estado = conBusquedaIa ? leerEstado(params) : sinBusquedaIa(leerEstado(params));
   // Página de UNA categoría indexable y que existe: título y descripción propios (si no, la de la tienda).
   const categoria = indexable(estado) && estado.categorias.length === 1 ? estado.categorias[0] : null;
-  const propia = categoria && (await categoriasIndexables()).includes(categoria) ? metadataDeCategoria(categoria, estado.pagina) : {};
+  const propia = categoria && (await categoriasIndexables()).includes(categoria) ? metadataDeCategoria(categoria, estado.pagina, textosDe((await getMarca()).registro)) : {};
   return {
     ...propia,
     robots: { index: indexable(estado), follow: true },

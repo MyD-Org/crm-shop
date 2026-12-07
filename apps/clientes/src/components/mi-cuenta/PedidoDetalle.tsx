@@ -53,7 +53,7 @@ export function PedidoDetalle({
   const pill = estadoPedidoPill(pedido);
   const pasos = seguimientoPedido(pedido);
   // "Pago pendiente" sólo se muestra en un pedido que se cobra en línea (Mercado Pago, Payway).
-  const estadoPago = pagoEstadoVista(pedido);
+  const estadoPago = pagoEstadoVista(pedido, r);
   const enLinea = esPagoEnLinea(pedido.pagoMetodoSlug ?? "");
   // Con el pago en línea pendiente se consulta al procesador, por si ya se resolvió.
   const consultarPago = enLinea && pedido.estado === "pendiente" && pedido.pagoEstado === "pendiente";

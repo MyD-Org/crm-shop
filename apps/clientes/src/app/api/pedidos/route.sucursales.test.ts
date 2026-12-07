@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SucursalPedidoError } from "@/lib/sucursales-pedido";
 
+// Tienda de usted: los rechazos se comparan con la versión de usted (`mensajeSucursalPedido`).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
 /**
  * Flag `sucursales` en POST /api/pedidos: apagado, `crearPedido` no recibe entrada de sucursal;
  * prendido, la recibe con la provincia (body > cookie de zona > domicilio de facturación) y el

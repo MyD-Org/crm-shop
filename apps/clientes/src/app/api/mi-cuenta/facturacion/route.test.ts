@@ -134,14 +134,14 @@ describe("PUT — vinculado (completar vacíos)", () => {
     espejo = fila({ ivaCondition: null });
     const r = await put({ domicilioCalle: "Nueva 1" });
     expect(r.status).toBe(400);
-    expect((await r.json()).errores).toEqual({ condicionIva: "Elija su condición frente al IVA." });
+    expect((await r.json()).errores).toEqual({ condicionIva: "Elegí tu condición frente al IVA." });
     expect(fetchAlegra).not.toHaveBeenCalled();
   });
 
   it("provincia fuera de la lista ⇒ 400", async () => {
     const r = await put({ domicilioCalle: "Nueva 1", domicilioProvincia: "Narnia" });
     expect(r.status).toBe(400);
-    expect((await r.json()).errores.domicilioProvincia).toBe("Seleccione una provincia de la lista.");
+    expect((await r.json()).errores.domicilioProvincia).toBe("Elegí una provincia de la lista.");
   });
 
   it("nada que completar ⇒ 200 sin_cambios, sin PUT", async () => {

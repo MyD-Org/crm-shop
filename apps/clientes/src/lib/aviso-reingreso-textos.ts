@@ -1,4 +1,4 @@
-import type { ElegirTexto } from "@/lib/registro";
+import { textosDe, type ElegirTexto } from "@/lib/registro";
 
 /**
  * Textos y topes del aviso de reingreso (change `aviso-reingreso`). El trato depende de la marca
@@ -105,20 +105,34 @@ export const erroresAviso = (r: ElegirTexto) =>
   }) as const;
 
 /**
- * Mail «Volvió a estar disponible». Queda en usted tal cual: lo arma `aviso-reingreso-mail.ts`,
- * que todavía no recibe el registro de la marca.
+ * Mail «Volvió a estar disponible», con el trato de la marca: lo arma `aviso-reingreso-mail.ts`
+ * con `textosDe(registro)`.
  */
-export const MAIL = {
-  asunto: (producto: string) => `Ya hay disponible: ${producto}`,
-  titulo: "Volvió a estar disponible",
-  bajada: (producto: string) => `El producto que nos consultó volvió a estar disponible: ${producto}.`,
-  aclaracion: "Las unidades son limitadas y la disponibilidad está sujeta a stock al momento de la compra.",
-  boton: "Ver producto",
-  preheader: (producto: string) => `${producto} volvió a estar disponible.`,
-  pieMotivo: "Recibe este mensaje porque pidió que le avisáramos cuando este producto volviera a estar disponible.",
-  pieUnaVez: "Se lo enviamos una sola vez.",
-  pieBaja: "Si ya no desea recibir este aviso, puede darse de baja:",
-} as const;
+export const textosMail = (r: ElegirTexto) =>
+  ({
+    asunto: (producto: string) => `Ya hay disponible: ${producto}`,
+    titulo: "Volvió a estar disponible",
+    bajada: (producto: string) =>
+      r(
+        `El producto que nos consultó volvió a estar disponible: ${producto}.`,
+        `El producto que nos consultaste volvió a estar disponible: ${producto}.`,
+      ),
+    aclaracion: "Las unidades son limitadas y la disponibilidad está sujeta a stock al momento de la compra.",
+    boton: "Ver producto",
+    preheader: (producto: string) => `${producto} volvió a estar disponible.`,
+    pieMotivo: r(
+      "Recibe este mensaje porque pidió que le avisáramos cuando este producto volviera a estar disponible.",
+      "Recibís este mensaje porque pediste que te avisáramos cuando este producto volviera a estar disponible.",
+    ),
+    pieUnaVez: r("Se lo enviamos una sola vez.", "Te lo mandamos una sola vez."),
+    pieBaja: r(
+      "Si ya no desea recibir este aviso, puede darse de baja:",
+      "Si ya no querés recibir este aviso, podés darte de baja:",
+    ),
+  }) as const;
+
+/** La versión de usted, la de siempre. */
+export const MAIL = textosMail(textosDe("usted"));
 
 /** Página de baja (rebanada S2): lo neutro, también para el `metadata` estático. */
 export const BAJA = {

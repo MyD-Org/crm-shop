@@ -49,22 +49,22 @@ describe("contacto del invitado", () => {
 
 describe("facturación del invitado", () => {
   it("consumidor final con envío: nombre + DNI, el domicilio es el de la entrega", () => {
-    expect(erroresFacturacionInvitado(base, envio)).toBeNull();
+    expect(erroresFacturacionInvitado(base, envio, usted)).toBeNull();
     expect(cuerpoFacturacionInvitado(base, envio)).toEqual({ modo: "consumidor_final", nroDoc: DNI, domicilioCp: "3300" });
   });
 
   it("consumidor final con DNI inválido: error en usted sobre el documento", () => {
-    const r = erroresFacturacionInvitado({ ...base, nroDoc: "12" }, envio);
+    const r = erroresFacturacionInvitado({ ...base, nroDoc: "12" }, envio, usted);
     expect(r?.campo).toBe("nroDoc");
   });
 
   it("factura A exige CUIT válido, razón social y condición frente al IVA", () => {
     const a: DatosInvitado = { ...base, modo: "factura_a", nroDoc: CUIT, razonSocial: "Empresa SA", condicionIva: "responsable_inscripto" };
-    expect(erroresFacturacionInvitado(a, envio)).toBeNull();
+    expect(erroresFacturacionInvitado(a, envio, usted)).toBeNull();
     expect(cuerpoFacturacionInvitado(a, envio)).toMatchObject({ modo: "factura_a", razonSocial: "Empresa SA", condicionIva: "responsable_inscripto" });
-    expect(erroresFacturacionInvitado({ ...a, condicionIva: "" }, envio)?.campo).toBe("condicionIva");
-    expect(erroresFacturacionInvitado({ ...a, razonSocial: "" }, envio)?.campo).toBe("razonSocial");
-    expect(erroresFacturacionInvitado({ ...a, nroDoc: "20123456780" }, envio)?.campo).toBe("nroDoc");
+    expect(erroresFacturacionInvitado({ ...a, condicionIva: "" }, envio, usted)?.campo).toBe("condicionIva");
+    expect(erroresFacturacionInvitado({ ...a, razonSocial: "" }, envio, usted)?.campo).toBe("razonSocial");
+    expect(erroresFacturacionInvitado({ ...a, nroDoc: "20123456780" }, envio, usted)?.campo).toBe("nroDoc");
   });
 
   it("en retiro el domicilio de facturación viaja en el mismo bloque", () => {
@@ -75,14 +75,14 @@ describe("facturación del invitado", () => {
       domicilioProvincia: "Misiones",
       domicilioCp: "3300",
     });
-    expect(erroresFacturacionInvitado(d, retiro)).toBeNull();
+    expect(erroresFacturacionInvitado(d, retiro, usted)).toBeNull();
     // Sin domicilio no se factura.
-    expect(erroresFacturacionInvitado({ ...base }, retiro)).not.toBeNull();
+    expect(erroresFacturacionInvitado({ ...base }, retiro, usted)).not.toBeNull();
   });
 
   it("código postal vacío o inválido", () => {
-    expect(erroresFacturacionInvitado({ ...base, cp: "" }, envio)?.campo).toBe("domicilioCp");
-    expect(erroresFacturacionInvitado({ ...base, cp: "12" }, envio)?.campo).toBe("domicilioCp");
+    expect(erroresFacturacionInvitado({ ...base, cp: "" }, envio, usted)?.campo).toBe("domicilioCp");
+    expect(erroresFacturacionInvitado({ ...base, cp: "12" }, envio, usted)?.campo).toBe("domicilioCp");
   });
 });
 

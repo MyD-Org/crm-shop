@@ -18,6 +18,7 @@
  * Módulo puro: lo usan la página, la ruta y el cliente.
  */
 import { hrefCatalogo, type EstadoCatalogo, type ParamCrudo } from "@/lib/catalogo-url";
+import { textosDe, type ElegirTexto } from "@/lib/registro";
 
 /** Productos por tanda: los de una página del catálogo (`PRODUCTOS_POR_PAGINA`, lo fija un test). */
 export const POR_TANDA = 24;
@@ -181,13 +182,20 @@ export function textoMostrando(mostrados: number, total: number, cargando = fals
   return `Mostrando ${n(Math.min(mostrados, total))} de ${n(total)}${cargando ? " · cargando más…" : ""}`;
 }
 
-/** Textos del final de la grilla. */
-export const TEXTOS_INFINITO = {
-  verMas: "Ver más productos",
-  error: "No se pudieron cargar más productos. Revise su conexión e inténtelo de nuevo.",
-  reintentar: "Reintentar",
-  volverArriba: "Volver arriba",
-} as const;
+/** Textos del final de la grilla, con el trato de la marca (`lib/registro.ts`). */
+export const textosInfinito = (r: ElegirTexto) =>
+  ({
+    verMas: "Ver más productos",
+    error: r(
+      "No se pudieron cargar más productos. Revise su conexión e inténtelo de nuevo.",
+      "No se pudieron cargar más productos. Revisá tu conexión y probá de nuevo.",
+    ),
+    reintentar: "Reintentar",
+    volverArriba: "Volver arriba",
+  }) as const;
+
+/** La versión de usted, la de siempre (los textos neutros sirven a cualquier marca). */
+export const TEXTOS_INFINITO = textosInfinito(textosDe("usted"));
 
 /**
  * Página e índice (dentro de su página) del producto `indice` de la grilla acumulada, que arranca

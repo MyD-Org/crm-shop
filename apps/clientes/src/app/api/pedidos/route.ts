@@ -3,7 +3,7 @@ import { NextResponse, after } from "next/server";
 import { identidadActual } from "@/lib/auth";
 import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
-import { cotizar, normalizarLineas, MAX_LINEAS, type Cotizacion } from "@/lib/cotizacion";
+import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS, type Cotizacion } from "@/lib/cotizacion";
 import type { EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
@@ -13,7 +13,7 @@ import { direccionParaEnvio } from "@/lib/direcciones-envio-db";
 import { provinciaCanonica } from "@/lib/provincias";
 import { crearPedido, getPedidoInvitadoPorClave, getPedidoPorClave, listarPedidos } from "@/lib/pedidos";
 import { marcarModalidadesCambiadas, marcarStockCambiado } from "@/lib/cache-invalidar";
-import { ProductoNoDisponibleError, StockInsuficienteError } from "@/lib/stock-disponible";
+import { ProductoNoDisponibleError, StockInsuficienteError, mensajeProductoNoDisponible } from "@/lib/stock-disponible";
 import { UnidadesCampaniaError } from "@/lib/campanias/unidades";
 import { admiteEnvio, telefonoValido } from "@/lib/facturacion";
 import { contactoExistenteEnAlegra, guardarTelefonoSiFalta } from "@/lib/facturacion-db";
@@ -43,7 +43,7 @@ import { avisarPedidoSiFalta, avisoOperadorAlCrear } from "@/lib/pedido-avisos";
 import { SLUG_TRANSFERENCIA } from "@/lib/cuentas-bancarias";
 import { permitirAsync } from "@/lib/rate-limit";
 import { sucursalesHabilitadas } from "@/lib/sucursales-flag";
-import { SucursalPedidoError, localDeRetiro } from "@/lib/sucursales-pedido";
+import { SucursalPedidoError, localDeRetiro, mensajeSucursalPedido } from "@/lib/sucursales-pedido";
 import { sucursalesCacheadas } from "@/lib/sucursales-datos";
 import { idsAPedido, VentaSinStockCambioError } from "@/lib/venta-sin-stock";
 import { modalidadesActivas } from "@/lib/venta-sin-stock-repo";
@@ -177,7 +177,7 @@ const productosCambiaron = async (cotizacion: Cotizacion) =>
         "Algunos productos cambiaron. Revise el detalle antes de confirmar.",
         "Algunos productos cambiaron. Revisá el detalle antes de confirmar.",
       ),
-      cotizacion,
+      cotizacion: cotizacionConTrato(cotizacion, await trato()),
     },
     { status: 409 },
   );
@@ -419,6 +419,7 @@ export async function POST(req: Request) {
       body.facturacionInvitado,
       { tipo: entregaTipo, calle: entregaDireccion, ciudad: entregaCiudad, provincia: entregaProvincia },
       contactoNombre,
+      await trato(),
     );
     if (!f.ok) {
       return NextResponse.json({ error: f.error, motivo: f.motivo, campos: f.campos }, { status: 400 });
@@ -432,7 +433,7 @@ export async function POST(req: Request) {
     const entrada = body.complementoFacturacion;
     if (dc.interno && entrada && typeof entrada === "object" && !Array.isArray(entrada)) {
       // Sólo claves que faltan y con las mismas reglas que el modal (D1).
-      const r = validarComplemento(dc.interno.lectura, entrada as Record<string, unknown>);
+      const r = validarComplemento(dc.interno.lectura, entrada as Record<string, unknown>, await trato());
       if (r.ok) {
         datosFactura = r.datos;
         complementoUsado = true;
@@ -669,7 +670,7 @@ export async function POST(req: Request) {
               "Hay productos sin precio para tu cuenta. Quitalos o consultá con un asesor.",
             ),
             motivo: "sin_precio_cuenta",
-            cotizacion,
+            cotizacion: cotizacionConTrato(cotizacion, await trato()),
           },
           { status: 409 },
         );
@@ -892,14 +893,21 @@ export async function POST(req: Request) {
       }
       if (err instanceof SucursalPedidoError) {
         return NextResponse.json(
-          { error: err.message, motivo: err.codigo, ...(err.ids.length > 0 ? { ids: err.ids } : {}) },
+          {
+            error: mensajeSucursalPedido(err.message, await trato()),
+            motivo: err.codigo,
+            ...(err.ids.length > 0 ? { ids: err.ids } : {}),
+          },
           { status: 409 },
         );
       }
       if (err instanceof ProductoNoDisponibleError) {
         // Se despublicó entre la cotización y el pedido: se re-cotiza para marcar la línea.
         const recotizada = await cotizar(lineas, opcionesCotizar);
-        return NextResponse.json({ error: err.message, cotizacion: recotizada, ids: err.ids }, { status: 409 });
+        return NextResponse.json(
+          { error: mensajeProductoNoDisponible(await trato()), cotizacion: recotizada, ids: err.ids },
+          { status: 409 },
+        );
       }
       if (err instanceof UnidadesCampaniaError) {
         // Otro checkout se llevó las últimas unidades a precio de campaña: se re-cotiza (ya con lo
@@ -994,7 +1002,7 @@ export async function POST(req: Request) {
     // importa para cualquiera que lea los logs.
     // Plazo prometido y WhatsApp de la sucursal asignada. Nunca hace fallar la respuesta (el pedido
     // ya existe): sin datos, la pantalla usa el texto genérico.
-    const contacto = await contactoDelPedido(pedido.id, pedido.numero);
+    const contacto = await contactoDelPedido(pedido.id, (await getMarca()).registro, pedido.numero);
 
     return NextResponse.json(
       {

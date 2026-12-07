@@ -101,7 +101,7 @@ export default function ModalEnviarA({
   async function aplicar(cuerpo: CuerpoEleccion): Promise<boolean> {
     setEnviando(true);
     setError(null);
-    const r = await guardarEleccion(fetch, cuerpo);
+    const r = await guardarEleccion(fetch, cuerpo, T);
     setEnviando(false);
     if (!r.ok) {
       setError(r.error);
@@ -114,7 +114,7 @@ export default function ModalEnviarA({
 
   async function confirmar() {
     if (valor === LOCALIDAD) {
-      const c = cuerpoSeleccion(seleccion);
+      const c = cuerpoSeleccion(seleccion, T);
       setErrorLocalidad(c.ok ? null : c.error);
       if (!c.ok) return;
       // La vigente o la detectada ya están guardadas: sólo cerrar.

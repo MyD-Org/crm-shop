@@ -272,7 +272,7 @@ export function ProductoClient({
   // Con el carrito la compra puede alcanzar un nivel mayor que el del producto solo: la línea verde
   // pasa a ese nivel (con el monto de ESTE producto) y el recuadro sólo habla de lo que falta.
   const cuotasConCarrito = cuotasFichaConCarrito(progresoCarrito, producto.id, qty, mejorCuota);
-  const metaCarrito = metaCuotasFicha(progresoCarrito, cuotasConCarrito !== null);
+  const metaCarrito = metaCuotasFicha(progresoCarrito, r, cuotasConCarrito !== null);
   const cuotasHasta = metaCarrito || cuotasConCarrito ? null : cuotasHastaFicha(cuotas);
   // Sólo para mostrar: el nombre real (para buscar, ordenar, SEO/JSON-LD)
   // sigue siendo `producto.name` tal como lo resolvió el servidor.

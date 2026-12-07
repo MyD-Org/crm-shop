@@ -32,6 +32,7 @@ import { shopTenantId } from "./tenant";
 import { sitioParaMailDelPedido } from "./sitio-origen";
 import { urlLogoMarca } from "./vinculacion-mail";
 import { getMarca } from "./marca";
+import { elegirRegistro } from "./registro";
 import { leerSnapshot, pedidoAConfirmarPorModalidad } from "./venta-sin-stock";
 import { getColoresMail } from "@/lib/tema-tenant-datos";
 
@@ -165,7 +166,8 @@ async function enviarAviso(
     const numero = `PED-${String(pedido.numero).padStart(8, "0")}`;
     const recibido = aviso === "recibido";
     const medios = conResumen ? await leerMediosPagoTolerante() : null;
-    const contacto = confirma ? await contactoDeSucursal(pedido.sucursal, numero) : null;
+    const registro = (await getMarca()).registro;
+    const contacto = confirma ? await contactoDeSucursal(pedido.sucursal, registro, numero) : null;
 
     // Links al sitio donde se hizo el pedido (o al del entorno si es anterior a 0044).
     const sitio = sitioParaMailDelPedido(pedido.sitioOrigen);
@@ -175,10 +177,10 @@ async function enviarAviso(
     const pagarUrl = invitado ? await linkPagarSuPedido(pedido, aviso, sitio) : null;
     const mail = armarMailPedido({
       aviso,
-      registro: (await getMarca()).registro,
+      registro,
       numero,
       contactoNombre: pedido.contactoNombre,
-      comercio: comercio || "Su pedido",
+      comercio: comercio || elegirRegistro(registro, "Su pedido", "Tu pedido"),
       logoUrl: urlLogoMarca(await getMarca(), sitio),
       colores: await getColoresMail(),
       pedidosUrl: invitado ? null : urlPedidos(sitio),

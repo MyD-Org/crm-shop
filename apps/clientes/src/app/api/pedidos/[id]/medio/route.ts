@@ -25,7 +25,7 @@ import { textosCuotas } from "@/lib/cuotas-textos";
 import { getMarca } from "@/lib/marca";
 import { elegirRegistro, textosDe } from "@/lib/registro";
 import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
-import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
+import { mensajePedidoDeOtroSitio, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
 
 /**
  * POST /api/pedidos/:id/medio — cambia el medio de pago (o las cuotas) de un pedido pendiente con
@@ -120,7 +120,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Guarda de sitio (D9): se recotiza con la cuenta de precios de ESTE despliegue, que sólo es la
     // del pedido si se hizo acá. Desde otra tienda, 409 sin tocar nada.
     if (!pedidoEsDeEsteSitio(pedido.sitioOrigen, { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() })) {
-      return conflicto(await rv(MENSAJE_PEDIDO_DE_OTRO_SITIO, "Este pedido se hizo en otra tienda. Cambiá el medio de pago o las cuotas desde el sitio donde lo hiciste."), "otro_sitio");
+      return conflicto(mensajePedidoDeOtroSitio(textosDe((await getMarca()).registro)), "otro_sitio");
     }
     if (pedido.pagoRevision) return conflicto(await mensajePagoEnRevision(), "pago_en_revision");
     if (!medioAdmiteCambio(pedido.pagoMetodo)) {
@@ -284,7 +284,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       after(() => avisarPedidoSiFalta(id).then(() => undefined));
     }
 
-    const contacto = await contactoDelPedido(id, r.numero);
+    const contacto = await contactoDelPedido(id, (await getMarca()).registro, r.numero);
     return NextResponse.json({
       id: r.id,
       numero: r.numero,

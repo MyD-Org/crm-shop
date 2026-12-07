@@ -181,7 +181,7 @@ describe("ModalEnviarA (guardas de fuente del flujo)", () => {
   });
 
   it("sin sesión arma el cuerpo con cuerpoSeleccion y no pide código postal", () => {
-    expect(modal).toContain("cuerpoSeleccion(seleccion)");
+    expect(modal).toContain("cuerpoSeleccion(seleccion, T)");
     expect(modal).not.toMatch(/\bsetCp\b|errorCp/);
   });
 

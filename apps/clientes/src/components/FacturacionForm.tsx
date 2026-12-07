@@ -275,7 +275,7 @@ export function FacturacionForm({
   }
 
   function siguiente() {
-    const errs = validarFacturacion(form);
+    const errs = validarFacturacion(form, r);
     if (paso === 0 && !form.telefono?.trim()) {
       errs.telefono = r("Ingrese un teléfono, con código de área.", "Ingresá un teléfono, con código de área.");
     }
@@ -287,7 +287,7 @@ export function FacturacionForm({
   }
 
   async function guardar() {
-    const errs = validarFacturacion(form);
+    const errs = validarFacturacion(form, r);
     if (pasos && !form.telefono?.trim()) {
       errs.telefono = r("Ingrese un teléfono, con código de área.", "Ingresá un teléfono, con código de área.");
     }

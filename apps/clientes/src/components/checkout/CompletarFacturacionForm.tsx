@@ -84,7 +84,7 @@ export function CompletarFacturacionForm({
 
   async function guardar() {
     setErrorGeneral("");
-    const v = validarComplemento(lecturaDe(facturacion), form);
+    const v = validarComplemento(lecturaDe(facturacion), form, r);
     if (!v.ok) {
       if (v.motivo === "invalido") setErrores(v.errores);
       else setErrorGeneral(

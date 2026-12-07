@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { textoEnvioFicha, type ConfigEnvio } from "@/lib/envio";
-import { TEXTOS_UBICACION, envioFichaSegunUbicacion } from "@/lib/ubicacion";
+import { envioFichaSegunUbicacion, textosUbicacion } from "@/lib/ubicacion";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 import { ubicacionDelVisitante } from "@/lib/ubicacion-servidor";
 import { ubicacionExactaVerificada } from "@/lib/ubicacion-exacta";
 import { claveProvincia } from "@/lib/sucursales";
@@ -16,7 +18,8 @@ import type { LineaDisponibilidad } from "@/lib/disponibilidad-textos";
  * servidor dentro de un `<Suspense>` (slot de `EntregaProducto`): lee la cookie y la dirección
  * guardada sin volver dinámica la ficha entera.
  *
- * - Sin ubicación y con envío gratis por provincias: "Ingrese su localidad" (abre el modal).
+ * - Sin ubicación y con envío gratis por provincias: "Ingrese su localidad" / "Ingresá tu localidad",
+ *   con el trato de la marca (abre el modal).
  * - Sin envío gratis o gratis en todo el país: la regla general (la ubicación no cambia nada).
  * - Con ubicación: el texto de `textoEnvioFicha` para su provincia.
  * - Con retiro elegido: la regla general (sin plazo).
@@ -88,9 +91,10 @@ export async function EnvioProductoUbicacion({
         {plazo && <span className={`block font-semibold ${CLASE_TONO[plazo.tono]}`}>{plazo.texto}</span>}
       </>
     );
+  const T = textosUbicacion(textosDe((await getMarca()).registro));
   return (
     <SelectorUbicacion className="font-semibold text-accent underline underline-offset-2 hover:no-underline">
-      {TEXTOS_UBICACION.pedirEnvio}
+      {T.pedirEnvio}
     </SelectorUbicacion>
   );
 }

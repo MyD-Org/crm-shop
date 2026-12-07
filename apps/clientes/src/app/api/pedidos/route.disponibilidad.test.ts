@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SucursalPedidoError } from "@/lib/sucursales-pedido";
 
+// Tienda de usted: los rechazos se comparan con la versión de usted (`mensajeSucursalPedido`).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
 /**
  * Flag `disponibilidad-sucursal` en POST /api/pedidos: apagado, la cotización no lleva contexto y
  * `crearPedido` valida con la vista 0012; prendido, cotiza con la UNIÓN de las sucursales activas

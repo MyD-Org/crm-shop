@@ -5,6 +5,7 @@
  *
  * El número de WhatsApp sale de la base (`public.sucursales.whatsapp`); acá nunca hay números reales.
  */
+import { elegirRegistro, type Registro } from "./registro";
 
 export interface ContactoPedidoVista {
   /** Texto ya resuelto (plazo, y `{plazo}`/`{whatsapp}` reemplazados si hay mensaje propio). */
@@ -83,11 +84,22 @@ export interface EntradaContacto {
   mensajeConfirmacion?: string | null;
   /** "PED-00000042": va en el texto precargado del chat. */
   numeroPedido?: string;
+  /**
+   * Trato de la marca (`lib/registro.ts`) para el texto precargado del chat: el comprador le habla
+   * al local como el local le habla a él.
+   */
+  registro: Registro;
 }
 
 export function armarContactoPedido(e: EntradaContacto): ContactoPedidoVista {
   const visible = (e.whatsapp ?? "").trim();
-  const texto = e.numeroPedido ? `Hola, le escribo por mi pedido ${e.numeroPedido}.` : undefined;
+  const texto = e.numeroPedido
+    ? elegirRegistro(
+        e.registro,
+        `Hola, le escribo por mi pedido ${e.numeroPedido}.`,
+        `Hola, te escribo por mi pedido ${e.numeroPedido}.`,
+      )
+    : undefined;
   const url = visible ? enlaceWhatsapp(visible, texto) : null;
   const whatsapp = url ? { visible, url } : null;
 

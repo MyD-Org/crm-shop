@@ -17,9 +17,9 @@ import { consultarPlanesMP, type PlanesMP } from "@/lib/pagos/mercadopago-planes
 import { pedidoParaCambiarMedio } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
 import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
-import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
+import { mensajePedidoDeOtroSitio, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
 import { getMarca } from "@/lib/marca";
-import { elegirRegistro } from "@/lib/registro";
+import { elegirRegistro, textosDe } from "@/lib/registro";
 
 /**
  * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
@@ -104,7 +104,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!pedido) return NextResponse.json(NO_ENCONTRADO, { status: 404 });
     // Guarda de sitio (D9): las cuotas se cotizan con la cuenta de precios de ESTE despliegue.
     if (!pedidoEsDeEsteSitio(pedido.sitioOrigen, { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() })) {
-      return NextResponse.json({ error: await rv(MENSAJE_PEDIDO_DE_OTRO_SITIO, "Este pedido se hizo en otra tienda. Cambiá el medio de pago o las cuotas desde el sitio donde lo hiciste."), motivo: "otro_sitio" }, { status: 409 });
+      return NextResponse.json({ error: mensajePedidoDeOtroSitio(textosDe((await getMarca()).registro)), motivo: "otro_sitio" }, { status: 409 });
     }
 
     const procesadorId = procesadorDeMedio(pedido.pagoMetodo);

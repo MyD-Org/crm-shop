@@ -44,7 +44,7 @@ export async function GET(req: Request) {
   const locales = q.length > 0 ? await localesDelComercio() : [];
   // Con menos de 4 caracteres sólo puede responder una abreviatura del comercio.
   if (q.length < MIN_CARACTERES_LOCALIDAD && locales.length === 0) return NextResponse.json({ localidades: [] });
-  if (!await permitirAsync(`ubicacion-loc:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas();
+  if (!await permitirAsync(`ubicacion-loc:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas(await textos());
 
   if (q.length < MIN_CARACTERES_LOCALIDAD) {
     return NextResponse.json({ localidades: priorizarLocalidades(q, [], locales) });

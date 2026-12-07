@@ -363,7 +363,8 @@ export function textosUbicacion(r: ElegirTexto) {
 export type TextosUbicacion = ReturnType<typeof textosUbicacion>;
 
 /**
- * La versión de usted, tal como era antes del trato por marca. La usan los que todavía no reciben
- * el registro (la ficha, `lib/enviar-a.ts`); lo nuevo usa `textosUbicacion(r)`.
+ * La versión de usted, tal como era antes del trato por marca. Sólo para textos neutros (los
+ * mensajes de error de las API que no tienen trato) y los tests; lo que tiene trato usa
+ * `textosUbicacion(r)`.
  */
 export const TEXTOS_UBICACION: TextosUbicacion = textosUbicacion(textosDe("usted"));

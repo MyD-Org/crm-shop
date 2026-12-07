@@ -7,10 +7,13 @@ import {
   disponiblesEnTx,
   estadoSql,
   joinReserva,
+  mensajeProductoNoDisponible,
   preciosSql,
+  ProductoNoDisponibleError,
   StockInsuficienteError,
   stockSql,
 } from "./stock-disponible";
+import { textosDe } from "./registro";
 
 /**
  * Forma del SQL del disponible: una sola fuente (la vista del CRM) menos la
@@ -105,5 +108,14 @@ describe("StockInsuficienteError", () => {
     expect(e).toBeInstanceOf(Error);
     expect(e.ids).toEqual(["5"]);
     expect(e.name).toBe("StockInsuficienteError");
+  });
+});
+
+describe("mensajeProductoNoDisponible: trato de la marca", () => {
+  it("usted es el message del error; vos con su versión", () => {
+    expect(new ProductoNoDisponibleError(["a"]).message).toBe(mensajeProductoNoDisponible(textosDe("usted")));
+    expect(mensajeProductoNoDisponible(textosDe("vos"))).toBe(
+      "Uno de los productos de tu carrito ya no está disponible. Revisá tu carrito.",
+    );
   });
 });

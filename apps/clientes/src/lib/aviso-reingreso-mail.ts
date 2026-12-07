@@ -1,12 +1,12 @@
 /**
  * Mail «Volvió a estar disponible» del aviso de reingreso. Puro (sin red): el cron lo arma y lo manda
  * con `enviarEmail`. Usa el layout común (`mail-layout.ts`); todo dato variable pasa por `escapeHtml`.
- * Texto con el trato de la marca (`registro`, `lib/registro.ts`): la versión de usted sale tal cual
- * de `MAIL` (`aviso-reingreso-textos.ts`) y la de vos va al lado, en `r(…)`. Lleva el enlace de baja en el pie y las cabeceras `List-Unsubscribe` y
+ * Texto con el trato de la marca (`registro`, `lib/registro.ts`): las dos versiones están juntas en
+ * `textosMail(r)` (`aviso-reingreso-textos.ts`). Lleva el enlace de baja en el pie y las cabeceras `List-Unsubscribe` y
  * `List-Unsubscribe-Post` (RFC 8058, baja de un clic). No incluye datos de otras personas.
  */
 import { escapeHtml as e } from "./escape-html";
-import { MAIL } from "./aviso-reingreso-textos";
+import { textosMail } from "./aviso-reingreso-textos";
 import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, tarjetaMail, type ColoresMail } from "./mail-layout";
 import { textosDe, type Registro } from "./registro";
 
@@ -40,17 +40,9 @@ export function armarMailAviso(i: {
 }): MailAviso {
   const { pagina, unClic } = enlacesBaja(i.sitioUrl, i.tokenBaja);
   const c = i.colores ?? COLORES_MAIL_DEFAULT;
-  const r = textosDe(i.registro);
-  const bajada = r(
-    MAIL.bajada(i.nombreProducto),
-    `El producto que nos consultaste volvió a estar disponible: ${i.nombreProducto}.`,
-  );
-  const pieMotivo = r(
-    MAIL.pieMotivo,
-    "Recibís este mensaje porque pediste que te avisáramos cuando este producto volviera a estar disponible.",
-  );
-  const pieUnaVez = r(MAIL.pieUnaVez, "Te lo mandamos una sola vez.");
-  const pieBaja = r(MAIL.pieBaja, "Si ya no querés recibir este aviso, podés darte de baja:");
+  const MAIL = textosMail(textosDe(i.registro));
+  const bajada = MAIL.bajada(i.nombreProducto);
+  const { pieMotivo, pieUnaVez, pieBaja } = MAIL;
 
   const cuerpoHtml = `
       <tr><td style="padding:20px 32px 0;font-family:${FUENTE_MAIL};color:#1c2733">

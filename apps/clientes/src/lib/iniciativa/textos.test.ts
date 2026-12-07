@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REGISTRO } from "@/test/registro-usted";
-import { MENSAJES_AL_CHAT, TEXTOS_CUENTENOS, TEXTOS_DUDAS_PRODUCTO, TEXTOS_TEASER } from "./textos";
+import { MENSAJES_AL_CHAT, TEXTOS_CUENTENOS, TEXTOS_DUDAS_PRODUCTO, TEXTOS_TEASER, textosCuentenos, textosDudasProducto } from "./textos";
+import { textosDe } from "@/lib/registro";
 
 const valores = (o: object): string[] =>
   Object.values(o).flatMap((v) =>
@@ -28,5 +29,16 @@ describe("copy de la iniciativa del asesor", () => {
   it("los mensajes con consultas las citan", () => {
     expect(MENSAJES_AL_CHAT.sinResultados("luz patio")).toContain("«luz patio»");
     expect(MENSAJES_AL_CHAT.busquedas(["a", "b"])).toContain("«a», «b»");
+  });
+});
+
+describe("copy de la iniciativa: trato de la marca", () => {
+  it("usted es la constante de siempre; vos con su versión", () => {
+    const usted = textosDe("usted");
+    const vos = textosDe("vos");
+    expect(textosDudasProducto(usted).bajada).toBe("Consulte al asesor. Toque una pregunta para empezar.");
+    expect(textosDudasProducto(vos).bajada).toBe("Consultá al asesor. Tocá una pregunta para empezar.");
+    expect(textosCuentenos(usted).etiqueta).toBe(TEXTOS_CUENTENOS.etiqueta);
+    expect(textosCuentenos(vos).etiqueta).toBe("Qué necesitás");
   });
 });

@@ -277,7 +277,7 @@ describe("POST /api/pedidos — contacto de la sucursal", () => {
     medios = [medio("transferencia")];
     const r = await post({ pagoMetodo: "transferencia" });
     const json = await r.json();
-    expect(contactoDelPedido).toHaveBeenCalledWith("p1", "PED-00000001");
+    expect(contactoDelPedido).toHaveBeenCalledWith("p1", expect.any(String), "PED-00000001");
     expect(json.contacto.mensaje).toBe("Nos comunicaremos dentro de las 24 horas hábiles.");
     expect(json.contacto.whatsapp.url).toBe("https://wa.me/5491155550100");
   });

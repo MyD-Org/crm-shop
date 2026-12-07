@@ -92,19 +92,24 @@ export function cuerpoFacturacionInvitado(d: DatosInvitado, entrega: EntregaInvi
   };
 }
 
-/** Error de facturación (el primero, en usted) y el campo al que corresponde, o null si el servidor la aceptaría. */
+/**
+ * Error de facturación (el primero, con el trato `r` de la marca) y el campo al que corresponde, o
+ * null si el servidor la aceptaría.
+ */
 export function erroresFacturacionInvitado(
   d: DatosInvitado,
   entrega: EntregaInvitado,
+  r: ElegirTexto,
 ): { error: string; campo: string } | null {
-  const r = resolverFacturacionInvitado(cuerpoFacturacionInvitado(d, entrega), entrega, d.nombre);
-  return r.ok ? null : { error: r.error, campo: r.campos[0] ?? "modo" };
+  const res = resolverFacturacionInvitado(cuerpoFacturacionInvitado(d, entrega), entrega, d.nombre, r);
+  return res.ok ? null : { error: res.error, campo: res.campos[0] ?? "modo" };
 }
 
 /** ¿Se puede confirmar? Contacto y facturación válidos. */
 export function invitadoCompleto(d: DatosInvitado, entrega: EntregaInvitado): boolean {
   // Sólo importa si hay errores, no su texto: cualquier trato sirve.
-  return Object.keys(validarContactoInvitado(d, textosDe("usted"))).length === 0 && erroresFacturacionInvitado(d, entrega) === null;
+  const r = textosDe("usted");
+  return Object.keys(validarContactoInvitado(d, r)).length === 0 && erroresFacturacionInvitado(d, entrega, r) === null;
 }
 
 /** Los campos extra de `POST /api/pedidos` para el invitado. */

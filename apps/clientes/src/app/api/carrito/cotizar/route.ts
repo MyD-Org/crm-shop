@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { identidadActual } from "@/lib/auth";
 import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
-import { cotizar, normalizarLineas, MAX_LINEAS } from "@/lib/cotizacion";
+import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS } from "@/lib/cotizacion";
 import { evaluarEnvio, type EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
@@ -527,7 +527,7 @@ export async function POST(req: Request) {
         : null;
 
     return NextResponse.json({
-      ...cotizacion,
+      ...cotizacionConTrato(cotizacion, textosDe((await getMarca()).registro)),
       ...(totalesOpciones ? { totalesOpciones } : {}),
       ...(cuponPorOpcion ? { cuponPorOpcion } : {}),
       ...(cuotasOpciones ? { cuotasOpciones } : {}),

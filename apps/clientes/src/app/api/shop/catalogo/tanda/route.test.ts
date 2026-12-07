@@ -12,6 +12,8 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 vi.mock("@/lib/catalogo-armado", () => ({ armarTanda: (...a: unknown[]) => armar(...a) }));
+let registro: "usted" | "vos" = "usted";
+vi.mock("@/lib/marca", () => ({ getMarca: async () => ({ registro }) }));
 
 import { GET } from "./route";
 
@@ -20,6 +22,7 @@ const pedir = (qs: string) => GET(new NextRequest(`https://tienda.example/api/sh
 const productos = [{ id: "P1", name: "Producto 1", price: 100 }];
 
 beforeEach(() => {
+  registro = "usted";
   armar.mockReset();
   armar.mockResolvedValue({ productos, pagina: 2, paginas: 5, total: 110 });
 });
@@ -54,5 +57,11 @@ describe("GET /api/shop/catalogo/tanda", () => {
     expect(r.status).toBe(500);
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(await r.json()).toEqual({ error: "No se pudieron cargar más productos. Inténtelo de nuevo." });
+  });
+
+  it("500 de vos en una marca que trata de vos", async () => {
+    registro = "vos";
+    armar.mockRejectedValue(new Error("base caída"));
+    expect(await (await pedir("pagina=2")).json()).toEqual({ error: "No se pudieron cargar más productos. Probá de nuevo." });
   });
 });

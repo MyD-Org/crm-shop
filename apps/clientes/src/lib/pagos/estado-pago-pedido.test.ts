@@ -47,6 +47,7 @@ vi.mock("./conciliar-intento", () => ({
 import { estadoPagoDelPedido } from "./estado-pago-pedido";
 import { limpiarMemoCuentas } from "./cuentas-sucursales";
 import { ErrorProveedor } from "./tipos";
+import { MENSAJE_RECHAZO } from "./tipos";
 
 const dueno = { clerkUserId: "user_1" };
 const pedido = (pagoEstado: string, extra: Record<string, unknown> = {}) => ({
@@ -79,19 +80,19 @@ beforeEach(() => {
 describe("estadoPagoDelPedido", () => {
   it("pedido ajeno o inexistente: null", async () => {
     getPedidoParaPago.mockResolvedValue(null);
-    expect(await estadoPagoDelPedido("x", dueno)).toBeNull();
+    expect(await estadoPagoDelPedido("x", dueno, MENSAJE_RECHAZO)).toBeNull();
     expect(conciliarIntento).not.toHaveBeenCalled();
   });
 
   it("medio que no es de cobro en línea: devuelve el estado sin consultar a nadie", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente", { pagoMetodo: "transferencia" }));
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente", enLinea: false });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente", enLinea: false });
     expect(intentoAbiertoDelPedido).not.toHaveBeenCalled();
   });
 
   it("ya pagado: no consulta al procesador", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pagado"));
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pagado", enLinea: true });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pagado", enLinea: true });
     expect(conciliarIntento).not.toHaveBeenCalled();
   });
 
@@ -100,7 +101,7 @@ describe("estadoPagoDelPedido", () => {
       .mockResolvedValueOnce(pedido("pendiente"))
       .mockResolvedValueOnce(pedido("pagado"));
     conciliarIntento.mockResolvedValue({ estado: { estado: "pagado" }, cambio: true });
-    const r = await estadoPagoDelPedido("p1", dueno);
+    const r = await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO);
     expect(conciliarIntento).toHaveBeenCalledWith(proveedor, {
       orderId: "p1",
       referencia: "ref1",
@@ -120,7 +121,7 @@ describe("estadoPagoDelPedido", () => {
       estado: { estado: "fallido", motivo: "fondos", detalle: "insufficient_amount_SECRETO" },
       cambio: true,
     });
-    const r = await estadoPagoDelPedido("p1", dueno);
+    const r = await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO);
     expect(r).toMatchObject({ estado: "fallido", cobrable: true });
     expect(r?.mensaje).toMatch(/fondos/);
     expect(JSON.stringify(r)).not.toContain("SECRETO");
@@ -128,20 +129,20 @@ describe("estadoPagoDelPedido", () => {
 
   it("sigue pendiente en el procesador: pendiente", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente" });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente" });
   });
 
   it("reserva sin referencia: no hay nada que consultar, sigue pendiente", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
     intentoAbiertoDelPedido.mockResolvedValue({ ...abierto, referencia: null });
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente" });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente" });
     expect(conciliarIntento).not.toHaveBeenCalled();
   });
 
   it("procesador sin credenciales: no consulta", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
     proveedorPago.mockReturnValue({ ...proveedor, configurado: () => false });
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente" });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente" });
     expect(conciliarIntento).not.toHaveBeenCalled();
   });
 
@@ -149,13 +150,13 @@ describe("estadoPagoDelPedido", () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
     conciliarIntento.mockRejectedValue(new Error("timeout"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente" });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente" });
   });
 
   it("fallido y pedido cancelado: no es cobrable (no se ofrece reintentar)", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("fallido", { estado: "cancelado" }));
     intentoAbiertoDelPedido.mockResolvedValue(null);
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "fallido", cobrable: false });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "fallido", cobrable: false });
   });
 });
 
@@ -163,18 +164,18 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
   it("pendiente sin ningún intento abierto: sinCobro (el envío nunca llegó al procesador)", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
     intentoAbiertoDelPedido.mockResolvedValue(null);
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente", sinCobro: true });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente", sinCobro: true });
   });
 
   it("con un intento abierto no es sinCobro", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
-    expect((await estadoPagoDelPedido("p1", dueno))?.sinCobro).toBeUndefined();
+    expect((await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO))?.sinCobro).toBeUndefined();
   });
 
   it("reserva sin referencia reciente: se sigue esperando, sin consultar ni descartar", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente", { pagoMetodo: "mercadopago" }));
     intentoAbiertoDelPedido.mockResolvedValue({ id: "i2", proveedor: "mercadopago", referencia: null, creadoEn: new Date() });
-    const r = await estadoPagoDelPedido("p1", dueno);
+    const r = await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO);
     expect(r).toMatchObject({ estado: "pendiente" });
     expect(r?.sinCobro).toBeUndefined();
     expect(descartarReserva).not.toHaveBeenCalled();
@@ -186,7 +187,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     intentoAbiertoDelPedido
       .mockResolvedValueOnce({ id: "i2", proveedor: "mercadopago", referencia: null, creadoEn: new Date(Date.now() - 3 * 60_000) })
       .mockResolvedValue(null);
-    expect(await estadoPagoDelPedido("p1", dueno)).toMatchObject({ estado: "pendiente", sinCobro: true });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente", sinCobro: true });
     expect(descartarReserva).toHaveBeenCalledWith("i2", "reserva_abandonada");
   });
 
@@ -195,7 +196,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     intentoAbiertoDelPedido
       .mockResolvedValueOnce({ id: "i2", proveedor: "mercadopago", referencia: null, creadoEn: new Date(Date.now() - 3 * 60_000) })
       .mockResolvedValue({ id: "i2", proveedor: "mercadopago", referencia: "999", creadoEn: new Date(Date.now() - 3 * 60_000) });
-    const r = await estadoPagoDelPedido("p1", dueno);
+    const r = await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO);
     expect(r?.sinCobro).toBeUndefined();
     expect(conciliarIntento).toHaveBeenCalled();
   });
@@ -210,7 +211,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     getPedidoParaPago
       .mockResolvedValueOnce(pedido("pendiente", { pagoMetodo: "mercadopago" }))
       .mockResolvedValue(pedido("pagado", { pagoMetodo: "mercadopago" }));
-    const r = await estadoPagoDelPedido("p1", dueno, { pagoMercadoPagoId: "123" });
+    const r = await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO, { pagoMercadoPagoId: "123" });
     expect(mp.consultarPago).toHaveBeenCalledWith("123");
     expect(proveedorPago).toHaveBeenCalledWith("mercadopago", "mdp");
     expect(registrarCobro).toHaveBeenCalledWith(
@@ -239,7 +240,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     getPedidoParaPago
       .mockResolvedValueOnce(pedido("pendiente", { pagoMetodo: "mercadopago" }))
       .mockResolvedValue(pedido("pagado", { pagoMetodo: "mercadopago" }));
-    await estadoPagoDelPedido("p1", dueno, { pagoMercadoPagoId: "123" });
+    await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO, { pagoMercadoPagoId: "123" });
     expect(consultas).toEqual(["mdp", "igz"]);
     expect(registrarCobro).toHaveBeenCalledWith(
       "p1",
@@ -264,7 +265,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
     getPedidoParaPago.mockResolvedValue(pedido("pendiente", { pagoMetodo: "mercadopago" }));
-    await estadoPagoDelPedido("p1", dueno, { pagoMercadoPagoId: "123" });
+    await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO, { pagoMercadoPagoId: "123" });
     expect(consultas).toEqual(["mdp"]);
     expect(registrarCobro).not.toHaveBeenCalled();
   });
@@ -272,7 +273,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
   it("intento abierto con cuenta congelada: se consulta con ESA cuenta aunque el pedido hoy resuelva a otra", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
     intentoAbiertoDelPedido.mockResolvedValue({ ...abierto, cuenta: "igz" });
-    await estadoPagoDelPedido("p1", dueno);
+    await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO);
     expect(proveedorPago).toHaveBeenCalledWith("payway", "igz");
     expect(proveedorPago).not.toHaveBeenCalledWith("payway", "mdp");
   });
@@ -285,7 +286,7 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     };
     proveedorPago.mockImplementation((id: string) => (id === "mercadopago" ? mp : proveedor));
     getPedidoParaPago.mockResolvedValue(pedido("pendiente", { pagoMetodo: "mercadopago" }));
-    await estadoPagoDelPedido("p1", dueno, { pagoMercadoPagoId: "999" });
+    await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO, { pagoMercadoPagoId: "999" });
     expect(registrarCobro).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { estadoPedidoPill } from "@/lib/estado-pedido-pill";
 import { fmtFecha, fmtPrecio } from "@/lib/format";
 import { seguimientoPedido } from "@/lib/pedido-seguimiento";
 import { avisoComprobante } from "@/lib/comprobantes/aviso-card";
+import { textosDe, type Registro } from "@/lib/registro";
 import { AvisoComprobante } from "./AvisoComprobante";
 import { PedidoAcciones } from "./PedidoAcciones";
 import { PedidoLinea } from "./PedidoLinea";
@@ -13,9 +14,11 @@ import { PedidoLinea } from "./PedidoLinea";
  * Card de un pedido en el resumen y en la lista: una sola pill de estado, el
  * seguimiento (salvo cancelado), las líneas con su nombre real, el pie con
  * entrega, pago y total, y las acciones. Server-safe: pill y pasos son
- * proyecciones puras del pedido.
+ * proyecciones puras del pedido. El trato de la marca llega por prop
+ * (`registro`, `lib/registro.ts`): sin contexto, sigue siendo server-safe.
  */
-export function PedidoCard({ pedido }: { pedido: Order }) {
+export function PedidoCard({ pedido, registro }: { pedido: Order; registro: Registro }) {
+  const r = textosDe(registro);
   const pill = estadoPedidoPill(pedido);
   const pasos = seguimientoPedido(pedido);
   const aviso = avisoComprobante(pedido);
@@ -30,7 +33,10 @@ export function PedidoCard({ pedido }: { pedido: Order }) {
 
       {pedido.pagoEnProceso && pedido.estado === "pendiente" && pedido.pagoEstado === "pendiente" && (
         <p className="mt-2 text-sm text-muted">
-          Estamos confirmando su pago. Le enviaremos un correo cuando se resuelva.
+          {r(
+            "Estamos confirmando su pago. Le enviaremos un correo cuando se resuelva.",
+            "Estamos confirmando tu pago. Te mandamos un correo cuando se resuelva.",
+          )}
         </p>
       )}
 
@@ -42,7 +48,7 @@ export function PedidoCard({ pedido }: { pedido: Order }) {
 
       {aviso && (
         <div className="mt-4">
-          <AvisoComprobante aviso={aviso} pedidoId={pedido.id} />
+          <AvisoComprobante aviso={aviso} pedidoId={pedido.id} registro={registro} />
         </div>
       )}
 

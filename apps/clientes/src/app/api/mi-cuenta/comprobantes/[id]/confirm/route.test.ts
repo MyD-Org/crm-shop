@@ -129,12 +129,12 @@ describe("POST /api/mi-cuenta/comprobantes/[id]/confirm", () => {
       ok: false,
       status: 415,
       code: "unsupported_type",
-      error: "El archivo no es un comprobante válido. Suba un PDF o una imagen.",
+      error: "El archivo no es un comprobante válido. Se acepta un PDF o una imagen.",
     });
     const res = await pedir();
     expect(res.status).toBe(415);
     expect(await res.json()).toEqual({
-      error: "El archivo no es un comprobante válido. Suba un PDF o una imagen.",
+      error: "El archivo no es un comprobante válido. Se acepta un PDF o una imagen.",
       code: "unsupported_type",
     });
   });
@@ -157,7 +157,7 @@ describe("POST /api/mi-cuenta/comprobantes/[id]/confirm", () => {
     confirmar.mockRejectedValue(new Error("boom"));
     const res = await pedir();
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe("No pudimos procesar el comprobante. Inténtelo de nuevo en unos minutos.");
+    expect((await res.json()).error).toBe("No pudimos procesar el comprobante. Probá de nuevo en unos minutos.");
   });
 });
 

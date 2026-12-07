@@ -1,6 +1,7 @@
 import { Button } from "@myd-org/ui";
 import { rutaIngreso } from "@/lib/ingreso";
-import { TEXTOS_INVITADO as T } from "@/lib/invitado-textos";
+import { useRegistro } from "@/components/MarcaProvider";
+import { textosInvitado } from "@/lib/invitado-textos";
 
 /**
  * «Está comprando como invitado» con Ingresar y Crear cuenta (change `compra-como-invitado`). Uno solo
@@ -8,6 +9,7 @@ import { TEXTOS_INVITADO as T } from "@/lib/invitado-textos";
  * `volverA` después de ingresar o registrarse.
  */
 export function AvisoInvitado({ volverA, className }: { volverA: string; className?: string }) {
+  const T = textosInvitado(useRegistro());
   return (
     <div
       data-aviso-invitado

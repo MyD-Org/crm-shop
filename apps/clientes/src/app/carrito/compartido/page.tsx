@@ -8,6 +8,8 @@ import { productosCompartidos, type ProductoCompartido } from "@/lib/carrito-com
 import { fmtPrecio } from "@/lib/format";
 import { nombreConMarca } from "@/lib/formato-nombre";
 import { formatMarca } from "@/lib/formato-rubro";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Preview de un carrito compartido por link (ver src/lib/carrito-compartido.ts).
@@ -24,10 +26,11 @@ const valor = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 // Estática a propósito: con Cache Components, una metadata que lee
 // `searchParams` bloquea el render de toda la página (ver la doc de
-// generateMetadata). Por eso la vista previa no dice cuántos productos son.
+// generateMetadata). Por eso la vista previa no dice cuántos productos son. Neutra, sin trato: la
+// metadata estática no lee la marca (CLAUDE.md, «Registro por marca»).
 export const metadata: Metadata = {
-  title: "Le compartieron un carrito",
-  description: "Revise los productos y cárguelos en su carrito.",
+  title: "Carrito compartido",
+  description: "Productos de un carrito compartido, listos para cargar en el carrito.",
   robots: { index: false, follow: false },
 };
 
@@ -105,6 +108,7 @@ export default async function CarritoCompartidoPage({ searchParams }: Props) {
   if (lineas.length === 0) return <SinProductos texto="Este enlace no tiene productos" />;
 
   const { productos, conTransferencia } = await productosCompartidos(lineas);
+  const r = textosDe((await getMarca()).registro);
   const porId = new Map(productos.map((p) => [p.item.id, p]));
   const { disponibles, noDisponibles } = separarDisponibles(productos.map((p) => p.item));
 
@@ -122,10 +126,13 @@ export default async function CarritoCompartidoPage({ searchParams }: Props) {
   return (
     <main className="mx-auto w-full max-w-contenido flex-1 px-4 pb-16 pt-6 lg:pt-8">
       <h1 className="font-display text-[26px] font-semibold tracking-tight text-text lg:text-[32px]">
-        Le compartieron un carrito
+        {r("Le compartieron un carrito", "Te compartieron un carrito")}
       </h1>
       <p className="mb-6 mt-1 text-sm text-muted">
-        Revise los productos y cárguelos en su carrito. Los precios son los actuales de la tienda.
+        {r(
+          "Revise los productos y cárguelos en su carrito. Los precios son los actuales de la tienda.",
+          "Revisá los productos y cargalos en tu carrito. Los precios son los actuales de la tienda.",
+        )}
       </p>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-9">

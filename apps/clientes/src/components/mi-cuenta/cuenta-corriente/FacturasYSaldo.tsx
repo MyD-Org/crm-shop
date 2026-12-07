@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Alert } from "@myd-org/ui";
+import { useMarca } from "@/components/MarcaProvider";
 import type { Cuenta, Factura } from "@/lib/cuenta-corriente/tipos";
 import type { DeepLinkFactura, DocumentoAbierto, FiltroEstado } from "@/lib/cuenta-corriente/vista-facturas";
 import { AvisoSeccionCaida } from "./AvisoSeccionCaida";
@@ -36,6 +37,7 @@ export function FacturasYSaldo({
   const [estado, setEstado] = useState<FiltroEstado>("todas");
   const [visor, setVisor] = useState<DocumentoAbierto | null>(deepLink && "abrir" in deepLink ? deepLink.abrir : null);
   const lista = useRef<HTMLElement>(null);
+  const { registro } = useMarca();
 
   function verFacturas(e: "vencida" | "pendiente") {
     setEstado(e);
@@ -51,7 +53,7 @@ export function FacturasYSaldo({
           {cuenta ? (
             <SaldoTarjetas cuenta={cuenta} mostrarLimite={mostrarLimite} onVerFacturas={verFacturas} />
           ) : (
-            <AvisoSeccionCaida que="su saldo" />
+            <AvisoSeccionCaida que="saldo" registro={registro} />
           )}
         </section>
       )}
@@ -67,7 +69,7 @@ export function FacturasYSaldo({
             onVer={(f) => setVisor({ kind: "factura", alegraId: f.alegraId, titulo: `Factura ${f.id}` })}
           />
         ) : (
-          <AvisoSeccionCaida que="sus facturas" />
+          <AvisoSeccionCaida que="facturas" registro={registro} />
         )}
       </section>
 

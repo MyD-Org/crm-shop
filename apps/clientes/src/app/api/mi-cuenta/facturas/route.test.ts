@@ -66,7 +66,7 @@ describe("GET /api/mi-cuenta/facturas", () => {
   it("FAC-3: desde > hasta ⇒ 400 en usted, sin llamar a Alegra", async () => {
     const res = await pedir("?desde=2026-06-30&hasta=2026-01-01");
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "Revise el rango de fechas." });
+    expect(await res.json()).toEqual({ error: "El rango de fechas no es válido." });
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(getFacturasPage).not.toHaveBeenCalled();
   });
@@ -77,7 +77,7 @@ describe("GET /api/mi-cuenta/facturas", () => {
     let res = await pedir();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
-      error: "El sistema de facturación está ocupado. Inténtelo de nuevo en unos minutos.",
+      error: "El sistema de facturación está ocupado. Probá de nuevo en unos minutos.",
     });
     getFacturasPage.mockRejectedValue(new Error('Alegra 500 {"secreto":"x"}'));
     res = await pedir();

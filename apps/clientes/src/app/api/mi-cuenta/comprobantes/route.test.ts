@@ -101,7 +101,7 @@ describe("POST /api/mi-cuenta/comprobantes (init)", () => {
     const res = await post(body());
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
-      error: "El servicio de comprobantes no está disponible. Inténtelo de nuevo más tarde.",
+      error: "El servicio de comprobantes no está disponible. Probá de nuevo más tarde.",
     });
     expect(crearSubiendo).not.toHaveBeenCalled();
   });
@@ -112,7 +112,7 @@ describe("POST /api/mi-cuenta/comprobantes (init)", () => {
     expect(res.status).toBe(400);
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     const json = await res.json();
-    expect(json.error).toBe("Revise los datos del formulario.");
+    expect(json.error).toBe("Revisá los datos del formulario.");
     expect(Object.keys(json.fields).sort()).toEqual(["amount", "methodOther", "paidOn"]);
     expect(crearSubiendo).not.toHaveBeenCalled();
   });
@@ -191,7 +191,7 @@ describe("POST /api/mi-cuenta/comprobantes (init)", () => {
     const res = await post(body());
     expect(res.status).toBe(429);
     expect((await res.json()).error).toBe(
-      "Informó demasiados comprobantes en la última hora. Inténtelo de nuevo más tarde.",
+      "Informaste demasiados comprobantes en la última hora. Probá de nuevo más tarde.",
     );
     expect(crearSubiendo).toHaveBeenCalledTimes(10);
   });
@@ -201,7 +201,7 @@ describe("POST /api/mi-cuenta/comprobantes (init)", () => {
     contarRecientes.mockResolvedValue(20);
     const res = await post(body());
     expect(res.status).toBe(429);
-    expect((await res.json()).error).toBe("Llegó al límite de 20 comprobantes por día. Inténtelo de nuevo mañana.");
+    expect((await res.json()).error).toBe("Llegaste al límite de 20 comprobantes por día. Probá de nuevo mañana.");
     expect(crearSubiendo).not.toHaveBeenCalled();
   });
 
@@ -209,7 +209,7 @@ describe("POST /api/mi-cuenta/comprobantes (init)", () => {
     vinculado();
     const res = await post(body({ file: { name: "a.svg", size: 10, contentType: "image/svg+xml" } }));
     expect(res.status).toBe(415);
-    expect((await res.json()).error).toMatch(/^El tipo de archivo no es válido\. Suba un PDF o una imagen/);
+    expect((await res.json()).error).toMatch(/^El tipo de archivo no es válido\. Se acepta un PDF o una imagen/);
   });
 
   it("falla de la base ⇒ 500 en usted, sin la URL firmada ni datos en el log", async () => {
@@ -219,7 +219,7 @@ describe("POST /api/mi-cuenta/comprobantes (init)", () => {
     const res = await post(body());
     expect(res.status).toBe(500);
     expect((await res.json()).error).toBe(
-      "No pudimos preparar la subida del comprobante. Inténtelo de nuevo en unos minutos.",
+      "No pudimos preparar la subida del comprobante. Probá de nuevo en unos minutos.",
     );
     expect(JSON.stringify(log.mock.calls)).not.toContain("30123456780");
     log.mockRestore();
@@ -258,7 +258,7 @@ describe("cuenta de Alegra secundaria (D4: payment_receipts keyed sin cuenta)", 
     const res = await post(body({ paidOn: hoy() }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
-      error: "El informe de pagos de cuenta corriente no está disponible en este sitio. Comuníquese con su vendedor.",
+      error: "El informe de pagos de cuenta corriente no está disponible en este sitio. Consultá con tu vendedor.",
     });
     expect(crearSubiendo).not.toHaveBeenCalled();
     expect(r2.presignPut).not.toHaveBeenCalled();

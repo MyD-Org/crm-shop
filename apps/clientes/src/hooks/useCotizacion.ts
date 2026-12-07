@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/context/CartContext";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { Cotizacion } from "@/lib/cotizacion";
 import type { EntregaTipo, EnvioEvaluado } from "@/lib/envio";
 import type { DisponibilidadVista, LocalDisponibilidad } from "@/lib/disponibilidad-textos";
@@ -122,6 +123,9 @@ interface Resultado {
   noAuth: boolean;
 }
 
+/** Error sin conexión (versión de usted); al devolverlo lleva el trato de la marca. */
+const SIN_CONEXION = "No pudimos conectarnos. Revise su conexión.";
+
 export function useCotizacion(opts: {
   entregaTipo: EntregaTipo;
   ciudad?: string;
@@ -175,6 +179,7 @@ export function useCotizacion(opts: {
   activo?: boolean;
 }) {
   const { items, ready } = useCart();
+  const r = useRegistro();
   const [res, setRes] = useState<Resultado | null>(null);
   const [nonce, setNonce] = useState(0);
 
@@ -292,7 +297,7 @@ export function useCotizacion(opts: {
           ...etiqueta,
           data: null,
           noAuth: false,
-          error: "No pudimos conectarnos. Revise su conexión.",
+          error: SIN_CONEXION,
         });
       }
     }, yaCotizo.current ? ESPERA_MS : 0);
@@ -339,7 +344,8 @@ export function useCotizacion(opts: {
   return {
     cotizacion: estado === "ok" && vigente ? res.data : null,
     estado,
-    error: vigente ? res.error : null,
+    // El de conexión se arma en el efecto, lejos del trato: se traduce acá, al devolverlo.
+    error: vigente ? (res.error === SIN_CONEXION ? r(SIN_CONEXION, "No pudimos conectarnos. Revisá tu conexión.") : res.error) : null,
     /**
      * Últimas líneas cotizadas con éxito, aunque ya no correspondan al carrito
      * actual. Sólo para ESTIMAR mientras se recotiza (ej. la barra de cuotas del

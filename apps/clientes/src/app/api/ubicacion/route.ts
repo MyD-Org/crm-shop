@@ -11,12 +11,15 @@ import { zonaDelPunto } from "@/lib/ubicacion-zona";
 import { permitirAsync } from "@/lib/rate-limit";
 import { sucursalesHabilitadas } from "@/lib/sucursales-flag";
 import { claveProvincia } from "@/lib/sucursales";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 import {
   COOKIE_UBICACION,
   TEXTOS_UBICACION,
   armarEleccion,
   armarUbicacion,
   normalizarCp,
+  textosUbicacion,
 } from "@/lib/ubicacion";
 import { demasiadasConsultas, errorUbicacion, ipDe, respuestaConEleccion } from "@/lib/ubicacion-api";
 import { retiroValido } from "@/lib/ubicacion-retiro";
@@ -37,7 +40,13 @@ import { retiroValido } from "@/lib/ubicacion-retiro";
  */
 const MAX_POR_MINUTO = 20;
 
+// «Ubicación inválida.» es neutra: no hace falta leer la marca.
 const invalida = () => errorUbicacion(TEXTOS_UBICACION.invalida, 400);
+
+/** Los mensajes de error con el trato de la marca (los muestra el modal "Enviar a"). */
+async function textos() {
+  return textosUbicacion(textosDe((await getMarca()).registro));
+}
 
 export async function POST(req: Request) {
   if (!await permitirAsync(`ubicacion-elegir:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas();
@@ -67,27 +76,27 @@ export async function POST(req: Request) {
 
 async function elegirRetiro(sucursal: unknown): Promise<NextResponse> {
   const eleccion = armarEleccion({ tipo: "retiro", sucursal });
-  if (!eleccion || eleccion.tipo !== "retiro") return errorUbicacion(TEXTOS_UBICACION.localInvalido, 400);
+  if (!eleccion || eleccion.tipo !== "retiro") return errorUbicacion((await textos()).localInvalido, 400);
   const valido = await retiroValido(eleccion);
   if (!valido) {
     // Con sucursales encendidas, un slug que no existe (o no acepta retiro) es "no encontrado".
     const noEncontrado = Boolean(eleccion.sucursal) && (await sucursalesHabilitadas());
     return noEncontrado
-      ? errorUbicacion(TEXTOS_UBICACION.localNoEncontrado, 404)
-      : errorUbicacion(TEXTOS_UBICACION.localInvalido, 400);
+      ? errorUbicacion((await textos()).localNoEncontrado, 404)
+      : errorUbicacion((await textos()).localInvalido, 400);
   }
   return respuestaConEleccion(eleccion);
 }
 
 async function elegirDireccion(direccionId: unknown): Promise<NextResponse> {
   if (typeof direccionId !== "string" || !esIdDireccion(direccionId)) {
-    return errorUbicacion(TEXTOS_UBICACION.direccionInvalida, 400);
+    return errorUbicacion((await textos()).direccionInvalida, 400);
   }
   const { userId } = await auth();
-  if (!userId) return errorUbicacion(TEXTOS_UBICACION.sinSesion, 401);
+  if (!userId) return errorUbicacion((await textos()).sinSesion, 401);
   const d = (await listarDirecciones(userId)).find((x) => x.id === direccionId);
   // Ajena e inexistente responden igual: nada de esa dirección sale del servidor.
-  if (!d) return errorUbicacion(TEXTOS_UBICACION.direccionNoEncontrada, 404);
+  if (!d) return errorUbicacion((await textos()).direccionNoEncontrada, 404);
   const eleccion = armarEleccion({
     tipo: "envio",
     localidad: d.ciudad,
@@ -95,7 +104,7 @@ async function elegirDireccion(direccionId: unknown): Promise<NextResponse> {
     cp: d.cp,
     direccionId: d.id,
   });
-  if (!eleccion) return errorUbicacion(TEXTOS_UBICACION.direccionInvalida, 400);
+  if (!eleccion) return errorUbicacion((await textos()).direccionInvalida, 400);
   return respuestaConEleccion(eleccion);
 }
 
@@ -105,27 +114,27 @@ async function elegirLocalidad(id: unknown, cpEntrada: unknown, calle?: unknown,
   let cp: string | undefined;
   if (cpEntrada !== undefined && cpEntrada !== null) {
     const n = normalizarCp(cpEntrada);
-    if (!n) return errorUbicacion(TEXTOS_UBICACION.cpInvalido, 400);
+    if (!n) return errorUbicacion((await textos()).cpInvalido, 400);
     cp = n;
   }
 
   try {
     const loc = await localidadPorId(id);
     const ubicacion = loc && armarUbicacion(loc);
-    if (!ubicacion) return errorUbicacion(TEXTOS_UBICACION.sinResultados, 404);
+    if (!ubicacion) return errorUbicacion((await textos()).sinResultados, 404);
     if (calle !== undefined) {
       const exacta = await puntoExacto(calle, geoToken, ubicacion.provincia, ubicacion.localidad);
-      if (!exacta) return errorUbicacion(TEXTOS_UBICACION.direccionSinVerificar, 400);
+      if (!exacta) return errorUbicacion((await textos()).direccionSinVerificar, 400);
       const guardada = await guardarEnSusDirecciones(exacta.calle, exacta.geoToken);
       if (guardada) return guardada;
       const eleccion = armarEleccion({ tipo: "envio", ...ubicacion, ...exacta });
-      if (!eleccion) return errorUbicacion(TEXTOS_UBICACION.direccionSinVerificar, 400);
+      if (!eleccion) return errorUbicacion((await textos()).direccionSinVerificar, 400);
       return respuestaConEleccion(eleccion);
     }
     return respuestaConEleccion({ tipo: "envio", ...ubicacion, ...(cp ? { cp } : {}) });
   } catch (err) {
     console.error("[ubicacion] Georef no respondió (id):", err instanceof GeorefError ? err.motivo : "error");
-    return errorUbicacion(TEXTOS_UBICACION.errorBusqueda, 502);
+    return errorUbicacion((await textos()).errorBusqueda, 502);
   }
 }
 
@@ -134,13 +143,13 @@ async function elegirCalle(calle: unknown, geoToken: unknown, cp: unknown): Prom
   if (typeof calle !== "string" || typeof geoToken !== "string") return invalida();
   const g = verificarGeo(geoToken, { calle });
   const ubicacion = g && armarUbicacion({ localidad: g.ciudad, provincia: claveProvincia(g.provincia) });
-  if (!ubicacion) return errorUbicacion(TEXTOS_UBICACION.direccionSinVerificar, 400);
+  if (!ubicacion) return errorUbicacion((await textos()).direccionSinVerificar, 400);
   const exacta = await puntoExacto(calle, geoToken, ubicacion.provincia, ubicacion.localidad);
-  if (!exacta) return errorUbicacion(TEXTOS_UBICACION.direccionSinVerificar, 400);
+  if (!exacta) return errorUbicacion((await textos()).direccionSinVerificar, 400);
   const guardada = await guardarEnSusDirecciones(exacta.calle, exacta.geoToken);
   if (guardada) return guardada;
   const eleccion = armarEleccion({ tipo: "envio", ...ubicacion, ...exacta });
-  if (!eleccion) return errorUbicacion(TEXTOS_UBICACION.direccionSinVerificar, 400);
+  if (!eleccion) return errorUbicacion((await textos()).direccionSinVerificar, 400);
   return respuestaConEleccion(eleccion);
 }
 

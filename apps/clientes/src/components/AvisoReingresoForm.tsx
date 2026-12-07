@@ -4,7 +4,8 @@ import { useActionState, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { Alert, Button, Checkbox, Field, Input } from "@myd-org/ui";
 import { solicitarAvisoReingreso } from "@/lib/aviso-reingreso-acciones";
-import { CAMPO_TRAMPA, CANTIDAD_MAX, CANTIDAD_MIN, LARGOS, TEXTOS } from "@/lib/aviso-reingreso-textos";
+import { CAMPO_TRAMPA, CANTIDAD_MAX, CANTIDAD_MIN, LARGOS, textosAviso } from "@/lib/aviso-reingreso-textos";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { EstadoAviso } from "@/lib/aviso-reingreso-validacion";
 import { useHidratado } from "@/lib/hidratado";
 
@@ -37,6 +38,7 @@ export function AvisoReingresoForm({ alegraId }: { alegraId: string }) {
   const [encargar, setEncargar] = useState(false);
   const [consentimiento, setConsentimiento] = useState(false);
   const emailCuenta = useEmailDeCuenta();
+  const TEXTOS = textosAviso(useRegistro());
 
   if (estado.estado === "ok") {
     return (

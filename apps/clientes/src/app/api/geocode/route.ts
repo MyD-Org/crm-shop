@@ -1,4 +1,5 @@
 import { getMarca } from "@/lib/marca";
+import { elegirRegistro } from "@/lib/registro";
 import { idTecnico } from "@/lib/marca-base";
 import { NextResponse } from "next/server";
 import { claveSolicitante } from "@/lib/auth";
@@ -105,8 +106,17 @@ function limpiarNombre(v: string | undefined): string {
 export async function GET(req: Request) {
   // El autocompletado se usa en checkout y datos de facturación: con cuenta, o sin cuenta cuando la
   // compra como invitado está habilitada (con límites más estrictos, ver arriba).
-  const demasiadas = () =>
-    NextResponse.json({ error: "Demasiadas búsquedas. Espere un momento." }, { status: 429 });
+  const demasiadas = async () =>
+    NextResponse.json(
+      {
+        error: elegirRegistro(
+          (await getMarca()).registro,
+          "Demasiadas búsquedas. Espere un momento.",
+          "Demasiadas búsquedas. Esperá un momento.",
+        ),
+      },
+      { status: 429 },
+    );
   const clave = await claveSolicitante();
   if (clave) {
     if (!await permitirAsync(`geocode:${clave}`, MAX_POR_MINUTO, 60_000)) return demasiadas();

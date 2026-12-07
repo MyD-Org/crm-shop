@@ -53,14 +53,14 @@ describe("validarCampos", () => {
   });
 
   it("falta email / email inválido", () => {
-    expect(validarCampos(campos({ email: "" }))).toEqual({ email: "Ingrese su email." });
-    expect(validarCampos(campos({ email: "ana@" }))).toEqual({ email: "Ingrese un email válido." });
+    expect(validarCampos(campos({ email: "" }))).toEqual({ email: "Falta el email." });
+    expect(validarCampos(campos({ email: "ana@" }))).toEqual({ email: "El email no es válido." });
   });
 
   it("faltan nombre y teléfono", () => {
     expect(validarCampos(campos({ nombre: "", telefono: "" }))).toEqual({
-      nombre: "Ingrese su nombre.",
-      telefono: "Ingrese su teléfono.",
+      nombre: "Falta el nombre.",
+      telefono: "Falta el teléfono.",
     });
   });
 

@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
+import { createElement, type FC, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DireccionEnvio } from "@/lib/direcciones-envio";
 import { opcionDireccion, opcionLocal } from "@/lib/enviar-a";
-import { TEXTOS_UBICACION as T } from "@/lib/ubicacion";
+import { MarcaProvider, type MarcaCliente } from "@/components/MarcaProvider";
+import { textosDe } from "@/lib/registro";
+import { TEXTOS_UBICACION, textosUbicacion } from "@/lib/ubicacion";
 import { VistaEnviarA, type VistaEnviarAProps } from "./VistaEnviarA";
 
 const texto = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -47,7 +49,16 @@ const base: VistaEnviarAProps = {
   onQuitar: () => {},
 };
 
+// Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+const T = textosUbicacion(textosDe("vos"));
+
 const render = (p: Partial<VistaEnviarAProps> = {}) => renderToStaticMarkup(createElement(VistaEnviarA, { ...base, ...p }));
+
+// `children` va como tercer argumento de `createElement` (react/no-children-prop).
+const ConMarca = MarcaProvider as FC<{ marca: MarcaCliente; children?: ReactNode }>;
+const MARCA_USTED: MarcaCliente = { base: "generica", recursosCentral: false, nombre: "Otra", lema: "", registro: "usted" };
+const renderUsted = (p: Partial<VistaEnviarAProps> = {}) =>
+  renderToStaticMarkup(createElement(ConMarca, { marca: MARCA_USTED }, createElement(VistaEnviarA, { ...base, ...p })));
 
 /** ¿El radio con ese value está marcado? */
 const marcado = (html: string, value: string) =>
@@ -55,6 +66,13 @@ const marcado = (html: string, value: string) =>
   new RegExp(`<input[^>]*checked=""[^>]*value="${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(html);
 
 describe("VistaEnviarA (contenido del modal)", () => {
+  it("habla con el trato de la marca: vos en Central, usted en una genérica", () => {
+    const sinCarga = { direcciones: { estado: "error" as const } };
+    expect(texto(render(sinCarga))).toContain("No pudimos cargar tus direcciones. Probá de nuevo.");
+    expect(texto(renderUsted(sinCarga))).toContain(TEXTOS_UBICACION.errorCarga);
+    expect(TEXTOS_UBICACION.errorCarga).toBe("No pudimos cargar sus direcciones. Inténtelo nuevamente.");
+  });
+
   it("con sesión: 2 direcciones con Editar, 2 locales y Agregar nueva dirección; la vigente marcada y con badge", () => {
     const vig = opcionDireccion(dir(2).id);
     const h = render({ vigente: vig, valor: vig });

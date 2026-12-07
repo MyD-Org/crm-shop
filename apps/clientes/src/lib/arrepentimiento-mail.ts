@@ -8,9 +8,13 @@
  *
  * Texto: SOLO el trámite (código, datos, próximos pasos). Sin plazos ni
  * beneficios extra: el alcance legal está en /terminos y /arrepentimiento.
+ *
+ * La copia al cliente va con el trato de la marca (`registro`, `lib/registro.ts`); el aviso al
+ * comercio es interno y sigue en usted, como el CRM.
  */
 import { escapeHtml as e } from "./escape-html";
 import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, tarjetaMail, type ColoresMail } from "./mail-layout";
+import { textosDe, type Registro } from "./registro";
 
 export interface MailArrepentimiento {
   subject: string;
@@ -67,6 +71,8 @@ function textoPlano(lineas: string[], datos: Fila[]): string {
 
 export function armarMailArrepentimientoCliente(i: {
   codigo: string;
+  /** Trato de la marca del sitio (`lib/registro.ts`). */
+  registro: Registro;
   nombre: string;
   pedido?: string;
   motivo?: string;
@@ -79,10 +85,20 @@ export function armarMailArrepentimientoCliente(i: {
   /** `urlSitioMail()`: si está, el pie lleva un link al sitio. */
   sitioUrl?: string | null;
 }): MailArrepentimiento {
+  const r = textosDe(i.registro);
   const encabezado = i.comercio || "Botón de arrepentimiento";
-  const subject = `${encabezado} — Recibimos su solicitud de arrepentimiento ${i.codigo}`;
-  const bajada = `Registramos su solicitud de revocación de compra con el código ${i.codigo}. Guárdelo para cualquier consulta.`;
-  const pie = "El comercio se comunicará con usted para coordinar la devolución del producto. Si no realizó esta solicitud, responda a este mensaje.";
+  const subject = `${encabezado} — ${r(
+    `Recibimos su solicitud de arrepentimiento ${i.codigo}`,
+    `Recibimos tu solicitud de arrepentimiento ${i.codigo}`,
+  )}`;
+  const bajada = r(
+    `Registramos su solicitud de revocación de compra con el código ${i.codigo}. Guárdelo para cualquier consulta.`,
+    `Registramos tu solicitud de revocación de compra con el código ${i.codigo}. Guardalo para cualquier consulta.`,
+  );
+  const pie = r(
+    "El comercio se comunicará con usted para coordinar la devolución del producto. Si no realizó esta solicitud, responda a este mensaje.",
+    "El comercio te va a contactar para coordinar la devolución del producto. Si no hiciste esta solicitud, respondé este mensaje.",
+  );
   const datos = filas([
     ["Nombre", i.nombre],
     ["Pedido", i.pedido],
@@ -90,11 +106,17 @@ export function armarMailArrepentimientoCliente(i: {
   ]);
 
   const html = tarjetaMail({
-    preheader: `Código ${i.codigo}. El comercio se comunicará con usted.`,
+    preheader: `Código ${i.codigo}. ${r("El comercio se comunicará con usted.", "El comercio te va a contactar.")}`,
     logoUrl: i.logoUrl,
     nombreComercio: encabezado,
     colores: i.colores,
-    cuerpoHtml: cuerpo({ titulo: "Recibimos su solicitud", bajada, codigo: i.codigo, datos, colores: i.colores }),
+    cuerpoHtml: cuerpo({
+      titulo: r("Recibimos su solicitud", "Recibimos tu solicitud"),
+      bajada,
+      codigo: i.codigo,
+      datos,
+      colores: i.colores,
+    }),
     pie: [pie],
     sitioUrl: i.sitioUrl,
   });

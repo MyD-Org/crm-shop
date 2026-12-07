@@ -56,7 +56,7 @@ describe("paramsFacturas", () => {
     expect(p("desde=2026-13-01")).toEqual({ error: RANGO_INVALIDO });
     expect(p("hasta=ayer")).toEqual({ error: RANGO_INVALIDO });
     expect(p("desde=2026-06-30&hasta=2026-01-01")).toEqual({ error: RANGO_INVALIDO });
-    expect(RANGO_INVALIDO).toBe("Revise el rango de fechas.");
+    expect(RANGO_INVALIDO).toBe("El rango de fechas no es válido.");
   });
 
   it("un client_id en el query no llega a los filtros (ACC-3)", () => {

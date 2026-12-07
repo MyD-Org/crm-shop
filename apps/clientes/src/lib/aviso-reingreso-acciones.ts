@@ -18,14 +18,17 @@ import { elegibleParaAviso } from "./aviso-reingreso-elegibilidad";
 import { contarPendientesPorEmail, insertarAviso } from "./aviso-reingreso-repo";
 import {
   CAMPO_TRAMPA,
-  ERRORES,
+  ERROR_GENERICO_AVISO,
+  erroresAviso,
   LARGOS,
   MAX_PENDIENTES_POR_EMAIL,
   MAX_POR_IP,
   VENTANA_IP_MS,
 } from "./aviso-reingreso-textos";
 import { leerCamposAviso, llenadoValido, validarCamposAviso, type EstadoAviso } from "./aviso-reingreso-validacion";
+import { getMarca } from "./marca";
 import { permitirAsync } from "./rate-limit";
+import { textosDe } from "./registro";
 import { sucursalesCacheadas } from "./sucursales-datos";
 import { modalidadesActivas } from "./venta-sin-stock-repo";
 
@@ -61,6 +64,10 @@ async function cuentaActual(): Promise<{ userId: string; email: string | null } 
 
 export async function solicitarAvisoReingreso(_prev: EstadoAviso, fd: FormData): Promise<EstadoAviso> {
   try {
+    // Los mensajes le hablan al cliente con el trato de la marca del sitio (CLAUDE.md, «Registro
+    // por marca»). Dentro del try: si ni la marca se puede leer, cae al genérico (neutro).
+    const r = textosDe((await getMarca()).registro);
+    const ERRORES = erroresAviso(r);
     if (!(await avisoReingresoActivo())) return falla(ERRORES.noDisponible);
 
     // Honeypot: éxito aparente sin guardar (el bot no aprende que lo detectamos).
@@ -76,7 +83,7 @@ export async function solicitarAvisoReingreso(_prev: EstadoAviso, fd: FormData):
     const cuenta = await cuentaActual();
     const { campos, whatsappCrudo } = leerCamposAviso(fd);
     if (cuenta?.email) campos.email = cuenta.email;
-    const errores = validarCamposAviso(campos, whatsappCrudo);
+    const errores = validarCamposAviso(campos, r, whatsappCrudo);
     if (Object.keys(errores).length > 0) return { estado: "error", errores };
 
     if (!(await permitirAsync(`aviso-reingreso:ip:${await ipDelPedido()}`, MAX_POR_IP, VENTANA_IP_MS))) {
@@ -107,6 +114,6 @@ export async function solicitarAvisoReingreso(_prev: EstadoAviso, fd: FormData):
   } catch (err) {
     // Sin datos personales en el log: solo el mensaje del error.
     console.error("[aviso-reingreso] no se pudo registrar el aviso:", err instanceof Error ? err.message : err);
-    return falla(ERRORES.generico);
+    return falla(ERROR_GENERICO_AVISO);
   }
 }

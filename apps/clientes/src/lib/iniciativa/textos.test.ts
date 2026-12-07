@@ -8,16 +8,21 @@ const valores = (o: object): string[] =>
   );
 
 describe("copy de la iniciativa del asesor", () => {
-  it("lo que ve el visitante va en usted: sin voseo ni tuteo", () => {
+  it("lo que ve el visitante: sin voseo suelto (la de vos la pone quien lo muestra)", () => {
     const todos = [TEXTOS_DUDAS_PRODUCTO, TEXTOS_CUENTENOS, TEXTOS_TEASER].flatMap(valores);
     expect(todos.filter((t) => REGISTRO.test(t))).toEqual([]);
   });
 
-  it("las frases del teaser son las de la spec", () => {
-    expect(TEXTOS_TEASER.sinResultados).toBe("¿No encontró lo que buscaba? Puedo ayudarle a elegir.");
-    expect(TEXTOS_TEASER.busquedas).toBe("¿Le ayudo a encontrarlo más rápido?");
-    expect(TEXTOS_TEASER.ficha).toBe("¿Tiene dudas sobre este producto?");
-    expect(TEXTOS_TEASER.aceptar).toBe("Sí, ayúdeme");
+  it("las frases del teaser (neutras: sirven a cualquier trato de marca)", () => {
+    expect(TEXTOS_TEASER.sinResultados).toBe("¿Sin resultados? Puedo ayudar a elegir.");
+    expect(TEXTOS_TEASER.busquedas).toBe("¿Una ayuda para encontrarlo más rápido?");
+    expect(TEXTOS_TEASER.ficha).toBe("¿Dudas sobre este producto?");
+    expect(TEXTOS_TEASER.aceptar).toBe("Sí, quiero ayuda");
+  });
+
+  it("el teaser tampoco usa usted: neutro", () => {
+    const todos = valores(TEXTOS_TEASER);
+    expect(todos.filter((t) => /\b(su|sus|le|usted)\b|ayúdeme|Consulte|Toque/i.test(t))).toEqual([]);
   });
 
   it("los mensajes con consultas las citan", () => {

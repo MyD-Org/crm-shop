@@ -122,7 +122,7 @@ describe("política de privacidad", () => {
 
   it("declara la ubicación: permiso del navegador, Georef sin guardar coordenadas y la cookie shop_ubicacion", () => {
     const bloques = bloquesPrivacidad({});
-    const ubicacion = bloques.find((b) => b.titulo === "Su ubicación");
+    const ubicacion = bloques.find((b) => b.titulo === "Ubicación");
     expect(ubicacion).toBeDefined();
     const t = texto([ubicacion!]);
     expect(t).toMatch(/permiso/);
@@ -134,7 +134,7 @@ describe("política de privacidad", () => {
   });
 
   it("la cookie de ubicación declara el código postal y la dirección o local elegidos, sin coordenadas", () => {
-    const ubicacion = bloquesPrivacidad({}).find((b) => b.titulo === "Su ubicación");
+    const ubicacion = bloquesPrivacidad({}).find((b) => b.titulo === "Ubicación");
     const t = texto([ubicacion!]);
     // Regresión: el texto no puede volver a negar el código postal.
     expect(t).not.toMatch(/sin (coordenadas ni )?código postal/i);
@@ -148,7 +148,7 @@ describe("política de privacidad", () => {
   });
 
   it("indica cómo quitar la elección con el rótulo actual del header («Enviar a»)", () => {
-    const t = texto([bloquesPrivacidad({}).find((b) => b.titulo === "Su ubicación")!]);
+    const t = texto([bloquesPrivacidad({}).find((b) => b.titulo === "Ubicación")!]);
     expect(t).not.toContain("Cambiar ubicación");
     expect(t).toContain("«Enviar a»");
     expect(t).toContain("«Quitar ubicación»");
@@ -307,7 +307,7 @@ describe("botón de arrepentimiento", () => {
     const t = texto(bloquesArrepentimiento({}));
     expect(t).toContain("código");
     expect(t).toMatch(/copia/);
-    expect(t).toMatch(/se comunicará con usted/);
+    expect(t).toMatch(/se comunicará con el cliente/);
   });
 
   it("identificación del comercio solo con datos", () => {
@@ -358,5 +358,20 @@ describe("columna Contacto editable", () => {
       footer: { ...DEFAULTS_FOOTER, whatsapp: "", locales: [], enlaces: [] },
     });
     expect(columnas.map((c) => c.title)).toEqual(["Mi cuenta", "Legales"]);
+  });
+});
+
+describe("registro de los textos legales", () => {
+  // Impersonales, en tercera persona (CLAUDE.md, «Registro por marca»): sirven igual a la tienda
+  // de vos y a la de usted sin duplicar párrafos.
+  it("sin trato de usted ni de vos: «el cliente», «quien compra»", () => {
+    const t = [
+      texto(bloquesTerminos(COMPLETOS, { cuotas: true })),
+      texto(bloquesPrivacidad(COMPLETOS)),
+      texto(bloquesArrepentimiento(COMPLETOS)),
+      texto(bloquesEnviosYPagos({ envio: CONFIG_ENVIO_DEFAULT, medios: [], cuotas: true })),
+    ].join("\n");
+    expect(t).not.toMatch(/\b(?:usted|ustedes|le|tu|tus|vos)\b/i);
+    expect(t).not.toMatch(/\b(?:comuníquese|utilice|complete|Ingrese)\b/);
   });
 });

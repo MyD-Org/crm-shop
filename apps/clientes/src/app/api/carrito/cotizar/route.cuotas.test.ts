@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setFlag } from "@/test/flags";
 import type { MedioPago } from "@/lib/medios-pago";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * Cuotas sin interés en la cotización (rebanada D). La cantidad de cuotas sale del body pero SÓLO
  * se acepta si el medio tiene una condición para ella; la lista de precios sale de esa condición,

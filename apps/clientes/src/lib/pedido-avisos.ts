@@ -175,6 +175,7 @@ async function enviarAviso(
     const pagarUrl = invitado ? await linkPagarSuPedido(pedido, aviso, sitio) : null;
     const mail = armarMailPedido({
       aviso,
+      registro: (await getMarca()).registro,
       numero,
       contactoNombre: pedido.contactoNombre,
       comercio: comercio || "Su pedido",

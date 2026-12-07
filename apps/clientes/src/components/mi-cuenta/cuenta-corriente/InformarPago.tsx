@@ -14,6 +14,7 @@ import {
   Textarea,
   useToast,
 } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
 import { montoPrecargado } from "@/lib/comprobantes/pedido";
 import {
@@ -67,9 +68,6 @@ interface Fallo {
   reintentable: boolean;
 }
 
-const ERROR_SUBIDA = "No pudimos subir el archivo. Inténtelo de nuevo.";
-const ERROR_CONFIRM = "No pudimos procesar el comprobante. Inténtelo de nuevo.";
-const ERROR_RED = "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.";
 
 /** Últimos comprobantes que se muestran en el formulario (aviso anti-duplicados, como el portal). */
 const ULTIMOS_INFORMADOS = 5;
@@ -94,6 +92,14 @@ export function InformarPago({
   abrirAlMontar?: boolean;
 }) {
   const { toast } = useToast();
+  const r = useRegistro();
+  const reintento = r("Inténtelo de nuevo.", "Probá de nuevo.");
+  const ERROR_SUBIDA = `No pudimos subir el archivo. ${reintento}`;
+  const ERROR_CONFIRM = `No pudimos procesar el comprobante. ${reintento}`;
+  const ERROR_RED = r(
+    "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.",
+    "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+  );
   const [abierto, setAbierto] = useState(abrirAlMontar);
   const [file, setFile] = useState<File | null>(null);
   const [monto, setMonto] = useState(pedido ? montoPrecargado(pedido.total) : "");
@@ -255,7 +261,10 @@ export function InformarPago({
         toast({
           tone: "neutral",
           title: "Comprobante en proceso",
-          description: "Recibimos el archivo y lo estamos procesando. Si no aparece en unos minutos, vuelva a informarlo.",
+          description: r(
+            "Recibimos el archivo y lo estamos procesando. Si no aparece en unos minutos, vuelva a informarlo.",
+            "Recibimos el archivo y lo estamos procesando. Si no aparece en unos minutos, volvé a informarlo.",
+          ),
         });
         onInformado();
         return;
@@ -332,8 +341,14 @@ export function InformarPago({
         title={pedido ? "Subir comprobante" : "Informar pago"}
         description={
           pedido
-            ? `Adjunte el comprobante de su transferencia del pedido ${pedido.numero}. Lo revisaremos y registraremos su pago.`
-            : "Adjunte el comprobante de su pago. Lo revisaremos y lo registraremos en su cuenta."
+            ? r(
+                `Adjunte el comprobante de su transferencia del pedido ${pedido.numero}. Lo revisaremos y registraremos su pago.`,
+                `Adjuntá el comprobante de tu transferencia del pedido ${pedido.numero}. Lo revisamos y registramos tu pago.`,
+              )
+            : r(
+                "Adjunte el comprobante de su pago. Lo revisaremos y lo registraremos en su cuenta.",
+                "Adjuntá el comprobante de tu pago. Lo revisamos y lo registramos en tu cuenta.",
+              )
         }
         size="md"
         footer={
@@ -398,7 +413,7 @@ export function InformarPago({
               <Select
                 options={[...OPCIONES_MEDIO]}
                 value={method}
-                placeholder="Seleccione el medio"
+                placeholder={r("Seleccione el medio", "Elegí el medio")}
                 disabled={ocupado}
                 aria-invalid={Boolean(fieldErrors.method)}
                 onValueChange={(v) => {
@@ -410,7 +425,7 @@ export function InformarPago({
           )}
 
           {!pedido && method === "otro" && (
-            <Field label="Especifique el medio" error={fieldErrors.methodOther || undefined}>
+            <Field label="Detalle del medio de pago" error={fieldErrors.methodOther || undefined}>
               <Input
                 placeholder="Ej.: Mercado Pago, link de pago"
                 value={methodOther}

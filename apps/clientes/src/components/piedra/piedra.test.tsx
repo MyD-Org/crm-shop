@@ -68,7 +68,8 @@ describe("sin el interruptor: la salida es la de siempre", () => {
       createElement("main", { className: "mx-auto flex w-full max-w-3xl flex-1 items-center px-4 py-16" },
         createElement(EmptyState, {
           className: "w-full",
-          title: "No encontramos la página que busca",
+          // La marca por defecto (Luz Atlántica) trata de vos; la de usted dice «que busca».
+          title: "No encontramos la página que buscás",
           description: "Es posible que el enlace esté mal escrito o que el producto ya no esté disponible.",
           action: createElement("div", { className: "flex flex-wrap justify-center gap-3" },
             createElement(BotonEnlace, { href: "/catalogo" }, "Ver el catálogo"),
@@ -146,7 +147,7 @@ describe("con el interruptor prendido", () => {
     prendida();
     const h = html(await NotFound());
     expect(h).toContain("data-bloque-piedra");
-    expect(h).toContain("No encontramos la página que busca");
+    expect(h).toContain("No encontramos la página que buscás");
     expect(h).toContain("Es posible que el enlace esté mal escrito");
     expect(h).toContain("Ver el catálogo");
     expect(h).toContain('aria-hidden="true"');

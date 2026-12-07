@@ -21,7 +21,9 @@ import { avisarOperadorPedidoNuevo, avisarPedidoRecibido, avisarPedidoSiFalta, a
 import { cotizarConMedio } from "@/lib/pedido-medio";
 import { cambiarMedioPedido, intentoAbiertoDelPedido, lineasDelPedidoParaCarrito, pedidoParaCambiarMedio } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
-import { TEXTOS_CUOTAS } from "@/lib/cuotas-textos";
+import { textosCuotas } from "@/lib/cuotas-textos";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
 import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
 
@@ -41,10 +43,22 @@ import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno
  */
 const MAX_CAMBIOS_POR_MINUTO = 10;
 
-const MENSAJE_PAGO_EN_CURSO =
-  "Este pedido tiene un pago en proceso. Espere unos minutos a que se confirme antes de cambiar el medio de pago.";
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder un error (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
-const MENSAJE_PAGO_EN_REVISION = "Este pedido tiene un pago en revisión. Comuníquese con nosotros.";
+const mensajePagoEnCurso = () =>
+  rv(
+    "Este pedido tiene un pago en proceso. Espere unos minutos a que se confirme antes de cambiar el medio de pago.",
+    "Este pedido tiene un pago en proceso. Esperá unos minutos a que se confirme antes de cambiar el medio de pago.",
+  );
+
+const mensajePagoEnRevision = () =>
+  rv("Este pedido tiene un pago en revisión. Comuníquese con nosotros.", "Este pedido tiene un pago en revisión. Escribinos.");
 
 const conflicto = (error: string, motivo: string, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ error, motivo, ...extra }, { status: 409 });
@@ -76,7 +90,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const cliente = clienteDe(principal);
   if (!await permitirAsync(`pedido-medio:${quienDe(principal)}`, MAX_CAMBIOS_POR_MINUTO, 60_000)) {
     return NextResponse.json(
-      { error: "Hizo demasiados intentos. Espere un minuto e inténtelo de nuevo." },
+      {
+        error: await rv(
+          "Hizo demasiados intentos. Espere un minuto e inténtelo de nuevo.",
+          "Hiciste demasiados intentos. Esperá un minuto y probá de nuevo.",
+        ),
+      },
       { status: 429, headers: { "Retry-After": "60" } },
     );
   }
@@ -90,7 +109,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json({ error: "Body inválido" }, { status: 400 });
   }
   const pagoMetodo = typeof body.pagoMetodo === "string" ? body.pagoMetodo.trim().slice(0, 40) : "";
-  if (!pagoMetodo) return NextResponse.json({ error: "Indique el medio de pago." }, { status: 400 });
+  if (!pagoMetodo) return NextResponse.json({ error: await rv("Indique el medio de pago.", "Indicá el medio de pago.") }, { status: 400 });
 
   const dueno = principal.dueno;
 
@@ -101,9 +120,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Guarda de sitio (D9): se recotiza con la cuenta de precios de ESTE despliegue, que sólo es la
     // del pedido si se hizo acá. Desde otra tienda, 409 sin tocar nada.
     if (!pedidoEsDeEsteSitio(pedido.sitioOrigen, { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() })) {
-      return conflicto(MENSAJE_PEDIDO_DE_OTRO_SITIO, "otro_sitio");
+      return conflicto(await rv(MENSAJE_PEDIDO_DE_OTRO_SITIO, "Este pedido se hizo en otra tienda. Cambiá el medio de pago o las cuotas desde el sitio donde lo hiciste."), "otro_sitio");
     }
-    if (pedido.pagoRevision) return conflicto(MENSAJE_PAGO_EN_REVISION, "pago_en_revision");
+    if (pedido.pagoRevision) return conflicto(await mensajePagoEnRevision(), "pago_en_revision");
     if (!medioAdmiteCambio(pedido.pagoMetodo)) {
       return conflicto("Este pedido ya no admite cambiar el medio de pago.", "no_cambia");
     }
@@ -116,11 +135,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const resolucion = proveedor ? await resolverIntentoAbierto(id, abierto, proveedor) : "en_curso";
       if (resolucion === "pagado") {
         return conflicto(
-          "Este pedido ya se pagó, así que no se puede cambiar el medio de pago. Escríbanos si necesita modificarlo.",
+          await rv(
+            "Este pedido ya se pagó, así que no se puede cambiar el medio de pago. Escríbanos si necesita modificarlo.",
+            "Este pedido ya se pagó, así que no se puede cambiar el medio de pago. Escribinos si necesitás modificarlo.",
+          ),
           "pagado",
         );
       }
-      if (resolucion === "en_curso") return conflicto(MENSAJE_PAGO_EN_CURSO, "pago_en_curso");
+      if (resolucion === "en_curso") return conflicto(await mensajePagoEnCurso(), "pago_en_curso");
     }
 
     // Medio ofrecible HOY para la entrega del pedido y el comprador (releído sin caché).
@@ -170,7 +192,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         );
       }
       return NextResponse.json(
-        { error: TEXTOS_CUOTAS.cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
+        { error: textosCuotas(textosDe((await getMarca()).registro)).cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
         { status: 422 },
       );
     }
@@ -179,8 +201,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (cotizacion.hayProblemas) {
       return conflicto(
         cotizacion.lineas.some((l) => l.sinPrecio)
-          ? "Hay productos sin precio para su cuenta. Consulte con un asesor."
-          : "Algunos productos cambiaron y no se puede cambiar el medio de pago. Su pedido quedó como estaba.",
+          ? await rv(
+              "Hay productos sin precio para su cuenta. Consulte con un asesor.",
+              "Hay productos sin precio para tu cuenta. Consultá con un asesor.",
+            )
+          : await rv(
+              "Algunos productos cambiaron y no se puede cambiar el medio de pago. Su pedido quedó como estaba.",
+              "Algunos productos cambiaron y no se puede cambiar el medio de pago. Tu pedido quedó como estaba.",
+            ),
         "productos_cambiaron",
         { cotizacion },
       );
@@ -190,7 +218,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const totalVisto = typeof body.totalVisto === "number" && Number.isFinite(body.totalVisto) ? body.totalVisto : null;
     if (totalVisto !== null && Math.abs(totalVisto - cotizacion.total) >= 0.005) {
       return conflicto(
-        "El precio de algunos productos cambió. Revise el nuevo total antes de confirmar.",
+        await rv(
+          "El precio de algunos productos cambió. Revise el nuevo total antes de confirmar.",
+          "El precio de algunos productos cambió. Revisá el nuevo total antes de confirmar.",
+        ),
         "precio_cambio",
         { totalNuevo: cotizacion.total, cotizacion },
       );
@@ -211,17 +242,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "no_cambia":
           return conflicto("Este pedido ya no admite cambiar el medio de pago.", "no_cambia");
         case "pago_en_curso":
-          return conflicto(MENSAJE_PAGO_EN_CURSO, "pago_en_curso");
+          return conflicto(await mensajePagoEnCurso(), "pago_en_curso");
         case "pago_en_revision":
-          return conflicto(MENSAJE_PAGO_EN_REVISION, "pago_en_revision");
+          return conflicto(await mensajePagoEnRevision(), "pago_en_revision");
         case "pago_informado":
           return conflicto(
-            "Este pedido ya tiene un pago informado y no se puede cambiar el medio de pago desde la tienda. Comuníquese con nosotros.",
+            await rv(
+              "Este pedido ya tiene un pago informado y no se puede cambiar el medio de pago desde la tienda. Comuníquese con nosotros.",
+              "Este pedido ya tiene un pago informado y no se puede cambiar el medio de pago desde la tienda. Escribinos.",
+            ),
             "pago_informado",
           );
         case "lineas_distintas":
           return conflicto(
-            "El pedido cambió. Revíselo antes de elegir otro medio de pago.",
+            await rv(
+              "El pedido cambió. Revíselo antes de elegir otro medio de pago.",
+              "El pedido cambió. Revisalo antes de elegir otro medio de pago.",
+            ),
             "productos_cambiaron",
           );
       }
@@ -264,7 +301,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       // Otro checkout se llevó las últimas unidades a precio de campaña entre la cotización y el cambio.
       return NextResponse.json(
         {
-          error: "Ya no quedan suficientes unidades a precio de campaña de un producto. Revise el pedido.",
+          error: await rv(
+            "Ya no quedan suficientes unidades a precio de campaña de un producto. Revise el pedido.",
+            "Ya no quedan suficientes unidades a precio de campaña de un producto. Revisá el pedido.",
+          ),
           motivo: "unidades_campania",
           quedan: err.quedan,
           ids: err.ids,
@@ -274,7 +314,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
     console.error("[/api/pedidos/:id/medio] POST error:", err);
     return NextResponse.json(
-      { error: "No pudimos cambiar el medio de pago. Inténtelo de nuevo en un momento." },
+      {
+        error: await rv(
+          "No pudimos cambiar el medio de pago. Inténtelo de nuevo en un momento.",
+          "No pudimos cambiar el medio de pago. Probá de nuevo en un momento.",
+        ),
+      },
       { status: 500 },
     );
   }

@@ -99,8 +99,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const GENERICO = "No se pudo registrar la solicitud. Inténtelo de nuevo en unos minutos.";
-const DEMASIADAS = "Recibimos demasiadas solicitudes. Inténtelo nuevamente más tarde.";
+const GENERICO = "No se pudo registrar la solicitud. Se puede volver a intentar en unos minutos.";
+const DEMASIADAS = "Recibimos demasiadas solicitudes. Se puede volver a intentar más tarde.";
 
 describe("anti-spam", () => {
   it("honeypot con valor: error genérico, sin insert ni mails", async () => {
@@ -141,7 +141,7 @@ describe("validación", () => {
     const r = await enviarSolicitudArrepentimiento(INICIAL, form({ email: "", telefono: "" }));
     expect(r).toEqual({
       estado: "error",
-      errores: { email: "Ingrese su email.", telefono: "Ingrese su teléfono." },
+      errores: { email: "Falta el email.", telefono: "Falta el teléfono." },
       valores: { nombre: "Ana Pérez", email: "", telefono: "", pedido: "PED-00001000", motivo: "No lo necesito" },
     });
     expect(grabadora.consultas).toEqual([]);
@@ -163,7 +163,8 @@ describe("envío válido", () => {
     const [aCliente, aComercio] = enviarEmail.mock.calls.map((c) => c[0]);
     expect(aCliente).toMatchObject({
       to: "ana@cliente.example",
-      subject: "Tienda Ejemplo — Recibimos su solicitud de arrepentimiento ARR-000042",
+      // La marca por defecto de los tests es la de Central: la copia al cliente le habla de vos.
+      subject: "Tienda Ejemplo — Recibimos tu solicitud de arrepentimiento ARR-000042",
       replyTo: "legal@cliente.example",
       idempotencyKey: "ARR-000042-cliente",
     });
@@ -244,7 +245,7 @@ describe("fallas de la base", () => {
     const r = await enviarSolicitudArrepentimiento(INICIAL, form());
     expect(r).toEqual({
       estado: "error",
-      mensaje: "No se pudo registrar la solicitud. Inténtelo de nuevo o comuníquese con el comercio.",
+      mensaje: "No se pudo registrar la solicitud. Se puede volver a intentar o comunicarse con el comercio.",
       errores: {},
       valores: expect.objectContaining({ nombre: "Ana Pérez", email: "ana@cliente.example" }),
     });
@@ -256,7 +257,7 @@ describe("fallas de la base", () => {
     const r = await enviarSolicitudArrepentimiento(INICIAL, form());
     expect(r).toMatchObject({
       estado: "error",
-      mensaje: "No se pudo registrar la solicitud. Inténtelo de nuevo o comuníquese con el comercio.",
+      mensaje: "No se pudo registrar la solicitud. Se puede volver a intentar o comunicarse con el comercio.",
     });
     expect(enviarEmail).not.toHaveBeenCalled();
   });

@@ -8,6 +8,7 @@ import { esIdPedido } from "@/lib/pedido-vista";
 import { mediosPagoCacheados } from "@/lib/medios-pago-datos";
 import { instruccionesDelPago, nombreDelPago } from "@/lib/medios-pago";
 import { contactoDelPedido } from "@/lib/contacto-pedido-repo";
+import { getMarca } from "@/lib/marca";
 
 export default async function PedidoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -36,6 +37,6 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
   const contacto = pedido.aConfirmar ? await contactoDelPedido(pedido.id, pedido.numero) : null;
 
   return (
-    <PedidoDetalle pedido={pedido} medioPago={medioPago} contacto={contacto} />
+    <PedidoDetalle pedido={pedido} medioPago={medioPago} contacto={contacto} registro={(await getMarca()).registro} />
   );
 }

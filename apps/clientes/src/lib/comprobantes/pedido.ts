@@ -5,6 +5,7 @@
  * `lib/pedidos.ts` (`getPedidoParaComprobante`).
  */
 import { SLUG_TRANSFERENCIA } from "../cuentas-bancarias";
+import type { ElegirTexto } from "../registro";
 
 /** Tope de comprobantes informados por pedido (anti-abuso; se cuenta en la base). */
 export const MAX_COMPROBANTES_POR_PEDIDO = 5;
@@ -17,8 +18,24 @@ export const MAX_COMPROBANTES_POR_PEDIDO = 5;
 export const TEXTO_PLAZO_COMPROBANTE_CHECKOUT =
   "Tiene 24 h hábiles para enviarlo; si no lo recibimos, el pedido puede cancelarse. Si ahora no puede, súbalo después desde Mis pedidos.";
 
-export const TEXTO_PLAZO_COMPROBANTE =
-  "Suba el comprobante de la transferencia desde Mis pedidos dentro de las próximas 24 h hábiles. Si no lo recibimos en ese plazo, su pedido podrá ser cancelado.";
+/**
+ * `TEXTO_PLAZO_COMPROBANTE_CHECKOUT` con el trato de la marca (`lib/registro.ts`). La constante de
+ * arriba (usted) queda mientras el checkout no pase a esta función.
+ */
+export function textoPlazoComprobanteCheckout(r: ElegirTexto): string {
+  return r(
+    TEXTO_PLAZO_COMPROBANTE_CHECKOUT,
+    "Tenés 24 h hábiles para enviarlo; si no lo recibimos, el pedido puede cancelarse. Si ahora no podés, subilo después desde Mis pedidos.",
+  );
+}
+
+/** Plazo en Mi cuenta y en el mail del pedido, con el trato de la marca (`lib/registro.ts`). */
+export function textoPlazoComprobante(r: ElegirTexto): string {
+  return r(
+    "Suba el comprobante de la transferencia desde Mis pedidos dentro de las próximas 24 h hábiles. Si no lo recibimos en ese plazo, su pedido podrá ser cancelado.",
+    "Subí el comprobante de la transferencia desde Mis pedidos dentro de las próximas 24 h hábiles. Si no lo recibimos en ese plazo, tu pedido puede cancelarse.",
+  );
+}
 
 /** Lo mínimo del pedido que necesita informar un pago, ya validado contra su dueño. */
 export interface PedidoParaComprobante {

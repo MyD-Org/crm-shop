@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { GeorefError, coordenadasValidas, ubicacionPorCoordenadas } from "@/lib/georef";
 import { permitirAsync } from "@/lib/rate-limit";
-import { TEXTOS_UBICACION, armarEleccion, armarUbicacion } from "@/lib/ubicacion";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
+import { TEXTOS_UBICACION, textosUbicacion, armarEleccion, armarUbicacion } from "@/lib/ubicacion";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { localidadAtendidaEn, zonaDelPunto } from "@/lib/ubicacion-zona";
@@ -24,6 +26,11 @@ import { nombreProvincia } from "@/lib/envio";
 const MAX_POR_MINUTO = 10;
 /** Techo global de reverse por minuto (todos los visitantes): la política de Nominatim pide ≤ 1 por segundo. */
 const REVERSE_POR_MINUTO_GLOBAL = 30;
+
+/** Los mensajes de error con el trato de la marca. */
+async function textos() {
+  return textosUbicacion(textosDe((await getMarca()).registro));
+}
 
 export async function POST(req: Request) {
   if (!await permitirAsync(`ubicacion-coord:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas();
@@ -48,7 +55,7 @@ export async function POST(req: Request) {
       }
     }
     const ubicacion = resuelta && armarUbicacion(resuelta);
-    if (!ubicacion) return errorUbicacion(TEXTOS_UBICACION.errorUbicacion, 404);
+    if (!ubicacion) return errorUbicacion((await textos()).errorUbicacion, 404);
 
     // Calle exacta: sólo con el flag, con el secreto para firmar y dentro del techo global de Nominatim.
     let exacta: { calle: string; cp?: string; zona?: string; geoToken: string } | null = null;
@@ -80,13 +87,13 @@ export async function POST(req: Request) {
       id: ubicacion.id,
       ...(exacta ?? {}),
     });
-    if (!eleccion) return errorUbicacion(TEXTOS_UBICACION.errorUbicacion, 404);
+    if (!eleccion) return errorUbicacion((await textos()).errorUbicacion, 404);
     // El token va en la respuesta (como en las sugerencias de /api/geocode): al confirmar, el modal lo reenvía
     // y, con sesión, la calle detectada queda en «Mis direcciones». Las coordenadas siguen sólo dentro del token.
     return respuestaConEleccion(eleccion, exacta ? { geoToken: exacta.geoToken } : undefined);
   } catch (err) {
     // Georef caído o lento: sin ubicación, el visitante puede escribir su localidad. Sin coordenadas en el log.
     console.error("[ubicacion] Georef no respondió:", err instanceof GeorefError ? err.motivo : "error");
-    return NextResponse.json({ error: TEXTOS_UBICACION.errorUbicacion }, { status: 502 });
+    return NextResponse.json({ error: (await textos()).errorUbicacion }, { status: 502 });
   }
 }

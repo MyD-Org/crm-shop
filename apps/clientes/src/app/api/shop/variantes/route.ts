@@ -7,6 +7,8 @@ import { esIdProducto } from "@/lib/id-producto";
 import { permitirAsync } from "@/lib/rate-limit";
 import { ipDe } from "@/lib/ubicacion-api";
 import { dispCatalogo } from "@/lib/zona-servidor";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 const USOS_POR_MINUTO = 60;
 
@@ -27,6 +29,12 @@ function liviano(p: Product): Product {
   return { ...resto, ...(images?.length ? { images: images.slice(0, 1) } : {}) };
 }
 
+/** 429 con el trato de la marca (`lib/registro.ts`). */
+async function demasiadasConsultas(): Promise<string> {
+  const r = textosDe((await getMarca()).registro);
+  return r("Demasiadas consultas. Inténtelo de nuevo en un momento.", "Demasiadas consultas. Probá de nuevo en un momento.");
+}
+
 /**
  * GET /api/shop/variantes?id=<id de producto> → `{ nombre, marca, representanteId, opciones: Product[] }`.
  *
@@ -34,11 +42,11 @@ function liviano(p: Product): Product {
  * se piden recién al abrir el panel, no viajan con el listado. Es la misma lectura que la ficha
  * (`productoPublico` con `agrupar`): sólo variantes activas, con precio y visibles, con el tenant en el
  * WHERE. Los precios son los PÚBLICOS; el de la lista privada de la cuenta se superpone en el navegador
- * (`usePreciosCuenta`). Flag apagado, id inválido o producto sin opciones: error en usted.
+ * (`usePreciosCuenta`). Flag apagado, id inválido o producto sin opciones: error neutro (el 429, con el trato de la marca).
  */
 export async function GET(req: Request) {
   if (!(await permitirAsync(`shop-variantes:${ipDe(req)}`, USOS_POR_MINUTO, 60_000))) {
-    return json({ error: "Demasiadas consultas. Inténtelo de nuevo en un momento." }, 429);
+    return json({ error: await demasiadasConsultas() }, 429);
   }
   const id = new URL(req.url).searchParams.get("id") ?? "";
   if (!esIdProducto(id)) return json({ error: "Producto no válido." }, 400);

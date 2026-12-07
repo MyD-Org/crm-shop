@@ -11,6 +11,7 @@ import { Button, FadeScroll, QuantityStepper } from "@myd-org/ui";
 import type { CartItem } from "@/lib/carrito-cliente";
 import { AvisoQuitado } from "@/components/AvisoQuitado";
 import { CONFIG_ENVIO_DEFAULT, progresoEnvioGratis, type ConfigEnvio, type EntregaTipo } from "@/lib/envio";
+import { useRegistro } from "@/components/MarcaProvider";
 import { useCart } from "@/context/CartContext";
 import { resumenDisponibilidadCarrito, sinEntregaPosible } from "@/lib/disponibilidad-textos";
 import { useCotizacion, type DestinoCotizacion } from "@/hooks/useCotizacion";
@@ -124,6 +125,7 @@ export function CarritoClient({
   destinoEnvio?: DestinoCotizacion;
 }) {
   const { items, updateQty, removeItem: remove, restoreItem, ready, cupon, setCupon } = useCart();
+  const r = useRegistro();
   // Líneas que se están yendo: colapsan SALIDA_MS antes de salir del carrito.
   const [saliendo, setSaliendo] = useState<ReadonlySet<string>>(new Set());
   // Bajas que el aviso puede deshacer. Varias seguidas se agrupan en un solo
@@ -329,7 +331,7 @@ export function CarritoClient({
   // conocida está en el alcance (sin ubicación o fuera de alcance no se promete nada).
   const progresoEnvio = progresoEnvioGratis(subtotal, provincia, configEnvio);
   // Metas apiladas en un solo bloque, la más cercana primero (envío gratis y más cuotas sin interés).
-  const metas = ordenarMetas([metaEnvio(progresoEnvio), metaCuotas(ultimoProgresoCuotas)]);
+  const metas = ordenarMetas([metaEnvio(progresoEnvio, r), metaCuotas(ultimoProgresoCuotas, r)]);
 
   const lineasConProblema = cotizacion?.lineas.filter((l) => l.problema).length ?? 0;
   // Venta sin stock: el pedido incluye líneas que se confirman por contacto (no se cobra al comprar).
@@ -364,7 +366,10 @@ export function CarritoClient({
               mensaje={MENSAJE_CARRITO}
               toast={{
                 title: "Enlace copiado",
-                description: "Ya puede pegarlo donde quiera compartir su carrito.",
+                description: r(
+                  "Ya puede pegarlo donde quiera compartir su carrito.",
+                  "Ya podés pegarlo donde quieras compartir tu carrito.",
+                ),
               }}
             />
           </div>
@@ -376,7 +381,7 @@ export function CarritoClient({
           ) : (
             <div className="mb-6 rounded-[20px] border border-border bg-elevated p-4 text-sm">
               <p className="text-muted">
-                Inicie sesión para completar su compra.{" "}
+                {r("Inicie sesión para completar su compra.", "Iniciá sesión para completar tu compra.")}{" "}
                 <Link href={rutaIngreso("/carrito")} className="font-semibold text-primary hover:underline">
                   Iniciar sesión
                 </Link>
@@ -390,7 +395,9 @@ export function CarritoClient({
               <CheckIcon />
             </span>
             <p className="text-text">
-              <span className="font-semibold">Su cuenta tiene precios preferenciales.</span>{" "}
+              <span className="font-semibold">
+                {r("Su cuenta tiene precios preferenciales.", "Tu cuenta tiene precios preferenciales.")}
+              </span>{" "}
               <span className="text-muted">Los importes del carrito ya los incluyen.</span>
             </p>
           </div>
@@ -658,7 +665,7 @@ export function CarritoClient({
 
             {cotizacion?.hayProblemas && (
               <p className="rounded-lg bg-danger/5 p-3 text-xs text-danger">
-                Revise los productos marcados antes de continuar.
+                {r("Revise los productos marcados antes de continuar.", "Revisá los productos marcados antes de continuar.")}
               </p>
             )}
 
@@ -716,7 +723,9 @@ export function CarritoClient({
           </div>
           <div className="min-w-0 flex-1">
             {botonCompra(
-              lineasConProblema === 1 ? "Revise 1 producto" : `Revise ${lineasConProblema} productos`,
+              lineasConProblema === 1
+                ? r("Revise 1 producto", "Revisá 1 producto")
+                : r(`Revise ${lineasConProblema} productos`, `Revisá ${lineasConProblema} productos`),
             )}
           </div>
           {aConfirmar && (

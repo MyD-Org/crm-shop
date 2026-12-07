@@ -8,8 +8,10 @@ import { identidadActual } from "@/lib/auth";
 import { contarNoLeidos } from "@/lib/cuenta-corriente/avisos";
 import { textoNoLeidos } from "@/lib/cuenta-corriente/vista-avisos";
 import { rutaIngreso } from "@/lib/ingreso";
+import { getMarca } from "@/lib/marca";
 import { CAPACIDADES_DESPLIEGUE, RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
 import { listarPedidos, resumenPedidos } from "@/lib/pedidos";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Pedidos de Mi cuenta (los 50 más recientes), con arriba las tarjetas de
@@ -24,6 +26,8 @@ export default async function PedidosPage() {
   const dueno = { clerkUserId, clienteCodigo: cliente?.codigocliente };
   // Avisos es de Facturación: sólo cuenta corriente (lectura compartida con el layout).
   const conAvisos = CAPACIDADES_DESPLIEGUE.avisos && !!cliente && (await accesoFacturacion());
+  const { registro } = await getMarca();
+  const r = textosDe(registro);
   const [pedidos, resumen, noLeidos] = await Promise.all([
     listarPedidos(dueno),
     resumenPedidos(dueno),
@@ -35,7 +39,12 @@ export default async function PedidosPage() {
     <div className="flex flex-col gap-8">
       {noLeidos > 0 && (
         <Alert tone="warning" title={textoNoLeidos(noLeidos)}>
-          <p>Consulte los vencimientos de sus facturas y las novedades de su cuenta.</p>
+          <p>
+            {r(
+              "Consulte los vencimientos de sus facturas y las novedades de su cuenta.",
+              "Consultá los vencimientos de tus facturas y las novedades de tu cuenta.",
+            )}
+          </p>
           <div className="mt-3">
             <BotonEnlace size="sm" href={RUTAS_MI_CUENTA.avisos}>
               Ver avisos
@@ -49,13 +58,13 @@ export default async function PedidosPage() {
       <section>
         {pedidos.length === 0 ? (
           <EmptyState
-            title="Todavía no realizó pedidos."
+            title={r("Todavía no realizó pedidos.", "Todavía no hiciste pedidos.")}
             action={<BotonEnlace href="/catalogo">Ir al catálogo</BotonEnlace>}
           />
         ) : (
           <div className="flex flex-col gap-4">
             {pedidos.map((p) => (
-              <PedidoCard key={p.id} pedido={p} />
+              <PedidoCard key={p.id} pedido={p} registro={registro} />
             ))}
           </div>
         )}

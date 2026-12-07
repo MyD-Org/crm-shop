@@ -4,7 +4,9 @@ import { IconoBanco, IconoBilletera, IconoTarjeta, IconoTarjetaDebito } from "@/
 import { SLUG_TRANSFERENCIA } from "@/lib/cuentas-bancarias";
 import { fmtPrecio } from "@/lib/format";
 import type { MedioPago } from "@/lib/medios-pago";
-import { DETALLE_TRANSFERENCIA, type OpcionPago } from "@/lib/opciones-pago";
+import { detalleTransferencia, type OpcionPago } from "@/lib/opciones-pago";
+import { useRegistro } from "@/components/MarcaProvider";
+import type { ElegirTexto } from "@/lib/registro";
 
 function Icono({ opcion }: { opcion: OpcionPago }) {
   if (opcion.forma === "credito") return <IconoTarjeta />;
@@ -26,12 +28,24 @@ function IconoAhorro() {
 }
 
 /** Lo que pasa al confirmar con la card elegida (los medios manuales muestran sus instrucciones). */
-function detalleDe(opcion: OpcionPago, medio: MedioPago): string {
-  if (opcion.forma === "cuenta_mp") return "Al confirmar, lo llevamos directo a Mercado Pago para que pague desde su cuenta.";
-  if (opcion.forma === "credito") return "Al confirmar, ingresa los datos de la tarjeta y elige las cuotas.";
-  if (opcion.forma === "debito") return "Al confirmar, ingresa los datos de la tarjeta de débito.";
+function detalleDe(opcion: OpcionPago, medio: MedioPago, r: ElegirTexto): string {
+  if (opcion.forma === "cuenta_mp") {
+    return r(
+      "Al confirmar, lo llevamos directo a Mercado Pago para que pague desde su cuenta.",
+      "Al confirmar, te llevamos directo a Mercado Pago para que pagues desde tu cuenta.",
+    );
+  }
+  if (opcion.forma === "credito") {
+    return r(
+      "Al confirmar, ingresa los datos de la tarjeta y elige las cuotas.",
+      "Al confirmar, ingresás los datos de la tarjeta y elegís las cuotas.",
+    );
+  }
+  if (opcion.forma === "debito") {
+    return r("Al confirmar, ingresa los datos de la tarjeta de débito.", "Al confirmar, ingresás los datos de la tarjeta de débito.");
+  }
   const instrucciones = medio.instrucciones.trim();
-  if (!instrucciones && opcion.slug === SLUG_TRANSFERENCIA) return DETALLE_TRANSFERENCIA;
+  if (!instrucciones && opcion.slug === SLUG_TRANSFERENCIA) return detalleTransferencia(r);
   return instrucciones;
 }
 
@@ -65,7 +79,8 @@ export function CardOpcionPago({
   /** Con un cupón en el carrito: true = no aplica con esta opción, false = el total ya lo incluye. Ausente = sin cupón. */
   cuponNoAplica?: boolean;
 }) {
-  const detalle = detalleDe(opcion, medio);
+  const r = useRegistro();
+  const detalle = detalleDe(opcion, medio, r);
   // Las etiquetas del admin son del medio y van en todas sus cards, salvo las de cuotas ("Hasta 6
   // cuotas sin interés"), que sólo valen con crédito.
   const chips = (medio.chips ?? []).filter((c) => opcion.forma === null || opcion.forma === "credito" || !/cuota/i.test(c.texto));
@@ -98,7 +113,7 @@ export function CardOpcionPago({
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[15px] font-extrabold text-text sm:text-base">{titulo}</span>
             <ChipsMedioPago chips={chips} className="" />
-            {cuponNoAplica === false && <Badge tone="success">Con su cupón</Badge>}
+            {cuponNoAplica === false && <Badge tone="success">{r("Con su cupón", "Con tu cupón")}</Badge>}
           </span>
           {bajada && <span className="text-xs text-muted sm:text-[13px]">{bajada}</span>}
           {cuponNoAplica === true && <span className="text-xs text-muted sm:text-[13px]">El cupón no aplica con este medio</span>}

@@ -5,6 +5,14 @@ import type { DatosSucursales, SucursalVista } from "@/lib/sucursales-repo";
 import { VentaSinStockCambioError, type VentaSinStock } from "@/lib/venta-sin-stock";
 import { modalidadesActivas } from "@/lib/venta-sin-stock-repo";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * Venta sin stock por modalidad en POST /api/pedidos (fixtures sintéticas):
  * - El servidor decide qué líneas van a pedido (con el flag `disponibilidad-sucursal`, el motor de

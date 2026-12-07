@@ -8,6 +8,9 @@ import type { ContactoPedidoVista } from "@/lib/contacto-pedido";
  *
  * `mostrarPlazo = false` (pedido ya confirmado o en camino) omite el compromiso de contacto y deja
  * sólo el enlace.
+ *
+ * Textos neutros, sin trato (CLAUDE.md, «Registro por marca»): Mi cuenta lo dibuja desde un server
+ * component, sin la marca del cliente a mano, y sirve igual a una tienda de vos o de usted.
  */
 export function PedidoContacto({
   contacto,
@@ -32,14 +35,14 @@ export function PedidoContacto({
         {mostrarPlazo && <p className="whitespace-pre-line text-sm text-text">{contacto.mensaje}</p>}
         {whatsapp && (
           <p className="text-xs text-muted">
-            ¿Tiene dudas?{" "}
+            ¿Alguna duda?{" "}
             <a
               href={whatsapp.url}
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-primary hover:underline"
             >
-              Escríbanos por WhatsApp
+              Escribir por WhatsApp
             </a>
           </p>
         )}
@@ -53,7 +56,7 @@ export function PedidoContacto({
       {mostrarPlazo && <p className="whitespace-pre-line text-sm text-text">{contacto.mensaje}</p>}
       {whatsapp && (
         <div className={`flex flex-col gap-2 ${centrado ? "items-center" : ""}`}>
-          <p className="text-sm text-muted">Si lo prefiere, escríbanos por WhatsApp.</p>
+          <p className="text-sm text-muted">También se puede coordinar por WhatsApp.</p>
           <a
             href={whatsapp.url}
             target="_blank"

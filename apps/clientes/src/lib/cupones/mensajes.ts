@@ -1,5 +1,6 @@
 // Textos al comprador de los cupones (tabla "Mensajes de error" del spec 2026-11-01-cupones-design.md).
-// En usted. Puro: lo usan el servidor (cotización, pedido) y el navegador.
+// Neutros, sin trato (CLAUDE.md, «Registro por marca»): los arma la cotización en el servidor, muy lejos
+// de la marca, y sirven igual a una tienda de vos o de usted. Puro: lo usan el servidor y el navegador.
 import { nombreProvincia } from "../envio";
 import { fmtPrecioCorto } from "../format";
 import type { MotivoCupon, OpcionCupon, PromocionCupon } from "./tipos";
@@ -56,7 +57,7 @@ export function mensajeCupon(
 ): string {
   switch (motivo) {
     case "no_existe":
-      return "El código no es válido. Revíselo e inténtelo de nuevo.";
+      return "Ese código no es válido o está mal escrito.";
     case "vencido":
       return "Este cupón venció.";
     case "no_empezo":
@@ -68,22 +69,22 @@ export function mensajeCupon(
     case "minimo":
       return `Este cupón requiere una compra mínima de ${fmtPrecioCorto(p?.minimo ?? 0)}.`;
     case "todo_en_campania":
-      return "Los productos de su carrito ya tienen precio promocional: el cupón no se suma.";
+      return "Los productos del carrito ya tienen precio promocional: el cupón no se suma.";
     case "sin_sesion":
-      return "Para usar un cupón, inicie sesión con su cuenta de la tienda.";
+      return "Para usar un cupón hay que iniciar sesión con una cuenta de la tienda.";
     case "opcion_no_elegible":
-      return `Su cupón es válido sólo ${condicionPago(p ?? {}, nombresMedios, opcion)}.`;
+      return `El cupón es válido sólo ${condicionPago(p ?? {}, nombresMedios, opcion)}.`;
     case "lista_privada":
-      return "Su cuenta tiene precios propios: este cupón no aplica.";
+      return "La cuenta tiene precios propios: este cupón no aplica.";
     case "agotado":
       return "Se agotaron los cupones de esta promoción.";
     case "solo_envio": {
       const zonas = p?.provinciasEnvio?.length ? p.provinciasEnvio.map(nombreProvincia) : null;
       return zonas
-        ? `Este cupón es de envío gratis a ${listar(zonas, "y")}: elija envío a domicilio a esa zona para usarlo.`
-        : "Este cupón es de envío gratis: elija envío a domicilio para usarlo.";
+        ? `Este cupón es de envío gratis a ${listar(zonas, "y")}: se usa con envío a domicilio a esa zona.`
+        : "Este cupón es de envío gratis: se usa con envío a domicilio.";
     }
     case "no_disponible":
-      return "No pudimos validar el cupón. Inténtelo de nuevo en un momento.";
+      return "No pudimos validar el cupón en este momento.";
   }
 }

@@ -27,7 +27,10 @@ export function revertir(ids: ReadonlySet<string>, id: string, metodo: MetodoFav
   return previo;
 }
 
-const GENERICO = "No pudimos guardar el favorito. Inténtelo de nuevo.";
+// Textos de los toasts de favoritos: neutros, sin trato. El `FavoritosProvider` vive fuera del
+// `MarcaProvider` (ver `components/Providers.tsx` y el layout), así que no puede leer el registro
+// de la marca; uno neutro sirve igual a las tiendas de vos y a las de usted (`lib/registro.ts`).
+const GENERICO = "No pudimos guardar el favorito. Conviene reintentar en un momento.";
 
 /**
  * Texto del toast cuando la API no guardó. `status` 0 = error de red. Sólo el
@@ -35,7 +38,7 @@ const GENERICO = "No pudimos guardar el favorito. Inténtelo de nuevo.";
  * que no es para el visitante.
  */
 export function mensajeError(status: number, body?: { error?: unknown } | null): string {
-  if (status === 429) return "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.";
+  if (status === 429) return "Demasiadas solicitudes. Conviene esperar unos minutos.";
   if (status === 422 && typeof body?.error === "string" && body.error) return body.error;
   return GENERICO;
 }
@@ -77,17 +80,17 @@ export interface ResultadoLote {
 
 const MAX_TEXTO = 200;
 
-/** Texto del toast tras el alta masiva, en usted. */
+/** Texto del toast tras el alta masiva, neutro (ver `GENERICO`). */
 export function mensajeResultadoLote(r: ResultadoLote): string {
   const plural = (n: number) => (n === 1 ? "1 producto" : `${n} productos`);
   if (r.agregados === 0 && r.sinLugar > 0) {
-    return `No se agregó ninguno: alcanzó el máximo de ${MAX_TEXTO} favoritos.`;
+    return `No se agregó ninguno: se alcanzó el máximo de ${MAX_TEXTO} favoritos.`;
   }
   if (r.agregados === 0) {
-    return r.yaEstaban > 0 ? "Ya los tenía todos en sus favoritos." : "No había productos para agregar.";
+    return r.yaEstaban > 0 ? "Ya estaban todos en favoritos." : "No había productos para agregar.";
   }
   if (r.sinLugar > 0) {
-    return `Se agregaron ${r.agregados}. No hubo lugar para ${r.sinLugar}: alcanzó el máximo de ${MAX_TEXTO} favoritos.`;
+    return `Se agregaron ${r.agregados}. No hubo lugar para ${r.sinLugar}: se alcanzó el máximo de ${MAX_TEXTO} favoritos.`;
   }
-  return `Se agregaron ${plural(r.agregados)} a sus favoritos.`;
+  return `Se agregaron ${plural(r.agregados)} a favoritos.`;
 }

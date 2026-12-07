@@ -7,6 +7,7 @@ import { prepararCierreDeSesion } from "@/context/CartContext";
 import { cerrarSesion } from "@/lib/cerrar-sesion";
 import { Card, SectionNav, type SectionNavGroup, type SectionNavItem } from "@myd-org/ui";
 import { linkNext } from "@/components/catalogo/link-next";
+import { useRegistro } from "@/components/MarcaProvider";
 import { RUTA_PANEL_SEGURIDAD } from "@/lib/menu-usuario";
 import {
   agruparSecciones,
@@ -45,6 +46,7 @@ export function MiCuentaShell({
   children: ReactNode;
 }) {
   const clerk = useClerk();
+  const r = useRegistro();
   const activa = seccionActiva(usePathname() ?? "");
 
   const aItem = (e: SeccionMiCuenta): SectionNavItem => ({
@@ -78,13 +80,13 @@ export function MiCuentaShell({
           Ir a la tienda
         </BotonEnlace>
       </div>
-      <p className="mt-1 text-sm text-muted">{bajadaMiCuenta(despliegue, esCuentaCorriente)}</p>
+      <p className="mt-1 text-sm text-muted">{bajadaMiCuenta(r, despliegue, esCuentaCorriente)}</p>
       <div className="mt-8 flex flex-col gap-6 md:flex-row">
         {/* Desde md la navegación queda a la vista al scrollear, debajo de la
             barra compacta del header (mismo top que los filtros del catálogo). */}
         <Card className="w-full min-w-0 p-2 md:sticky md:top-20 md:w-64 md:shrink-0 md:self-start">
           <SectionNav
-            ariaLabel="Secciones de su cuenta"
+            ariaLabel="Secciones de la cuenta"
             groups={groups}
             items={sueltas.map(aItem)}
             renderLink={linkNext}

@@ -130,15 +130,16 @@ describe("CuerpoPanelOpciones", () => {
 
   it("precio de la cuenta: se rotula; pendiente: marcador en vez del precio", () => {
     const privado = { ...frio, precioCuenta: "privado" as const, price: 80, precioFinal: 97 };
-    expect(html(listo([privado, calido]), privado)).toContain("Precio de su cuenta");
+    // Sin provider rige la marca por defecto (Luz Atlántica, de vos).
+    expect(html(listo([privado, calido]), privado)).toContain("Precio de tu cuenta");
     const pendiente = { ...frio, precioCuenta: "pendiente" as const };
     const out = html(listo([pendiente, calido]), pendiente);
     expect(out).not.toContain("121");
   });
 
-  it("sin precio: texto en usted", () => {
+  it("sin precio: texto con el trato de la marca (vos por defecto)", () => {
     const sin = { ...frio, price: 0, precioFinal: undefined };
-    expect(html(listo([sin, calido]), sin)).toContain("Precio no disponible. Consulte");
+    expect(html(listo([sin, calido]), sin)).toContain("Precio no disponible. Consultanos");
   });
 });
 

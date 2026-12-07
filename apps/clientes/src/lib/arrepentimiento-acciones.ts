@@ -37,9 +37,10 @@ import { urlLogoMarca } from "./vinculacion-mail";
 import { getMarca } from "./marca";
 import { getColoresMail } from "@/lib/tema-tenant-datos";
 
-const ERROR_GENERICO = "No se pudo registrar la solicitud. Inténtelo de nuevo en unos minutos.";
-const ERROR_DEMASIADAS = "Recibimos demasiadas solicitudes. Inténtelo nuevamente más tarde.";
-const ERROR_DB = "No se pudo registrar la solicitud. Inténtelo de nuevo o comuníquese con el comercio.";
+// Neutros, sin trato (CLAUDE.md, «Registro por marca»): sirven a la tienda de vos y a la de usted.
+const ERROR_GENERICO = "No se pudo registrar la solicitud. Se puede volver a intentar en unos minutos.";
+const ERROR_DEMASIADAS = "Recibimos demasiadas solicitudes. Se puede volver a intentar más tarde.";
+const ERROR_DB = "No se pudo registrar la solicitud. Se puede volver a intentar o comunicarse con el comercio.";
 
 function error(mensaje: string, valores: CamposArrepentimiento): EstadoArrepentimiento {
   return { estado: "error", mensaje, errores: {}, valores };
@@ -130,6 +131,7 @@ export async function enviarSolicitudArrepentimiento(
   const colores = await getColoresMail();
   const mailCliente = armarMailArrepentimientoCliente({
     codigo,
+    registro: (await getMarca()).registro,
     nombre: valores.nombre,
     pedido: valores.pedido || undefined,
     motivo: valores.motivo || undefined,

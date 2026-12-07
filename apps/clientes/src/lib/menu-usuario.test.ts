@@ -54,7 +54,7 @@ describe("menu del usuario", () => {
 
   it("el botón tiene etiqueta accesible con y sin nombre", () => {
     expect(etiquetaBotonMenu("María Romero")).toContain("María Romero");
-    expect(etiquetaBotonMenu(null)).toBe("Menú de su cuenta");
+    expect(etiquetaBotonMenu(null)).toBe("Menú de la cuenta");
   });
 });
 

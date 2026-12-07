@@ -8,6 +8,8 @@ import { flagsPublicos } from "@/lib/flags-publicos";
 import { listarFavoritos } from "@/lib/favoritos";
 import { rutaIngreso } from "@/lib/ingreso";
 import { RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Todos los favoritos del usuario (hasta el tope), del más nuevo al más viejo,
@@ -17,12 +19,16 @@ import { RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
 export default async function FavoritosPage() {
   const { clerkUserId, cliente } = await identidadActual();
   if (!clerkUserId && !cliente) redirect(rutaIngreso(RUTAS_MI_CUENTA.favoritos));
+  const r = textosDe((await getMarca()).registro);
 
   if (!clerkUserId) {
     return (
       <section>
         <EmptyState
-          title="Inicie sesión con su usuario para guardar favoritos."
+          title={r(
+            "Inicie sesión con su usuario para guardar favoritos.",
+            "Iniciá sesión con tu usuario para guardar favoritos.",
+          )}
           action={
             <BotonEnlace href={rutaIngreso(RUTAS_MI_CUENTA.favoritos)}>Iniciar sesión</BotonEnlace>
           }
@@ -46,7 +52,7 @@ export default async function FavoritosPage() {
     <section>
       {productos.length === 0 ? (
         <EmptyState
-          title="Todavía no guardó favoritos."
+          title={r("Todavía no guardó favoritos.", "Todavía no guardaste favoritos.")}
           action={<BotonEnlace href="/catalogo">Ir al catálogo</BotonEnlace>}
         />
       ) : (

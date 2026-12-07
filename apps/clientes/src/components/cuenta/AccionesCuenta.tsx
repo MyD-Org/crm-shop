@@ -2,6 +2,7 @@
 
 import { SignInButton, SignUpButton, useClerk } from "@clerk/nextjs";
 import { Button } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { prepararCierreDeSesion } from "@/context/CartContext";
 import { cerrarSesion } from "@/lib/cerrar-sesion";
 import { HREF_CUENTA } from "@/lib/menu-inferior";
@@ -12,10 +13,14 @@ import { HREF_CUENTA } from "@/lib/menu-inferior";
  * página, y al terminar se vuelve a `/cuenta`, que ya se pinta con la sesión.
  */
 export function IngresoCuenta() {
+  const r = useRegistro();
   return (
     <section aria-labelledby="ingreso-cuenta" className="flex flex-col gap-3 rounded-lg bg-primary p-5 text-on-primary">
       <h2 id="ingreso-cuenta" className="text-[15px] leading-snug font-normal">
-        Ingrese para ver sus pedidos, guardar favoritos y comprar más rápido.
+        {r(
+          "Ingrese para ver sus pedidos, guardar favoritos y comprar más rápido.",
+          "Ingresá para ver tus pedidos, guardar favoritos y comprar más rápido.",
+        )}
       </h2>
       <div className="flex gap-2">
         <SignInButton mode="modal" fallbackRedirectUrl={HREF_CUENTA} signUpFallbackRedirectUrl={HREF_CUENTA}>

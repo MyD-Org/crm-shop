@@ -141,7 +141,7 @@ describe("modo sincronizado", () => {
     respuestas.push(responder(409, { error: "x", items: [item("9", 4)], version: 7 }));
     await drenar();
     expect(m.leer()).toEqual({ owner: "u1", version: 7, items: [item("9", 4)] });
-    expect(avisos).toEqual([{ titulo: "Su carrito se actualizó desde otro dispositivo.", tono: "neutral" }]);
+    expect(avisos).toEqual([{ titulo: "El carrito se actualizó desde otro dispositivo.", tono: "neutral" }]);
 
     // Mismo contenido que el local → sin aviso.
     avisos = [];
@@ -269,7 +269,7 @@ describe("al cargar la sesión", () => {
       ["3", 3],
     ]);
     expect(avisos.map((a) => a.titulo)).toEqual([
-      "Algunos productos no se agregaron porque su carrito alcanzó el máximo de 60 productos.",
+      "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 60 productos.",
     ]);
   });
 

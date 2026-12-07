@@ -1,4 +1,7 @@
+"use client";
+
 import { Badge, Card } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { documentoEnLinea } from "@/lib/facturacion";
 
 /**
@@ -11,10 +14,11 @@ import { documentoEnLinea } from "@/lib/facturacion";
  * le ofrece vincular.
  */
 export function CuentaClienteCard({ razonSocialVinculada, cuit }: { razonSocialVinculada: string; cuit?: string }) {
+  const r = useRegistro();
   return (
-    <Card title="Su cuenta de cliente" action={<Badge tone="success">Vinculada</Badge>}>
+    <Card title={r("Su cuenta de cliente", "Tu cuenta de cliente")} action={<Badge tone="success">Vinculada</Badge>}>
       <p className="text-sm text-muted">
-        Su usuario está vinculado a <span className="font-medium text-text">{razonSocialVinculada}</span>
+        {r("Su usuario está vinculado a", "Tu usuario está vinculado a")} <span className="font-medium text-text">{razonSocialVinculada}</span>
         {cuit ? ` (${documentoEnLinea(cuit)})` : ""}.
       </p>
     </Card>

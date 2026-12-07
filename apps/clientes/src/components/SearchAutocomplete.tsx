@@ -31,6 +31,7 @@ import { CONSULTA_MOBILE, useMediaQuery } from "@/lib/media-query";
 import { EscanearIcon, EscanerCodigo, puedeEscanear } from "./EscanerCodigo";
 import { GuiaBusqueda } from "./GuiaBusqueda";
 import { useNavegarConCarga } from "@/lib/use-navegar-con-carga";
+import { useRegistro } from "@/components/MarcaProvider";
 
 function SearchIcon() {
   return (
@@ -136,6 +137,7 @@ export function SearchAutocomplete({
   /** Catálogo sin la búsqueda aplicada (la × del campo); `null` sin búsqueda aplicada. */
   hrefSinBusqueda?: string | null;
 }) {
+  const r = useRegistro();
   // Con carga visible: la barra de arriba corre y, si ya está en el catálogo, la grilla pasa a silueta
   // (la búsqueda tarda unos segundos; antes se cerraba el buscador y no pasaba nada a la vista).
   const { navegar } = useNavegarConCarga();
@@ -584,9 +586,9 @@ export function SearchAutocomplete({
             // Fuera de la cuenta de precios de esta tienda (E5): agotado y sin precio.
             <span className="font-medium text-muted">Sin stock</span>
           ) : precio.tipo === "pendiente" ? (
-            <Skeleton className="h-4 w-14" aria-label="Cargando su precio" />
+            <Skeleton className="h-4 w-14" aria-label="Cargando el precio" />
           ) : precio.tipo === "consulte" ? (
-            "Consulte"
+            r("Consulte", "Consultá")
           ) : (
             fmtPrecio(precio.valor)
           )}

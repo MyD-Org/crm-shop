@@ -4,8 +4,11 @@
  * proactiva (teaser del launcher). Módulo puro: lo importan componentes cliente.
  *
  * Dos registros, a propósito:
- * - Lo que ve el visitante en el Shop (títulos, enlaces, frases del teaser) va
- *   en **usted** (CLAUDE.md). Lo verifica textos.test.ts.
+ * - Lo que ve el visitante en el Shop: el teaser del launcher va **neutro**, sin
+ *   trato (CLAUDE.md, «Registro por marca»: la UI del asistente es neutra), así
+ *   `senales.ts` no necesita el registro. `TEXTOS_DUDAS_PRODUCTO.bajada` y
+ *   `TEXTOS_CUENTENOS.etiqueta` son la versión de **usted**: la ficha y la home
+ *   las muestran con `r(usted, vos)` y ponen la de vos al lado. Lo verifica textos.test.ts.
  * - Lo que se manda como mensaje DEL USUARIO al chat (`MENSAJES_AL_CHAT`) es
  *   la voz del visitante hablándole al asesor, que conversa de vos (excepción
  *   del asistente vendedor, ADR 0014): puede ir en vos. Por eso vive acá y no
@@ -27,12 +30,12 @@ export const TEXTOS_CUENTENOS = {
   buscarEjemplo: (ejemplo: string) => `Buscar ${ejemplo}`,
 } as const;
 
-/** Frases del teaser (usted, tabla de la spec) y sus dos acciones. */
+/** Frases del teaser (neutras; antes en usted, tabla de la spec) y sus dos acciones. */
 export const TEXTOS_TEASER = {
-  sinResultados: "¿No encontró lo que buscaba? Puedo ayudarle a elegir.",
-  busquedas: "¿Le ayudo a encontrarlo más rápido?",
-  ficha: "¿Tiene dudas sobre este producto?",
-  aceptar: "Sí, ayúdeme",
+  sinResultados: "¿Sin resultados? Puedo ayudar a elegir.",
+  busquedas: "¿Una ayuda para encontrarlo más rápido?",
+  ficha: "¿Dudas sobre este producto?",
+  aceptar: "Sí, quiero ayuda",
   cerrar: "Cerrar",
 } as const;
 

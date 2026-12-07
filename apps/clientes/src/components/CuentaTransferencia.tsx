@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { Button } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { CuentaPagoSnapshot } from "@/lib/cuentas-bancarias";
 
-/** Sin cuenta aplicable (u otro caso sin snapshot): no se inventan datos bancarios. */
+/** Sin cuenta aplicable (u otro caso sin snapshot): no se inventan datos bancarios. Versión de usted. */
 export const TEXTO_SIN_CUENTA = "Le enviaremos los datos para transferir";
 
 function BotonCopiar({ valor, etiqueta }: { valor: string; etiqueta: string }) {
@@ -60,8 +61,9 @@ export function CuentaTransferencia({
   importe?: number;
   className?: string;
 }) {
+  const r = useRegistro();
   if (!cuenta) {
-    return <p className={`text-sm text-muted ${className}`}>{TEXTO_SIN_CUENTA}</p>;
+    return <p className={`text-sm text-muted ${className}`}>{r(TEXTO_SIN_CUENTA, "Te mandamos los datos para transferir")}</p>;
   }
   return (
     <div className={`flex flex-col gap-3 text-sm ${className}`}>

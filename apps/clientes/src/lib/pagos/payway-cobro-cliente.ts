@@ -8,6 +8,7 @@
 
 import { cambioDeCuenta, type ConfigCuentaCobro } from "./cuenta-rechazada-cliente";
 import { fetchConToken } from "../invitado-token-cliente";
+import type { ElegirTexto } from "../registro";
 
 export interface ParamsCobro {
   pedidoId: string;
@@ -48,7 +49,12 @@ interface RespuestaPago {
   error?: string;
 }
 
-export async function enviarCobro(p: ParamsCobro, doFetch: typeof fetch = fetchConToken): Promise<ResultadoCobro> {
+export async function enviarCobro(
+  p: ParamsCobro,
+  /** El trato de la marca (`useRegistro()`), para los textos que se arman acá. */
+  r: ElegirTexto,
+  doFetch: typeof fetch = fetchConToken,
+): Promise<ResultadoCobro> {
   let res: Response;
   try {
     res = await doFetch("/api/pagos/payway", {
@@ -65,11 +71,11 @@ export async function enviarCobro(p: ParamsCobro, doFetch: typeof fetch = fetchC
   const json = (await res.json().catch(() => ({}))) as RespuestaPago;
 
   if (!res.ok) {
-    const cambio = cambioDeCuenta(json);
+    const cambio = cambioDeCuenta(json, r);
     if (cambio) return { fase: "rechazado", mensaje: cambio.mensaje, reintentable: true, config: cambio.config };
     return {
       fase: "rechazado",
-      mensaje: json.error ?? "No pudimos procesar el pago. Inténtelo de nuevo en un momento.",
+      mensaje: json.error ?? r("No pudimos procesar el pago. Inténtelo de nuevo en un momento.", "No pudimos procesar el pago. Probá de nuevo en un momento."),
       // Con un pago ya en curso, otro intento sólo confunde.
       reintentable: json.motivo !== "pago_en_curso",
     };
@@ -78,7 +84,12 @@ export async function enviarCobro(p: ParamsCobro, doFetch: typeof fetch = fetchC
   if (json.estado === "fallido") {
     return {
       fase: "rechazado",
-      mensaje: json.mensaje ?? "No pudimos procesar el pago. Inténtelo de nuevo o elija otro medio de pago.",
+      mensaje:
+        json.mensaje ??
+        r(
+          "No pudimos procesar el pago. Inténtelo de nuevo o elija otro medio de pago.",
+          "No pudimos procesar el pago. Probá de nuevo o elegí otro medio de pago.",
+        ),
       reintentable: json.reintentable ?? false,
     };
   }

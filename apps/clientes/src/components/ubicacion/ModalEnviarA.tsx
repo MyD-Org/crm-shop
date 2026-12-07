@@ -23,7 +23,7 @@ import {
   type OpcionesRetiro,
   type UbicacionActual,
 } from "@/lib/enviar-a";
-import { TEXTOS_UBICACION as T } from "@/lib/ubicacion";
+import { useTextosUbicacion } from "./useTextosUbicacion";
 import { FormularioLocalidad, type SeleccionEnvio } from "./FormularioLocalidad";
 import { VistaEnviarA } from "./VistaEnviarA";
 
@@ -56,6 +56,7 @@ export default function ModalEnviarA({
   localidadActual?: UbicacionActual;
   conUbicacion: boolean;
 }) {
+  const T = useTextosUbicacion();
   const router = useRouter();
   const [vista, setVista] = useState<Vista>({ tipo: "elegir" });
   const [direcciones, setDirecciones] = useState<CargaDirecciones | null>(null);

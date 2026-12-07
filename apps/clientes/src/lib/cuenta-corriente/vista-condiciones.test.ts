@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { textosDe } from "@/lib/registro";
 import { hrefTelefono, limiteVisible, plazoAparte, textoConsulta } from "./vista-condiciones";
 
 /** Reglas de pantalla de Condiciones, portadas de CondicionesClient del portal. */
@@ -23,9 +24,17 @@ describe("helpers", () => {
   });
 
   it("textoConsulta en usted, con vendedor, con tienda o sin nada", () => {
-    expect(textoConsulta(true, "Tienda")).toBe("Ante cualquier duda, consulte con su vendedor asignado.");
-    expect(textoConsulta(false, "Tienda Uno")).toBe("Ante cualquier duda, consulte con Tienda Uno.");
-    expect(textoConsulta(false, null)).toBe("Ante cualquier duda, consulte con el local.");
+    const r = textosDe("usted");
+    expect(textoConsulta(r, true, "Tienda")).toBe("Ante cualquier duda, consulte con su vendedor asignado.");
+    expect(textoConsulta(r, false, "Tienda Uno")).toBe("Ante cualquier duda, consulte con Tienda Uno.");
+    expect(textoConsulta(r, false, null)).toBe("Ante cualquier duda, consulte con el local.");
+  });
+
+  it("textoConsulta en vos", () => {
+    const r = textosDe("vos");
+    expect(textoConsulta(r, true, "Tienda")).toBe("Ante cualquier duda, consultá con tu vendedor asignado.");
+    expect(textoConsulta(r, false, "Tienda Uno")).toBe("Ante cualquier duda, consultá con Tienda Uno.");
+    expect(textoConsulta(r, false, null)).toBe("Ante cualquier duda, consultá con el local.");
   });
 
   it("hrefTelefono deja dígitos y +", () => {

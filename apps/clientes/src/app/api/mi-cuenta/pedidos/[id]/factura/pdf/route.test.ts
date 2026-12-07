@@ -74,7 +74,7 @@ describe("GET /api/mi-cuenta/pedidos/[id]/factura/pdf", () => {
 
   it("anónimo: 401", async () => {
     identidad.mockResolvedValue({ clerkUserId: null, cliente: null });
-    await esperaError(await pedir("p1"), 401, "Inicie sesión para ver sus pedidos.");
+    await esperaError(await pedir("p1"), 401, "Iniciá sesión para ver tus pedidos.");
     expect(getPedido).not.toHaveBeenCalled();
   });
 
@@ -92,7 +92,7 @@ describe("GET /api/mi-cuenta/pedidos/[id]/factura/pdf", () => {
 
   it("sin PDF, falla del CDN o de Alegra: 502, límite de Alegra: 503", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const caido = "No pudimos obtener la factura. Inténtelo de nuevo en unos minutos.";
+    const caido = "No pudimos obtener la factura. Probá de nuevo en unos minutos.";
 
     getDocumentPdf.mockResolvedValue({ clientAlegraId: null, pdfUrl: null, number: "X" });
     await esperaError(await pedir("p1"), 502, caido);

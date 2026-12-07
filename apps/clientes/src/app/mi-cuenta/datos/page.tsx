@@ -6,6 +6,8 @@ import { identidadActual } from "@/lib/auth";
 import { datosDelContacto, paraElCliente } from "@/lib/datos-del-contacto";
 import { rutaIngreso } from "@/lib/ingreso";
 import { RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Mis datos: datos personales (Clerk, en lectura) y de facturación. Con la cookie heredada del CRM y sin sesión de Clerk no hay
@@ -17,10 +19,14 @@ export default async function DatosPage() {
   if (!clerkUserId && !cliente) redirect(rutaIngreso(RUTAS_MI_CUENTA.datos));
 
   if (!clerkUserId) {
+    const r = textosDe((await getMarca()).registro);
     return (
       <section>
         <EmptyState
-          title="Inicie sesión con su usuario para administrar sus datos."
+          title={r(
+            "Inicie sesión con su usuario para administrar sus datos.",
+            "Iniciá sesión con tu usuario para administrar tus datos.",
+          )}
           action={<BotonEnlace href={rutaIngreso(RUTAS_MI_CUENTA.datos)}>Iniciar sesión</BotonEnlace>}
         />
       </section>

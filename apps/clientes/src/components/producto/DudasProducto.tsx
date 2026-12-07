@@ -5,6 +5,7 @@ import { ConversarIcon } from "@/components/catalogo/iconos";
 import { useChatIa } from "@/hooks/useChatIa";
 import { preguntasSugeridas, type ProductoParaPreguntas } from "@/lib/iniciativa/preguntas-producto";
 import { TEXTOS_DUDAS_PRODUCTO } from "@/lib/iniciativa/textos";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * "¿Dudas sobre este producto?" en la columna de compra de la ficha (spec
@@ -18,6 +19,7 @@ import { TEXTOS_DUDAS_PRODUCTO } from "@/lib/iniciativa/textos";
  */
 export function DudasProducto({ producto }: { producto: ProductoParaPreguntas }) {
   const { disponible, conversar } = useChatIa();
+  const r = useRegistro();
   const { name, description, category } = producto;
   const preguntas = useMemo(() => preguntasSugeridas({ name, description, category }), [name, description, category]);
   if (!disponible) return null;
@@ -35,7 +37,10 @@ export function DudasProducto({ producto }: { producto: ProductoParaPreguntas })
           <h2 id="dudas-producto-titulo" className="font-display text-base font-semibold text-text">
             {TEXTOS_DUDAS_PRODUCTO.titulo}
           </h2>
-          <p className="text-sm text-muted">{TEXTOS_DUDAS_PRODUCTO.bajada}</p>
+          <p className="text-sm text-muted">
+            {/* La de usted es la de `lib/iniciativa/textos.ts`, que comparte con la home. */}
+            {r(TEXTOS_DUDAS_PRODUCTO.bajada, "Consultá al asesor. Tocá una pregunta para empezar.")}
+          </p>
         </div>
       </div>
       <ul aria-label={TEXTOS_DUDAS_PRODUCTO.region} className="flex flex-wrap gap-2">

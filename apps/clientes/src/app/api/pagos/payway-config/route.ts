@@ -4,6 +4,16 @@ import { procesadorDeMedio } from "@/lib/medios-pago";
 import { getPedidoParaPago } from "@/lib/pedidos";
 import { cuentaParaCobrar } from "@/lib/pagos/cuentas-sucursales";
 import { paywayConfigPublica } from "@/lib/pagos/payway";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 const SIN_CACHE = { "Cache-Control": "no-store" };
 
@@ -32,7 +42,7 @@ export async function GET(req: Request) {
   const config = elegida.ok ? paywayConfigPublica(elegida.cuenta) : null;
   if (!config) {
     return NextResponse.json(
-      { error: "Los pagos en línea no están disponibles en este momento. Un asesor coordinará el pago con usted." },
+      { error: await rv("Los pagos en línea no están disponibles en este momento. Un asesor coordinará el pago con usted.", "Los pagos en línea no están disponibles en este momento. Un asesor coordina el pago con vos.") },
       { status: 409, headers: SIN_CACHE },
     );
   }

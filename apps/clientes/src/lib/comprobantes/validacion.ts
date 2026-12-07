@@ -38,17 +38,20 @@ export const METHOD_LABELS: Record<ReceiptMethod, string> = {
   otro: "Otro",
 };
 
-/** Mensajes por campo (los comparten la API y el formulario). */
+/**
+ * Mensajes por campo (los comparten la API y el formulario). Neutros, sin trato: sirven igual a
+ * las tiendas que tratan de vos y a las de usted (`lib/registro.ts`).
+ */
 export const MENSAJES_CAMPO = {
-  amount: "Ingrese un monto mayor a cero (hasta dos decimales).",
-  paidOn: "Indique una fecha de pago de los últimos dos años, que no sea futura.",
-  method: "Seleccione el medio de pago.",
-  methodOther: "Indique el medio de pago.",
+  amount: "El monto tiene que ser mayor a cero (hasta dos decimales).",
+  paidOn: "La fecha de pago tiene que ser de los últimos dos años y no puede ser futura.",
+  method: "Falta el medio de pago.",
+  methodOther: "Falta el detalle del medio de pago.",
   methodOtherLargo: `El detalle no puede superar los ${MAX_METHOD_OTHER_CHARS} caracteres.`,
   notes: `Las notas no pueden superar los ${MAX_NOTES_CHARS} caracteres.`,
-  file: "Seleccione el archivo del comprobante.",
-  fileInvalido: "El archivo no es válido. Elija otro.",
-  fileTipo: "El tipo de archivo no es válido. Suba un PDF o una imagen (JPG, PNG, WebP o HEIC).",
+  file: "Falta el archivo del comprobante.",
+  fileInvalido: "El archivo no es válido. Hace falta otro.",
+  fileTipo: "El tipo de archivo no es válido. Se acepta un PDF o una imagen (JPG, PNG, WebP o HEIC).",
   fileVacio: "El archivo está vacío.",
   fileGrande: "El archivo supera el máximo de 20 MB.",
 } as const;

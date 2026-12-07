@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { metaCuotas, metaEnvio, ordenarMetas } from "./metas-carrito";
+import { textosDe } from "./registro";
+import { metaCuotas as metaCuotasCon, metaEnvio as metaEnvioCon, ordenarMetas } from "./metas-carrito";
+import type { ProgresoCuotas } from "./cuotas-sin-interes";
+
+// Los textos de siempre son los de usted; el trato de vos se prueba aparte.
+const usted = textosDe("usted");
+const vos = textosDe("vos");
+const metaCuotas = (p: ProgresoCuotas | null | undefined) => metaCuotasCon(p, usted);
+const metaEnvio = (p: Parameters<typeof metaEnvioCon>[0]) => metaEnvioCon(p, usted);
+const n = (t?: string) => t?.replace(/[\u00a0\u202f]/g, " ");
+
+describe("metas con el trato de vos", () => {
+  it("envío y cuotas le hablan de vos", () => {
+    expect(n(metaEnvioCon({ faltante: 12300, pct: 40, alcanzado: false }, vos)?.texto)).toBe(
+      "Te faltan $ 12.300,00 sin impuestos para el envío gratis",
+    );
+    expect(metaEnvioCon({ faltante: 0, pct: 100, alcanzado: true }, vos)?.texto).toBe("Tu compra tiene envío a domicilio gratis");
+    const m = metaCuotasCon({ cuotasActuales: 8, proximo: { cuotas: 12, falta: 15000, minimo: 60000 }, pct: 75, montoCuota: 12500 }, vos);
+    expect(n(m?.textoAlcanzado)).toBe("Ya tenés 8 cuotas sin interés de $ 12.500,00.");
+    expect(n(m?.texto)).toBe("Sumá $ 15.000 más y pagá en 12 cuotas sin interés.");
+    expect(metaCuotasCon({ cuotasActuales: 12, proximo: null, pct: 100 }, vos)?.texto).toBe("Tu compra ya tiene 12 cuotas sin interés.");
+  });
+});
 
 describe("metaCuotas", () => {
   it("con próximo escalón: Le faltan $X para N cuotas sin interés.", () => {

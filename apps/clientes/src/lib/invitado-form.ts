@@ -8,7 +8,8 @@
 import { CAMPO_TRAMPA } from "./arrepentimiento";
 import { telefonoValido } from "./facturacion";
 import { resolverFacturacionInvitado, type ModoFacturacionInvitado } from "./facturacion-invitado";
-import { ERRORES_INVITADO } from "./invitado-textos";
+import { erroresInvitado } from "./invitado-textos";
+import { textosDe, type ElegirTexto } from "./registro";
 
 export interface DatosInvitado {
   email: string;
@@ -63,8 +64,9 @@ export interface EntregaInvitado {
   provincia?: string | null;
 }
 
-/** Errores de la parte de contacto (paso «Sus datos»). `{}` = válido. */
-export function validarContactoInvitado(d: DatosInvitado): Record<string, string> {
+/** Errores de la parte de contacto (paso «Sus datos»), con el trato de la marca. `{}` = válido. */
+export function validarContactoInvitado(d: DatosInvitado, r: ElegirTexto): Record<string, string> {
+  const ERRORES_INVITADO = erroresInvitado(r);
   const e: Record<string, string> = {};
   if (!EMAIL.test(emailNormalizado(d.email))) e.email = ERRORES_INVITADO.emailInvalido;
   else if (emailNormalizado(d.email) !== emailNormalizado(d.emailConfirmacion)) {
@@ -101,7 +103,8 @@ export function erroresFacturacionInvitado(
 
 /** ¿Se puede confirmar? Contacto y facturación válidos. */
 export function invitadoCompleto(d: DatosInvitado, entrega: EntregaInvitado): boolean {
-  return Object.keys(validarContactoInvitado(d)).length === 0 && erroresFacturacionInvitado(d, entrega) === null;
+  // Sólo importa si hay errores, no su texto: cualquier trato sirve.
+  return Object.keys(validarContactoInvitado(d, textosDe("usted"))).length === 0 && erroresFacturacionInvitado(d, entrega) === null;
 }
 
 /** Los campos extra de `POST /api/pedidos` para el invitado. */

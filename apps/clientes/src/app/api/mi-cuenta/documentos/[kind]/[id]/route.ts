@@ -2,11 +2,13 @@ import { esIdAlegra } from "@/lib/alegra";
 import { esDocumentKind, esLimiteAlegra, getDocumentPdf } from "@/lib/cuenta-corriente/alegra-cc";
 import { jsonNoStore, noStore, requerirCuentaCorriente } from "@/lib/cuenta-corriente/guard";
 import {
-  DOCUMENTO_CAIDO,
   DOCUMENTO_INVALIDO,
   DOCUMENTO_NO_ENCONTRADO,
+  mensajesCuentaCorriente,
   motivoAlegra,
 } from "@/lib/cuenta-corriente/mensajes";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * PDF de un documento del cliente (factura, recibo de pago o presupuesto),
@@ -30,6 +32,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
 
   const guard = await requerirCuentaCorriente();
   if (guard.error) return guard.error;
+  const { DOCUMENTO_CAIDO } = mensajesCuentaCorriente(textosDe((await getMarca()).registro));
 
   let doc: Awaited<ReturnType<typeof getDocumentPdf>>;
   try {

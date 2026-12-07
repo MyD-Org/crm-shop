@@ -1,6 +1,6 @@
 /**
- * Texto base de las páginas institucionales: genérico, en español de usted, sin
- * datos de ninguna empresa (ni nombres propios, ni teléfonos, domicilios, montos
+ * Texto base de las páginas institucionales: genérico, con el trato de la marca (vos o usted,
+ * `marca.registro`; CLAUDE.md «Registro por marca»), sin datos de ninguna empresa (ni nombres propios, ni teléfonos, domicilios, montos
  * o plazos). La marca entra solo por `marca.nombre`; el correo y el WhatsApp, solo
  * si el comercio los cargó. Función pura, así los tests cubren el texto sin DOM.
  *
@@ -11,6 +11,7 @@
 import type { DatosLegales } from "@/data/home-defaults";
 import { hrefWhatsapp } from "@/data/footer";
 import type { Bloque } from "@/lib/legales/comun";
+import { textosDe, type Registro } from "@/lib/registro";
 import type { SlugInstitucional } from "./paginas";
 
 const aviso = (nombre: string): Bloque => ({
@@ -22,35 +23,50 @@ const aviso = (nombre: string): Bloque => ({
 
 export function base(
   slug: SlugInstitucional,
-  marca: { nombre: string },
+  marca: { nombre: string; registro: Registro },
   datos: Pick<DatosLegales, "email">,
   whatsapp: string,
 ): Bloque[] {
   const nombre = marca.nombre;
+  const r = textosDe(marca.registro);
   switch (slug) {
     case "preguntas-frecuentes":
       return [
         {
           titulo: "¿Cómo realizo una compra?",
           parrafos: [
-            "Seleccione los productos que le interesan, agréguelos al carrito y siga los pasos del pedido. Al finalizar recibirá la confirmación de su compra.",
+            r(
+              "Seleccione los productos que le interesan, agréguelos al carrito y siga los pasos del pedido. Al finalizar recibirá la confirmación de su compra.",
+              "Elegí los productos que te interesan, sumalos al carrito y seguí los pasos del pedido. Al finalizar vas a recibir la confirmación de tu compra.",
+            ),
           ],
         },
         {
           titulo: "¿Qué medios de pago puedo usar?",
           parrafos: [
-            "Los medios de pago disponibles se muestran al momento de confirmar el pedido. Elija el que le resulte más conveniente.",
+            r(
+              "Los medios de pago disponibles se muestran al momento de confirmar el pedido. Elija el que le resulte más conveniente.",
+              "Los medios de pago disponibles se muestran al momento de confirmar el pedido. Elegí el que te resulte más conveniente.",
+            ),
           ],
         },
         {
           titulo: "¿Cómo recibo mi pedido?",
           parrafos: [
-            "Puede elegir la entrega o el retiro, según las opciones disponibles para su pedido. Consulte la sección de envíos y devoluciones para conocer los detalles.",
+            r(
+              "Puede elegir la entrega o el retiro, según las opciones disponibles para su pedido. Consulte la sección de envíos y devoluciones para conocer los detalles.",
+              "Podés elegir la entrega o el retiro, según las opciones disponibles para tu pedido. Consultá la sección de envíos y devoluciones para conocer los detalles.",
+            ),
           ],
         },
         {
           titulo: "¿Qué hago si tengo una consulta?",
-          parrafos: [`Comuníquese con ${nombre} por los medios de contacto indicados en este sitio y le responderemos a la brevedad.`],
+          parrafos: [
+            r(
+              `Comuníquese con ${nombre} por los medios de contacto indicados en este sitio y le responderemos a la brevedad.`,
+              `Escribile a ${nombre} por los medios de contacto indicados en este sitio y te respondemos a la brevedad.`,
+            ),
+          ],
         },
         aviso(nombre),
       ];
@@ -65,7 +81,10 @@ export function base(
         {
           titulo: "Cómo hacer valer la garantía",
           parrafos: [
-            "Conserve el comprobante de su compra y comuníquese con nosotros indicando el producto y el motivo del reclamo. Evaluaremos su caso y le indicaremos los pasos a seguir.",
+            r(
+              "Conserve el comprobante de su compra y comuníquese con nosotros indicando el producto y el motivo del reclamo. Evaluaremos su caso y le indicaremos los pasos a seguir.",
+              "Guardá el comprobante de tu compra y escribinos indicando el producto y el motivo del reclamo. Vamos a evaluar tu caso y te indicamos los pasos a seguir.",
+            ),
           ],
         },
         {
@@ -81,18 +100,32 @@ export function base(
         {
           titulo: "Envíos",
           parrafos: [
-            "Las opciones de entrega y su costo se informan al confirmar el pedido, según el destino que usted indique.",
+            r(
+              "Las opciones de entrega y su costo se informan al confirmar el pedido, según el destino que usted indique.",
+              "Las opciones de entrega y su costo se informan al confirmar el pedido, según el destino que indiques.",
+            ),
           ],
         },
         {
           titulo: "Retiro en el local",
-          parrafos: ["Cuando esta opción esté disponible, podrá retirar su pedido en el local una vez que se le avise que está listo."],
+          parrafos: [
+            r(
+              "Cuando esta opción esté disponible, podrá retirar su pedido en el local una vez que se le avise que está listo.",
+              "Cuando esta opción esté disponible, vas a poder retirar tu pedido en el local una vez que te avisemos que está listo.",
+            ),
+          ],
         },
         {
           titulo: "Cambios y devoluciones",
           parrafos: [
-            "Si necesita cambiar o devolver un producto, comuníquese con nosotros y le indicaremos cómo proceder. Conserve el producto en su estado original y su comprobante de compra.",
-            "Recuerde que también puede ejercer su derecho de arrepentimiento desde el botón disponible en el pie de página.",
+            r(
+              "Si necesita cambiar o devolver un producto, comuníquese con nosotros y le indicaremos cómo proceder. Conserve el producto en su estado original y su comprobante de compra.",
+              "Si necesitás cambiar o devolver un producto, escribinos y te indicamos cómo seguir. Conservá el producto en su estado original y el comprobante de compra.",
+            ),
+            r(
+              "Recuerde que también puede ejercer su derecho de arrepentimiento desde el botón disponible en el pie de página.",
+              "Recordá que también podés ejercer tu derecho de arrepentimiento desde el botón disponible en el pie de página.",
+            ),
           ],
         },
         aviso(nombre),
@@ -108,7 +141,10 @@ export function base(
         {
           titulo: "Nuestro compromiso",
           parrafos: [
-            "Trabajamos para ofrecerle productos de calidad, información clara y una atención cordial en cada etapa de su compra.",
+            r(
+              "Trabajamos para ofrecerle productos de calidad, información clara y una atención cordial en cada etapa de su compra.",
+              "Trabajamos para ofrecerte productos de calidad, información clara y una atención cordial en cada etapa de tu compra.",
+            ),
           ],
         },
         aviso(nombre),
@@ -117,7 +153,10 @@ export function base(
       const medios: Bloque = {
         titulo: "Medios de contacto",
         parrafos: [
-          `Puede comunicarse con ${nombre} por los medios que se detallan a continuación.`,
+          r(
+            `Puede comunicarse con ${nombre} por los medios que se detallan a continuación.`,
+            `Podés comunicarte con ${nombre} por los medios que se detallan a continuación.`,
+          ),
           ...(datos.email ? [`Correo electrónico: ${datos.email}`] : []),
         ],
         ...(whatsapp ? { enlaces: [{ label: "Escribir por WhatsApp", href: hrefWhatsapp(whatsapp), external: true }] } : {}),
@@ -126,7 +165,12 @@ export function base(
         medios,
         {
           titulo: "Consultas",
-          parrafos: ["Indique su consulta con el mayor detalle posible y le responderemos a la brevedad."],
+          parrafos: [
+            r(
+              "Indique su consulta con el mayor detalle posible y le responderemos a la brevedad.",
+              "Contanos tu consulta con el mayor detalle posible y te respondemos a la brevedad.",
+            ),
+          ],
         },
         aviso(nombre),
       ];

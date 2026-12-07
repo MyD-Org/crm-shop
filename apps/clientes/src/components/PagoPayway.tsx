@@ -12,26 +12,23 @@ import {
   marcaPorPrefijo,
   metodoPagoIdDe,
   normalizarPan,
-  validarCvv,
-  validarDocumento,
-  validarMarcaDelConvenio,
-  validarPan,
-  validarTitular,
-  validarVencimiento,
+  validacionesTarjeta,
   type Marca,
   type ModalidadTarjeta,
 } from "@/lib/pagos/payway-tarjeta";
 import { marcaAceptadaPorPayway, textoMarcasPayway } from "@/lib/pagos/tarjetas-payway";
 import type { TarjetasAceptadas } from "@/lib/pagos/tarjetas-aceptadas";
-import { crearSesionSdk, precargarSdk, tokenizar, type ConfigPayway } from "@/lib/pagos/payway-token";
+import { crearSesionSdk, mensajesToken, precargarSdk, tokenizar, type ConfigPayway } from "@/lib/pagos/payway-token";
+import { useMarca } from "@/components/MarcaProvider";
+import { textosDe } from "@/lib/registro";
+import { textosCuotas } from "@/lib/cuotas-textos";
 import { entornoSdkNavegador } from "@/lib/pagos/payway-sdk-navegador";
 import { enviarCobro } from "@/lib/pagos/payway-cobro-cliente";
 import { PagoEnConfirmacion } from "@/components/PagoEnConfirmacion";
 import { AvisoProcesador } from "@/components/AvisoProcesador";
 import { modalidadesPaywayHabilitadas } from "@/components/pago-opciones";
-import { asegurarCuotasDelPedido } from "@/lib/checkout-cuotas-cliente";
+import { asegurarCuotasDelPedido, avisoCuotasNoDisponiblesCon } from "@/lib/checkout-cuotas-cliente";
 import {
-  avisoCuotasNoDisponibles,
   claveDelPedido,
   eleccionPayway,
   opcionesCuotasPayway,
@@ -140,6 +137,13 @@ export function PagoPayway({
   onConfirmacionAgotada,
   formaFija = null,
 }: Props) {
+  // Trato de la marca (`lib/registro.ts`). `rv` y no `r`: `r` es el resultado del cobro más abajo.
+  const { registro } = useMarca();
+  const rv = useMemo(() => textosDe(registro), [registro]);
+  const { validarCvv, validarDocumento, validarMarcaDelConvenio, validarPan, validarTitular, validarVencimiento } = useMemo(
+    () => validacionesTarjeta(rv),
+    [rv],
+  );
   const [estado, setEstado] = useState<Estado>(iniciarEnConfirmacion ? { fase: "pendiente" } : { fase: "formulario" });
   const cobroEnCurso = estado.fase === "procesando";
   useEffect(() => {
@@ -218,7 +222,7 @@ export function PagoPayway({
   // Sin elegir todavía, arranca en lo que el pedido ya tiene congelado (un pedido retomado en N cuotas).
   const { opcion: eleccion, conSelector } = eleccionPayway({ modalidad, opciones: opcionesCuotas, clave: claveCuotas, cuotasPedido });
   const noDisponible = conSelector
-    ? avisoCuotasNoDisponibles(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido), datosCuotas?.marca ?? null)
+    ? avisoCuotasNoDisponiblesCon(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido), datosCuotas?.marca ?? null, textosCuotas(rv))
     : null;
 
   useEffect(() => {
@@ -280,6 +284,7 @@ export function PagoPayway({
       actual: { cuotas: cuotasPedido, total: monto, formaCobro: formaCobroPedido },
       // La modalidad que se va a cobrar: sin ella el servidor volvería a la forma por defecto del medio.
       forma: modalidad,
+      r: rv,
     });
     if (!asegurado.ok) {
       cuotas.recargar();
@@ -302,7 +307,7 @@ export function PagoPayway({
     const token = await tokenizar(solicitud, config, { entorno: entornoSdkNavegador, sesion: sesionSdk.current });
     if (!token.ok) {
       // Sin token no se cobró nada: se conserva lo tipeado para que corrija.
-      setEstado({ fase: "rechazado", mensaje: token.mensaje });
+      setEstado({ fase: "rechazado", mensaje: mensajesToken(rv)[token.motivo] });
       return;
     }
 
@@ -318,7 +323,7 @@ export function PagoPayway({
       cuotas: elegida.cuotas,
       // La cuenta cuya key tokenizó la tarjeta.
       ...(config.cuenta ? { cuenta: config.cuenta } : {}),
-    });
+    }, rv);
     if (r.fase === "pagado") {
       setEstado({ fase: "pagado" });
       onPagado();
@@ -367,7 +372,10 @@ export function PagoPayway({
   if (config === "error") {
     return (
       <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">
-        El pago con tarjeta no está disponible en este momento. Elija transferencia o escríbanos.
+        {rv(
+          "El pago con tarjeta no está disponible en este momento. Elija transferencia o escríbanos.",
+          "El pago con tarjeta no está disponible en este momento. Elegí transferencia o escribinos.",
+        )}
       </p>
     );
   }
@@ -415,7 +423,7 @@ export function PagoPayway({
       {mostrarSelectorMarca && (
         <Field
           label="Marca"
-          hint={sugerida && !marcaElegida && !marcaNoAceptada ? "Detectada por el número; puede cambiarla." : undefined}
+          hint={sugerida && !marcaElegida && !marcaNoAceptada ? rv("Detectada por el número; puede cambiarla.", "Detectada por el número; podés cambiarla.") : undefined}
           error={errores.marca ?? (avisoMarca && !avisoMarca.ok ? avisoMarca.mensaje : undefined)}
         >
           <Select
@@ -499,7 +507,7 @@ export function PagoPayway({
       <Button type="submit" size="lg" loading={procesando} disabled={procesando || config === null}>
         <IconoCandado />
         {procesando ? (
-          "Procesando su pago…"
+          rv("Procesando su pago…", "Procesando tu pago…")
         ) : (
           <>
             {/* En el celular, la versión corta ("Pagar 6 × $X") para que entre en una línea. */}
@@ -511,7 +519,10 @@ export function PagoPayway({
 
       {procesando && (
         <p role="status" className="text-sm text-muted">
-          Estamos procesando su pago. Puede demorar hasta un minuto; no cierre ni recargue esta página.
+          {rv(
+            "Estamos procesando su pago. Puede demorar hasta un minuto; no cierre ni recargue esta página.",
+            "Estamos procesando tu pago. Puede demorar hasta un minuto; no cierres ni recargues esta página.",
+          )}
         </p>
       )}
     </div>
@@ -557,7 +568,12 @@ export function PagoPayway({
 
       {elegida && <OpcionElegida opcion={elegida} />}
 
-      <AvisoProcesador>Payway procesa el pago. Los datos de su tarjeta van directo a Payway y no se guardan en nuestro sitio.</AvisoProcesador>
+      <AvisoProcesador>
+        {rv(
+          "Payway procesa el pago. Los datos de su tarjeta van directo a Payway y no se guardan en nuestro sitio.",
+          "Payway procesa el pago. Los datos de tu tarjeta van directo a Payway y no se guardan en nuestro sitio.",
+        )}
+      </AvisoProcesador>
     </form>
   );
 }

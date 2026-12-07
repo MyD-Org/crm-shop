@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { infracciones as infraccionesDeTrato, REGISTRO } from "@/test/registro-usted";
 
 /**
  * Guarda ESTÁTICA "nada hardcodeado" de Mi cuenta (NHM-1, decisión 1 del
@@ -13,8 +14,9 @@ import { describe, expect, it } from "vitest";
  * el DS no tenga se agrega al DS, no acá.
  *
  * Copia de la guarda del catálogo (`../catalogo/sin-literales.test.ts`, mismas
- * reglas y mismo `limpiar`) más dos reglas propias: registro formal (sin
- * voseo ni tuteo en el texto) y un único `<h1>`, el del shell. Unificar las
+ * reglas y mismo `limpiar`) más dos reglas propias: registro por marca (el
+ * voseo sólo acompañado de su versión de usted, `r(…)`; regla compartida de
+ * `@/test/registro-usted`) y un único `<h1>`, el del shell. Unificar las
  * dos guardas en una sola es un chore aparte.
  *
  * Alcance (NHM-3): `src/components/mi-cuenta/**` (incluida la cuenta
@@ -88,10 +90,6 @@ export const REGLAS: { nombre: string; patrones: RegExp[] }[] = [
   },
 ];
 
-/** Registro formal de usted (CLAUDE.md, TRM-4): sin voseo ni tuteo. */
-export const REGISTRO =
-  /\b(?:tu|tus|te|vos|sos|probá|revisá|ingresá|vinculá|elegí|escribinos|podés|tenés|dale)\b/i;
-
 /**
  * Lo que no cuenta: comentarios (documentar un `text-[15px]` viejo no es
  * usarlo) y las variantes de estado `data-[…]`/`aria-[…]`, que son selectores.
@@ -147,13 +145,14 @@ describe("guarda de Mi cuenta: la guarda misma", () => {
     expect(estilo('const u = "https://crm.cliente.example/admin";')).toEqual([]);
   });
 
-  it("registro: atrapa voseo y tuteo en el texto, no en comentarios", () => {
-    expect(infracciones("<p>Revisá tus pedidos</p>", [REGISTRO])).not.toEqual([]);
-    expect(infracciones("<p>Si ya sos cliente</p>", [REGISTRO])).not.toEqual([]);
-    expect(infracciones("<p>Revise sus pedidos</p>", [REGISTRO])).toEqual([]);
-    expect(infracciones("// antes decía: revisá tus pedidos", [REGISTRO])).toEqual([]);
+  it("registro: atrapa voseo suelto en el texto, no en comentarios ni acompañado de usted", () => {
+    expect(infraccionesDeTrato("<p>Revisá tus pedidos</p>", REGISTRO)).not.toEqual([]);
+    expect(infraccionesDeTrato("<p>Si ya sos cliente</p>", REGISTRO)).not.toEqual([]);
+    expect(infraccionesDeTrato("<p>Revise sus pedidos</p>", REGISTRO)).toEqual([]);
+    expect(infraccionesDeTrato("// antes decía: revisá tus pedidos", REGISTRO)).toEqual([]);
+    expect(infraccionesDeTrato('<p>{r("Revise sus pedidos", "Revisá tus pedidos")}</p>', REGISTRO)).toEqual([]);
     // "te" dentro de una palabra no cuenta.
-    expect(infracciones("<p>Detalle de este pedido</p>", [REGISTRO])).toEqual([]);
+    expect(infraccionesDeTrato("<p>Detalle de este pedido</p>", REGISTRO)).toEqual([]);
   });
 });
 
@@ -212,9 +211,9 @@ describe("guarda de Mi cuenta: archivos del módulo", () => {
     });
   }
 
-  it("registro formal de usted en todo el texto (TRM-4)", () => {
+  it("registro por marca: sin voseo suelto en el texto", () => {
     const encontrados = archivos().flatMap((ruta) =>
-      infracciones(readFileSync(ruta, "utf8"), [REGISTRO]).map((m) => `${relative(SRC, ruta)}:${m}`),
+      infraccionesDeTrato(readFileSync(ruta, "utf8"), REGISTRO).map((m) => `${relative(SRC, ruta)}:${m}`),
     );
     expect(encontrados, encontrados.join("\n")).toEqual([]);
   });

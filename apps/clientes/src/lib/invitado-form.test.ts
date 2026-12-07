@@ -8,7 +8,10 @@ import {
   validarContactoInvitado,
   type DatosInvitado,
 } from "./invitado-form";
-import { TEXTOS_INVITADO, ERRORES_INVITADO } from "./invitado-textos";
+import { TEXTOS_INVITADO, ERRORES_INVITADO, erroresInvitado, textosInvitado } from "./invitado-textos";
+import { textosDe } from "./registro";
+
+const usted = textosDe("usted");
 
 // Documentos de prueba válidos (DNI de 8 dígitos; CUIT con dígito verificador correcto).
 const DNI = "30123456";
@@ -28,19 +31,19 @@ const retiro = { tipo: "retiro" } as const;
 
 describe("contacto del invitado", () => {
   it("válido", () => {
-    expect(validarContactoInvitado(base)).toEqual({});
+    expect(validarContactoInvitado(base, usted)).toEqual({});
   });
   it("correos distintos: «Los correos electrónicos no coinciden.»", () => {
-    expect(validarContactoInvitado({ ...base, emailConfirmacion: "otro@cliente.example" }).emailConfirmacion).toBe(
+    expect(validarContactoInvitado({ ...base, emailConfirmacion: "otro@cliente.example" }, usted).emailConfirmacion).toBe(
       "Los correos electrónicos no coinciden.",
     );
   });
   it("faltantes señalados", () => {
-    const e = validarContactoInvitado(DATOS_INVITADO_VACIOS);
+    const e = validarContactoInvitado(DATOS_INVITADO_VACIOS, usted);
     expect(Object.keys(e).sort()).toEqual(["email", "nombre", "telefono"]);
   });
   it("correo sin forma de correo", () => {
-    expect(validarContactoInvitado({ ...base, email: "nada", emailConfirmacion: "nada" }).email).toBe(ERRORES_INVITADO.emailInvalido);
+    expect(validarContactoInvitado({ ...base, email: "nada", emailConfirmacion: "nada" }, usted).email).toBe(ERRORES_INVITADO.emailInvalido);
   });
 });
 
@@ -114,6 +117,12 @@ describe("textos de invitado: registro de usted", () => {
   const todos = [...Object.values(TEXTOS_INVITADO), ...Object.values(ERRORES_INVITADO)];
   it.each(todos)("%s", (texto) => {
     expect(texto).not.toMatch(REGISTRO);
+  });
+  it("de vos: la versión de una marca que trata de vos", () => {
+    const vos = textosDe("vos");
+    expect(textosInvitado(vos).introDatos).toBe("Comprá sin crear una cuenta. Te mandamos el detalle del pedido por correo electrónico.");
+    expect(erroresInvitado(vos).nombre).toBe("Ingresá tu nombre y apellido.");
+    expect(validarContactoInvitado({ ...base, nombre: "" }, vos).nombre).toBe("Ingresá tu nombre y apellido.");
   });
   it("el mensaje sin token apunta al enlace del correo", () => {
     expect(TEXTOS_INVITADO.sinToken).toBe("Para continuar, use el enlace «Pagar su pedido» que le enviamos por correo.");

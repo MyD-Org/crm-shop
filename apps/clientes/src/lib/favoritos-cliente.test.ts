@@ -45,7 +45,7 @@ describe("revertir", () => {
 
 describe("mensajeError", () => {
   it("429 → demasiadas solicitudes", () => {
-    expect(mensajeError(429)).toBe("Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.");
+    expect(mensajeError(429)).toBe("Demasiadas solicitudes. Conviene esperar unos minutos.");
   });
 
   it("422 → el mensaje del servidor (tope)", () => {
@@ -55,7 +55,7 @@ describe("mensajeError", () => {
   });
 
   it("422 sin mensaje, 500 y error de red (0) → genérico", () => {
-    const generico = "No pudimos guardar el favorito. Inténtelo de nuevo.";
+    const generico = "No pudimos guardar el favorito. Conviene reintentar en un momento.";
     expect(mensajeError(422)).toBe(generico);
     expect(mensajeError(500, { error: "detalle interno" })).toBe(generico);
     expect(mensajeError(0)).toBe(generico);
@@ -99,22 +99,22 @@ describe("mensajeResultadoLote", () => {
   const base = { agregados: 0, yaEstaban: 0, sinLugar: 0, noDisponibles: 0 };
 
   it("agregó varios", () => {
-    expect(mensajeResultadoLote({ ...base, agregados: 5 })).toBe("Se agregaron 5 productos a sus favoritos.");
+    expect(mensajeResultadoLote({ ...base, agregados: 5 })).toBe("Se agregaron 5 productos a favoritos.");
   });
   it("agregó uno", () => {
-    expect(mensajeResultadoLote({ ...base, agregados: 1 })).toBe("Se agregaron 1 producto a sus favoritos.");
+    expect(mensajeResultadoLote({ ...base, agregados: 1 })).toBe("Se agregaron 1 producto a favoritos.");
   });
   it("ya estaban todos", () => {
-    expect(mensajeResultadoLote({ ...base, yaEstaban: 3 })).toBe("Ya los tenía todos en sus favoritos.");
+    expect(mensajeResultadoLote({ ...base, yaEstaban: 3 })).toBe("Ya estaban todos en favoritos.");
   });
   it("tope parcial", () => {
     expect(mensajeResultadoLote({ ...base, agregados: 2, sinLugar: 3 })).toBe(
-      "Se agregaron 2. No hubo lugar para 3: alcanzó el máximo de 200 favoritos.",
+      "Se agregaron 2. No hubo lugar para 3: se alcanzó el máximo de 200 favoritos.",
     );
   });
   it("0 agregados por el tope", () => {
     expect(mensajeResultadoLote({ ...base, sinLugar: 4 })).toBe(
-      "No se agregó ninguno: alcanzó el máximo de 200 favoritos.",
+      "No se agregó ninguno: se alcanzó el máximo de 200 favoritos.",
     );
   });
 });

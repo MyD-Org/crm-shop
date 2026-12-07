@@ -119,7 +119,7 @@ describe("logo y colores de marca en el mail", () => {
   });
 
   it("un mail de pedido con colores propios no lleva el azul de Central", () => {
-    const datos = { aviso: "recibido" as const, numero: "PED-00000001", contactoNombre: "Ana", comercio: "Tienda B", pedidosUrl: "https://tienda-b.example/cuenta/pedidos" };
+    const datos = { aviso: "recibido" as const, registro: "usted" as const, numero: "PED-00000001", contactoNombre: "Ana", comercio: "Tienda B", pedidosUrl: "https://tienda-b.example/cuenta/pedidos" };
     expect(armarMailPedido(datos).html).toContain("#1e5aa8");
     const propio = armarMailPedido({ ...datos, colores: coloresMailDeTema({ primary: "#0f1e2e", onPrimary: "#ffffff", bg: "#eceff0", text: "#0f1e2e" }) }).html;
     expect(propio).not.toContain("#1e5aa8");

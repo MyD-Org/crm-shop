@@ -1,11 +1,13 @@
 import { Alert, Button } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /** Avisos del formulario de pago de Mercado Pago, con el `Alert` del DS. */
 
 export function AvisoFormularioNoCargo({ onReintentar }: { onReintentar: () => void }) {
+  const r = useRegistro();
   return (
     <Alert tone="danger" title="No se pudo cargar el formulario de pago">
-      <p>Revise su conexión e inténtelo de nuevo.</p>
+      <p>{r("Revise su conexión e inténtelo de nuevo.", "Revisá tu conexión y probá de nuevo.")}</p>
       <Button variant="secondary" className="mt-3" onClick={onReintentar}>
         Reintentar
       </Button>
@@ -26,9 +28,13 @@ export function AvisoPagoRechazado({ mensaje }: { mensaje: string }) {
 }
 
 export function AvisoSinConfigurar() {
+  const r = useRegistro();
   return (
     <Alert tone="danger">
-      No se pudo iniciar el formulario de pago. Recargue la página o elija otro medio de pago.
+      {r(
+        "No se pudo iniciar el formulario de pago. Recargue la página o elija otro medio de pago.",
+        "No se pudo iniciar el formulario de pago. Recargá la página o elegí otro medio de pago.",
+      )}
     </Alert>
   );
 }

@@ -64,9 +64,9 @@ const conBody = (method: "PUT" | "POST", body: unknown) =>
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
-const NO_AUTORIZADO = "Inicie sesión para guardar su carrito.";
+const NO_AUTORIZADO = "Para guardar el carrito hay que iniciar sesión.";
 const INVALIDO = "El carrito enviado no es válido.";
-const DEMASIADAS = "Demasiadas solicitudes. Inténtelo de nuevo en unos segundos.";
+const DEMASIADAS = "Demasiadas solicitudes: en unos segundos se puede volver a intentar.";
 
 async function esperaError(res: Response, status: number, error: string) {
   expect(res.status).toBe(status);
@@ -202,7 +202,7 @@ describe("PUT", () => {
     expect(res.status).toBe(409);
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await res.json()).toEqual({
-      error: "Su carrito se actualizó desde otro dispositivo.",
+      error: "El carrito se actualizó desde otro dispositivo.",
       items: [{ id: "2", qty: 1, name: "Producto 2", brand: "Marca", price: 100 }],
       version: 5,
     });

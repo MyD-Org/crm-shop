@@ -96,7 +96,7 @@ describe("PUT", () => {
     ["path traversal", { alegraItemId: "../contacts/123" }],
     ["no es JSON", "{nope"],
   ])("400 con %s", async (_caso, body) => {
-    await esperaError(await PUT(conBody("PUT", body)), 400, "Indique el producto.");
+    await esperaError(await PUT(conBody("PUT", body)), 400, "Falta el producto.");
     expect(agregarFavorito).not.toHaveBeenCalled();
   });
 
@@ -107,7 +107,7 @@ describe("PUT", () => {
   });
 
   it.each(["mdp:", "MDP:1", "mdp:12:3"])("400 con id malformado %j", async (alegraItemId) => {
-    await esperaError(await PUT(conBody("PUT", { alegraItemId })), 400, "Indique el producto.");
+    await esperaError(await PUT(conBody("PUT", { alegraItemId })), 400, "Falta el producto.");
     expect(agregarFavorito).not.toHaveBeenCalled();
   });
 
@@ -121,7 +121,7 @@ describe("PUT", () => {
     await esperaError(
       await PUT(conBody("PUT", { alegraItemId: "42" })),
       422,
-      "Alcanzó el máximo de 200 favoritos.",
+      "Llegaste al máximo de 200 favoritos.",
     );
   });
 
@@ -140,7 +140,7 @@ describe("DELETE", () => {
   });
 
   it("400 sin producto", async () => {
-    await esperaError(await DELETE(conBody("DELETE", {})), 400, "Indique el producto.");
+    await esperaError(await DELETE(conBody("DELETE", {})), 400, "Falta el producto.");
     expect(quitarFavorito).not.toHaveBeenCalled();
   });
 });
@@ -153,7 +153,7 @@ describe("rate limit", () => {
 
   it("429 excedido, en todos los métodos y sin tocar la base", async () => {
     permitido = false;
-    const msg = "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.";
+    const msg = "Demasiadas solicitudes. Probá de nuevo en unos minutos.";
     await esperaError(await GET(), 429, msg);
     await esperaError(await PUT(conBody("PUT", { alegraItemId: "42" })), 429, msg);
     await esperaError(await DELETE(conBody("DELETE", { alegraItemId: "42" })), 429, msg);

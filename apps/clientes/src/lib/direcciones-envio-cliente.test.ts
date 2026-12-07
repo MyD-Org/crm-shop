@@ -98,17 +98,17 @@ describe("interpretarRespuesta", () => {
   });
 
   it("422 con errores por campo", () => {
-    expect(interpretarRespuesta(422, { error: "Revise los datos de la dirección.", errores: { cp: "Indique el código postal." } })).toEqual({
+    expect(interpretarRespuesta(422, { error: "Revise los datos de la dirección.", errores: { cp: "Falta el código postal." } })).toEqual({
       ok: false,
       error: "Revise los datos de la dirección.",
-      errores: { cp: "Indique el código postal." },
+      errores: { cp: "Falta el código postal." },
     });
   });
 
   it("401: la sesión venció", () => {
     expect(interpretarRespuesta(401, { error: "No autorizado" })).toEqual({
       ok: false,
-      error: "Su sesión venció. Vuelva a iniciar sesión para guardar sus direcciones.",
+      error: "La sesión venció. Para guardar las direcciones hay que volver a iniciar sesión.",
       errores: {},
     });
   });
@@ -116,7 +116,7 @@ describe("interpretarRespuesta", () => {
   it("sin cuerpo útil: mensaje genérico en usted", () => {
     expect(interpretarRespuesta(500, null)).toEqual({
       ok: false,
-      error: "No pudimos guardar los cambios. Inténtelo de nuevo.",
+      error: "No pudimos guardar los cambios. Conviene reintentar en un momento.",
       errores: {},
     });
     expect(interpretarRespuesta(200, { nada: 1 })).toMatchObject({ ok: false });

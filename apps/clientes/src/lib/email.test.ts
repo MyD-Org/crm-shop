@@ -140,6 +140,7 @@ describe("remitente en un sitio con marca propia", () => {
     const marca = await getMarca();
     const mail = armarMailPedido({
       aviso: "recibido",
+      registro: marca.registro,
       numero: "PED-00000001",
       contactoNombre: "Ana",
       comercio: marca.nombre,

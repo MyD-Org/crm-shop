@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card, EmptyState, useToast } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { describirAviso, textoNoLeidos, type Aviso } from "@/lib/cuenta-corriente/vista-avisos";
 import { useAlOcultar } from "@/lib/use-al-ocultar";
 import { IconoCampana, IconoFlecha } from "../iconos";
@@ -17,6 +18,7 @@ import { IconoCampana, IconoFlecha } from "../iconos";
 export function AvisosLista({ avisos: iniciales, esCuentaCorriente }: { avisos: Aviso[]; esCuentaCorriente: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
+  const r = useRegistro();
   const [avisos, setAvisos] = useState(iniciales);
   const [marcando, setMarcando] = useState(false);
   // Aviso puntual que se está marcando/abriendo (evita doble envío por doble
@@ -43,8 +45,8 @@ export function AvisosLista({ avisos: iniciales, esCuentaCorriente }: { avisos: 
       setAvisos(antes);
       toast({
         tone: "danger",
-        title: "No pudimos marcar sus avisos como leídos",
-        description: "Inténtelo de nuevo en unos minutos.",
+        title: r("No pudimos marcar sus avisos como leídos", "No pudimos marcar tus avisos como leídos"),
+        description: r("Inténtelo de nuevo en unos minutos.", "Probá de nuevo en unos minutos."),
       });
       return false;
     }
@@ -78,8 +80,11 @@ export function AvisosLista({ avisos: iniciales, esCuentaCorriente }: { avisos: 
     return (
       <EmptyState
         icon={<IconoCampana size={28} />}
-        title="No tiene avisos."
-        description="Cuando una factura esté por vencer o venza, se lo avisaremos acá."
+        title="Sin avisos por ahora."
+        description={r(
+          "Cuando una factura esté por vencer o venza, se lo avisaremos acá.",
+          "Cuando una factura esté por vencer o venza, te lo avisamos acá.",
+        )}
       />
     );
   }
@@ -87,7 +92,7 @@ export function AvisosLista({ avisos: iniciales, esCuentaCorriente }: { avisos: 
   return (
     <section aria-label="Avisos" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{noLeidos > 0 ? textoNoLeidos(noLeidos) : "Leyó todos sus avisos."}</p>
+        <p className="text-sm text-muted">{noLeidos > 0 ? textoNoLeidos(noLeidos) : "Todos los avisos están leídos."}</p>
         {noLeidos > 0 && (
           <Button
             variant="outline"
@@ -104,7 +109,7 @@ export function AvisosLista({ avisos: iniciales, esCuentaCorriente }: { avisos: 
       <Card className="p-0">
         <ul className="flex flex-col divide-y divide-border">
           {avisos.map((aviso) => {
-            const d = describirAviso(aviso, esCuentaCorriente);
+            const d = describirAviso(r, aviso, esCuentaCorriente);
             return (
               <li key={aviso.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 flex-col gap-1">

@@ -173,7 +173,7 @@ export function CatalogoFiltros({
           moreLabel="Ver todas las marcas ({n})"
           lessLabel="Ver menos"
           emptyText="Sin marcas para estos filtros"
-          searchEmptyText="No hay marcas que coincidan con su búsqueda."
+          searchEmptyText="No hay marcas que coincidan con la búsqueda."
         />
         </>
       )}

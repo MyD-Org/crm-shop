@@ -10,7 +10,7 @@ import {
   type CargaDirecciones,
   type OpcionesRetiro,
 } from "@/lib/enviar-a";
-import { TEXTOS_UBICACION as T } from "@/lib/ubicacion";
+import { useTextosUbicacion } from "./useTextosUbicacion";
 
 export interface VistaEnviarAProps {
   /** null = cargando. */
@@ -41,6 +41,7 @@ export interface VistaEnviarAProps {
  * Todo con componentes del DS (RadioGroup, Button, Alert), sin pisar sus estilos.
  */
 export function VistaEnviarA(p: VistaEnviarAProps) {
+  const T = useTextosUbicacion();
   if (p.direcciones === null) {
     return (
       <div className="space-y-2" aria-busy="true">

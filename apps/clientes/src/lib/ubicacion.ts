@@ -13,6 +13,7 @@
 import { PROVINCIAS_AR } from "./provincias";
 import { claveProvincia } from "./sucursales";
 import { nombreProvincia, textoEnvioFicha, type ConfigEnvio } from "./envio";
+import { textosDe, type ElegirTexto } from "./registro";
 
 export const COOKIE_UBICACION = "shop_ubicacion";
 /** Un año, en segundos. */
@@ -236,80 +237,133 @@ export function envioFichaSegunUbicacion(
   return texto ? { tipo: "texto", texto } : null;
 }
 
-/** Textos de la UI y de los mensajes de error de la API (usted). */
-export const TEXTOS_UBICACION = {
-  pedir: "Ingrese su localidad",
-  pedirEnvio: "Ingrese su localidad para ver plazo y costo",
-  usarMiUbicacion: "Usar mi ubicación",
-  ubicando: "Buscando su ubicación…",
-  etiquetaInput: "Localidad",
-  placeholder: "Escriba al menos 4 letras…",
-  buscando: "Buscando…",
-  sinResultados: "No encontramos esa localidad. Revise el nombre e inténtelo nuevamente.",
-  errorBusqueda: "No pudimos buscar localidades en este momento. Inténtelo nuevamente.",
-  errorUbicacion: "No pudimos determinar su ubicación. Ingrese su localidad.",
-  sinPermiso: "No pudimos acceder a su ubicación. Ingrese su localidad.",
-  ubicacionBloqueada:
-    "Su navegador tiene bloqueada la ubicación para este sitio. Para habilitarla, toque el ícono que está a la izquierda de la dirección de la página (candado o ajustes), permita «Ubicación» y vuelva a intentarlo. También puede escribir su localidad abajo.",
-  ubicacionNoDisponible:
-    "No pudimos obtener su ubicación. Revise que la ubicación esté activada en su dispositivo y vuelva a intentarlo, o escriba su localidad abajo.",
-  invalida: "Ubicación inválida.",
-  demasiadas: "Demasiadas consultas. Espere un momento e inténtelo nuevamente.",
-  quitar: "Quitar ubicación",
-  cpInvalido: "Ingrese un código postal válido: 4 dígitos o formato CPA, por ejemplo 5000 o C1425ABC.",
-  direccionInvalida: "Seleccione una dirección guardada válida.",
-  localInvalido: "Seleccione un local de retiro válido.",
-  sinSesion: "Inicie sesión para elegir una dirección guardada.",
-  direccionNoEncontrada: "No encontramos esa dirección.",
-  localNoEncontrado: "No encontramos ese local de retiro.",
-  // Header "Enviar a" y modal (PR2).
-  enviarA: "Enviar a",
-  retirarEn: "Retirar en",
-  indiqueUbicacion: "Indique su ubicación",
-  elLocal: "el local",
-  tituloModal: "Seleccione dónde recibir su compra",
-  descripcionModal: "Elija una dirección de envío o un local para retirar su compra.",
-  legendDirecciones: "Sus direcciones",
-  legendLocales: "Retirar en un local",
-  retirarEnElLocal: "Retirar en el local",
-  agregarDireccion: "Agregar nueva dirección",
-  tituloAgregar: "Nueva dirección",
-  tituloEditar: "Editar dirección",
-  editar: "Editar",
-  volver: "Volver",
-  actual: "Actual",
-  confirmar: "Confirmar",
-  cargando: "Cargando opciones…",
-  errorCarga: "No pudimos cargar sus direcciones. Inténtelo nuevamente.",
-  errorLocales: "No pudimos cargar los locales de retiro. Inténtelo nuevamente.",
-  reintentar: "Reintentar",
-  limiteDirecciones: "Alcanzó el máximo de 10 direcciones guardadas. Edite una existente o elimínela desde Mi cuenta.",
-  errorGuardar: "No pudimos guardar su elección. Inténtelo nuevamente.",
-  elegirOpcion: "Seleccione una opción.",
-  legendLocalidad: "Enviar a una localidad",
-  elegirLocalidad: "Busque su dirección o localidad y elíjala de la lista.",
-  // "Enviar a" sin dirección guardada: opción marcada + un buscador (calle exacta con el envío por zona).
-  legendEnviarA: "Enviar a",
-  buscarDireccion: "Buscar dirección: calle, altura y localidad",
-  buscarOtraDireccion: "Buscar otra dirección: calle, altura y localidad",
-  buscarLocalidad: "Buscar su localidad",
-  buscarOtraLocalidad: "Buscar otra localidad",
-  sinDirecciones: "No encontramos esa dirección. Revise la calle y la altura, o agregue la localidad.",
-  usarMiUbicacionActual: "Usar mi ubicación actual",
-  detectada: "Detectada",
-  direccionSinVerificar: "No pudimos ubicar esa dirección. Búsquela de nuevo e inténtelo otra vez.",
-  // Ficha (PR3): retiro en el local elegido.
-  retiroGratisEn: (local: string) => `Retiro gratis en ${local}`,
-  envioA: (destino: string) => `Envío a ${destino}`,
-  tambienEnvio: "También puede pedirlo con envío a domicilio",
-  oRetirelo: "O retírelo gratis en el local",
-  disponibleEn: (estado: string, local: string) => `${estado} en ${local}`,
-  cambiarLocal: "Cambiar",
-  // Ficha: retiro estilo "Ver sucursales" (un solo estado y el detalle en un popup).
-  verLocales: "Ver locales",
-  tituloLocales: "Retiro gratis en el local",
-  disponibleHoyEnLocales: (n: number) => (n === 1 ? "Disponible hoy en 1 local" : `Disponible hoy en ${n} locales`),
-  comoLlegar: "Cómo llegar",
-  escribirWhatsapp: "WhatsApp",
-  sinStockEn: (local: string) => `No disponible en ${local}`,
-} as const;
+/**
+ * Textos de la UI y de los mensajes de error de la API, con el trato de la marca
+ * (`lib/registro.ts`): el cliente pasa `useRegistro()` y la API `textosDe(marca.registro)`.
+ */
+export function textosUbicacion(r: ElegirTexto) {
+  return {
+    pedir: r("Ingrese su localidad", "Ingresá tu localidad"),
+    pedirEnvio: r("Ingrese su localidad para ver plazo y costo", "Ingresá tu localidad para ver plazo y costo"),
+    usarMiUbicacion: "Usar mi ubicación",
+    ubicando: r("Buscando su ubicación…", "Buscando tu ubicación…"),
+    etiquetaInput: "Localidad",
+    placeholder: r("Escriba al menos 4 letras…", "Escribí al menos 4 letras…"),
+    buscando: "Buscando…",
+    sinResultados: r(
+      "No encontramos esa localidad. Revise el nombre e inténtelo nuevamente.",
+      "No encontramos esa localidad. Revisá el nombre y probá de nuevo.",
+    ),
+    errorBusqueda: r(
+      "No pudimos buscar localidades en este momento. Inténtelo nuevamente.",
+      "No pudimos buscar localidades en este momento. Probá de nuevo.",
+    ),
+    errorUbicacion: r(
+      "No pudimos determinar su ubicación. Ingrese su localidad.",
+      "No pudimos determinar tu ubicación. Ingresá tu localidad.",
+    ),
+    sinPermiso: r(
+      "No pudimos acceder a su ubicación. Ingrese su localidad.",
+      "No pudimos acceder a tu ubicación. Ingresá tu localidad.",
+    ),
+    ubicacionBloqueada: r(
+      "Su navegador tiene bloqueada la ubicación para este sitio. Para habilitarla, toque el ícono que está a la izquierda de la dirección de la página (candado o ajustes), permita «Ubicación» y vuelva a intentarlo. También puede escribir su localidad abajo.",
+      "Tu navegador tiene bloqueada la ubicación para este sitio. Para habilitarla, tocá el ícono que está a la izquierda de la dirección de la página (candado o ajustes), permití «Ubicación» y volvé a intentar. También podés escribir tu localidad abajo.",
+    ),
+    ubicacionNoDisponible: r(
+      "No pudimos obtener su ubicación. Revise que la ubicación esté activada en su dispositivo y vuelva a intentarlo, o escriba su localidad abajo.",
+      "No pudimos obtener tu ubicación. Revisá que la ubicación esté activada en tu dispositivo y volvé a intentar, o escribí tu localidad abajo.",
+    ),
+    invalida: "Ubicación inválida.",
+    demasiadas: r(
+      "Demasiadas consultas. Espere un momento e inténtelo nuevamente.",
+      "Demasiadas consultas. Esperá un momento y probá de nuevo.",
+    ),
+    quitar: "Quitar ubicación",
+    cpInvalido: r(
+      "Ingrese un código postal válido: 4 dígitos o formato CPA, por ejemplo 5000 o C1425ABC.",
+      "Ingresá un código postal válido: 4 dígitos o formato CPA, por ejemplo 5000 o C1425ABC.",
+    ),
+    direccionInvalida: r("Seleccione una dirección guardada válida.", "Elegí una dirección guardada válida."),
+    localInvalido: r("Seleccione un local de retiro válido.", "Elegí un local de retiro válido."),
+    sinSesion: r("Inicie sesión para elegir una dirección guardada.", "Iniciá sesión para elegir una dirección guardada."),
+    direccionNoEncontrada: "No encontramos esa dirección.",
+    localNoEncontrado: "No encontramos ese local de retiro.",
+    // Header "Enviar a" y modal (PR2).
+    enviarA: "Enviar a",
+    retirarEn: "Retirar en",
+    indiqueUbicacion: r("Indique su ubicación", "Indicá tu ubicación"),
+    elLocal: "el local",
+    tituloModal: r("Seleccione dónde recibir su compra", "Elegí dónde recibir tu compra"),
+    descripcionModal: r(
+      "Elija una dirección de envío o un local para retirar su compra.",
+      "Elegí una dirección de envío o un local para retirar tu compra.",
+    ),
+    legendDirecciones: r("Sus direcciones", "Tus direcciones"),
+    legendLocales: "Retirar en un local",
+    retirarEnElLocal: "Retirar en el local",
+    agregarDireccion: "Agregar nueva dirección",
+    tituloAgregar: "Nueva dirección",
+    tituloEditar: "Editar dirección",
+    editar: "Editar",
+    volver: "Volver",
+    actual: "Actual",
+    confirmar: "Confirmar",
+    cargando: "Cargando opciones…",
+    errorCarga: r("No pudimos cargar sus direcciones. Inténtelo nuevamente.", "No pudimos cargar tus direcciones. Probá de nuevo."),
+    errorLocales: r(
+      "No pudimos cargar los locales de retiro. Inténtelo nuevamente.",
+      "No pudimos cargar los locales de retiro. Probá de nuevo.",
+    ),
+    reintentar: "Reintentar",
+    limiteDirecciones: r(
+      "Alcanzó el máximo de 10 direcciones guardadas. Edite una existente o elimínela desde Mi cuenta.",
+      "Llegaste al máximo de 10 direcciones guardadas. Editá una o eliminala desde Mi cuenta.",
+    ),
+    errorGuardar: r("No pudimos guardar su elección. Inténtelo nuevamente.", "No pudimos guardar tu elección. Probá de nuevo."),
+    elegirOpcion: r("Seleccione una opción.", "Elegí una opción."),
+    legendLocalidad: "Enviar a una localidad",
+    elegirLocalidad: r(
+      "Busque su dirección o localidad y elíjala de la lista.",
+      "Buscá tu dirección o localidad y elegila de la lista.",
+    ),
+    // "Enviar a" sin dirección guardada: opción marcada + un buscador (calle exacta con el envío por zona).
+    legendEnviarA: "Enviar a",
+    buscarDireccion: "Buscar dirección: calle, altura y localidad",
+    buscarOtraDireccion: "Buscar otra dirección: calle, altura y localidad",
+    buscarLocalidad: r("Buscar su localidad", "Buscar tu localidad"),
+    buscarOtraLocalidad: "Buscar otra localidad",
+    sinDirecciones: r(
+      "No encontramos esa dirección. Revise la calle y la altura, o agregue la localidad.",
+      "No encontramos esa dirección. Revisá la calle y la altura, o agregá la localidad.",
+    ),
+    usarMiUbicacionActual: "Usar mi ubicación actual",
+    detectada: "Detectada",
+    direccionSinVerificar: r(
+      "No pudimos ubicar esa dirección. Búsquela de nuevo e inténtelo otra vez.",
+      "No pudimos ubicar esa dirección. Buscala de nuevo y probá otra vez.",
+    ),
+    // Ficha (PR3): retiro en el local elegido.
+    retiroGratisEn: (local: string) => `Retiro gratis en ${local}`,
+    envioA: (destino: string) => `Envío a ${destino}`,
+    tambienEnvio: r("También puede pedirlo con envío a domicilio", "También podés pedirlo con envío a domicilio"),
+    oRetirelo: r("O retírelo gratis en el local", "O retiralo gratis en el local"),
+    disponibleEn: (estado: string, local: string) => `${estado} en ${local}`,
+    cambiarLocal: "Cambiar",
+    // Ficha: retiro estilo "Ver sucursales" (un solo estado y el detalle en un popup).
+    verLocales: "Ver locales",
+    tituloLocales: "Retiro gratis en el local",
+    disponibleHoyEnLocales: (n: number) => (n === 1 ? "Disponible hoy en 1 local" : `Disponible hoy en ${n} locales`),
+    comoLlegar: "Cómo llegar",
+    escribirWhatsapp: "WhatsApp",
+    sinStockEn: (local: string) => `No disponible en ${local}`,
+  } as const;
+}
+
+export type TextosUbicacion = ReturnType<typeof textosUbicacion>;
+
+/**
+ * La versión de usted, tal como era antes del trato por marca. La usan los que todavía no reciben
+ * el registro (la ficha, `lib/enviar-a.ts`); lo nuevo usa `textosUbicacion(r)`.
+ */
+export const TEXTOS_UBICACION: TextosUbicacion = textosUbicacion(textosDe("usted"));

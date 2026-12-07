@@ -1,7 +1,7 @@
 /**
  * Textos y estimaciones de UI del envío por zona (change `envio-por-zona-con-tarifa`, flag
- * `envio-por-zona`). Módulo PURO, en español formal de usted (no pasa por el chat IA, que usa registro
- * neutro). Lo usan la ficha (servidor), el carrito y el checkout (cliente).
+ * `envio-por-zona`). Módulo PURO, con el trato de la marca o neutro (no pasa por el chat IA, que usa
+ * registro neutro). Lo usan la ficha (servidor), el carrito y el checkout (cliente).
  */
 import { fmtPesosEnteros } from "./format";
 import { TZ_ENVIO, fechaEntrega, type FechaEntrega, type HorarioEnvio } from "./entrega-fecha";
@@ -10,18 +10,42 @@ import { cotizarMetodo, estimarPorLocalidad, type DestinoEnvio, type MetodoEnvio
 import { horarioDeMetodo, type MetodoEnvioTienda } from "./envio-zona-tienda";
 import { claveProvincia } from "./sucursales";
 import { claveTexto } from "./texto-clave";
+import { textosDe, type ElegirTexto } from "./registro";
 
-export const TEXTOS_ENVIO_ZONA = {
-  /** Mi cuenta: el pedido congelado no guarda el nombre del método, sólo su zona. */
-  enElDia: "Envío en el día",
-  sinUbicar: "Seleccione su dirección de la lista para calcular el envío en el día.",
-  continuarACoordinar: "Continuar con envío a coordinar",
-  volverAUbicar: "Elegir una dirección de la lista",
-  aCoordinarElegido: "Elegió continuar con el envío a coordinar. Un asesor se comunicará para acordar el costo.",
-  pagoConfirmado: "a partir de la confirmación de su pago",
-  precioCambio: "El costo de envío cambió según su dirección. Revise el nuevo total antes de confirmar.",
-  direccionAproximada: "Su dirección se ubicó de forma aproximada. Seleccione una sugerencia con número para ver el costo exacto.",
-} as const;
+/**
+ * Con el trato de la marca (`lib/registro.ts`): el cliente pasa `useRegistro()`. `TEXTOS_ENVIO_ZONA` es la
+ * versión de usted, para quien todavía no recibe el registro (Mi cuenta).
+ */
+export function textosEnvioZona(r: ElegirTexto) {
+  return {
+    /** Mi cuenta: el pedido congelado no guarda el nombre del método, sólo su zona. */
+    enElDia: "Envío en el día",
+    sinUbicar: r(
+      "Seleccione su dirección de la lista para calcular el envío en el día.",
+      "Elegí tu dirección de la lista para calcular el envío en el día.",
+    ),
+    continuarACoordinar: "Continuar con envío a coordinar",
+    volverAUbicar: "Elegir una dirección de la lista",
+    aCoordinarElegido: r(
+      "Elegió continuar con el envío a coordinar. Un asesor se comunicará para acordar el costo.",
+      "Elegiste continuar con el envío a coordinar. Un asesor te va a contactar para acordar el costo.",
+    ),
+    // Neutro: también lo usa Mi cuenta (`textoEntregaPedido`), que no recibe el registro.
+    pagoConfirmado: "a partir de la confirmación del pago",
+    precioCambio: r(
+      "El costo de envío cambió según su dirección. Revise el nuevo total antes de confirmar.",
+      "El costo de envío cambió según tu dirección. Revisá el nuevo total antes de confirmar.",
+    ),
+    direccionAproximada: r(
+      "Su dirección se ubicó de forma aproximada. Seleccione una sugerencia con número para ver el costo exacto.",
+      "Tu dirección se ubicó de forma aproximada. Elegí una sugerencia con número para ver el costo exacto.",
+    ),
+  } as const;
+}
+
+export type TextosEnvioZona = ReturnType<typeof textosEnvioZona>;
+
+export const TEXTOS_ENVIO_ZONA: TextosEnvioZona = textosEnvioZona(textosDe("usted"));
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 

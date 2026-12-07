@@ -39,7 +39,8 @@ describe("CampaniaFicha", () => {
     expect(t).toContain("BF");
     expect(t).toContain("Precio habitual");
     expect(t).toContain("20 % menos");
-    expect(t).toMatch(/Ahorre \$ ?38,72/);
+    // Sin provider rige la marca por defecto (de vos): «Ahorrá»; la de usted dice «Ahorre».
+    expect(t).toMatch(/Ahorrá \$ ?38,72/);
     expect(t).toContain("Termina el 30/11");
     expect(html).not.toContain("danger");
   });
@@ -53,7 +54,7 @@ describe("CampaniaFicha", () => {
     expect(habitualYAhorro(conMedio)).toEqual({ habitual: 158.81, ahorro: 31.76, medio: "Transferencia" });
     const t = texto(renderToStaticMarkup(<CampaniaFicha producto={conMedio} />));
     expect(t).toMatch(/Precio habitual \$ ?158,81 con Transferencia/);
-    expect(t).toMatch(/Ahorre \$ ?31,76/);
+    expect(t).toMatch(/Ahorrá \$ ?31,76/);
     expect(t).not.toContain("193,60");
   });
 
@@ -73,7 +74,7 @@ describe("CampaniaFicha", () => {
   it("sin precio final no inventa el ahorro", () => {
     const t = texto(renderToStaticMarkup(<CampaniaFicha producto={{ ...producto, precioFinal: undefined } as unknown as Product} />));
     expect(t).toContain("20 % menos");
-    expect(t).not.toContain("Ahorre");
+    expect(t).not.toMatch(/Ahorr[eá]/);
   });
 
   it("campaña larga: no anuncia el fin ni la cuenta regresiva", () => {

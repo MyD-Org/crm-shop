@@ -76,13 +76,13 @@ export const ORDEN_CORTO: Record<OrdenCatalogo, string> = {
   descuento: "Descuento",
 };
 
-/** Textos de «Solo ofertas» (usted): chip, título, bajada y la página vacía. */
+/** Textos de «Solo ofertas» (neutros: sirven a las dos marcas): chip, título, bajada y la página vacía. */
 export const TEXTOS_OFERTAS = {
   titulo: "Ofertas",
   chip: "Solo ofertas",
   bajada: (n: number) => `${miles.format(n)} ${n === 1 ? "producto" : "productos"} con precio especial`,
   vacioTitulo: "Por ahora no hay ofertas",
-  vacioDescripcion: "Cuando haya productos con precio especial, los verá aquí.",
+  vacioDescripcion: "Cuando haya productos con precio especial, aparecerán aquí.",
   vacioAccion: "Ver el catálogo",
 } as const;
 
@@ -545,9 +545,12 @@ export function alternarCategoria(
   return [...seleccion.filter((x) => x !== valor && !hijas.has(x)), valor];
 }
 
-/** Avisos del panel de características por tipo (español neutro: son rótulos del panel). */
-export const AVISO_ELEGIR_CATEGORIA = "Elija una categoría para ver más filtros";
-export const AVISO_ELEGIR_CATEGORIA_ESPECIFICA = "Elija una categoría más específica para ver más filtros";
+/**
+ * Avisos del panel de características por tipo. Neutros, sin trato (CLAUDE.md, «Registro por
+ * marca»): son rótulos del panel y así sirven igual a la tienda de vos y a la de usted.
+ */
+export const AVISO_ELEGIR_CATEGORIA = "Al elegir una categoría aparecen más filtros";
+export const AVISO_ELEGIR_CATEGORIA_ESPECIFICA = "Al elegir una categoría más específica aparecen más filtros";
 
 /**
  * Qué muestra el panel de características entre Disponibilidad y Precio:

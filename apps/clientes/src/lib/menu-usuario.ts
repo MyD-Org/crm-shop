@@ -73,5 +73,5 @@ export const ENTRADAS_MENU_CC: readonly EntradaMenu[] = entradasMenu(CAPACIDADES
  * visible se oculta en móvil, así que el botón necesita su propia etiqueta.
  */
 export function etiquetaBotonMenu(nombre: string | null): string {
-  return nombre ? `Menú de la cuenta de ${nombre}` : "Menú de su cuenta";
+  return nombre ? `Menú de la cuenta de ${nombre}` : "Menú de la cuenta";
 }

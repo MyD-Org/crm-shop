@@ -22,6 +22,7 @@ import {
 } from "@/lib/facturacion";
 import { PROVINCIAS_AR, provinciaCanonica } from "@/lib/provincias";
 import { telefonosParaMostrar, type TelefonosContacto } from "@/lib/contacto-alegra";
+import { useRegistro } from "@/components/MarcaProvider";
 
 const OPCIONES_PROVINCIA = PROVINCIAS_AR.map((p) => ({ label: p, value: p }));
 
@@ -82,7 +83,8 @@ const SELECT_CLASS =
  */
 const PASOS = [
   {
-    label: "Sus datos",
+    // Con el trato de la marca: se resuelve al dibujar (`etiquetaPaso`).
+    label: "datos",
     campos: ["pais", "condicionIva", "razonSocial", "telefono", "tipoDoc", "nroDoc"],
   },
   {
@@ -190,6 +192,7 @@ export function FacturacionForm({
   barraFija?: boolean;
   totalBarraFija?: number;
 }) {
+  const r = useRegistro();
   const [form, setForm] = useState<DatosFacturacion>(desdePerfil(perfil, nombreSugerido));
   /**
    * ¿Hay una dirección ya resuelta? Controla si se muestran ciudad, provincia
@@ -274,7 +277,7 @@ export function FacturacionForm({
   function siguiente() {
     const errs = validarFacturacion(form);
     if (paso === 0 && !form.telefono?.trim()) {
-      errs.telefono = "Ingrese un teléfono, con código de área.";
+      errs.telefono = r("Ingrese un teléfono, con código de área.", "Ingresá un teléfono, con código de área.");
     }
     const delPaso = Object.fromEntries(
       Object.entries(errs).filter(([k]) => (PASOS[paso].campos as readonly string[]).includes(k)),
@@ -286,7 +289,7 @@ export function FacturacionForm({
   async function guardar() {
     const errs = validarFacturacion(form);
     if (pasos && !form.telefono?.trim()) {
-      errs.telefono = "Ingrese un teléfono, con código de área.";
+      errs.telefono = r("Ingrese un teléfono, con código de área.", "Ingresá un teléfono, con código de área.");
     }
     const extraOk = antesDeGuardar?.() ?? true;
     setErrores(errs);
@@ -307,7 +310,7 @@ export function FacturacionForm({
       const json = await res.json();
       if (!res.ok) {
         setErrores(json?.errores ?? {});
-        setErrorGeneral(json?.error ?? "No pudimos guardar sus datos.");
+        setErrorGeneral(json?.error ?? r("No pudimos guardar sus datos.", "No pudimos guardar tus datos."));
         if (pasos && json?.errores) {
           const i = pasoConError(json.errores);
           if (i >= 0) setPaso(i);
@@ -318,7 +321,7 @@ export function FacturacionForm({
       setTimeout(() => setExito(false), 3000);
       onGuardado?.(form);
     } catch {
-      setErrorGeneral("No pudimos conectarnos. Revise su conexión.");
+      setErrorGeneral(r("No pudimos conectarnos. Revise su conexión.", "No pudimos conectarnos. Revisá tu conexión."));
     } finally {
       setGuardando(false);
     }
@@ -375,7 +378,7 @@ export function FacturacionForm({
           ariaLabel="Pasos de los datos de facturación"
           size="sm"
           steps={PASOS.map((p, i) => ({
-            label: p.label,
+            label: p.label === "datos" ? r("Sus datos", "Tus datos") : p.label,
             state: i < paso ? "done" : i === paso ? "current" : "pending",
           }))}
           stateLabels={{ done: "completo", current: "paso actual", pending: "pendiente" }}
@@ -445,7 +448,7 @@ export function FacturacionForm({
             placeholder={
               esArgentina && !esPersona
                 ? "Como figura en la constancia de inscripción"
-                : "Como figura en su documento"
+                : "Como figura en el documento"
             }
           />
         </Field>
@@ -577,7 +580,7 @@ export function FacturacionForm({
                   // autocompletado nunca puede ser la única forma de entrar un
                   // dato obligatorio.
                   <>
-                    ¿No aparece su dirección?{" "}
+                    {r("¿No aparece su dirección?", "¿No aparece tu dirección?")}{" "}
                     <button
                       type="button"
                       onClick={() => {
@@ -591,7 +594,7 @@ export function FacturacionForm({
                   </>
                 ) : undefined
               }
-              placeholder="Escriba la calle y el número…"
+              placeholder={r("Escriba la calle y el número…", "Escribí la calle y el número…")}
               error={errores.domicilioCalle}
             />
 
@@ -610,7 +613,7 @@ export function FacturacionForm({
                       options={OPCIONES_PROVINCIA}
                       value={provinciaCanonica(form.domicilioProvincia) ?? ""}
                       onValueChange={(v) => set("domicilioProvincia", v)}
-                      placeholder="Seleccione la provincia"
+                      placeholder="Seleccionar provincia"
                       className={SELECT_CLASS}
                     />
                   ) : (
@@ -723,6 +726,7 @@ function TelefonoContactoForm({
   inicial: string;
   onGuardado?: () => void;
 }) {
+  const r = useRegistro();
   const [telefono, setTelefono] = useState(inicial);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -730,7 +734,7 @@ function TelefonoContactoForm({
 
   async function guardar() {
     if (!telefonoValido(telefono)) {
-      setError("Ingrese un teléfono válido, con código de área.");
+      setError(r("Ingrese un teléfono válido, con código de área.", "Ingresá un teléfono válido, con código de área."));
       return;
     }
     setGuardando(true);
@@ -750,7 +754,7 @@ function TelefonoContactoForm({
       setTimeout(() => setExito(false), 3000);
       onGuardado?.();
     } catch {
-      setError("No pudimos conectarnos. Revise su conexión.");
+      setError(r("No pudimos conectarnos. Revise su conexión.", "No pudimos conectarnos. Revisá tu conexión."));
     } finally {
       setGuardando(false);
     }

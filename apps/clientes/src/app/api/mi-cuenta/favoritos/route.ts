@@ -8,7 +8,9 @@ import {
   quitarFavorito,
 } from "@/lib/favoritos";
 import { esIdProducto } from "@/lib/id-producto";
+import { getMarca } from "@/lib/marca";
 import { permitirAsync } from "@/lib/rate-limit";
+import { textosDe } from "@/lib/registro";
 
 /** Usos por minuto y por usuario, sumando los tres métodos. */
 const USOS_POR_MINUTO = 60;
@@ -29,8 +31,12 @@ async function solicitante(): Promise<{ userId: string } | { error: NextResponse
   const { userId } = await auth();
   if (!userId) return { error: json({ error: "No autorizado" }, 401) };
   if (!await permitirAsync(`favoritos:clerk:${userId}`, USOS_POR_MINUTO, 60_000)) {
+    const r = textosDe((await getMarca()).registro);
     return {
-      error: json({ error: "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos." }, 429),
+      error: json(
+        { error: r("Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.", "Demasiadas solicitudes. Probá de nuevo en unos minutos.") },
+        429,
+      ),
     };
   }
   return { userId };
@@ -50,7 +56,7 @@ async function itemDelBody(req: Request): Promise<string | null> {
   return esIdProducto(limpio) && limpio.length <= MAX_LARGO_ID ? limpio : null;
 }
 
-const SIN_PRODUCTO = () => json({ error: "Indique el producto." }, 400);
+const SIN_PRODUCTO = () => json({ error: "Falta el producto." }, 400);
 
 /** GET /api/mi-cuenta/favoritos → `{ ids }` del usuario, del más nuevo al más viejo. */
 export async function GET() {
@@ -69,7 +75,11 @@ export async function PUT(req: Request) {
     await agregarFavorito(s.userId, id);
   } catch (err) {
     if (err instanceof FavoritosLlenosError) {
-      return json({ error: `Alcanzó el máximo de ${MAX_FAVORITOS} favoritos.` }, 422);
+      const r = textosDe((await getMarca()).registro);
+      return json(
+        { error: r(`Alcanzó el máximo de ${MAX_FAVORITOS} favoritos.`, `Llegaste al máximo de ${MAX_FAVORITOS} favoritos.`) },
+        422,
+      );
     }
     throw err;
   }

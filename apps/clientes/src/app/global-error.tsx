@@ -31,7 +31,9 @@ export default function GlobalError({
         <title>{`Error — ${nombreMarcaEntorno()}`}</title>
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center">
           <h1 className="text-xl font-semibold">No pudimos cargar la tienda</h1>
-          <p className="text-muted">Ocurrió un error inesperado. Inténtelo de nuevo en unos instantes.</p>
+          {/* Neutro, sin trato: reemplaza al layout raíz, así que no hay MarcaProvider ni registro de la
+              marca (el default le hablaría de vos también a una tienda de usted). */}
+          <p className="text-muted">Ocurrió un error inesperado. Se puede volver a intentar en unos instantes.</p>
           {error.digest ? <p className="text-xs text-muted">Código: {error.digest}</p> : null}
           <div className="flex flex-wrap justify-center gap-3">
             <button

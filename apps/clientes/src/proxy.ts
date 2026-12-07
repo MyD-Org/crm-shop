@@ -250,7 +250,8 @@ function metaVerificacionFacebook() {
 }
 
 function gateHtml({ error }: { error: boolean }) {
-  // La cortina no espera a la base: el nombre sale de la variable pública del proyecto.
+  // La cortina no espera a la base: el nombre sale de la variable pública del proyecto. Sin la
+  // marca de la base tampoco hay trato (`lib/registro.ts`): los textos van neutros.
   const nombre = escapeHtml(nombreMarcaEntorno());
   return `<!doctype html>
 <html lang="es">
@@ -419,7 +420,7 @@ ${metaVerificacionFacebook()}<title>${nombre} — Próximamente</title>
       <div class="logo">${nombre}</div>
       <div class="badge"><span class="dot"></span>Próximamente</div>
       <h1>Estamos preparando algo nuevo</h1>
-      <p class="lead">Nuestra tienda online está en construcción. Muy pronto vas a poder comprar acá.</p>
+      <p class="lead">Nuestra tienda online está en construcción. Muy pronto se va a poder comprar acá.</p>
     </div>
   </div>
 

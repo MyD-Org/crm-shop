@@ -115,7 +115,8 @@ describe("avisos con el Alert del DS", () => {
     const html = renderToStaticMarkup(createElement(AvisoFormularioNoCargo, { onReintentar: noop }));
     expect(html).toContain('role="alert"');
     expect(html).toContain("No se pudo cargar el formulario de pago");
-    expect(html).toContain("Revise su conexión e inténtelo de nuevo.");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(html).toContain("Revisá tu conexión y probá de nuevo.");
     expect(html).toContain("Reintentar");
   });
 
@@ -128,10 +129,10 @@ describe("avisos con el Alert del DS", () => {
     expect(html).not.toContain("<button");
   });
 
-  it("falta de configuración: no se pudo iniciar el formulario (en usted)", () => {
+  it("falta de configuración: no se pudo iniciar el formulario (con el trato de la marca)", () => {
     const html = renderToStaticMarkup(createElement(AvisoSinConfigurar));
     expect(html).toContain('role="alert"');
-    expect(html).toContain("No se pudo iniciar el formulario de pago. Recargue la página o elija otro medio de pago.");
+    expect(html).toContain("No se pudo iniciar el formulario de pago. Recargá la página o elegí otro medio de pago.");
   });
 });
 

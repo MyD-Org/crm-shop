@@ -4,8 +4,10 @@ import { claveSolicitante, identidadActual } from "@/lib/auth";
 import { validarComplemento } from "@/lib/contacto-alegra";
 import { completarEnAlegra } from "@/lib/contacto-write-through";
 import { datosDelContacto } from "@/lib/datos-del-contacto";
+import { getMarca } from "@/lib/marca";
 import { provinciaCanonica } from "@/lib/provincias";
 import { permitirAsync } from "@/lib/rate-limit";
+import { textosDe } from "@/lib/registro";
 import {
   PAIS_DEFAULT,
   PAIS_LABEL,
@@ -30,6 +32,27 @@ export async function GET() {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   return NextResponse.json(await getPerfilFacturacion(userId));
+}
+
+/** Mensajes `{ error }` con el trato de la marca (`lib/registro.ts`); se leen sólo al fallar. */
+async function mensajes() {
+  const rv = textosDe((await getMarca()).registro);
+  return {
+    revisarDatos: rv("Revise los datos de facturación.", "Revisá los datos de facturación."),
+    noGuardado: rv("No pudimos guardar sus datos. Inténtelo de nuevo.", "No pudimos guardar tus datos. Probá de nuevo."),
+    demasiados: rv("Demasiados intentos. Inténtelo de nuevo en un minuto.", "Demasiados intentos. Probá de nuevo en un minuto."),
+    sinDatos: rv(
+      "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.",
+      "No pudimos obtener tus datos de facturación. Probá de nuevo en unos minutos.",
+    ),
+    campoDeAlegra: rv(
+      "Ese dato ya figura en su cuenta y no puede modificarse desde la tienda. Si no es correcto, escríbanos.",
+      "Ese dato ya figura en tu cuenta y no se puede cambiar desde la tienda. Si no es correcto, escribinos.",
+    ),
+    revisarTelefono: rv("Revise el teléfono.", "Revisá el teléfono."),
+    telefonoInvalido: rv("Ingrese un teléfono válido, con código de área.", "Ingresá un teléfono válido, con código de área."),
+    telefonoNoGuardado: rv("No pudimos guardar el teléfono. Inténtelo de nuevo.", "No pudimos guardar el teléfono. Probá de nuevo."),
+  };
 }
 
 /** Cada completado del vinculado gasta cuota de /contacts de Alegra (~5/min, compartida). */
@@ -105,10 +128,7 @@ export async function PUT(req: Request) {
   // factura real.
   const errores = validarFacturacion(datos);
   if (Object.keys(errores).length > 0) {
-    return NextResponse.json(
-      { error: "Revise los datos de facturación.", errores },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: (await mensajes()).revisarDatos, errores }, { status: 400 });
   }
 
   try {
@@ -116,10 +136,7 @@ export async function PUT(req: Request) {
     return NextResponse.json(perfil);
   } catch (err) {
     console.error("[/api/mi-cuenta/facturacion] error:", err);
-    return NextResponse.json(
-      { error: "No pudimos guardar sus datos. Inténtelo de nuevo." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: (await mensajes()).noGuardado }, { status: 500 });
   }
 }
 
@@ -135,27 +152,20 @@ async function completarVinculado(
 ) {
   const clave = (await claveSolicitante()) ?? `cliente:${identidad.cliente?.codigocliente}`;
   if (!await permitirAsync(`facturacion:${clave}`, COMPLETAR_POR_MINUTO, 60_000)) {
-    return NextResponse.json(
-      { error: "Demasiados intentos. Inténtelo de nuevo en un minuto." },
-      { status: 429 },
-    );
+    return NextResponse.json({ error: (await mensajes()).demasiados }, { status: 429 });
   }
 
   try {
     const dc = await datosDelContacto(identidad);
     if (!dc.interno || !dc.alegraId) {
-      return NextResponse.json(
-        { error: "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos." },
-        { status: 503 },
-      );
+      return NextResponse.json({ error: (await mensajes()).sinDatos }, { status: 503 });
     }
 
     const r = validarComplemento(dc.interno.lectura, body);
     if (!r.ok && r.motivo === "campo_de_alegra") {
       return NextResponse.json(
         {
-          error:
-            "Ese dato ya figura en su cuenta y no puede modificarse desde la tienda. Si no es correcto, escríbanos.",
+          error: (await mensajes()).campoDeAlegra,
           motivo: "campo_de_alegra",
           campos: r.campos,
         },
@@ -164,7 +174,7 @@ async function completarVinculado(
     }
     if (!r.ok) {
       return NextResponse.json(
-        { error: "Revise los datos de facturación.", errores: r.motivo === "invalido" ? r.errores : {} },
+        { error: (await mensajes()).revisarDatos, errores: r.motivo === "invalido" ? r.errores : {} },
         { status: 400 },
       );
     }
@@ -183,10 +193,7 @@ async function completarVinculado(
   } catch (err) {
     const codigo = (err as { code?: unknown })?.code;
     console.error(`[/api/mi-cuenta/facturacion] completar falló (${codigo ?? "sin código"})`);
-    return NextResponse.json(
-      { error: "No pudimos guardar sus datos. Inténtelo de nuevo." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: (await mensajes()).noGuardado }, { status: 500 });
   }
 }
 
@@ -214,10 +221,11 @@ export async function PATCH(req: Request) {
   const telefono =
     typeof body.telefono === "string" ? body.telefono.trim().slice(0, 40) : "";
   if (!telefono || !telefonoValido(telefono)) {
+    const m = await mensajes();
     return NextResponse.json(
       {
-        error: "Revise el teléfono.",
-        errores: { telefono: "Ingrese un teléfono válido, con código de área." },
+        error: m.revisarTelefono,
+        errores: { telefono: m.telefonoInvalido },
       },
       { status: 400 },
     );
@@ -227,9 +235,6 @@ export async function PATCH(req: Request) {
     return NextResponse.json(await actualizarTelefono(userId, telefono));
   } catch (err) {
     console.error("[/api/mi-cuenta/facturacion] PATCH error:", err);
-    return NextResponse.json(
-      { error: "No pudimos guardar el teléfono. Inténtelo de nuevo." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: (await mensajes()).telefonoNoGuardado }, { status: 500 });
   }
 }

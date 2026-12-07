@@ -10,6 +10,8 @@ import { rutaIngreso } from "@/lib/ingreso";
 import { Button, FadeScroll, QuantityStepper } from "@myd-org/ui";
 import type { CartItem } from "@/lib/carrito-cliente";
 import { AvisoQuitado } from "@/components/AvisoQuitado";
+import { SugerenciaEnvioGratis } from "@/components/carrito/SugerenciaEnvioGratis";
+import type { Product } from "@/data/products";
 import { CONFIG_ENVIO_DEFAULT, progresoEnvioGratis, type ConfigEnvio, type EntregaTipo } from "@/lib/envio";
 import { useRegistro } from "@/components/MarcaProvider";
 import { useCart } from "@/context/CartContext";
@@ -97,8 +99,14 @@ export function CarritoClient({
   destinoEnvio,
   piedra = false,
   pagoTransferencia = null,
+  sugeridos = [],
 }: {
   conSesion: boolean;
+  /**
+   * Productos curados de la home (`candidatosEnvioGratis`) para sugerir el que cubre lo que falta
+   * para el envío gratis. Vacío = sin sugerencia.
+   */
+  sugeridos?: Product[];
   /** Flag `compra-invitado`: el anónimo puede comprar sin cuenta. Sin flag, el cartel de siempre. */
   compraInvitado?: boolean;
   /** Medio Transferencia con lista propia: el carrito muestra sus precios. null = precio general. */
@@ -604,6 +612,13 @@ export function CarritoClient({
             }`}
           >
             <MetasCarrito metas={metas} />
+            {progresoEnvio && !progresoEnvio.alcanzado && sugeridos.length > 0 ? (
+              <SugerenciaEnvioGratis
+                faltanteSinIva={progresoEnvio.faltante}
+                candidatos={sugeridos}
+                enCarrito={new Set(items.map((i) => i.id))}
+              />
+            ) : null}
 
             <h2 className="font-display text-lg font-semibold text-text">Resumen del pedido</h2>
 

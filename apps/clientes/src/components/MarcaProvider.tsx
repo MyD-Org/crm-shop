@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { MARCA_POR_DEFECTO } from "@/lib/marca-base";
 import { textosDe, type ElegirTexto, type Registro } from "@/lib/registro";
 
@@ -42,5 +42,7 @@ export function useMarca(): MarcaCliente {
  * llamado (lo exige la guarda `sin-voseo`). Lo que se puede decir sin trato va neutro, sin `r`.
  */
 export function useRegistro(): ElegirTexto {
-  return textosDe(useContext(MarcaContext).registro);
+  const { registro } = useContext(MarcaContext);
+  // La misma función mientras no cambie el trato: se puede usar como dependencia de efectos y memos.
+  return useMemo(() => textosDe(registro), [registro]);
 }

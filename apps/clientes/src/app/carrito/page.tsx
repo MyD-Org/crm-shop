@@ -11,6 +11,7 @@ import { reglasVentaCacheadas } from "@/lib/sucursales-datos";
 import { opcionesCheckoutDelVisitante } from "@/lib/zona-servidor";
 import { compraInvitadoHabilitada } from "@/lib/compra-invitado-flag";
 import { pagoTransferenciaDelVisitante } from "@/lib/pago-transferencia-servidor";
+import { candidatosEnvioGratis } from "@/lib/vidriera/productos";
 
 export default async function CarritoPage() {
   const [{ clerkUserId, cliente }, reglas, { piedra }] = await Promise.all([
@@ -50,6 +51,9 @@ export default async function CarritoPage() {
       : undefined;
   // Compra sin cuenta (flag `compra-invitado`): se evalúa sólo para quien no tiene sesión.
   const compraInvitado = !(clerkUserId || cliente) && (await compraInvitadoHabilitada());
+  // Sugerencia para llegar al envío gratis: sólo tiene sentido con envío a domicilio (con retiro no hay
+  // barra). Si la lectura falla, el carrito sigue sin sugerencia.
+  const sugeridos = entregaTipo === "envio" ? await candidatosEnvioGratis().catch(() => []) : [];
   return (
     <CarritoClient
       pagoTransferencia={pagoTransferencia}
@@ -62,6 +66,7 @@ export default async function CarritoPage() {
       provincia={provincia}
       ubicacionConocida={ubicacionConocida}
       piedra={piedra}
+      sugeridos={sugeridos}
     />
   );
 }

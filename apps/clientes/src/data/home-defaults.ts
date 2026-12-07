@@ -343,8 +343,10 @@ const CATALOGO_ILUMINACION = "/catalogo?categoria=ILUMINACION";
  * hasta tener uno). Los textos van de vos: es el trato por defecto de la base "central".
  */
 const DEFAULTS_VIDRIERA: Pick<HomeContent, "ofertaSemana" | "reels" | "combos" | "regalos" | "puertas"> = {
+  // «Destacada», no «Oferta»: la galponera va a precio normal. Con precio de campaña, el editor puede
+  // cambiarlo a «Oferta de la semana» (la vista tacha el precio de antes sola).
   ofertaSemana: {
-    eyebrow: "Oferta de la semana",
+    eyebrow: "Destacada de la semana",
     titulo: "Galponeras *UFO King*",
     bajada: "Para galpones, talleres y depósitos. Elegí la potencia y llevala hoy.",
     variantes: [
@@ -626,7 +628,7 @@ export function defaultsHomeGenerica(marca: Pick<Marca, "nombre">): HomeContent 
     // Vidriera: sin productos de otra empresa (los SKUs de Central no existen en otro catálogo) y
     // oculta hasta que el editor la arme. Textos neutros o de usted: el trato por defecto de una
     // tienda genérica.
-    ofertaSemana: { eyebrow: "Oferta de la semana", variantes: [] },
+    ofertaSemana: { eyebrow: "Destacado de la semana", variantes: [] },
     reels: { titulo: "Nuestros *videos*", items: [] },
     combos: { titulo: "Combos *listos*", items: [] },
     regalos: { titulo: "Ideas para *regalar*", cortes: [30000, 80000], skus: [] },

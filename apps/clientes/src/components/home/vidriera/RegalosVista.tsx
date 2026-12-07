@@ -61,9 +61,16 @@ export function RegalosVista({ contenido, rangos }: { contenido: RegalosContent;
         ) : null}
       </div>
 
-      <ul id={idPanel} role="tabpanel" aria-label={rango.etiqueta} className="relative mt-7 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+      {/* Celular: carrusel con cards anchas (en dos columnas angostas el sello de campaña tapaba la
+          foto). Desde md, la grilla. */}
+      <ul
+        id={idPanel}
+        role="tabpanel"
+        aria-label={rango.etiqueta}
+        className="relative -mx-[clamp(18px,3.4vw,48px)] mt-7 flex snap-x snap-mandatory scroll-px-[clamp(18px,3.4vw,48px)] gap-3 overflow-x-auto px-[clamp(18px,3.4vw,48px)] pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-4"
+      >
         {rango.productos.map((p) => (
-          <li key={p.id} className="text-text">
+          <li key={p.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start text-text md:w-auto md:max-w-none">
             <TarjetaProductoCarrusel producto={p} />
           </li>
         ))}

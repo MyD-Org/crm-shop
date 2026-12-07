@@ -14,6 +14,7 @@ import { usePreciosCuenta } from "@/hooks/usePreciosCuenta";
 import { etiquetaStock } from "@/lib/catalogo-vista";
 import { mejorCuotaProducto } from "@/lib/cuotas-sin-interes";
 import { nombreConMarca } from "@/lib/formato-nombre";
+import { fmtPrecio } from "@/lib/format";
 import { formatMarca } from "@/lib/formato-rubro";
 import { rotuloMedio } from "@/lib/precio-medio-texto";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
@@ -131,6 +132,10 @@ export function OfertaSemanaVista({ contenido, variantes }: { contenido: OfertaS
               <span className="text-lg font-bold text-white">Consultar precio</span>
             ) : (
               <>
+                {p.oldPrice && p.oldPrice > precioVisible(p) ? (
+                  // Con campaña de precios: el precio de antes tachado (lo calcula el catálogo, no la vista).
+                  <span className="text-sm text-on-primary/60 line-through tabular-nums">{fmtPrecio(p.oldPrice)}</span>
+                ) : null}
                 <PrecioGrande monto={precioVisible(p)} className="text-white" tamano="lg" />
                 {conMedio !== null && p.precioMedio ? (
                   <span className="text-base font-extrabold text-[#ffd08a] tabular-nums">

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { clasesVisibilidad, type ReelsContent, type SoloEn } from "@/data/home-defaults";
 import type { Product } from "@/data/products";
 import { TituloSeccion } from "@/components/home/TituloSeccion";
+import { useAlOcultar } from "@/lib/use-al-ocultar";
 import { ChipProducto, nombreCorto } from "./ChipProducto";
 import { VideoVertical } from "./VideoVertical";
 import { VisorHistorias } from "./VisorHistorias";
@@ -26,6 +27,9 @@ export type ReelVista = {
  */
 export function ReelsVista({ contenido, reels }: { contenido: ReelsContent; reels: ReelVista[] }) {
   const [abierto, setAbierto] = useState<number | null>(null);
+  // Al salir de la home (por ejemplo, tocando el producto del visor) el visor se cierra: Next deja la
+  // página montada y al volver no tiene que reaparecer abierto con el scroll bloqueado.
+  useAlOcultar(() => setAbierto(null));
   const historias = contenido.historias !== false;
 
   return (

@@ -47,6 +47,10 @@ export function EditorOfertaSemana({ valor, onChange }: EditorProps<OfertaSemana
   return (
     <div className="flex flex-col gap-4">
       <CamposTitulo valor={valor} onChange={onChange} conEyebrow />
+      <p className="text-sm text-muted">
+        Use «Oferta» en el texto superior sólo si el producto tiene precio de oferta (una campaña de precios del CRM):
+        en ese caso el precio de antes se muestra tachado solo.
+      </p>
       <div>
         <p className="mb-1 text-sm font-semibold text-text">Productos</p>
         <p className="mb-2 text-sm text-muted">

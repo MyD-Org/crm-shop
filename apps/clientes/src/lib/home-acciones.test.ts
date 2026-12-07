@@ -29,6 +29,9 @@ vi.mock("@/lib/shop-media", () => ({
   getShopMediaR2: r2Mock,
   ANCHOS_IMAGEN_HOME: [800, 1600],
   homeImagenKey: vi.fn((_t: string, _id: string, ancho: number) => `home/central-led/v/fake-${ancho}.webp`),
+  TIPOS_VIDEO_HOME: { "video/mp4": "mp4", "video/webm": "webm" },
+  MAX_BYTES_VIDEO_HOME: 40 * 1024 * 1024,
+  homeVideoKey: vi.fn((_t: string, _id: string, tipo: string) => `home/central-led/video/fake.${tipo === "video/webm" ? "webm" : "mp4"}`),
   urlPublicaHome: vi.fn((k: string) => `https://media.plataforma.example/${k}`),
 }));
 
@@ -60,6 +63,7 @@ import {
   buscarProductosHome,
   cambiarVisibilidadSeccion,
   firmarSubidaImagenHome,
+  firmarSubidaVideoHome,
   guardarDatosLegales,
   guardarFooter,
   guardarOrdenHome,
@@ -715,5 +719,47 @@ describe("productosParaPromo: stock de la sucursal", () => {
     stockPromoMock.mockResolvedValue({ "1": null });
     const r = await productosParaPromo(["S-1"], "mdp");
     expect(r).toMatchObject({ ok: true, productos: [{ sku: "S-1", stock: null }] });
+  });
+});
+
+describe("firmarSubidaVideoHome", () => {
+  it("firma un PUT con el tipo y el tamaño del archivo y devuelve la URL pública", async () => {
+    const presignMock = vi.fn().mockResolvedValue({ url: "https://r2.example/v?sig", headers: { "content-type": "video/mp4" } });
+    r2Mock.mockReturnValue({ presignPut: presignMock });
+
+    const r = await firmarSubidaVideoHome({ tipo: "video/mp4", bytes: 5_000_000 });
+
+    expect(presignMock).toHaveBeenCalledWith("home/central-led/video/fake.mp4", {
+      contentType: "video/mp4",
+      contentLength: 5_000_000,
+      ttlSeconds: 600,
+    });
+    expect(r).toEqual({
+      ok: true,
+      url: "https://r2.example/v?sig",
+      headers: { "content-type": "video/mp4" },
+      urlPublica: "https://media.plataforma.example/home/central-led/video/fake.mp4",
+    });
+  });
+
+  it("rechaza otro formato o un archivo de más de 40 MB sin firmar nada", async () => {
+    const presignMock = vi.fn();
+    r2Mock.mockReturnValue({ presignPut: presignMock });
+
+    for (const pedido of [
+      { tipo: "video/quicktime", bytes: 1000 },
+      { tipo: "video/mp4", bytes: 41 * 1024 * 1024 },
+      { tipo: "video/mp4", bytes: 0 },
+    ]) {
+      const r = await firmarSubidaVideoHome(pedido);
+      expect(r.ok).toBe(false);
+    }
+    expect(presignMock).not.toHaveBeenCalled();
+  });
+
+  it("sin permisos de admin no firma", async () => {
+    esAdminMock.mockResolvedValueOnce(false);
+    const r = await firmarSubidaVideoHome({ tipo: "video/mp4", bytes: 1000 });
+    expect(r).toEqual({ ok: false, errores: ["No tiene permisos para editar la página de inicio."] });
   });
 });

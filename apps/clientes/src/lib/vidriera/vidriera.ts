@@ -215,13 +215,22 @@ export function totalCombo<T extends Pick<Product, "price" | "precioFinal" | "pr
 // ── Envío gratis ──────────────────────────────────────────────────────────
 
 /**
+ * Lo mínimo que un producto suma al subtotal sin impuestos del carrito: el carrito cotiza con la
+ * lista general o, con Transferencia activa, con la de ese medio (más barata). Se toma la menor para
+ * que la sugerencia cubra lo que falta en cualquiera de las dos.
+ */
+function aporteMinimo(p: Pick<Product, "price" | "precioMedio">): number {
+  return Math.min(p.price, p.precioMedio?.price ?? Infinity);
+}
+
+/**
  * El producto que le conviene sumar al carrito para llegar al envío gratis: con stock, que no esté
  * ya en el carrito y cuyo precio NETO (el mínimo del envío gratis es sin impuestos) cubra lo que
- * falta, el más barato de esos. Si ninguno alcanza, null (no se sugiere algo que no resuelve). Un
- * producto que cuesta más del triple de lo que falta tampoco: sumar $ 300.000 para ahorrarse el
- * envío no es una sugerencia, es un empujón.
+ * falta en cualquier lista con la que cotice el carrito, el más barato de esos. Si ninguno alcanza,
+ * null (no se sugiere algo que no resuelve). Un producto que cuesta más del triple de lo que falta
+ * tampoco: sumar $ 300.000 para ahorrarse el envío no es una sugerencia, es un empujón.
  */
-export function sugerenciaEnvioGratis<T extends Pick<Product, "id" | "price" | "stock">>(
+export function sugerenciaEnvioGratis<T extends Pick<Product, "id" | "price" | "stock" | "precioMedio">>(
   faltanteSinIva: number,
   candidatos: readonly T[],
   enCarrito: ReadonlySet<string>,
@@ -230,8 +239,9 @@ export function sugerenciaEnvioGratis<T extends Pick<Product, "id" | "price" | "
   const tope = faltanteSinIva * 3;
   let mejor: T | null = null;
   for (const p of candidatos) {
-    if (p.stock === "out" || enCarrito.has(p.id) || !(p.price >= faltanteSinIva) || p.price > tope) continue;
-    if (!mejor || p.price < mejor.price) mejor = p;
+    const aporte = aporteMinimo(p);
+    if (p.stock === "out" || enCarrito.has(p.id) || !(aporte >= faltanteSinIva) || p.price > tope) continue;
+    if (!mejor || aporte < aporteMinimo(mejor)) mejor = p;
   }
   return mejor;
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@myd-org/ui";
 import { useCart, type CartItem } from "@/context/CartContext";
+import { useAlOcultar } from "@/lib/use-al-ocultar";
 
 /**
  * «Comprar ahora»: suma el producto al carrito (si ya estaba, lo deja como está: no duplica la
@@ -30,6 +31,9 @@ export function BotonComprarAhora({
   const router = useRouter();
   const { items, addItem } = useCart();
   const [yendo, setYendo] = useState(false);
+  // Next deja la página anterior montada (oculta): al volver con «Atrás» el botón tiene que estar
+  // listo otra vez, no trabado en «yendo».
+  useAlOcultar(() => setYendo(false));
   const sinPrecio = !(producto.price > 0);
 
   function comprar() {

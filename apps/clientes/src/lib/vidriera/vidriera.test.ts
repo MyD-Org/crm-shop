@@ -139,6 +139,11 @@ describe("vidriera: sugerencia para el envío gratis", () => {
     expect(sugerenciaEnvioGratis(10000, candidatos, new Set(["mejor"]))?.id).toBe("justo");
   });
 
+  it("con Transferencia, tiene que cubrir lo que falta también con el precio de ese medio", () => {
+    const conMedio = prod({ id: "medio", price: 11000, precioMedio: { slug: "transferencia", nombre: "Transferencia", price: 9000 } });
+    expect(sugerenciaEnvioGratis(10000, [conMedio, prod({ id: "justo", price: 12500 })], new Set())?.id).toBe("justo");
+  });
+
   it("no sugiere algo que no alcanza ni algo que cuesta más del triple de lo que falta", () => {
     expect(sugerenciaEnvioGratis(20000, candidatos, new Set())).toBeNull();
     expect(sugerenciaEnvioGratis(0, candidatos, new Set())).toBeNull();

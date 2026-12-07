@@ -13,6 +13,8 @@
  *    lanza. Contrato compartido con el admin: `__fixtures__/marca-contrato.json`.
  */
 
+import { esRegistro, registroPorDefecto, type Registro } from "@/lib/registro";
+
 export type MarcaBase = "central" | "generica";
 
 export interface MarcaOgTextos {
@@ -48,6 +50,11 @@ export interface Marca {
   emailContacto?: string;
   /** Franja superior de los mails (`#rrggbb`); ausente = el color de marca del tema. */
   colorMail?: string;
+  /**
+   * Trato con el cliente en los textos de la tienda y los mails (`lib/registro.ts`). Sin elección
+   * guardada: vos en la base "central", usted en una genérica (`registroPorDefecto`).
+   */
+  registro: Registro;
 }
 
 /** Forma cruda de `tenants.shop_marca`: todo opcional. */
@@ -63,6 +70,7 @@ export interface ShopMarcaCruda {
   ogTextos?: Partial<MarcaOgTextos>;
   emailContacto?: string;
   colorMail?: string;
+  registro?: Registro;
 }
 
 /** Los textos de Central Led de siempre. NO editar sin querer cambiar la tienda de Central. */
@@ -81,6 +89,7 @@ export const MARCA_POR_DEFECTO: Marca = {
     bajada: "Iluminación, materiales eléctricos y mucho más",
     lugar: "Tienda online · Puerto Iguazú, Misiones",
   },
+  registro: registroPorDefecto("central"),
 };
 
 /** Nombre partido en dos tintas ("Central" + "Led" en el acento): sólo el de Central lo tiene. */
@@ -198,6 +207,8 @@ export function sanearMarca(raw: unknown, hosts: readonly string[]): ShopMarcaCr
   const color = typeof b.colorMail === "string" ? b.colorMail.trim().toLowerCase() : "";
   if (COLOR_RE.test(color)) out.colorMail = color;
 
+  if (esRegistro(b.registro)) out.registro = b.registro;
+
   return out;
 }
 
@@ -231,6 +242,7 @@ export function resolverMarca(
       ...(m.ogImagenUrl ? { ogImagenUrl: m.ogImagenUrl } : {}),
       ...(m.emailContacto ? { emailContacto: m.emailContacto } : {}),
       ...(m.colorMail ? { colorMail: m.colorMail } : {}),
+      registro: m.registro ?? registroPorDefecto("central"),
     };
   }
 
@@ -251,6 +263,7 @@ export function resolverMarca(
     ...(m.ogImagenUrl ? { ogImagenUrl: m.ogImagenUrl } : {}),
     ...(m.emailContacto ? { emailContacto: m.emailContacto } : {}),
     ...(m.colorMail ? { colorMail: m.colorMail } : {}),
+    registro: m.registro ?? registroPorDefecto("generica"),
   };
 }
 

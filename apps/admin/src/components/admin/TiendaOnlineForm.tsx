@@ -44,10 +44,23 @@ const BASES = [
   { value: "generica", label: "Textos neutros (recomendado para una tienda nueva)" },
 ]
 
+/** "" = el trato de los textos de partida (vos en los actuales, usted en los neutros). */
+const REGISTROS = [
+  { value: "", label: "El de los textos de partida" },
+  { value: "vos", label: "De vos (Retirá hoy, Tu carrito)" },
+  { value: "usted", label: "De usted (Retire hoy, Su carrito)" },
+]
+
 const BASES_TEMA = [
   { value: "calido-azul", label: "Azul (el tema actual de la tienda)" },
   { value: "calido", label: "Terracota" },
 ]
+
+/** Trato que ve el cliente con lo elegido (mismo criterio que `registroPorDefecto` del Shop). */
+function registroEnUso(f: { base: "central" | "generica"; registro: "" | "usted" | "vos" }): "usted" | "vos" {
+  if (f.registro) return f.registro
+  return f.base === "central" ? "vos" : "usted"
+}
 
 const HEX_COMPLETO = /^#[0-9a-f]{6}$/i
 const PRINCIPAL = "principal"
@@ -236,6 +249,9 @@ export function TiendaOnlineForm({ initial, imagenesDisponibles }: Props) {
             <div className="flex flex-col gap-4">
               <Field label="Textos de partida" hint="Qué textos y secciones se muestran mientras no los edite." error={err("base")}>
                 <Select value={form.base} onValueChange={(v) => cambiar("base", v === "generica" ? "generica" : "central")} options={BASES} />
+              </Field>
+              <Field label="Trato con los clientes" hint={`Cómo les hablan la tienda y sus mails. En uso: ${registroEnUso(form) === "vos" ? "de vos" : "de usted"}.`} error={err("registro")}>
+                <Select value={form.registro} onValueChange={(v) => cambiar("registro", v === "vos" || v === "usted" ? v : "")} options={REGISTROS} />
               </Field>
               <Field label="Nombre de la tienda" hint={`Hasta ${NOMBRE_MAX} caracteres.${hintEntorno(enUso.dependeDelEntorno, form.nombre)}`} error={err("nombre")}>
                 <Input value={form.nombre} placeholder={enUso.nombre} maxLength={NOMBRE_MAX} onChange={(e) => cambiar("nombre", e.target.value)} />

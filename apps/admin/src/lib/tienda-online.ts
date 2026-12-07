@@ -39,7 +39,14 @@ export interface ShopMarca {
   emailContacto?: string
   /** Franja superior de los mails (`#rrggbb`). Ausente = el color de marca del tema (o el azul de siempre). */
   colorMail?: string
+  /**
+   * Trato con los clientes en los textos de la tienda y sus mails. Ausente = el de la `base`:
+   * vos en "central", usted en "generica" (`registroPorDefecto` del Shop).
+   */
+  registro?: ShopMarcaRegistro
 }
+
+export type ShopMarcaRegistro = "usted" | "vos"
 
 const COLOR_MAIL_RE = /^#[0-9a-f]{6}$/
 
@@ -206,6 +213,11 @@ export function parseShopMarca(raw: unknown, ctx: ContextoMedia): Parse<ShopMarc
       return falla("colorMail", "El color de la franja de los mails debe tener el formato #rrggbb, por ejemplo #ffb547")
     }
     out.colorMail = color
+  }
+
+  if (b.registro !== undefined && b.registro !== null && b.registro !== "") {
+    if (b.registro !== "usted" && b.registro !== "vos") return falla("registro", "El trato con los clientes no es válido")
+    out.registro = b.registro
   }
 
   return { ok: true, value: out }

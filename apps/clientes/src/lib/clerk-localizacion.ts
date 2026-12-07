@@ -53,3 +53,38 @@ export const esAR = {
     action__manageAccount: "Administrar cuenta",
   },
 };
+
+/**
+ * La misma, con trato de vos (registro por marca, `lib/registro.ts`): las cadenas de los flujos que
+ * se ven (ingresar y crear la cuenta). Lo que no se pisa queda en esES (casi todo de usted, impersonal).
+ */
+export const esARVos = {
+  ...esAR,
+
+  formFieldInputPlaceholder__emailAddress: "Ingresá tu correo electrónico",
+  formFieldInputPlaceholder__password: "Ingresá tu contraseña",
+
+  signIn: {
+    ...esAR.signIn,
+    start: {
+      ...esAR.signIn.start,
+      actionText: "¿No tenés cuenta?",
+      actionLink: "Registrate",
+    },
+  },
+
+  signUp: {
+    ...esAR.signUp,
+    start: {
+      ...esAR.signUp.start,
+      title: "Creá tu cuenta",
+      actionText: "¿Ya tenés cuenta?",
+      actionLink: "Ingresá",
+    },
+  },
+};
+
+/** La traducción de Clerk con el trato de la marca. */
+export function localizacionClerk(registro: "usted" | "vos") {
+  return registro === "vos" ? esARVos : esAR;
+}

@@ -8,6 +8,8 @@ import type { OpcionFicha, Product } from "@/data/products";
  * cambio por clic lo cubre la verificación manual en la Preview.
  */
 
+// «Comprar ahora» navega con el router de la app, que no existe en el test.
+vi.mock("@/components/carrito/BotonComprarAhora", () => ({ BotonComprarAhora: () => null }));
 vi.mock("@/context/CartContext", () => ({ useCart: () => ({ addItem: () => undefined }) }));
 vi.mock("@/hooks/usePreciosCuenta", () => ({ usePreciosCuenta: () => new Map() }));
 vi.mock("@/components/producto/CuotasConCarrito", () => ({

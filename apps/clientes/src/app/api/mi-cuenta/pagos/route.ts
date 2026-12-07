@@ -2,7 +2,9 @@ import { esLimiteAlegra } from "@/lib/cuenta-corriente/alegra-cc";
 import { PAGOS_PAGE_SIZE, getPagosPage } from "@/lib/cuenta-corriente/erp-cc";
 import { paramsPagos } from "@/lib/cuenta-corriente/filtros";
 import { jsonNoStore, requerirCuentaCorriente } from "@/lib/cuenta-corriente/guard";
-import { ALEGRA_OCUPADO, PAGOS_CAIDOS, motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
+import { mensajesCuentaCorriente, motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Páginas de pagos para "Cargar más" de Mi cuenta → Pagos.
@@ -19,6 +21,7 @@ export async function GET(request: Request) {
   try {
     return jsonNoStore(await getPagosPage(guard.cliente.codigocliente, start, PAGOS_PAGE_SIZE));
   } catch (err) {
+    const { ALEGRA_OCUPADO, PAGOS_CAIDOS } = mensajesCuentaCorriente(textosDe((await getMarca()).registro));
     if (esLimiteAlegra(err)) return jsonNoStore({ error: ALEGRA_OCUPADO }, { status: 503 });
     // Sólo el motivo técnico: nunca el cuerpo de Alegra ni datos del contacto.
     console.error(`mi-cuenta/pagos: Alegra falló (${motivoAlegra(err)})`);

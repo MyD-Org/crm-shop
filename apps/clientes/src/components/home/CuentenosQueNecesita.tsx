@@ -6,7 +6,9 @@ import { ChispaIcon } from "@/components/catalogo/iconos";
 import { Reveal } from "@/components/Reveal";
 import { busquedaIaHabilitada } from "@/lib/busqueda-ia-flag";
 import { RUTA_BUSCAR, hrefBuscar } from "@/lib/busqueda-v2/enlaces";
-import { TEXTOS_CUENTENOS } from "@/lib/iniciativa/textos";
+import { textosCuentenos } from "@/lib/iniciativa/textos";
+import { getMarca } from "@/lib/marca";
+import { textosDe, type Registro } from "@/lib/registro";
 import {
   clasesVisibilidad,
   sinCamposOcultos,
@@ -27,9 +29,18 @@ import { SeccionEditable } from "./SeccionEditable";
  * el 307 de `/buscar`) y sin JS es un `<form method="get">` común.
  *
  * Textos y ejemplos editables desde la home (sección `busquedaAsistida`); la
- * etiqueta y el botón quedan fijos en `TEXTOS_CUENTENOS`.
+ * etiqueta y el botón quedan fijos en `textosCuentenos(r)`.
  */
-export function CuentenosQueNecesita({ contenido }: { contenido: BusquedaAsistidaContent }) {
+export function CuentenosQueNecesita({
+  contenido,
+  registro = "usted",
+}: {
+  contenido: BusquedaAsistidaContent;
+  /** Trato de la marca, para la etiqueta fija del campo. */
+  registro?: Registro;
+}) {
+  const T = textosCuentenos(textosDe(registro));
+  const { etiqueta } = T;
   const { eyebrow, titulo, tituloMobile, bajada, bajadaMobile, placeholder, ejemplosTitulo, visibilidadTextos } =
     sinCamposOcultos(contenido);
   const ejemplos = sinItemsOcultos(contenido.ejemplos);
@@ -38,7 +49,7 @@ export function CuentenosQueNecesita({ contenido }: { contenido: BusquedaAsistid
     <Reveal>
       <section
         aria-labelledby={titulo || tituloMobile ? "cuentenos-titulo" : undefined}
-        aria-label={titulo || tituloMobile ? undefined : TEXTOS_CUENTENOS.etiqueta}
+        aria-label={titulo || tituloMobile ? undefined : etiqueta}
         className="pt-[clamp(56px,7vw,96px)]">
         <div className="relative overflow-hidden rounded-[28px] bg-elevated px-[clamp(20px,4vw,56px)] py-[clamp(28px,4.5vw,60px)]">
           {/* Destello decorativo, en el tono de acento del sitio. */}
@@ -80,7 +91,7 @@ export function CuentenosQueNecesita({ contenido }: { contenido: BusquedaAsistid
                 className="flex items-center gap-2 rounded-full border border-border bg-surface p-1.5 pl-5 shadow-[var(--shadow-1)] transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15"
               >
                 <label htmlFor="cuentenos-q" className="sr-only">
-                  {TEXTOS_CUENTENOS.etiqueta}
+                  {etiqueta}
                 </label>
                 <input
                   id="cuentenos-q"
@@ -99,7 +110,7 @@ export function CuentenosQueNecesita({ contenido }: { contenido: BusquedaAsistid
                   type="submit"
                   className="shrink-0 rounded-full bg-accent px-5 py-2.5 text-sm font-extrabold text-white transition-colors hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  {TEXTOS_CUENTENOS.buscar}
+                  {T.buscar}
                 </button>
               </Form>
 
@@ -112,7 +123,7 @@ export function CuentenosQueNecesita({ contenido }: { contenido: BusquedaAsistid
                         <Link
                           href={hrefBuscar(ejemplo)}
                           prefetch={false}
-                          aria-label={TEXTOS_CUENTENOS.buscarEjemplo(ejemplo)}
+                          aria-label={T.buscarEjemplo(ejemplo)}
                           className="block max-w-full truncate whitespace-nowrap rounded-full border border-border bg-surface px-3 py-1 text-sm text-text transition-colors hover:border-primary hover:text-primary"
                         >
                           {ejemplo}
@@ -144,11 +155,11 @@ export async function CuentenosSiBusquedaIa({
   visibilidad: Visibilidad;
 }) {
   await connection();
-  const habilitada = await busquedaIaHabilitada().catch(() => false);
+  const [habilitada, { registro }] = await Promise.all([busquedaIaHabilitada().catch(() => false), getMarca()]);
   // Con el flag apagado el visitante no la ve, pero el admin la edita igual.
   return (
     <SeccionEditable seccion="busquedaAsistida" visibilidad={visibilidad} apagada={!habilitada}>
-      <CuentenosQueNecesita contenido={contenido} />
+      <CuentenosQueNecesita contenido={contenido} registro={registro} />
     </SeccionEditable>
   );
 }

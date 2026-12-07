@@ -19,9 +19,10 @@ const html = (cuponNoAplica?: boolean) =>
   );
 
 describe("CardOpcionPago con cupón", () => {
-  it("no aplica: línea gris; aplica: chip Con su cupón; sin cupón: nada", () => {
+  it("no aplica: línea gris; aplica: chip Con tu cupón; sin cupón: nada", () => {
     expect(html(true)).toContain("El cupón no aplica con este medio");
-    expect(html(false)).toContain("Con su cupón");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(html(false)).toContain("Con tu cupón");
     expect(html(false)).not.toContain("El cupón no aplica");
     expect(html()).not.toContain("cupón");
   });

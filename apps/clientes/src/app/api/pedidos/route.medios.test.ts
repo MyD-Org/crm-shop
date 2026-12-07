@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * La validación del medio de pago la decide el server con lo de ESE momento (medios activos del CRM
  * releídos sin caché y credenciales de Mercado Pago), sin importar qué haya ofrecido la pantalla.
@@ -269,7 +277,7 @@ describe("POST /api/pedidos — contacto de la sucursal", () => {
     medios = [medio("transferencia")];
     const r = await post({ pagoMetodo: "transferencia" });
     const json = await r.json();
-    expect(contactoDelPedido).toHaveBeenCalledWith("p1", "PED-00000001");
+    expect(contactoDelPedido).toHaveBeenCalledWith("p1", expect.any(String), "PED-00000001");
     expect(json.contacto.mensaje).toBe("Nos comunicaremos dentro de las 24 horas hábiles.");
     expect(json.contacto.whatsapp.url).toBe("https://wa.me/5491155550100");
   });

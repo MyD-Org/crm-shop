@@ -1,4 +1,5 @@
-// Textos del cupón en la tienda (carrito, checkout, aviso del link). Puro y en usted.
+// Textos del cupón en la tienda (carrito, checkout, aviso del link). Puros y neutros, sin trato
+// (CLAUDE.md, «Registro por marca»): sirven igual a una tienda de vos o de usted.
 import { fmtPrecio } from "../format";
 
 /** Aviso al llegar con `?cupon=` (link del bot o de una historia). */
@@ -14,13 +15,13 @@ export function textoLineaCupon(c: { codigo: string; pct: number | null; pctApli
   return c.pct !== null && c.pctAplicado ? `Cupón ${c.codigo} (${c.pct} %)` : `Cupón ${c.codigo}`;
 }
 
-/** "Su cupón vence el 12/11 a las 23:59." si faltan menos de 48 h (hora de Argentina); si no, null. */
+/** "El cupón vence el 12/11 a las 23:59." si faltan menos de 48 h (hora de Argentina); si no, null. */
 export function avisoVencimiento(venceEn: string | null, ahora: Date): string | null {
   if (!venceEn) return null;
   const falta = new Date(venceEn).getTime() - ahora.getTime();
   if (!(falta > 0 && falta < AVISO_VENCE_MS)) return null;
   const local = new Date(new Date(venceEn).getTime() + OFFSET_AR_MS).toISOString();
-  return `Su cupón vence el ${local.slice(8, 10)}/${local.slice(5, 7)} a las ${local.slice(11, 16)}.`;
+  return `El cupón vence el ${local.slice(8, 10)}/${local.slice(5, 7)} a las ${local.slice(11, 16)}.`;
 }
 
 /**

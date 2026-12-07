@@ -4,8 +4,18 @@ import { getPedidoParaPago, motivoNoCobrable, registrarCuentaRechazada } from "@
 import { procesadorDeMedio } from "@/lib/medios-pago";
 import { permitirAsync } from "@/lib/rate-limit";
 import { cuentaParaCobrar } from "@/lib/pagos/cuentas-sucursales";
-import { configPublicaCobro, MENSAJE_INCONVENIENTE_TECNICO } from "@/lib/pagos/cobrar";
+import { configPublicaCobro, textoInconvenienteTecnico } from "@/lib/pagos/cobrar";
 import { publicKeyRechazada } from "@/lib/pagos/mercadopago";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 /** Reportes por comprador: un formulario que no arranca se informa una vez; más es ruido o abuso. */
 const MAX_REPORTES = 3;
@@ -41,7 +51,7 @@ export async function POST(req: Request) {
   const { principal } = r;
   if (!await permitirAsync(`cuenta-rechazada:${principal.clave}`, MAX_REPORTES, VENTANA_MS)) {
     return NextResponse.json(
-      { error: "Demasiados intentos. Espere unos minutos." },
+      { error: await rv("Demasiados intentos. Espere unos minutos.", "Demasiados intentos. Esperá unos minutos.") },
       { status: 429, headers: SIN_CACHE },
     );
   }
@@ -72,7 +82,7 @@ export async function POST(req: Request) {
     const config = vigente.ok ? configPublicaCobro(proveedor, vigente.cuenta) : null;
     return NextResponse.json(
       {
-        error: "La configuración del pago cambió. Vuelva a ingresar los datos de su tarjeta e inténtelo nuevamente.",
+        error: await rv("La configuración del pago cambió. Vuelva a ingresar los datos de su tarjeta e inténtelo nuevamente.", "La configuración del pago cambió. Volvé a ingresar los datos de tu tarjeta y probá de nuevo."),
         motivo: "cuenta_no_valida",
         ...(config ? { config } : {}),
       },
@@ -99,14 +109,14 @@ export async function POST(req: Request) {
     await registrarCuentaRechazada(pedido.id, proveedor, cuenta, vigente.prevista, origen);
   } catch (err) {
     console.error("[/api/pagos/cuenta-rechazada] no se pudo registrar:", err);
-    return NextResponse.json({ error: MENSAJE_INCONVENIENTE_TECNICO }, { status: 502, headers: SIN_CACHE });
+    return NextResponse.json({ error: textoInconvenienteTecnico(textosDe((await getMarca()).registro)) }, { status: 502, headers: SIN_CACHE });
   }
 
   const otra = await cuentaParaCobrar(proveedor, pedido);
   const config = otra.ok && otra.cuenta !== cuenta ? configPublicaCobro(proveedor, otra.cuenta) : null;
   if (!config) {
     return NextResponse.json(
-      { error: MENSAJE_INCONVENIENTE_TECNICO, motivo: "cuentas_rechazadas" },
+      { error: textoInconvenienteTecnico(textosDe((await getMarca()).registro)), motivo: "cuentas_rechazadas" },
       { status: 502, headers: SIN_CACHE },
     );
   }

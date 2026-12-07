@@ -10,10 +10,10 @@ export function bloquesArrepentimiento(d: DatosLegales): Bloque[] {
   const identificacion = identificacionComercio(d);
   const bloques: Bloque[] = [
     {
-      titulo: "Su derecho",
+      titulo: "El derecho de revocación",
       parrafos: [
-        "Si usted compró como consumidor final, puede revocar la compra dentro de los 10 días corridos contados desde la entrega del producto o desde la celebración del contrato, lo que ocurra último, sin necesidad de indicar el motivo (art. 34 de la Ley 24.240 y arts. 1110 a 1116 del Código Civil y Comercial de la Nación).",
-        "La revocación no tiene costo para usted: los gastos de devolución son a cargo del comercio (art. 34 de la Ley 24.240 y art. 1115 del Código Civil y Comercial de la Nación).",
+        "Quien compró como consumidor final puede revocar la compra dentro de los 10 días corridos contados desde la entrega del producto o desde la celebración del contrato, lo que ocurra último, sin necesidad de indicar el motivo (art. 34 de la Ley 24.240 y arts. 1110 a 1116 del Código Civil y Comercial de la Nación).",
+        "La revocación no tiene costo para quien compra: los gastos de devolución son a cargo del comercio (art. 34 de la Ley 24.240 y art. 1115 del Código Civil y Comercial de la Nación).",
       ],
     },
     {
@@ -26,8 +26,8 @@ export function bloquesArrepentimiento(d: DatosLegales): Bloque[] {
     {
       titulo: "Cómo sigue el trámite",
       parrafos: [
-        "Complete el formulario de esta página. Al enviarlo verá en pantalla el código de su solicitud y le enviaremos una copia al correo electrónico que indique.",
-        `El comercio se comunicará con usted para coordinar la devolución del producto. Ante cualquier consulta puede comunicarse ${comoContactar(d)}, indicando el código de su solicitud.`,
+        "La solicitud se hace con el formulario de esta página. Al enviarlo se muestra en pantalla el código de la solicitud y se envía una copia al correo electrónico indicado.",
+        `El comercio se comunicará con el cliente para coordinar la devolución del producto. Ante cualquier consulta, el cliente puede comunicarse ${comoContactar(d)}, indicando el código de la solicitud.`,
       ],
     },
   ];

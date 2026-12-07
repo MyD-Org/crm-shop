@@ -23,7 +23,7 @@ import {
   type OpcionesRetiro,
   type UbicacionActual,
 } from "@/lib/enviar-a";
-import { TEXTOS_UBICACION as T } from "@/lib/ubicacion";
+import { useTextosUbicacion } from "./useTextosUbicacion";
 import { FormularioLocalidad, type SeleccionEnvio } from "./FormularioLocalidad";
 import { VistaEnviarA } from "./VistaEnviarA";
 
@@ -56,6 +56,7 @@ export default function ModalEnviarA({
   localidadActual?: UbicacionActual;
   conUbicacion: boolean;
 }) {
+  const T = useTextosUbicacion();
   const router = useRouter();
   const [vista, setVista] = useState<Vista>({ tipo: "elegir" });
   const [direcciones, setDirecciones] = useState<CargaDirecciones | null>(null);
@@ -100,7 +101,7 @@ export default function ModalEnviarA({
   async function aplicar(cuerpo: CuerpoEleccion): Promise<boolean> {
     setEnviando(true);
     setError(null);
-    const r = await guardarEleccion(fetch, cuerpo);
+    const r = await guardarEleccion(fetch, cuerpo, T);
     setEnviando(false);
     if (!r.ok) {
       setError(r.error);
@@ -113,7 +114,7 @@ export default function ModalEnviarA({
 
   async function confirmar() {
     if (valor === LOCALIDAD) {
-      const c = cuerpoSeleccion(seleccion);
+      const c = cuerpoSeleccion(seleccion, T);
       setErrorLocalidad(c.ok ? null : c.error);
       if (!c.ok) return;
       // La vigente o la detectada ya están guardadas: sólo cerrar.

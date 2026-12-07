@@ -38,7 +38,8 @@ import { useOfertasCuenta } from "@/hooks/useOfertasCuenta";
 import { filtrarOfertasCuenta } from "@/lib/ofertas-cuenta";
 import { TEXTOS_OFERTAS, anuncioResultados, hayFiltros, interpretacionVigente, limpiarFiltros, ofertasVacias } from "@/lib/catalogo-vista";
 import type { ChipSugerido } from "@/lib/busqueda-inteligente/url";
-import { TEXTOS_SIN_RESULTADOS } from "@/lib/busqueda-inteligente/textos";
+import { textosSinResultados } from "@/lib/busqueda-inteligente/textos";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { Intencion } from "@/lib/busqueda-v2/plan";
 import { enviarBusquedaEnviada, enviarClickResultado } from "@/lib/busqueda-v2/telemetria";
 import { fijarCatalogoParaChat } from "@/lib/chat-ia-puente";
@@ -126,6 +127,8 @@ export function CatalogoClient({
   conCaracteristicas?: boolean;
 }) {
   const router = useRouter();
+  const r = useRegistro();
+  const TEXTOS_SIN_RESULTADOS = textosSinResultados(r);
   // Con Cache Components Next no desmonta el catálogo al salir (logo, nav de la home, un
   // producto): lo esconde con `<Activity>` y, al volver por un link, reusa la misma instancia
   // —la clave del segmento no mira los search params— con su estado local. Los filtros tildados
@@ -268,13 +271,13 @@ export function CatalogoClient({
 
   // Con el filtro de local activo, el sin resultados lo dice y ofrece quitarlo, igual que el
   // chip y el panel.
-  const sinLocal = sinResultadosPorLocal(estado, facetas.locales ?? [], consultaVacia);
+  const sinLocal = sinResultadosPorLocal(estado, facetas.locales ?? [], consultaVacia, r);
   const quitarLocal = () => ir({ retiroEn: undefined });
   const verSinStock = () => ir({ soloStock: false });
   // Búsqueda + categoría que da 0 (sin local ni sin stock que lo expliquen): lo dice así y ofrece
   // las dos salidas, quitar la categoría o ver la categoría sin la búsqueda.
   const sinCategoria =
-    !sinLocal && sinStock === 0 ? sinResultadosPorCategoria(estado, consultaVacia) : null;
+    !sinLocal && sinStock === 0 ? sinResultadosPorCategoria(estado, consultaVacia, r) : null;
 
   // Señales de la invitación proactiva del asesor (src/lib/iniciativa/): cada
   // búsqueda distinta y si terminó sin resultados (después del rescate de la
@@ -424,7 +427,7 @@ export function CatalogoClient({
                   sinLocal?.descripcion ??
                   (sinStock > 0
                     ? TEXTOS_SIN_RESULTADOS.sinStock(sinStock)
-                    : "Puede buscar con otras palabras o elegir una categoría de la lista.")
+                    : TEXTOS_SIN_RESULTADOS.sinAlternativas)
                 }
                 action={
                   sinLocal ? (
@@ -445,7 +448,10 @@ export function CatalogoClient({
             ) : (
               <EmptyState
                 title={sinLocal?.titulo ?? "No hay productos con estos filtros"}
-                description={sinLocal?.descripcion ?? "Quite alguno para ver más opciones."}
+                description={
+                  sinLocal?.descripcion ??
+                  r("Quite alguno para ver más opciones.", "Quitá alguno para ver más opciones.")
+                }
                 action={
                   sinLocal ? (
                     <Button variant="primary" onClick={quitarLocal}>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRegistro } from "@/components/MarcaProvider";
 import { useCart } from "@/context/CartContext";
 import { usePreciosCarrito } from "@/hooks/usePreciosCarrito";
 import { MetasCarrito } from "@/components/carrito/MetasCarrito";
@@ -110,12 +111,13 @@ function HojaCarrito({
 }) {
   const carrito = useCart();
   const { items } = carrito;
+  const r = useRegistro();
   // Precios con IVA (con transferencia si la hay), de la cotización: ver usePreciosCarrito.
   const { conTransferencia, total, calculando, totalOtrosMedios, conProblemas, ultimoProgresoCuotas, precioLinea, problemaLinea } =
     usePreciosCarrito({ conProgresoCuotas: true });
   // Cuotas sin interés, igual que en /carrito: «Ya tiene 3 cuotas de $X» y cuánto falta para el
   // próximo escalón. Sin cuotas configuradas, nada.
-  const metaDeCuotas = metaCuotas(ultimoProgresoCuotas);
+  const metaDeCuotas = metaCuotas(ultimoProgresoCuotas, r);
   const textoTotal = total !== null ? fmtPrecio(total) : calculando ? "Calculando…" : "A confirmar";
 
   return (
@@ -136,7 +138,7 @@ function HojaCarrito({
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-border" />
         <div className="flex items-center justify-between px-4 pt-1">
           <h2 id="hoja-carrito-titulo" className="text-lg font-semibold text-text">
-            Su carrito <span className="font-normal text-muted">({count})</span>
+            {r("Su carrito", "Tu carrito")} <span className="font-normal text-muted">({count})</span>
           </h2>
           <button
             ref={cerrarRef}
@@ -172,7 +174,7 @@ function HojaCarrito({
                     {nombre}
                   </Link>
                   {problema ? (
-                    <span className="text-xs font-medium text-danger">No disponible: revíselo en el carrito</span>
+                    <span className="text-xs font-medium text-danger">{r("No disponible: revíselo en el carrito", "No disponible: revisalo en el carrito")}</span>
                   ) : precio ? (
                     <span className="text-[15px] font-semibold tabular-nums text-text">{fmtPrecio(precio.total)}</span>
                   ) : (

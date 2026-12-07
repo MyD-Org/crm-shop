@@ -8,7 +8,10 @@ import {
   validarContactoInvitado,
   type DatosInvitado,
 } from "./invitado-form";
-import { TEXTOS_INVITADO, ERRORES_INVITADO } from "./invitado-textos";
+import { TEXTOS_INVITADO, ERRORES_INVITADO, erroresInvitado, textosInvitado } from "./invitado-textos";
+import { textosDe } from "./registro";
+
+const usted = textosDe("usted");
 
 // Documentos de prueba válidos (DNI de 8 dígitos; CUIT con dígito verificador correcto).
 const DNI = "30123456";
@@ -28,40 +31,40 @@ const retiro = { tipo: "retiro" } as const;
 
 describe("contacto del invitado", () => {
   it("válido", () => {
-    expect(validarContactoInvitado(base)).toEqual({});
+    expect(validarContactoInvitado(base, usted)).toEqual({});
   });
   it("correos distintos: «Los correos electrónicos no coinciden.»", () => {
-    expect(validarContactoInvitado({ ...base, emailConfirmacion: "otro@cliente.example" }).emailConfirmacion).toBe(
+    expect(validarContactoInvitado({ ...base, emailConfirmacion: "otro@cliente.example" }, usted).emailConfirmacion).toBe(
       "Los correos electrónicos no coinciden.",
     );
   });
   it("faltantes señalados", () => {
-    const e = validarContactoInvitado(DATOS_INVITADO_VACIOS);
+    const e = validarContactoInvitado(DATOS_INVITADO_VACIOS, usted);
     expect(Object.keys(e).sort()).toEqual(["email", "nombre", "telefono"]);
   });
   it("correo sin forma de correo", () => {
-    expect(validarContactoInvitado({ ...base, email: "nada", emailConfirmacion: "nada" }).email).toBe(ERRORES_INVITADO.emailInvalido);
+    expect(validarContactoInvitado({ ...base, email: "nada", emailConfirmacion: "nada" }, usted).email).toBe(ERRORES_INVITADO.emailInvalido);
   });
 });
 
 describe("facturación del invitado", () => {
   it("consumidor final con envío: nombre + DNI, el domicilio es el de la entrega", () => {
-    expect(erroresFacturacionInvitado(base, envio)).toBeNull();
+    expect(erroresFacturacionInvitado(base, envio, usted)).toBeNull();
     expect(cuerpoFacturacionInvitado(base, envio)).toEqual({ modo: "consumidor_final", nroDoc: DNI, domicilioCp: "3300" });
   });
 
   it("consumidor final con DNI inválido: error en usted sobre el documento", () => {
-    const r = erroresFacturacionInvitado({ ...base, nroDoc: "12" }, envio);
+    const r = erroresFacturacionInvitado({ ...base, nroDoc: "12" }, envio, usted);
     expect(r?.campo).toBe("nroDoc");
   });
 
   it("factura A exige CUIT válido, razón social y condición frente al IVA", () => {
     const a: DatosInvitado = { ...base, modo: "factura_a", nroDoc: CUIT, razonSocial: "Empresa SA", condicionIva: "responsable_inscripto" };
-    expect(erroresFacturacionInvitado(a, envio)).toBeNull();
+    expect(erroresFacturacionInvitado(a, envio, usted)).toBeNull();
     expect(cuerpoFacturacionInvitado(a, envio)).toMatchObject({ modo: "factura_a", razonSocial: "Empresa SA", condicionIva: "responsable_inscripto" });
-    expect(erroresFacturacionInvitado({ ...a, condicionIva: "" }, envio)?.campo).toBe("condicionIva");
-    expect(erroresFacturacionInvitado({ ...a, razonSocial: "" }, envio)?.campo).toBe("razonSocial");
-    expect(erroresFacturacionInvitado({ ...a, nroDoc: "20123456780" }, envio)?.campo).toBe("nroDoc");
+    expect(erroresFacturacionInvitado({ ...a, condicionIva: "" }, envio, usted)?.campo).toBe("condicionIva");
+    expect(erroresFacturacionInvitado({ ...a, razonSocial: "" }, envio, usted)?.campo).toBe("razonSocial");
+    expect(erroresFacturacionInvitado({ ...a, nroDoc: "20123456780" }, envio, usted)?.campo).toBe("nroDoc");
   });
 
   it("en retiro el domicilio de facturación viaja en el mismo bloque", () => {
@@ -72,14 +75,14 @@ describe("facturación del invitado", () => {
       domicilioProvincia: "Misiones",
       domicilioCp: "3300",
     });
-    expect(erroresFacturacionInvitado(d, retiro)).toBeNull();
+    expect(erroresFacturacionInvitado(d, retiro, usted)).toBeNull();
     // Sin domicilio no se factura.
-    expect(erroresFacturacionInvitado({ ...base }, retiro)).not.toBeNull();
+    expect(erroresFacturacionInvitado({ ...base }, retiro, usted)).not.toBeNull();
   });
 
   it("código postal vacío o inválido", () => {
-    expect(erroresFacturacionInvitado({ ...base, cp: "" }, envio)?.campo).toBe("domicilioCp");
-    expect(erroresFacturacionInvitado({ ...base, cp: "12" }, envio)?.campo).toBe("domicilioCp");
+    expect(erroresFacturacionInvitado({ ...base, cp: "" }, envio, usted)?.campo).toBe("domicilioCp");
+    expect(erroresFacturacionInvitado({ ...base, cp: "12" }, envio, usted)?.campo).toBe("domicilioCp");
   });
 });
 
@@ -114,6 +117,12 @@ describe("textos de invitado: registro de usted", () => {
   const todos = [...Object.values(TEXTOS_INVITADO), ...Object.values(ERRORES_INVITADO)];
   it.each(todos)("%s", (texto) => {
     expect(texto).not.toMatch(REGISTRO);
+  });
+  it("de vos: la versión de una marca que trata de vos", () => {
+    const vos = textosDe("vos");
+    expect(textosInvitado(vos).introDatos).toBe("Comprá sin crear una cuenta. Te mandamos el detalle del pedido por correo electrónico.");
+    expect(erroresInvitado(vos).nombre).toBe("Ingresá tu nombre y apellido.");
+    expect(validarContactoInvitado({ ...base, nombre: "" }, vos).nombre).toBe("Ingresá tu nombre y apellido.");
   });
   it("el mensaje sin token apunta al enlace del correo", () => {
     expect(TEXTOS_INVITADO.sinToken).toBe("Para continuar, use el enlace «Pagar su pedido» que le enviamos por correo.");

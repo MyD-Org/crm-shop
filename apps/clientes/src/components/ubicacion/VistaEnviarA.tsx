@@ -10,7 +10,7 @@ import {
   type CargaDirecciones,
   type OpcionesRetiro,
 } from "@/lib/enviar-a";
-import { TEXTOS_UBICACION as T } from "@/lib/ubicacion";
+import { useTextosUbicacion } from "./useTextosUbicacion";
 
 export interface VistaEnviarAProps {
   /** null = cargando. */
@@ -41,6 +41,7 @@ export interface VistaEnviarAProps {
  * Todo con componentes del DS (RadioGroup, Button, Alert), sin pisar sus estilos.
  */
 export function VistaEnviarA(p: VistaEnviarAProps) {
+  const T = useTextosUbicacion();
   if (p.direcciones === null) {
     return (
       <div className="space-y-2" aria-busy="true">
@@ -55,7 +56,7 @@ export function VistaEnviarA(p: VistaEnviarAProps) {
 
   const vigenteId = p.vigente?.startsWith("dir:") ? p.vigente.slice(4) : undefined;
   const dirs = p.direcciones.estado === "ok" ? p.direcciones.direcciones : [];
-  const opcionesRetiro = p.locales ? opcionesLocales(p.locales) : [];
+  const opcionesRetiro = p.locales ? opcionesLocales(p.locales, T) : [];
 
   return (
     <div className="space-y-5">
@@ -67,7 +68,7 @@ export function VistaEnviarA(p: VistaEnviarAProps) {
             <RadioGroup
               legend={T.legendDirecciones}
               name="enviar-a-direccion"
-              options={opcionesDirecciones(dirs, vigenteId, p.onEditar)}
+              options={opcionesDirecciones(dirs, vigenteId, p.onEditar, T)}
               value={p.valor}
               onValueChange={p.onValor}
               disabled={p.enviando}

@@ -22,7 +22,7 @@ function archivos(dir: string): string[] {
 describe("CheckoutClient con medios de pago de la tabla", () => {
   it("el paso Pago ofrece los medios aplicables a la modalidad, sin notas debajo", () => {
     expect(fuente).toContain("const mediosParaElegir = mediosParaModalidad(mediosPago, entrega, opcionesMedios);");
-    expect(fuente).toContain('{esCuentaCorriente ? "Medio de pago" : "¿Cómo quiere pagar?"}</h2>');
+    expect(fuente).toContain('{esCuentaCorriente ? "Medio de pago" : r("¿Cómo quiere pagar?", "¿Cómo querés pagar?")}</h2>');
     expect(fuente).not.toContain("El total se actualiza según el medio de pago.");
     expect(fuente).not.toContain("NOTA_PAGO_A_CONFIRMAR");
   });
@@ -56,7 +56,7 @@ describe("CheckoutClient con medios de pago de la tabla", () => {
   });
 
   it("el pie bajo Confirmar sale del medio elegido", () => {
-    expect(fuente).toContain("pieDelMedio(medioSel)");
+    expect(fuente).toContain("pieDelMedioCon(medioSel, r)");
   });
 
   it("la confirmación muestra el contacto de la sucursal siempre que el servidor lo mande", () => {
@@ -86,11 +86,13 @@ describe("CheckoutClient con cuenta corriente", () => {
   });
 
   it("muestra el único medio como texto informativo y no ofrece cuotas ni lista por medio", () => {
-    expect(fuente).toContain("{textoPagaConMedio(medioSel.nombre)}");
+    expect(fuente).toContain("{textoPagaConMedioCon(medioSel.nombre, r)}");
     expect(fuente).toContain("pagoParaCotizar(mediosPago, entrega, esCuentaCorriente ? null : medioSel)");
   });
 
-  it("el pedido a confirmar informa con qué medio paga, en usted", () => {
-    expect(fuente).toContain("todavía no se realizó ningún cobro. {textoPagaConMedio(medioSel.nombre)}");
+  it("el pedido a confirmar informa con qué medio paga, con el trato de la marca", () => {
+    expect(fuente).toContain('"Su pedido quedó a confirmar; todavía no se realizó ningún cobro."');
+    expect(fuente).toContain('"Tu pedido quedó a confirmar; todavía no se realizó ningún cobro."');
+    expect(fuente).toMatch(/ningún cobro\.",\s*\)\}\{" "\}\s*\{textoPagaConMedioCon\(medioSel\.nombre, r\)\}/);
   });
 });

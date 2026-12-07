@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Badge, Button, EmptyState, Table, type TableColumn } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
-import { PRESUPUESTOS_CAIDOS } from "@/lib/cuenta-corriente/mensajes";
+import { useRegistro } from "@/components/MarcaProvider";
+import { mensajesCuentaCorriente } from "@/lib/cuenta-corriente/mensajes";
 import type { Presupuesto } from "@/lib/cuenta-corriente/tipos";
 import { urlDocumento, type DocumentoAbierto, type RangoEmision } from "@/lib/cuenta-corriente/vista-facturas";
 import {
@@ -33,11 +34,13 @@ export function PresupuestosSeccion({
   primeraPagina: { presupuestos: Presupuesto[]; total: number };
   whatsapp: ContactoWhatsApp | null;
 }) {
+  // `rv` y no `r`: abajo `r` es el rango de fechas.
+  const rv = useRegistro();
   const pagina = usePaginaApi<Presupuesto>({
     ruta: "/api/mi-cuenta/presupuestos",
     campo: "presupuestos",
     inicial: { items: primeraPagina.presupuestos, total: primeraPagina.total },
-    errorCarga: PRESUPUESTOS_CAIDOS,
+    errorCarga: mensajesCuentaCorriente(rv).PRESUPUESTOS_CAIDOS,
   });
   const [filtro, setFiltro] = useState<FiltroPresupuestos>("todos");
   const [rango, setRango] = useState<RangoEmision>({});
@@ -104,7 +107,7 @@ export function PresupuestosSeccion({
 
   // Sin ningún presupuesto (la primera página es sin filtros): no se ofrecen filtros sobre nada.
   if (primeraPagina.total === 0) {
-    return <EmptyState title="Todavía no tiene presupuestos." />;
+    return <EmptyState title="Todavía no hay presupuestos." />;
   }
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, SelectionBar } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
 import type { Pago } from "@/lib/cuenta-corriente/tipos";
 import { enlaceWhatsApp, mensajePagos, type ContactoWhatsApp } from "@/lib/cuenta-corriente/whatsapp";
@@ -21,6 +22,7 @@ export function WhatsAppPagos({
   seleccionados: Pick<Pago, "id" | "fecha" | "medio" | "monto">[];
   onLimpiar: () => void;
 }) {
+  const r = useRegistro();
   const consultar = enlaceWhatsApp(contacto.numero, mensajePagos(contacto.datos, seleccionados));
   const monto = seleccionados.reduce((s, p) => s + p.monto, 0);
   const n = seleccionados.length;
@@ -30,7 +32,7 @@ export function WhatsAppPagos({
       count={n}
       label={n === 1 ? "1 pago seleccionado" : `${n} pagos seleccionados`}
       summary={`Total: ${fmtPrecio(monto)}`}
-      emptyHint="Seleccione pagos para consultarlos por WhatsApp."
+      emptyHint={r("Seleccione pagos para consultarlos por WhatsApp.", "Elegí pagos para consultarlos por WhatsApp.")}
       onClear={onLimpiar}
     >
       {consultar && (

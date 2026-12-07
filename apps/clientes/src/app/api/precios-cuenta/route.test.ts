@@ -84,7 +84,7 @@ describe("GET /api/precios-cuenta", () => {
     preciosCuentaPorIds.mockRejectedValue(new Error("base caída"));
     const r = await pedir();
     expect(r.status).toBe(503);
-    expect((await r.json()).error).toBe("No se pudieron obtener sus precios.");
+    expect((await r.json()).error).toBe("No se pudieron obtener los precios.");
   });
 
   it("si no se puede resolver la lista responde 503, nunca un precio público como privado", async () => {

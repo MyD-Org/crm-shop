@@ -15,6 +15,7 @@ import {
   type StockFn,
 } from "./sucursales";
 import type { DatosSucursales } from "./sucursales-repo";
+import type { ElegirTexto } from "./registro";
 
 /**
  * Error de asignación. `sin_retiro` y `sin_envio` son de la rebanada A; con el flag
@@ -47,6 +48,33 @@ export function mensajeNoServible(cantidad: number): string {
   return cantidad === 1
     ? "El producto ya no está disponible."
     : "Algunos productos ya no están disponibles. Quítelos del carrito para continuar.";
+}
+
+/**
+ * El mensaje de un `SucursalPedidoError` (siempre la versión de usted: lo arma la lógica del pedido,
+ * que no conoce la marca) con el trato de la marca. Lo llama la ruta que lo devuelve al comprador.
+ */
+export function mensajeSucursalPedido(mensaje: string, r: ElegirTexto): string {
+  switch (mensaje) {
+    case MENSAJE_SIN_RETIRO:
+      return r(mensaje, "El local elegido no admite retiro. Elegí otro local de retiro.");
+    case MENSAJE_SIN_ENVIO:
+      return r(
+        mensaje,
+        "El envío a domicilio no está disponible para la provincia o la ciudad indicada. Elegí retiro en el local.",
+      );
+    case MENSAJE_SIN_RETIRO_PRODUCTOS:
+      return r(
+        mensaje,
+        "Algunos productos no se ofrecen para retiro en el local elegido. Elegí otro local o el envío a domicilio.",
+      );
+    case MENSAJE_SIN_STOCK:
+      return r(mensaje, "No hay disponibilidad de algunos productos para la sucursal que atiende tu pedido. Revisá el carrito.");
+    case mensajeNoServible(2):
+      return r(mensaje, "Algunos productos ya no están disponibles. Quitalos del carrito para continuar.");
+    default:
+      return mensaje;
+  }
 }
 
 /**

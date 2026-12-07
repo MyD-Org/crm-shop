@@ -9,6 +9,7 @@ import { motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
 import { datosTenant } from "@/lib/cuenta-corriente/tenant-cc";
 import { contactoWhatsApp } from "@/lib/cuenta-corriente/whatsapp";
 import { rutaIngreso } from "@/lib/ingreso";
+import { getMarca } from "@/lib/marca";
 import { RUTAS_MI_CUENTA, seccionDesplegada } from "@/lib/mi-cuenta-nav";
 
 /**
@@ -40,7 +41,7 @@ export default async function PresupuestosPage() {
     // Sólo el motivo técnico: nunca el cuerpo de Alegra ni datos del contacto.
     if (r.status === "rejected") console.error(`mi-cuenta/presupuestos: ${bloque} caído (${motivoAlegra(r.reason)})`);
   }
-  if (paginaR.status === "rejected") return <AvisoSeccionCaida que="sus presupuestos" />;
+  if (paginaR.status === "rejected") return <AvisoSeccionCaida que="presupuestos" registro={(await getMarca()).registro} />;
 
   // Razón social y CUIT del espejo si se pudo leer; si no, los de la identidad.
   const contacto = contactoR.status === "fulfilled" ? contactoR.value : null;

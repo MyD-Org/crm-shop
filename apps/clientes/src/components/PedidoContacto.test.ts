@@ -12,8 +12,8 @@ const contacto = {
 describe("PedidoContacto enlaceChico", () => {
   it("WhatsApp es un enlace de texto, no un botón, y el plazo es opcional", () => {
     const html = renderToStaticMarkup(createElement(PedidoContacto, { contacto, enlaceChico: true, mostrarPlazo: false }));
-    expect(html).toContain("¿Tiene dudas?");
-    expect(html).toContain("Escríbanos por WhatsApp");
+    expect(html).toContain("¿Alguna duda?");
+    expect(html).toContain("Escribir por WhatsApp");
     expect(html).not.toContain("<button");
     expect(html).not.toContain("24 horas");
   });

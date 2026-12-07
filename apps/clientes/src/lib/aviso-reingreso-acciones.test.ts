@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setFlag } from "@/test/flags";
-import { CAMPO_TRAMPA, ERRORES } from "./aviso-reingreso-textos";
+import type { Registro } from "@/lib/registro";
+import { textosDe } from "@/lib/registro";
+import { CAMPO_TRAMPA, erroresAviso } from "./aviso-reingreso-textos";
+
+/** Los mensajes salen con el trato de la marca del sitio; por defecto, una tienda de usted. */
+let registro: Registro = "usted";
+let marcaFalla = false;
+vi.mock("./marca", () => ({
+  getMarca: async () => {
+    if (marcaFalla) throw new Error("marca caída");
+    return { registro };
+  },
+}));
+const ERRORES = erroresAviso(textosDe("usted"));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }) }));
 vi.mock("@/db", () => ({ getDb: () => ({}) }));
@@ -46,6 +59,8 @@ function form(over: Record<string, string> = {}): FormData {
 
 beforeEach(() => {
   setFlag("aviso-reingreso", true);
+  registro = "usted";
+  marcaFalla = false;
   sesion = { userId: null };
   permitirAsync.mockReset().mockResolvedValue(true);
   contarPendientesPorEmail.mockReset().mockResolvedValue(0);
@@ -116,6 +131,12 @@ describe("solicitarAvisoReingreso", () => {
     expect(insertarAviso).not.toHaveBeenCalled();
   });
 
+  it("tienda de vos: el error por campo le habla de vos", async () => {
+    registro = "vos";
+    const r = await solicitarAvisoReingreso(INICIAL, form({ email: "no-es-un-correo" }));
+    expect(r).toEqual({ estado: "error", errores: { email: "Ingresá un correo válido." } });
+  });
+
   it("rate limit por IP: rechaza con el mensaje acordado", async () => {
     permitirAsync.mockResolvedValue(false);
     const r = await solicitarAvisoReingreso(INICIAL, form());
@@ -162,6 +183,13 @@ describe("solicitarAvisoReingreso", () => {
     insertarAviso.mockRejectedValueOnce(new Error("conexión caída"));
     const r = await solicitarAvisoReingreso(INICIAL, form());
     expect(r).toMatchObject({ estado: "error", mensaje: ERRORES.generico });
+  });
+
+  it("nunca lanza: si ni la marca se puede leer, responde el genérico (neutro) sin guardar", async () => {
+    marcaFalla = true;
+    const r = await solicitarAvisoReingreso(INICIAL, form());
+    expect(r).toMatchObject({ estado: "error", mensaje: ERRORES.generico });
+    expect(insertarAviso).not.toHaveBeenCalled();
   });
 
   it("no guarda la IP", async () => {

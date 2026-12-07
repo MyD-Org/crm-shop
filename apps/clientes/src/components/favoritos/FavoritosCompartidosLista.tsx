@@ -54,8 +54,8 @@ export function FavoritosCompartidosLista({
     toast({
       title:
         conPrecio.length === 1
-          ? "Se agregó 1 producto a su carrito."
-          : `Se agregaron ${conPrecio.length} productos a su carrito.`,
+          ? "Se agregó 1 producto al carrito."
+          : `Se agregaron ${conPrecio.length} productos al carrito.`,
       description:
         omitidos > 0
           ? omitidos === 1
@@ -100,7 +100,7 @@ export function FavoritosCompartidosLista({
             {agregando
               ? "Agregando…"
               : todosSonFavoritos
-                ? "Ya están en sus favoritos"
+                ? "Ya están todos en favoritos"
                 : "Agregar todos a mis favoritos"}
           </Button>
         )}

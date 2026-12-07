@@ -10,6 +10,8 @@ import { reglasVentaCacheadas } from "@/lib/sucursales-datos";
 import { getPerfilFacturacion } from "@/lib/facturacion-db";
 import { rutaIngreso } from "@/lib/ingreso";
 import { RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Direcciones y envíos. Con Clerk: las direcciones de envío guardadas (alta y
@@ -25,6 +27,7 @@ export default async function DireccionesPage() {
   const configEnvio = (await reglasVentaCacheadas()).envio ?? CONFIG_ENVIO_DEFAULT;
   if (!configEnvio.domicilioActivo) redirect(RUTAS_MI_CUENTA.pedidos);
 
+  const r = textosDe((await getMarca()).registro);
   const [direcciones, perfil] = clerkUserId
     ? await Promise.all([listarDirecciones(clerkUserId), getPerfilFacturacion(clerkUserId)])
     : [[], null];
@@ -38,7 +41,10 @@ export default async function DireccionesPage() {
         />
       ) : (
         <EmptyState
-          title="Inicie sesión con su usuario para guardar direcciones de envío."
+          title={r(
+            "Inicie sesión con su usuario para guardar direcciones de envío.",
+            "Iniciá sesión con tu usuario para guardar direcciones de envío.",
+          )}
           action={
             <BotonEnlace href={rutaIngreso(RUTAS_MI_CUENTA.direcciones)}>Iniciar sesión</BotonEnlace>
           }
@@ -47,7 +53,10 @@ export default async function DireccionesPage() {
       {/* El DS 0.13 no tiene Alert tone="info": neutral hasta que exista. */}
       <Alert tone="neutral">
         {clerkUserId
-          ? "Al finalizar cada compra puede elegir una de sus direcciones o indicar otra."
+          ? r(
+              "Al finalizar cada compra puede elegir una de sus direcciones o indicar otra.",
+              "Al finalizar cada compra podés elegir una de tus direcciones o indicar otra.",
+            )
           : "La dirección de entrega se indica en cada compra."}
       </Alert>
     </section>

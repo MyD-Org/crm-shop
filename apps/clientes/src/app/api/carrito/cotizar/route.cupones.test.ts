@@ -123,7 +123,7 @@ describe("POST /api/carrito/cotizar con cupón", () => {
     resolverCupon.mockResolvedValue(valido(promo({ medios: ["transferencia"] })));
     const r = await pedir({ pagoMetodo: "mercadopago", forma: "credito", cupon: "LUZ-7KQ2M" });
     expect(r.cupon).toBeNull();
-    expect(r.cuponError).toEqual({ motivo: "opcion_no_elegible", mensaje: "Su cupón es válido sólo pagando con Transferencia." });
+    expect(r.cuponError).toEqual({ motivo: "opcion_no_elegible", mensaje: "El cupón es válido sólo pagando con Transferencia." });
     expect(r.total).toBeCloseTo(1000 * 1.21, 2);
   });
 
@@ -175,7 +175,7 @@ describe("POST /api/carrito/cotizar con cupón", () => {
   });
 
   it("cupón ilegible: 200 con no_disponible y total sin cupón", async () => {
-    resolverCupon.mockResolvedValue({ ok: false, error: { motivo: "no_disponible", mensaje: "No pudimos validar el cupón. Inténtelo de nuevo en un momento." } });
+    resolverCupon.mockResolvedValue({ ok: false, error: { motivo: "no_disponible", mensaje: "No pudimos validar el cupón en este momento." } });
     const r = await pedir({ pagoMetodo: "transferencia", cupon: "LUZ-7KQ2M", totalesOpciones: true });
     expect(r.cuponError.motivo).toBe("no_disponible");
     expect(r.cupon ?? null).toBeNull();
@@ -194,7 +194,7 @@ describe("POST /api/carrito/cotizar con cupón", () => {
   it("carrito sin medio: aplica y avisa la restricción", async () => {
     resolverCupon.mockResolvedValue(valido(promo({ medios: ["transferencia"] })));
     const r = await pedir({ cupon: "LUZ-7KQ2M" });
-    expect(r.cupon).toMatchObject({ pctAplicado: true, aviso: "Su cupón es válido sólo pagando con Transferencia." });
+    expect(r.cupon).toMatchObject({ pctAplicado: true, aviso: "El cupón es válido sólo pagando con Transferencia." });
   });
 
   it("cambio de medio (pedidoId): toma el cupón del pedido del dueño e ignora el del body", async () => {

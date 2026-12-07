@@ -86,25 +86,25 @@ describe("GET /api/mi-cuenta/documentos/[kind]/[id]", () => {
     ["factura", "12a"],
     ["factura", "1".repeat(21)],
   ])("%s/%s: 400 sin llamar a Alegra", async (kind, id) => {
-    await esperaError(await pedir(kind, id), 400, "Indique el documento.");
+    await esperaError(await pedir(kind, id), 400, "Falta el documento.");
     expect(getDocumentPdf).not.toHaveBeenCalled();
     expect(identidad).not.toHaveBeenCalled();
   });
 
   it("anónimo 401; sin vínculo o de contado 404", async () => {
     identidad.mockResolvedValue({ clerkUserId: null, cliente: null });
-    await esperaError(await pedir("factura", "1"), 401, "Inicie sesión para ver su cuenta corriente.");
+    await esperaError(await pedir("factura", "1"), 401, "Iniciá sesión para ver tu cuenta corriente.");
     identidad.mockResolvedValue({ clerkUserId: "user_1", cliente: null });
-    await esperaError(await pedir("factura", "1"), 404, "Esta sección no está disponible para su cuenta.");
+    await esperaError(await pedir("factura", "1"), 404, "Esta sección no está disponible para esta cuenta.");
     identidad.mockResolvedValue({ clerkUserId: "user_1", cliente: { codigocliente: "42", origen: "vinculacion" } });
     acceso.mockResolvedValueOnce(false);
-    await esperaError(await pedir("factura", "1"), 404, "Esta sección no está disponible para su cuenta.");
+    await esperaError(await pedir("factura", "1"), 404, "Esta sección no está disponible para esta cuenta.");
     expect(getDocumentPdf).not.toHaveBeenCalled();
   });
 
   it("sin PDF o falla del CDN o de Alegra: 502 en usted, sin URL en los logs", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const caido = "No pudimos obtener el documento. Inténtelo de nuevo en unos minutos.";
+    const caido = "No pudimos obtener el documento. Probá de nuevo en unos minutos.";
     getDocumentPdf.mockResolvedValue({ clientAlegraId: "42", pdfUrl: null, number: "X" });
     await esperaError(await pedir("factura", "1"), 502, caido);
 

@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PedidoParaPago } from "@/lib/pedidos";
 import { ErrorProveedor, type ProveedorPago } from "./tipos";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * `cobrarPedido` es genérica: el procesador sale del medio del pedido. Acá se fija lo que MP no
  * puede probar: un pedido de OTRO procesador no se cobra por éste, y el motivo del 409 sin
@@ -353,6 +361,22 @@ describe("cobrarPedido — forma de pago habilitada (migración 0073 del CRM)", 
     });
     expect(crearPago).not.toHaveBeenCalled();
     expect(reservarIntento).not.toHaveBeenCalled();
+  });
+
+  it("en una marca que trata de vos, el mismo rechazo le habla de vos", async () => {
+    const { getMarca } = await import("@/lib/marca");
+    const { MARCA_POR_DEFECTO } = await import("@/lib/marca-base");
+    vi.mocked(getMarca).mockResolvedValue({ ...MARCA_POR_DEFECTO, registro: "vos" });
+    try {
+      medios.lista = [{ slug: "mercadopago", opcionesCobro: ["debito", "cuenta_mp"] }];
+      const r = await pagarCon(mp, { metodoPagoId: "visa" });
+      expect(r.status).toBe(422);
+      expect((await r.json()).error).toBe(
+        "Esa forma de pago no está disponible para este medio. Elegí otra forma de pago u otro medio de pago.",
+      );
+    } finally {
+      vi.mocked(getMarca).mockResolvedValue({ ...MARCA_POR_DEFECTO, registro: "usted" });
+    }
   });
 
   it("débito habilitado: se cobra normal", async () => {

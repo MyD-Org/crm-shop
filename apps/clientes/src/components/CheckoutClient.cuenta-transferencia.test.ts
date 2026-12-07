@@ -26,7 +26,7 @@ describe("CheckoutClient: cuenta para transferir", () => {
   });
 
   it("el pie del resumen con transferencia avisa que los datos aparecen al confirmar; otros medios mantienen su texto", () => {
-    expect(fuente).toContain('? PIE_TRANSFERENCIA : opcionSel?.forma === "cuenta_mp" ? PIE_CUENTA_MP : pieDelMedio(medioSel)');
+    expect(fuente).toMatch(/\? pieTransferencia\(r\)\s*: opcionSel\?\.forma === "cuenta_mp"\s*\? pieCuentaMp\(r\)\s*: pieDelMedioCon\(medioSel, r\)/);
   });
 
   it("la pantalla de transferencia usa la cuenta congelada que devolvió el pedido", () => {
@@ -44,9 +44,9 @@ describe("CheckoutClient: cuenta para transferir", () => {
   });
 
   it("transferencia: pasos numerados, sin etiqueta de estado y con el comprobante en el paso 2", () => {
-    expect(fuente).toContain('"Transfiera para confirmar su pedido"');
-    expect(fuente).toContain('titulo="Transfiera el importe exacto"');
-    expect(fuente).toContain('titulo="Envíenos el comprobante" hecho={comprobanteInformado}');
+    expect(fuente).toContain('r("Transfiera para confirmar su pedido", "Transferí para confirmar tu pedido")');
+    expect(fuente).toContain('titulo={r("Transfiera el importe exacto", "Transferí el importe exacto")}');
+    expect(fuente).toContain('titulo={r("Envíenos el comprobante", "Mandanos el comprobante")} hecho={comprobanteInformado}');
     expect(fuente).not.toContain("Falta el pago");
   });
 });

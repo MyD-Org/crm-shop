@@ -74,7 +74,7 @@ describe("GET /api/mi-cuenta/presupuestos", () => {
     async (q) => {
       const res = await pedir(q);
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: "Revise el rango de fechas." });
+      expect(await res.json()).toEqual({ error: "El rango de fechas no es válido." });
       expect(res.headers.get("Cache-Control")).toBe("private, no-store");
       expect(getPresupuestosPage).not.toHaveBeenCalled();
     },
@@ -89,7 +89,7 @@ describe("GET /api/mi-cuenta/presupuestos", () => {
     res = await pedir();
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({
-      error: "No pudimos obtener sus presupuestos. Inténtelo de nuevo en unos minutos.",
+      error: "No pudimos obtener tus presupuestos. Probá de nuevo en unos minutos.",
     });
     expect(JSON.stringify(log.mock.calls)).not.toContain("secreto");
     log.mockRestore();

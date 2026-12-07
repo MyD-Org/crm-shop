@@ -14,7 +14,7 @@ import {
 } from "@/lib/pedidos";
 import {
   ErrorProveedor,
-  MENSAJE_RECHAZO,
+  mensajesRechazo,
   convieneReintentar,
   esCredencialRechazada,
   type DatosAntifraude,
@@ -41,6 +41,7 @@ import { consultarPlanesMP } from "@/lib/pagos/mercadopago-planes";
 import { marcaDeMercadoPago, marcaDePayway } from "@/lib/pagos/marcas";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
 import { getMarca } from "@/lib/marca";
+import { textosDe, type ElegirTexto } from "@/lib/registro";
 import { descripcionPedido } from "@/lib/marca-base";
 
 /** Intentos de cobro por usuario. Alto para no molestar a quien reintenta bien. */
@@ -64,12 +65,48 @@ interface Body {
   deviceId?: unknown;
 }
 
-/** Pedido cancelado, tomado por un operador o vencido. Ver `motivoNoCobrable`. */
-const NO_COBRABLE = {
-  error:
-    "Este pedido ya no se puede pagar en línea. Si todavía desea la compra, genere un pedido nuevo desde el carrito.",
-  motivo: "pedido_no_cobrable",
-};
+/**
+ * Textos al comprador con el trato de la marca (`lib/registro.ts`). Se leen recién al responder un
+ * error (`textos()` en `cobrarPedido`): el cobro aprobado no necesita ninguno.
+ */
+function textosCobro(r: ElegirTexto) {
+  return {
+    /** Pedido cancelado, tomado por un operador o vencido. Ver `motivoNoCobrable`. */
+    noCobrable: {
+      error: r(
+        "Este pedido ya no se puede pagar en línea. Si todavía desea la compra, genere un pedido nuevo desde el carrito.",
+        "Este pedido ya no se puede pagar en línea. Si todavía querés la compra, armá un pedido nuevo desde el carrito.",
+      ),
+      motivo: "pedido_no_cobrable",
+    },
+    cuentaRechazada: r(MENSAJE_CUENTA_RECHAZADA, "Hubo un inconveniente con el procesador de pagos. Volvé a ingresar los datos de tu tarjeta."),
+    inconvenienteTecnico: textoInconvenienteTecnico(r),
+    medioNoDisponible: r(
+      "El medio de pago no está disponible por el momento. Seleccione otro medio de pago o inténtelo nuevamente más tarde.",
+      "El medio de pago no está disponible por el momento. Elegí otro medio de pago o probá de nuevo más tarde.",
+    ),
+    demasiadosIntentos: r("Demasiados intentos de pago. Espere unos minutos.", "Demasiados intentos de pago. Esperá unos minutos."),
+    faltanDatosTarjeta: r("Faltan datos de la tarjeta. Vuelva a ingresarla.", "Faltan datos de la tarjeta. Volvé a ingresarla."),
+    configuracionCambio: r(
+      "La configuración del pago cambió. Vuelva a ingresar los datos de su tarjeta e inténtelo nuevamente.",
+      "La configuración del pago cambió. Volvé a ingresar los datos de tu tarjeta y probá de nuevo.",
+    ),
+    sinPagosEnLinea: r(
+      "Los pagos en línea no están disponibles en este momento. Un asesor coordinará el pago con usted.",
+      "Los pagos en línea no están disponibles en este momento. Un asesor coordina el pago con vos.",
+    ),
+    datosDeLaCuenta: r(
+      "No pudimos procesar el pago con los datos de su cuenta. Revise su correo electrónico en Mi cuenta o elija otro medio de pago.",
+      "No pudimos procesar el pago con los datos de tu cuenta. Revisá tu correo electrónico en Mi cuenta o elegí otro medio de pago.",
+    ),
+    reintentar: r("No pudimos procesar el pago. Inténtelo de nuevo en un momento.", "No pudimos procesar el pago. Probá de nuevo en un momento."),
+    pagoEnProceso: r(
+      "Ya hay un pago en proceso para este pedido. Espere unos minutos a que se confirme antes de intentarlo de nuevo.",
+      "Ya hay un pago en proceso para este pedido. Esperá unos minutos a que se confirme antes de volver a intentar.",
+    ),
+    rechazo: mensajesRechazo(r),
+  };
+}
 
 const texto = (v: unknown, max = 200) =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -89,9 +126,17 @@ export function configPublicaCobro(procesadorId: string, cuenta: string): Config
 /** Al comprador, cuando hay que volver a cargar la tarjeta con la cuenta alternativa. */
 export const MENSAJE_CUENTA_RECHAZADA =
   "Hubo un inconveniente con el procesador de pagos. Vuelva a ingresar los datos de su tarjeta.";
-/** Ninguna cuenta del procesador pudo cobrar (todas rechazaron sus credenciales). */
+/** Ninguna cuenta del procesador pudo cobrar (todas rechazaron sus credenciales). Versión de usted. */
 export const MENSAJE_INCONVENIENTE_TECNICO =
   "No pudimos procesar el pago por un inconveniente técnico. Inténtelo nuevamente en unos minutos o elija otro medio de pago.";
+
+/** `MENSAJE_INCONVENIENTE_TECNICO` con el trato de la marca. */
+export function textoInconvenienteTecnico(r: ElegirTexto): string {
+  return r(
+    MENSAJE_INCONVENIENTE_TECNICO,
+    "No pudimos procesar el pago por un inconveniente técnico. Probá de nuevo en unos minutos o elegí otro medio de pago.",
+  );
+}
 
 /** Sin credenciales: el motivo histórico de Mercado Pago se conserva (ningún cliente lo lee). */
 const motivoNoConfigurado = (procesadorId: string) =>
@@ -109,6 +154,8 @@ const motivoNoConfigurado = (procesadorId: string) =>
  * total congelado en la transacción que lo creó.
  */
 export async function cobrarPedido(procesadorId: string, req: Request): Promise<Response> {
+  let textosLeidos: ReturnType<typeof textosCobro> | null = null;
+  const textos = async () => (textosLeidos ??= textosCobro(textosDe((await getMarca()).registro)));
   const rasgos = rasgosProcesador(procesadorId);
   if (!rasgos) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
 
@@ -140,8 +187,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
   if (!hayCuentaConfigurada(procesadorId)) {
     return NextResponse.json(
       {
-        error:
-          "El medio de pago no está disponible por el momento. Seleccione otro medio de pago o inténtelo nuevamente más tarde.",
+        error: (await textos()).medioNoDisponible,
         motivo: motivoNoConfigurado(procesadorId),
       },
       { status: 409 },
@@ -151,7 +197,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
   const clave = `pago:${principal.clave}`;
   if (!await permitirAsync(clave, MAX_INTENTOS, VENTANA_MS)) {
     return NextResponse.json(
-      { error: "Demasiados intentos de pago. Espere unos minutos." },
+      { error: (await textos()).demasiadosIntentos },
       { status: 429 },
     );
   }
@@ -176,7 +222,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
   const bin = typeof body.bin === "string" && /^\d{6,8}$/.test(body.bin) ? body.bin : undefined;
   if (rasgos.requiereBin && bin?.length !== 6) {
     return NextResponse.json(
-      { error: "Faltan datos de la tarjeta. Vuelva a ingresarla.", motivo: "datos_invalidos" },
+      { error: (await textos()).faltanDatosTarjeta, motivo: "datos_invalidos" },
       { status: 400 },
     );
   }
@@ -208,7 +254,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
   // cobra: el total congelado puede no valer más, o el pedido ya no existe
   // para nadie. Mismo corte temprano: sin tocar Mercado Pago.
   if (motivoNoCobrable(pedido)) {
-    return NextResponse.json(NO_COBRABLE, { status: 409 });
+    return NextResponse.json((await textos()).noCobrable, { status: 409 });
   }
 
   /**
@@ -225,7 +271,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
     const config = vigente.ok ? configPublicaCobro(procesadorId, vigente.cuenta) : null;
     return NextResponse.json(
       {
-        error: "La configuración del pago cambió. Vuelva a ingresar los datos de su tarjeta e inténtelo nuevamente.",
+        error: (await textos()).configuracionCambio,
         motivo: "cuenta_no_valida",
         ...(config ? { config } : {}),
       },
@@ -237,13 +283,12 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
     if (!elegida.ok && (await todasRechazadas(procesadorId, pedido))) {
       // Todas las cuentas configuradas rechazaron sus credenciales en este pedido: nada más que probar.
       console.error(`[pagos] cuenta_rechazada procesador=${procesadorId} pedido=${pedido.id}: ninguna cuenta disponible`);
-      return NextResponse.json({ error: MENSAJE_INCONVENIENTE_TECNICO, motivo: "cuentas_rechazadas" }, { status: 502 });
+      return NextResponse.json({ error: (await textos()).inconvenienteTecnico, motivo: "cuentas_rechazadas" }, { status: 502 });
     }
     console.error(`[/api/pagos/${procesadorId}] pedido=${pedido.id}: ninguna cuenta de las sucursales tiene credenciales`);
     return NextResponse.json(
       {
-        error:
-          "Los pagos en línea no están disponibles en este momento. Un asesor coordinará el pago con usted.",
+        error: (await textos()).sinPagosEnLinea,
         motivo: motivoNoConfigurado(procesadorId),
       },
       { status: 409 },
@@ -280,7 +325,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
    */
   if (pedido.formaCobro && opcion !== pedido.formaCobro) {
     return NextResponse.json(
-      { error: MENSAJE_RECHAZO.forma_distinta, motivo: "forma_distinta" },
+      { error: (await textos()).rechazo.forma_distinta, motivo: "forma_distinta" },
       { status: 409 },
     );
   }
@@ -317,7 +362,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
   if (requierePlanesMP(entradaCuotas)) {
     if (!bin) {
       return NextResponse.json(
-        { error: "Faltan datos de la tarjeta. Vuelva a ingresarla.", motivo: "datos_invalidos" },
+        { error: (await textos()).faltanDatosTarjeta, motivo: "datos_invalidos" },
         { status: 422 },
       );
     }
@@ -326,7 +371,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
   const validacion = validarCuotasPago(entradaCuotas);
   if (!validacion.ok) {
     return NextResponse.json(
-      { error: MENSAJE_RECHAZO[validacion.motivo], motivo: validacion.motivo },
+      { error: (await textos()).rechazo[validacion.motivo], motivo: validacion.motivo },
       // MP no respondió: no es un error del comprador, puede reintentar en un rato.
       { status: validacion.motivo === "planes_no_disponibles" ? 503 : 422 },
     );
@@ -354,8 +399,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
         console.error(`[/api/pagos/${proveedor.id}] faltan datos del comprador o del pedido para el control de fraude.`);
         return NextResponse.json(
           {
-            error:
-              "No pudimos procesar el pago con los datos de su cuenta. Revise su correo electrónico en Mi cuenta o elija otro medio de pago.",
+            error: (await textos()).datosDeLaCuenta,
             motivo: "datos_comprador",
           },
           { status: 422 },
@@ -384,7 +428,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
     } catch (err) {
       console.error(`[/api/pagos/${proveedor.id}] no se pudieron leer los datos del pedido:`, err);
       return NextResponse.json(
-        { error: "No pudimos procesar el pago. Inténtelo de nuevo en un momento." },
+        { error: (await textos()).reintentar },
         { status: 502 },
       );
     }
@@ -442,13 +486,12 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
     return NextResponse.json({ error: "No encontramos ese pedido." }, { status: 404 });
   }
   if ("noCobrable" in reserva) {
-    return NextResponse.json(NO_COBRABLE, { status: 409 });
+    return NextResponse.json((await textos()).noCobrable, { status: 409 });
   }
   if ("abierto" in reserva) {
     return NextResponse.json(
       {
-        error:
-          "Ya hay un pago en proceso para este pedido. Espere unos minutos a que se confirme antes de intentarlo de nuevo.",
+        error: (await textos()).pagoEnProceso,
         motivo: "pago_en_curso",
       },
       { status: 409 },
@@ -478,7 +521,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
         intentoId,
       ).catch((e) => console.error(`[/api/pagos/${proveedor.id}] no se pudo registrar el intento:`, e));
       return NextResponse.json(
-        { error: "No pudimos procesar el pago. Inténtelo de nuevo en un momento." },
+        { error: (await textos()).reintentar },
         { status: 502 },
       );
     }
@@ -570,7 +613,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
     return NextResponse.json({
       estado: resultado.estado,
       motivo: resultado.motivo,
-      mensaje: resultado.motivo ? MENSAJE_RECHAZO[resultado.motivo] : undefined,
+      mensaje: resultado.motivo ? (await textos()).rechazo[resultado.motivo] : undefined,
       reintentable: resultado.motivo ? convieneReintentar(resultado.motivo) : false,
       desafio: resultado.desafio,
       referencia: resultado.referencia,
@@ -605,11 +648,11 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
         otra?.ok && otra.cuenta !== proveedor.cuenta ? configPublicaCobro(procesadorId, otra.cuenta) : null;
       if (config) {
         return NextResponse.json(
-          { error: MENSAJE_CUENTA_RECHAZADA, motivo: "cuenta_rechazada", reintentable: true, config },
+          { error: (await textos()).cuentaRechazada, motivo: "cuenta_rechazada", reintentable: true, config },
           { status: 409 },
         );
       }
-      return NextResponse.json({ error: MENSAJE_INCONVENIENTE_TECNICO, motivo: "cuentas_rechazadas" }, { status: 502 });
+      return NextResponse.json({ error: (await textos()).inconvenienteTecnico, motivo: "cuentas_rechazadas" }, { status: 502 });
     }
 
     // Deja rastro del intento fallido. Sin esto el pedido queda en `pendiente`
@@ -647,7 +690,7 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
     }
 
     return NextResponse.json(
-      { error: "No pudimos procesar el pago. Inténtelo de nuevo en un momento." },
+      { error: (await textos()).reintentar },
       { status: 502 },
     );
   }

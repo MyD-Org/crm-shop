@@ -20,6 +20,7 @@ import {
 } from "@/lib/facturacion";
 import { PROVINCIAS_AR, provinciaCanonica } from "@/lib/provincias";
 import type { DatosDelContactoPublico } from "@/lib/datos-del-contacto";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Completar los datos de facturación del comprador VINCULADO (change
@@ -62,6 +63,7 @@ export function CompletarFacturacionForm({
   facturacion: DatosDelContactoPublico;
   onResultado: (r: ResultadoCompletar) => void;
 }) {
+  const r = useRegistro();
   const { datos, faltantes } = facturacion;
   const falta = (c: CampoFacturacion) => faltantes.includes(c);
   const pideDomicilio = falta("domicilioCalle") || falta("domicilioCiudad");
@@ -82,10 +84,15 @@ export function CompletarFacturacionForm({
 
   async function guardar() {
     setErrorGeneral("");
-    const r = validarComplemento(lecturaDe(facturacion), form);
-    if (!r.ok) {
-      if (r.motivo === "invalido") setErrores(r.errores);
-      else setErrorGeneral("Ese dato ya figura en su cuenta y no puede modificarse desde la tienda.");
+    const v = validarComplemento(lecturaDe(facturacion), form, r);
+    if (!v.ok) {
+      if (v.motivo === "invalido") setErrores(v.errores);
+      else setErrorGeneral(
+          r(
+            "Ese dato ya figura en su cuenta y no puede modificarse desde la tienda.",
+            "Ese dato ya figura en tu cuenta y no se puede modificar desde la tienda.",
+          ),
+        );
       return;
     }
     setGuardando(true);
@@ -93,7 +100,7 @@ export function CompletarFacturacionForm({
       const res = await fetch("/api/mi-cuenta/facturacion", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(r.complemento),
+        body: JSON.stringify(v.complemento),
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.estado) {
@@ -101,9 +108,9 @@ export function CompletarFacturacionForm({
         return;
       }
       if (res.status === 400 && json?.errores) setErrores(json.errores);
-      setErrorGeneral(json?.error ?? "No pudimos guardar sus datos. Inténtelo de nuevo.");
+      setErrorGeneral(json?.error ?? r("No pudimos guardar sus datos. Inténtelo de nuevo.", "No pudimos guardar tus datos. Probá de nuevo."));
     } catch {
-      setErrorGeneral("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setErrorGeneral(r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo."));
     } finally {
       setGuardando(false);
     }
@@ -141,7 +148,7 @@ export function CompletarFacturacionForm({
             <Input
               value={form.razonSocial ?? ""}
               onChange={(e) => set("razonSocial", e.target.value)}
-              placeholder="Como figura en su documento o constancia"
+              placeholder="Como figura en el documento o la constancia"
             />
           </Field>
         )}
@@ -152,7 +159,7 @@ export function CompletarFacturacionForm({
               options={OPCIONES_CONDICION}
               value={form.condicionIva ?? ""}
               onValueChange={(v) => set("condicionIva", v)}
-              placeholder="Seleccione su condición"
+              placeholder="Seleccionar condición"
             />
           </Field>
         )}
@@ -163,7 +170,7 @@ export function CompletarFacturacionForm({
               options={OPCIONES_TIPO}
               value={form.tipoDoc ?? ""}
               onValueChange={(v) => set("tipoDoc", v)}
-              placeholder="Seleccione el tipo"
+              placeholder="Seleccionar tipo"
             />
           </Field>
         )}
@@ -198,7 +205,7 @@ export function CompletarFacturacionForm({
                 }));
                 setErrores((e) => ({ ...e, domicilioCalle: "", domicilioCiudad: "" }));
               }}
-              placeholder="Escriba la calle y el número…"
+              placeholder={r("Escriba la calle y el número…", "Escribí la calle y el número…")}
               error={errores.domicilioCalle}
             />
           </div>
@@ -220,7 +227,7 @@ export function CompletarFacturacionForm({
               options={OPCIONES_PROVINCIA}
               value={form.domicilioProvincia ?? ""}
               onValueChange={(v) => set("domicilioProvincia", v)}
-              placeholder="Seleccione la provincia"
+              placeholder="Seleccionar provincia"
             />
           </Field>
         )}
@@ -239,7 +246,7 @@ export function CompletarFacturacionForm({
 
       <div>
         <Button onClick={guardar} disabled={guardando}>
-          {guardando ? "Guardando sus datos…" : "Guardar"}
+          {guardando ? "Guardando los datos…" : "Guardar"}
         </Button>
       </div>
     </div>

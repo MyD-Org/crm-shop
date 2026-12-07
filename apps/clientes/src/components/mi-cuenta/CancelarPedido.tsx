@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Dialog, useToast } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Cancelar un pedido pendiente desde Mi cuenta, con confirmación. El servidor
@@ -12,6 +13,7 @@ import { Alert, Button, Dialog, useToast } from "@myd-org/ui";
 export function CancelarPedido({ pedidoId, numero }: { pedidoId: string; numero: string }) {
   const router = useRouter();
   const { toast } = useToast();
+  const r = useRegistro();
   const [abierto, setAbierto] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,10 +33,18 @@ export function CancelarPedido({ pedidoId, numero }: { pedidoId: string; numero:
       setError(
         res.status === 409 && json?.error
           ? json.error
-          : "No se pudo cancelar el pedido. Inténtelo de nuevo en un momento.",
+          : r(
+              "No se pudo cancelar el pedido. Inténtelo de nuevo en un momento.",
+              "No se pudo cancelar el pedido. Probá de nuevo en un momento.",
+            ),
       );
     } catch {
-      setError("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setError(
+        r(
+          "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.",
+          "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+        ),
+      );
     } finally {
       setCancelando(false);
     }
@@ -56,7 +66,7 @@ export function CancelarPedido({ pedidoId, numero }: { pedidoId: string; numero:
         onOpenChange={(o) => {
           if (!cancelando) setAbierto(o);
         }}
-        title="¿Desea cancelar este pedido?"
+        title={r("¿Desea cancelar este pedido?", "¿Querés cancelar este pedido?")}
         description={`Se cancelará el pedido ${numero} y se liberarán los productos reservados. Esta acción no se puede deshacer.`}
         footer={
           <>

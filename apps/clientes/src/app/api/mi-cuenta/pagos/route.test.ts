@@ -44,7 +44,7 @@ describe("GET /api/mi-cuenta/pagos", () => {
     identidad.mockResolvedValue({ clerkUserId: "user_1", cliente: null });
     const res = await pedir();
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "Esta sección no está disponible para su cuenta." });
+    expect(await res.json()).toEqual({ error: "Esta sección no está disponible para esta cuenta." });
     identidad.mockResolvedValue({ clerkUserId: "user_1", cliente: { codigocliente: "42", origen: "vinculacion" } });
     acceso.mockResolvedValueOnce(false);
     expect((await pedir()).status).toBe(404);
@@ -71,12 +71,12 @@ describe("GET /api/mi-cuenta/pagos", () => {
     let res = await pedir();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
-      error: "El sistema de facturación está ocupado. Inténtelo de nuevo en unos minutos.",
+      error: "El sistema de facturación está ocupado. Probá de nuevo en unos minutos.",
     });
     getPagosPage.mockRejectedValue(new Error('Alegra 500 {"secreto":"x"}'));
     res = await pedir();
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: "No pudimos obtener sus pagos. Inténtelo de nuevo en unos minutos." });
+    expect(await res.json()).toEqual({ error: "No pudimos obtener tus pagos. Probá de nuevo en unos minutos." });
     expect(JSON.stringify(log.mock.calls)).not.toContain("secreto");
     log.mockRestore();
   });

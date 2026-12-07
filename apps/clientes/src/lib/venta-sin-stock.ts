@@ -36,10 +36,12 @@ export interface SnapshotVentaSinStock {
 export type FlujoPedido = "normal" | "a_confirmar";
 
 export const TEXTO_SE_CONFIRMA_POR_CONTACTO = "Se confirma por contacto; no se cobra al comprar";
+// Neutros, sin trato (CLAUDE.md, «Registro por marca»): los muestran el carrito y el checkout de
+// cualquier marca, de vos o de usted, sin tener que recibir el registro.
 export const TEXTO_CARRITO_A_CONFIRMAR =
-  "Su pedido incluye productos que se confirman por contacto: no se cobra al comprar.";
+  "El pedido incluye productos que se confirman por contacto: no se cobra al comprar.";
 export const TEXTO_PEDIDO_A_CONFIRMAR =
-  "Su pedido quedó a confirmar; no se realizó ningún cobro. Nos comunicaremos con usted para confirmarlo.";
+  "El pedido quedó a confirmar; no se realizó ningún cobro. Nos comunicaremos para confirmarlo.";
 
 type ConStock = Pick<Product, "stock" | "ventaSinStock">;
 

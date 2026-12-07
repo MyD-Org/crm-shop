@@ -1,17 +1,6 @@
 import { contactoPorId } from "@/lib/contactos-espejo";
 import { esCuentaPrincipal } from "@/lib/cuenta-alegra";
-import {
-  COMPROBANTES_NO_DISPONIBLE,
-  FORMULARIO_INVALIDO,
-  HISTORIAL_CAIDO,
-  INFORME_CC_NO_DISPONIBLE,
-  INIT_CAIDO,
-  LIMITE_DIARIO,
-  LIMITE_HORARIO,
-  LIMITE_PEDIDO,
-  PEDIDO_NO_ENCONTRADO,
-  PEDIDO_NO_INFORMABLE,
-} from "@/lib/comprobantes/mensajes";
+import { mensajesComprobantes, PEDIDO_NO_ENCONTRADO, PEDIDO_NO_INFORMABLE } from "@/lib/comprobantes/mensajes";
 import { claves, esUuid } from "@/lib/comprobantes/claves";
 import {
   MAX_COMPROBANTES_POR_PEDIDO,
@@ -27,9 +16,11 @@ import {
 } from "@/lib/comprobantes/validacion";
 import { startSeguro } from "@/lib/cuenta-corriente/filtros";
 import { jsonNoStore, requerirComprador, requerirCuentaCorriente } from "@/lib/cuenta-corriente/guard";
+import { getMarca } from "@/lib/marca";
 import { getPedidoParaComprobante } from "@/lib/pedidos";
 import { getComprobantesR2 } from "@/lib/r2";
 import { permitirAsync } from "@/lib/rate-limit";
+import { textosDe } from "@/lib/registro";
 import { shopTenantId } from "@/lib/tenant";
 
 /**
@@ -59,18 +50,24 @@ import { shopTenantId } from "@/lib/tenant";
  */
 const HORA_MS = 60 * 60 * 1000;
 
+/** Mensajes con el trato de la marca de la tienda (`lib/registro.ts`). */
+async function mensajes() {
+  return mensajesComprobantes(textosDe((await getMarca()).registro));
+}
+
 export async function GET(request: Request) {
   const guard = await requerirCuentaCorriente();
   if (guard.error) return guard.error;
-  if (!esCuentaPrincipal()) return jsonNoStore({ error: INFORME_CC_NO_DISPONIBLE }, { status: 409 });
-  if (!getComprobantesR2()) return jsonNoStore({ error: COMPROBANTES_NO_DISPONIBLE }, { status: 503 });
+  const m = await mensajes();
+  if (!esCuentaPrincipal()) return jsonNoStore({ error: m.INFORME_CC_NO_DISPONIBLE }, { status: 409 });
+  if (!getComprobantesR2()) return jsonNoStore({ error: m.COMPROBANTES_NO_DISPONIBLE }, { status: 503 });
 
   const start = startSeguro(new URL(request.url).searchParams.get("start"));
   try {
     return jsonNoStore(await listarDelCliente(shopTenantId(), guard.cliente.codigocliente, start));
   } catch (err) {
     console.error("mi-cuenta/comprobantes: historial falló", err instanceof Error ? err.name : "");
-    return jsonNoStore({ error: HISTORIAL_CAIDO }, { status: 500 });
+    return jsonNoStore({ error: m.HISTORIAL_CAIDO }, { status: 500 });
   }
 }
 
@@ -127,10 +124,11 @@ async function crearYFirmar(
 async function informarDePedido(raw: Record<string, unknown>) {
   const guard = await requerirComprador();
   if (guard.error) return guard.error;
+  const m = await mensajes();
   const { comprador } = guard;
 
   const r2 = getComprobantesR2();
-  if (!r2) return jsonNoStore({ error: COMPROBANTES_NO_DISPONIBLE }, { status: 503 });
+  if (!r2) return jsonNoStore({ error: m.COMPROBANTES_NO_DISPONIBLE }, { status: 503 });
 
   try {
     const now = new Date();
@@ -138,7 +136,7 @@ async function informarDePedido(raw: Record<string, unknown>) {
     const parsed = parseInitBody({ ...raw, method: "transferencia", methodOther: undefined }, now);
     if (!parsed.ok) {
       if (parsed.status === 400)
-        return jsonNoStore({ error: FORMULARIO_INVALIDO, fields: parsed.fields }, { status: 400 });
+        return jsonNoStore({ error: m.FORMULARIO_INVALIDO, fields: parsed.fields }, { status: 400 });
       return jsonNoStore({ error: parsed.error, code: parsed.code }, { status: parsed.status });
     }
 
@@ -164,13 +162,13 @@ async function informarDePedido(raw: Record<string, unknown>) {
         ? `comprobantes:${tenantId}:${comprador.duenio}`
         : `comprobantes:${tenantId}:clerk:${comprador.duenio.clerkUserId}`;
     if (!await permitirAsync(claveHora, RECEIPTS_HOURLY_LIMIT, HORA_MS)) {
-      return jsonNoStore({ error: LIMITE_HORARIO, code: "hourly_limit" }, { status: 429 });
+      return jsonNoStore({ error: m.LIMITE_HORARIO, code: "hourly_limit" }, { status: 429 });
     }
     if ((await contarRecientes(tenantId, comprador.duenio, now)) >= RECEIPTS_DAILY_LIMIT) {
-      return jsonNoStore({ error: LIMITE_DIARIO, code: "daily_limit" }, { status: 429 });
+      return jsonNoStore({ error: m.LIMITE_DIARIO, code: "daily_limit" }, { status: 429 });
     }
     if ((await contarDelPedido(tenantId, pedido.id)) >= MAX_COMPROBANTES_POR_PEDIDO) {
-      return jsonNoStore({ error: LIMITE_PEDIDO, code: "order_limit" }, { status: 429 });
+      return jsonNoStore({ error: m.LIMITE_PEDIDO, code: "order_limit" }, { status: 429 });
     }
 
     // Vinculado: sus datos de siempre y su codigocliente. Sin cuenta corriente: el snapshot del
@@ -200,25 +198,26 @@ async function informarDePedido(raw: Record<string, unknown>) {
   } catch (err) {
     // Sin datos del cliente ni la URL firmada en el log.
     console.error("mi-cuenta/comprobantes: init por pedido falló", err instanceof Error ? err.name : "");
-    return jsonNoStore({ error: INIT_CAIDO }, { status: 500 });
+    return jsonNoStore({ error: m.INIT_CAIDO }, { status: 500 });
   }
 }
 
 async function informarDeCuentaCorriente(raw: unknown) {
   const guard = await requerirCuentaCorriente();
   if (guard.error) return guard.error;
-  if (!esCuentaPrincipal()) return jsonNoStore({ error: INFORME_CC_NO_DISPONIBLE }, { status: 409 });
+  const m = await mensajes();
+  if (!esCuentaPrincipal()) return jsonNoStore({ error: m.INFORME_CC_NO_DISPONIBLE }, { status: 409 });
   const { cliente } = guard;
 
   const r2 = getComprobantesR2();
-  if (!r2) return jsonNoStore({ error: COMPROBANTES_NO_DISPONIBLE }, { status: 503 });
+  if (!r2) return jsonNoStore({ error: m.COMPROBANTES_NO_DISPONIBLE }, { status: 503 });
 
   try {
     const now = new Date();
     const parsed = parseInitBody(raw, now);
     if (!parsed.ok) {
       if (parsed.status === 400)
-        return jsonNoStore({ error: FORMULARIO_INVALIDO, fields: parsed.fields }, { status: 400 });
+        return jsonNoStore({ error: m.FORMULARIO_INVALIDO, fields: parsed.fields }, { status: 400 });
       return jsonNoStore({ error: parsed.error, code: parsed.code }, { status: parsed.status });
     }
 
@@ -227,10 +226,10 @@ async function informarDeCuentaCorriente(raw: unknown) {
 
     // Primero el límite de la hora (barato, en memoria), después el del día (base).
     if (!await permitirAsync(`comprobantes:${tenantId}:${codigo}`, RECEIPTS_HOURLY_LIMIT, HORA_MS)) {
-      return jsonNoStore({ error: LIMITE_HORARIO, code: "hourly_limit" }, { status: 429 });
+      return jsonNoStore({ error: m.LIMITE_HORARIO, code: "hourly_limit" }, { status: 429 });
     }
     if ((await contarRecientes(tenantId, codigo, now)) >= RECEIPTS_DAILY_LIMIT) {
-      return jsonNoStore({ error: LIMITE_DIARIO, code: "daily_limit" }, { status: 429 });
+      return jsonNoStore({ error: m.LIMITE_DIARIO, code: "daily_limit" }, { status: 429 });
     }
 
     // Snapshot del cliente para el backoffice.
@@ -257,6 +256,6 @@ async function informarDeCuentaCorriente(raw: unknown) {
   } catch (err) {
     // Sin datos del cliente ni la URL firmada en el log.
     console.error("mi-cuenta/comprobantes: init falló", err instanceof Error ? err.name : "");
-    return jsonNoStore({ error: INIT_CAIDO }, { status: 500 });
+    return jsonNoStore({ error: m.INIT_CAIDO }, { status: 500 });
   }
 }

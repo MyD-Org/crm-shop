@@ -6,10 +6,13 @@
  * Cada opción del modal es un string: `dir:<id>` (dirección guardada) o `local:<slug>` (retiro;
  * `local:` sin slug = local único con el flag `sucursales` apagado). El cuerpo del POST sale de ese
  * valor; el servidor valida todo de nuevo.
+ *
+ * Los textos llegan con el trato de la marca (`textosUbicacion(r)` de `lib/ubicacion`): el header
+ * (servidor) los arma con `getMarca()` y el modal con `useTextosUbicacion()`. Nunca se adivina.
  */
 import type { RadioOption } from "@myd-org/ui";
 import { MAX_DIRECCIONES, type DireccionEnvio } from "./direcciones-envio";
-import { TEXTOS_UBICACION, type EleccionUbicacion } from "./ubicacion";
+import type { EleccionUbicacion, TextosUbicacion } from "./ubicacion";
 
 export interface LineasEnviarA {
   /** Retiro en un local: el header muestra el ícono de local. */
@@ -20,19 +23,23 @@ export interface LineasEnviarA {
   valor: string;
 }
 
-export function lineasEnviarA(eleccion: EleccionUbicacion, nombrePila: string | null): LineasEnviarA {
+export function lineasEnviarA(
+  eleccion: EleccionUbicacion,
+  nombrePila: string | null,
+  T: TextosUbicacion,
+): LineasEnviarA {
   if (eleccion.tipo === "retiro") {
     return {
       retiro: true,
-      etiqueta: TEXTOS_UBICACION.retirarEn,
-      valor: eleccion.sucursal?.nombre ?? TEXTOS_UBICACION.elLocal,
+      etiqueta: T.retirarEn,
+      valor: eleccion.sucursal?.nombre ?? T.elLocal,
     };
   }
   if (eleccion.tipo === "ninguna") {
-    return { retiro: false, etiqueta: TEXTOS_UBICACION.enviarA, valor: TEXTOS_UBICACION.indiqueUbicacion };
+    return { retiro: false, etiqueta: T.enviarA, valor: T.indiqueUbicacion };
   }
   const nombre = nombrePila?.trim();
-  const etiqueta = nombre ? `${TEXTOS_UBICACION.enviarA} ${nombre}` : TEXTOS_UBICACION.enviarA;
+  const etiqueta = nombre ? `${T.enviarA} ${nombre}` : T.enviarA;
   if (eleccion.direccion) return { retiro: false, etiqueta, valor: eleccion.direccion.calle };
   // Calle exacta («Usar mi ubicación» o elegida en el modal): se muestra la que se detectó.
   if (eleccion.exacta) return { retiro: false, etiqueta, valor: eleccion.exacta.calle };
@@ -84,6 +91,7 @@ export function opcionesDirecciones(
   direcciones: DireccionEnvio[],
   vigenteId: string | undefined,
   onEditar: (d: DireccionEnvio) => void,
+  T: TextosUbicacion,
 ): RadioOption[] {
   return direcciones.map((d) => {
     const description = [d.etiqueta, d.ciudad, d.cp ? `CP ${d.cp}` : ""].filter(Boolean).join(" · ");
@@ -91,10 +99,10 @@ export function opcionesDirecciones(
       value: opcionDireccion(d.id),
       label: d.calle,
       ...(description ? { description } : {}),
-      ...(d.id === vigenteId ? { badge: { label: TEXTOS_UBICACION.actual } } : {}),
+      ...(d.id === vigenteId ? { badge: { label: T.actual } } : {}),
       action: {
-        label: TEXTOS_UBICACION.editar,
-        ariaLabel: `${TEXTOS_UBICACION.editar} ${d.calle}`,
+        label: T.editar,
+        ariaLabel: `${T.editar} ${d.calle}`,
         onClick: () => onEditar(d),
       },
     };
@@ -116,8 +124,8 @@ export interface OpcionesRetiro {
   direccionExacta?: boolean;
 }
 
-export function opcionesLocales(o: OpcionesRetiro): RadioOption[] {
-  if (o.unico) return [{ value: opcionLocal(null), label: TEXTOS_UBICACION.retirarEnElLocal }];
+export function opcionesLocales(o: OpcionesRetiro, T: TextosUbicacion): RadioOption[] {
+  if (o.unico) return [{ value: opcionLocal(null), label: T.retirarEnElLocal }];
   return o.locales.map((l) => {
     const description = [l.direccion, l.horario].filter(Boolean).join(" · ");
     return { value: opcionLocal(l.slug), label: l.nombre, ...(description ? { description } : {}) };
@@ -144,8 +152,9 @@ export function cuerpoSeleccion(
     | { tipo: "localidad"; id: string }
     | { tipo: "calle"; calle: string; geoToken: string }
     | null,
+  T: TextosUbicacion,
 ): { ok: true; cuerpo: CuerpoEleccion | null } | { ok: false; error: string } {
-  if (!s) return { ok: false, error: TEXTOS_UBICACION.elegirLocalidad };
+  if (!s) return { ok: false, error: T.elegirLocalidad };
   if (s.tipo === "localidad") return { ok: true, cuerpo: { id: s.id } };
   if (s.tipo === "calle") return { ok: true, cuerpo: { calle: s.calle, geoToken: s.geoToken } };
   // La detectada ya está en la cookie; con calle se reenvía para que, con sesión, quede en sus direcciones.
@@ -182,10 +191,14 @@ export async function cargarLocales(f: typeof fetch, signal: AbortSignal): Promi
   }
 }
 
-/** POST /api/ubicacion. El error del API (en usted) se muestra tal cual. */
+/**
+ * POST /api/ubicacion. El error del API (ya con el trato de la marca) se muestra tal cual; sin
+ * mensaje, el genérico de `T`.
+ */
 export async function guardarEleccion(
   f: typeof fetch,
   cuerpo: CuerpoEleccion,
+  T: TextosUbicacion,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await f("/api/ubicacion", {
@@ -195,8 +208,8 @@ export async function guardarEleccion(
     });
     if (res.ok) return { ok: true };
     const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    return { ok: false, error: typeof data?.error === "string" ? data.error : TEXTOS_UBICACION.errorGuardar };
+    return { ok: false, error: typeof data?.error === "string" ? data.error : T.errorGuardar };
   } catch {
-    return { ok: false, error: TEXTOS_UBICACION.errorGuardar };
+    return { ok: false, error: T.errorGuardar };
   }
 }

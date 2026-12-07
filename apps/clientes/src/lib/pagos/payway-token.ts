@@ -32,15 +32,32 @@
  */
 
 import type { SolicitudToken } from "./payway-tarjeta";
+import { textosDe, type ElegirTexto } from "../registro";
 
 export type MotivoToken = "datos_invalidos" | "configuracion" | "red";
 
-/** Textos al comprador, en usted. */
-export const MENSAJE_TOKEN: Record<MotivoToken, string> = {
-  datos_invalidos: "Revise el número, la fecha de vencimiento y el código de seguridad.",
-  configuracion: "No pudimos procesar el pago. Inténtelo de nuevo o elija otro medio de pago.",
-  red: "No pudimos comunicarnos con el procesador de pagos; no se realizó ningún cobro. Revise su conexión e inténtelo de nuevo.",
-};
+/**
+ * Textos al comprador con el trato de la marca. El formulario muestra `mensajesToken(r)[motivo]`;
+ * `MENSAJE_TOKEN` (y el `mensaje` del resultado) es la versión de usted.
+ */
+export function mensajesToken(r: ElegirTexto): Record<MotivoToken, string> {
+  return {
+    datos_invalidos: r(
+      "Revise el número, la fecha de vencimiento y el código de seguridad.",
+      "Revisá el número, la fecha de vencimiento y el código de seguridad.",
+    ),
+    configuracion: r(
+      "No pudimos procesar el pago. Inténtelo de nuevo o elija otro medio de pago.",
+      "No pudimos procesar el pago. Probá de nuevo o elegí otro medio de pago.",
+    ),
+    red: r(
+      "No pudimos comunicarnos con el procesador de pagos; no se realizó ningún cobro. Revise su conexión e inténtelo de nuevo.",
+      "No pudimos comunicarnos con el procesador de pagos; no se realizó ningún cobro. Revisá tu conexión y probá de nuevo.",
+    ),
+  };
+}
+
+export const MENSAJE_TOKEN: Record<MotivoToken, string> = mensajesToken(textosDe("usted"));
 
 export type ResultadoToken =
   | { ok: true; token: string; bin: string }

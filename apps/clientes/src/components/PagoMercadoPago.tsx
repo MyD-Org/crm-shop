@@ -19,9 +19,8 @@ import { AvisoProcesador } from "./AvisoProcesador";
 import { IconoBilletera, IconoCandado, IconoTarjeta, IconoTarjetaDebito, OpcionElegida } from "./PagoIconos";
 import { PagoCuentaMercadoPago } from "./PagoCuentaMercadoPago";
 import type { TarjetasAceptadas } from "@/lib/pagos/tarjetas-aceptadas";
-import { asegurarCuotasDelPedido } from "@/lib/checkout-cuotas-cliente";
+import { asegurarCuotasDelPedido, avisoCuotasNoDisponiblesCon } from "@/lib/checkout-cuotas-cliente";
 import {
-  avisoCuotasNoDisponibles,
   claveDelPedido,
   eleccionVigente,
   opcionesDeRespaldo,
@@ -35,6 +34,9 @@ import { alEstarListo, alFallarBrick, alVencerPlazo, iniciarPlazoCarga } from ".
 import { cargarSeguridadMP, deviceIdMP } from "./pago-mp-seguridad";
 import { AvisoFormularioNoCargo, AvisoPagoRechazado, AvisoSinConfigurar } from "./PagoMercadoPagoAvisos";
 import { cambioDeCuenta } from "@/lib/pagos/cuenta-rechazada-cliente";
+import { useMarca } from "@/components/MarcaProvider";
+import { textosDe } from "@/lib/registro";
+import { textosCuotas } from "@/lib/cuotas-textos";
 
 /**
  * Cobro con Mercado Pago: "¿Cómo quiere pagar?" con tarjeta de crédito, de débito o la cuenta de
@@ -167,6 +169,10 @@ export function PagoMercadoPago({
   formaFija = null,
   irDirecto = false,
 }: Props) {
+  // Trato de la marca (`lib/registro.ts`). `rv` y no `r`: `r` es el resultado de asegurar las cuotas.
+  // Memoizado: lo usan callbacks estables (`onSubmit`) y `useRegistro()` cambia en cada render.
+  const { registro } = useMarca();
+  const rv = useMemo(() => textosDe(registro), [registro]);
   const habilitadas = opcionesHabilitadas(opcionesCobro);
   // La forma la eligió el comprador en el paso Pago (la card) y el pedido la congela: el formulario abre
   // directo en ella, sin volver a preguntar. Para cambiarla está "Cambiar medio de pago". Un pedido viejo
@@ -228,7 +234,12 @@ export function PagoMercadoPago({
     opcion === "credito" ? (eleccionVigente(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido)) ?? unPago) : unPago;
   // La elegida no está con la tarjeta cargada: se avisa que quedó 1 pago.
   const noDisponible =
-    opcion === "credito" ? avisoCuotasNoDisponibles(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido), datosCuotas?.marca ?? null) : null;
+    opcion === "credito" ? avisoCuotasNoDisponiblesCon(
+          opcionesCuotas,
+          claveCuotas ?? claveDelPedido(cuotasPedido),
+          datosCuotas?.marca ?? null,
+          textosCuotas(rv),
+        ) : null;
 
   useEffect(() => {
     onEleccionCuotas?.({ opcion: eleccion, precioUnPago });
@@ -251,6 +262,7 @@ export function PagoMercadoPago({
       actual: { cuotas: cuotasPedido, total: monto, formaCobro: formaCobroPedido },
       // La forma que se va a cobrar: sin ella el servidor volvería a la forma por defecto del medio.
       forma: formaDeOpcionMercadoPago(opcion),
+      r: rv,
     });
     if (!r.ok) {
       cuotas.recargar();
@@ -348,7 +360,7 @@ export function PagoMercadoPago({
       if (!res.ok) {
         // Hay que tokenizar con otra cuenta: el Brick se remonta con SU key (cambia la `key` del Brick)
         // y el comprador vuelve a cargar la tarjeta. Un rechazo del pago nunca llega por acá.
-        const cambio = cambioDeCuenta(json);
+        const cambio = cambioDeCuenta(json, rv);
         if (cambio) {
           setCuentaVigente({ base: publicKey, publicKey: cambio.config.publicKey, cuenta: cambio.config.cuenta });
           remontarBrick();
@@ -399,7 +411,10 @@ export function PagoMercadoPago({
       remontarBrick();
       setEstado({
         fase: "rechazado",
-        mensaje: "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.",
+        mensaje: rv(
+          "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.",
+          "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+        ),
         reintentable: true,
       });
     }
@@ -634,7 +649,7 @@ export function PagoMercadoPago({
           <Button size="lg" onClick={pagarConTarjeta} loading={procesando} disabled={procesando}>
             <IconoCandado />
             {procesando ? (
-              "Procesando su pago…"
+              rv("Procesando su pago…", "Procesando tu pago…")
             ) : (
               <>
                 {/* En el celular, la versión corta ("Pagar 6 × $X") para que entre en una línea. */}
@@ -676,7 +691,7 @@ export function PagoMercadoPago({
     {
       value: "cuenta",
       label: "Cuenta de Mercado Pago",
-      description: "Con el dinero disponible en su cuenta",
+      description: rv("Con el dinero disponible en su cuenta", "Con el dinero disponible en tu cuenta"),
       icon: <IconoBilletera />,
       content: (
         <PagoCuentaMercadoPago
@@ -700,7 +715,12 @@ export function PagoMercadoPago({
 
       {elegida && <OpcionElegida opcion={elegida} />}
 
-      <AvisoProcesador>Mercado Pago procesa el pago. Los datos de su tarjeta no pasan por nuestro sitio.</AvisoProcesador>
+      <AvisoProcesador>
+        {rv(
+          "Mercado Pago procesa el pago. Los datos de su tarjeta no pasan por nuestro sitio.",
+          "Mercado Pago procesa el pago. Los datos de tu tarjeta no pasan por nuestro sitio.",
+        )}
+      </AvisoProcesador>
     </div>
   );
 }

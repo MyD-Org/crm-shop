@@ -13,7 +13,8 @@ import { etiquetaStock, maxCantidad, textoUnidadesDisponibles } from "@/lib/cata
 import { fmtPrecio } from "@/lib/format";
 import { nombreDeLinea } from "@/lib/nombre-linea";
 import { aplicarEstadoPrecio } from "@/lib/precios-cuenta-estado";
-import { etiquetaDeOpcion, opcionInicial, rutaFichaVariante, TEXTOS_PANEL, TEXTOS_VARIANTES } from "@/lib/variantes-ficha";
+import { etiquetaDeOpcion, opcionInicial, rutaFichaVariante, textosPanel, TEXTOS_VARIANTES } from "@/lib/variantes-ficha";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /** Lo que devuelve `GET /api/shop/variantes`. */
 interface Opciones {
@@ -71,6 +72,7 @@ export function PanelOpciones({
   abierto: boolean;
   onAbiertoChange: (abierto: boolean) => void;
 }) {
+  const TEXTOS_PANEL = textosPanel(useRegistro());
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
   const [intento, setIntento] = useState(0);
   const [elegidaId, setElegidaId] = useState<string | null>(null);
@@ -199,6 +201,7 @@ export function PiePanelOpciones({
   onAgregar: () => void;
   onCerrar: () => void;
 }) {
+  const TEXTOS_PANEL = textosPanel(useRegistro());
   return (
     <div className="flex w-full flex-col gap-2">
       {/* Cantidad y agregar en una fila, como en la ficha. Sin tacho: acá se elige antes de agregar. */}
@@ -249,6 +252,7 @@ export function CuerpoPanelOpciones({
   onReintentar: () => void;
   onCerrar: () => void;
 }) {
+  const TEXTOS_PANEL = textosPanel(useRegistro());
   const datos = carga.estado === "listo" ? carga.datos : null;
   const sinPrecio = elegida != null && !(elegida.price > 0);
   const pendiente = elegida?.precioCuenta === "pendiente";

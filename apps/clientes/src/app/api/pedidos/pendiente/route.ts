@@ -4,6 +4,16 @@ import { configMpPara } from "@/lib/pagos/mp-public-key";
 import { procesadorDeMedio, slugsPagoEnLinea } from "@/lib/medios-pago";
 import { resolverPrincipal } from "@/lib/invitado-respuesta";
 import { pedidoParaReintentarPago, pedidoPendienteMasReciente } from "@/lib/pedidos";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 /**
  * GET /api/pedidos/pendiente — pedido pendiente de pago más reciente del user.
@@ -35,7 +45,7 @@ export async function GET(request?: Request) {
         error:
           r.motivo === "pagado"
             ? "Este pedido ya está pagado."
-            : "Este pedido ya no se puede pagar. Puede volver a comprar los mismos productos.",
+            : await rv("Este pedido ya no se puede pagar. Puede volver a comprar los mismos productos.", "Este pedido ya no se puede pagar. Podés volver a comprar los mismos productos."),
         motivo: r.motivo,
         // Pagado: el checkout muestra "¡Pago acreditado!" en vez de un error (vuelta de Mercado Pago).
         ...(r.motivo === "pagado" ? { pedido: r.pedido } : {}),

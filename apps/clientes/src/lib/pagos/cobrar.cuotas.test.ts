@@ -3,6 +3,14 @@ import type { PedidoParaPago } from "@/lib/pedidos";
 import type { ProveedorPago } from "./tipos";
 import type { ResultadoPlanesMP } from "./mercadopago-planes";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * Cuotas en `cobrarPedido` (change cuotas-en-el-formulario, rebanada 3): marca permitida, cuotas con
  * interés de Mercado Pago contra los planes del BIN (consultados en el servidor) y la intención que

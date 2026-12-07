@@ -7,10 +7,19 @@ import { permitirAsync } from "@/lib/rate-limit";
 import { crearPreferencia } from "@/lib/pagos/mercadopago";
 import { procesadorConfigurado } from "@/lib/pagos";
 import { candidatasDelPedido } from "@/lib/pagos/cuentas-sucursales";
-import { MENSAJE_RECHAZO, esCredencialRechazada } from "@/lib/pagos/tipos";
+import { esCredencialRechazada, mensajesRechazo } from "@/lib/pagos/tipos";
 import { armarPreferencia } from "@/lib/pagos/mercadopago-preferencia";
 import { getMarca } from "@/lib/marca";
 import { rechazoPorOpcionDeCobro } from "@/lib/pagos/opcion-cobro-guard";
+import { elegirRegistro, textosDe } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 const MAX_PEDIDOS = 20;
 const VENTANA_MS = 5 * 60_000;
@@ -50,7 +59,7 @@ export async function POST(req: Request) {
   if (!procesadorConfigurado("mercadopago")) return sinCuenta();
 
   if (!await permitirAsync(`pago-pref:${principal.clave}`, MAX_PEDIDOS, VENTANA_MS)) {
-    return NextResponse.json({ error: "Demasiados intentos. Espere unos minutos." }, { status: 429 });
+    return NextResponse.json({ error: await rv("Demasiados intentos. Espere unos minutos.", "Demasiados intentos. Esperá unos minutos.") }, { status: 429 });
   }
 
   if (!cuerpoValido) return NextResponse.json({ error: "Body inválido" }, { status: 400 });
@@ -76,7 +85,7 @@ export async function POST(req: Request) {
   // cotizado con esa forma (o sin forma congelada). Con crédito/débito congelado, no.
   if (pedido.formaCobro && pedido.formaCobro !== "cuenta_mp") {
     return NextResponse.json(
-      { error: MENSAJE_RECHAZO.forma_distinta, motivo: "forma_distinta" },
+      { error: mensajesRechazo(textosDe((await getMarca()).registro)).forma_distinta, motivo: "forma_distinta" },
       { status: 409 },
     );
   }
@@ -127,7 +136,7 @@ export async function POST(req: Request) {
     }
   }
   return NextResponse.json(
-    { error: "No pudimos habilitar el pago con cuenta de Mercado Pago. Puede pagar con tarjeta." },
+    { error: await rv("No pudimos habilitar el pago con cuenta de Mercado Pago. Puede pagar con tarjeta.", "No pudimos habilitar el pago con cuenta de Mercado Pago. Podés pagar con tarjeta.") },
     { status: 502 },
   );
 }

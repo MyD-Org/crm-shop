@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { GeorefError, MIN_CARACTERES_LOCALIDAD, buscarLocalidades, etiquetaLocalidad, type SugerenciaLocalidad } from "@/lib/georef";
 import { permitirAsync } from "@/lib/rate-limit";
-import { TEXTOS_UBICACION } from "@/lib/ubicacion";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
+import { TEXTOS_UBICACION, textosUbicacion } from "@/lib/ubicacion";
 import { demasiadasConsultas, errorUbicacion, ipDe } from "@/lib/ubicacion-api";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { localesAtendidas, priorizarLocalidades, type LocalAtendida } from "@/lib/localidades-busqueda";
@@ -31,13 +33,18 @@ async function localesDelComercio(): Promise<LocalAtendida[]> {
   }
 }
 
+/** Los mensajes de error con el trato de la marca. */
+async function textos() {
+  return textosUbicacion(textosDe((await getMarca()).registro));
+}
+
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams.get("q")?.trim() ?? "";
   if (q.length > MAX_LARGO) return errorUbicacion(TEXTOS_UBICACION.invalida, 400);
   const locales = q.length > 0 ? await localesDelComercio() : [];
   // Con menos de 4 caracteres sólo puede responder una abreviatura del comercio.
   if (q.length < MIN_CARACTERES_LOCALIDAD && locales.length === 0) return NextResponse.json({ localidades: [] });
-  if (!await permitirAsync(`ubicacion-loc:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas();
+  if (!await permitirAsync(`ubicacion-loc:${ipDe(req)}`, MAX_POR_MINUTO, 60_000)) return demasiadasConsultas(await textos());
 
   if (q.length < MIN_CARACTERES_LOCALIDAD) {
     return NextResponse.json({ localidades: priorizarLocalidades(q, [], locales) });
@@ -50,7 +57,7 @@ export async function GET(req: Request) {
     console.error("[ubicacion] Georef no respondió (localidades):", err instanceof GeorefError ? err.motivo : "error");
     const delComercio = priorizarLocalidades(q, [], locales);
     if (delComercio.length > 0) return NextResponse.json({ localidades: delComercio });
-    return errorUbicacion(TEXTOS_UBICACION.errorBusqueda, 502);
+    return errorUbicacion((await textos()).errorBusqueda, 502);
   }
   if (locales.length === 0) {
     return NextResponse.json({

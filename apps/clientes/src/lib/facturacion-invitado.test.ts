@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { congelarFacturacion } from "./contacto-alegra";
-import { datosDelContactoInvitado, resolverFacturacionInvitado } from "./facturacion-invitado";
+import { datosDelContactoInvitado, resolverFacturacionInvitado as resolverConTrato } from "./facturacion-invitado";
+import { textosDe } from "./registro";
+
+/** Los mensajes de siempre (usted); el trato de vos se prueba aparte. */
+const resolverFacturacionInvitado = (
+  raw: unknown,
+  entrega: Parameters<typeof resolverConTrato>[1],
+  nombre: string,
+) => resolverConTrato(raw, entrega, nombre, textosDe("usted"));
 
 const ENVIO = { tipo: "envio", calle: "Calle Falsa 123", ciudad: "Mar del Plata", provincia: "Buenos Aires" } as const;
 const RETIRO = { tipo: "retiro" } as const;
@@ -132,5 +140,13 @@ describe("datosDelContactoInvitado", () => {
       perfil: null,
       interno: null,
     });
+  });
+});
+
+describe("resolverFacturacionInvitado: trato de la marca", () => {
+  it("de vos: «Indicá tus datos de facturación.»", () => {
+    const f = resolverConTrato(null, { tipo: "retiro" }, "Ana", textosDe("vos"));
+    expect(f.ok).toBe(false);
+    if (!f.ok) expect(f.error).toBe("Indicá tus datos de facturación.");
   });
 });

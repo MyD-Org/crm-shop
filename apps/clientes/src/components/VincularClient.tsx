@@ -5,13 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button, Card, Field, Input } from "@myd-org/ui";
 import { documentoEnLinea } from "@/lib/facturacion";
 import { RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
-import { useMarca } from "./MarcaProvider";
+import { useMarca, useRegistro } from "./MarcaProvider";
 
 type Paso = "documento" | "codigo" | "confirmar";
-
-/** Título y bajada de la card: todo el flujo vive en una sola card. */
-const TITULO = "Vincule su cuenta de cliente";
-const bajada = (tienda: string) => `Compre con sus precios y condiciones de cliente de ${tienda}.`;
 
 export function VincularClient({
   volver,
@@ -36,6 +32,14 @@ export function VincularClient({
 }) {
   const router = useRouter();
   const marca = useMarca();
+  const r = useRegistro();
+  const sinConexion = r("No pudimos conectarnos. Revise su conexión.", "No pudimos conectarnos. Revisá tu conexión.");
+  /** Título y bajada de la card: todo el flujo vive en una sola card. */
+  const titulo = r("Vincule su cuenta de cliente", "Vinculá tu cuenta de cliente");
+  const bajada = r(
+    `Compre con sus precios y condiciones de cliente de ${marca.nombre}.`,
+    `Comprá con tus precios y condiciones de cliente de ${marca.nombre}.`,
+  );
   const [paso, setPaso] = useState<Paso>("documento");
   const [documento, setDocumento] = useState(documentoSugerido);
   const [codigo, setCodigo] = useState("");
@@ -68,12 +72,12 @@ export function VincularClient({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json?.error ?? "No pudimos enviarle el código.");
+        setError(json?.error ?? r("No pudimos enviarle el código.", "No pudimos enviarte el código."));
         return;
       }
       setPaso("codigo");
     } catch {
-      setError("No pudimos conectarnos. Revise su conexión.");
+      setError(sinConexion);
     } finally {
       setCargando(false);
     }
@@ -97,7 +101,7 @@ export function VincularClient({
       setCuenta({ razonSocial: json.razonSocial, documento: json.documento });
       setPaso("confirmar");
     } catch {
-      setError("No pudimos conectarnos. Revise su conexión.");
+      setError(sinConexion);
     } finally {
       setCargando(false);
     }
@@ -114,7 +118,7 @@ export function VincularClient({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json?.error ?? "No pudimos vincular su cuenta.");
+        setError(json?.error ?? r("No pudimos vincular su cuenta.", "No pudimos vincular tu cuenta."));
         setCargando(false);
         return;
       }
@@ -128,7 +132,7 @@ export function VincularClient({
       router.replace(volver ?? RUTAS_MI_CUENTA.resumen);
       router.refresh();
     } catch {
-      setError("No pudimos conectarnos. Revise su conexión.");
+      setError(sinConexion);
       setCargando(false);
     }
   }
@@ -145,7 +149,12 @@ export function VincularClient({
     setCodigo("");
     setCuenta(null);
     setPaso("documento");
-    setAviso("No vinculamos ninguna cuenta. Si el documento es suyo pero los datos no coinciden, escríbanos.");
+    setAviso(
+      r(
+        "No vinculamos ninguna cuenta. Si el documento es suyo pero los datos no coinciden, escríbanos.",
+        "No vinculamos ninguna cuenta. Si el documento es tuyo pero los datos no coinciden, escribinos.",
+      ),
+    );
     setCargando(false);
   }
 
@@ -154,22 +163,22 @@ export function VincularClient({
   );
 
   /** Embebido, sin card: el título va como una línea en negrita. */
-  const contenedor = (titulo: string, bajada: string | null, hijos: ReactNode) =>
+  const contenedor = (tituloCard: string, bajadaCard: string | null, hijos: ReactNode) =>
     embebido ? (
       <div>
-        {bajada && <p className="mb-4 text-sm text-muted">{bajada}</p>}
+        {bajadaCard && <p className="mb-4 text-sm text-muted">{bajadaCard}</p>}
         {hijos}
       </div>
     ) : (
-      <Card title={titulo} description={bajada ?? undefined}>
+      <Card title={tituloCard} description={bajadaCard ?? undefined}>
         {hijos}
       </Card>
     );
 
   if (paso === "confirmar") {
     return contenedor(
-      "¿Es su cuenta?",
-      "Confirme que es su cuenta de cliente antes de vincularla.",
+      r("¿Es su cuenta?", "¿Es tu cuenta?"),
+      r("Confirme que es su cuenta de cliente antes de vincularla.", "Confirmá que es tu cuenta de cliente antes de vincularla."),
       <>
         <p className="text-sm text-muted">
           Encontramos la cuenta de{" "}
@@ -193,8 +202,8 @@ export function VincularClient({
 
 
   return contenedor(
-    TITULO,
-    embebido ? null : bajada(marca.nombre),
+    titulo,
+    embebido ? null : bajada,
     <>
       {aviso && <p className="mb-4 rounded-lg bg-elevated p-3 text-sm text-text">{aviso}</p>}
       {paso === "documento" && documentoFijo ? (
@@ -204,7 +213,10 @@ export function VincularClient({
             cargando && <p className="text-sm text-muted">Enviando el código…</p>
           ) : (
             <p className="text-sm text-muted">
-              Le enviaremos un código al email registrado en su cuenta de cliente.
+              {r(
+                "Le enviaremos un código al email registrado en su cuenta de cliente.",
+                "Te mandamos un código al email registrado en tu cuenta de cliente.",
+              )}
             </p>
           )}
           {errorBox}
@@ -222,7 +234,13 @@ export function VincularClient({
             CNPJ, CI, RUC): el servidor lo busca en Alegra en todas sus formas.
           */}
           <div className="max-w-xs">
-            <Field label="Documento" hint="Le enviaremos un código al email registrado en su cuenta.">
+            <Field
+              label="Documento"
+              hint={r(
+                "Le enviaremos un código al email registrado en su cuenta.",
+                "Te mandamos un código al email registrado en tu cuenta.",
+              )}
+            >
               <Input
                 value={documento}
                 onChange={(e) => setDocumento(e.target.value.slice(0, 20))}
@@ -255,8 +273,10 @@ export function VincularClient({
             quien tiene cargado un mail viejo queda sin camino.
           */}
           <p className="text-sm text-muted">
-            Si el documento está registrado, le enviamos un código de 6 dígitos al email de su
-            cuenta. Vence en 10 minutos. ¿No le llegó? Escríbanos.
+            {r(
+              "Si el documento está registrado, le enviamos un código de 6 dígitos al email de su cuenta. Vence en 10 minutos. ¿No le llegó? Escríbanos.",
+              "Si el documento está registrado, te mandamos un código de 6 dígitos al email de tu cuenta. Vence en 10 minutos. ¿No te llegó? Escribinos.",
+            )}
           </p>
 
           <div className="mt-4 max-w-[12rem]">

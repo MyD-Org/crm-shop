@@ -94,7 +94,7 @@ describe("PUT — vinculado (completar vacíos)", () => {
     const r = await put({ razonSocial: "Otra SRL", domicilioCalle: "Nueva 1" });
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({
-      error: "Ese dato ya figura en su cuenta y no puede modificarse desde la tienda. Si no es correcto, escríbanos.",
+      error: "Ese dato ya figura en tu cuenta y no se puede cambiar desde la tienda. Si no es correcto, escribinos.",
       motivo: "campo_de_alegra",
       campos: ["razonSocial"],
     });
@@ -134,14 +134,14 @@ describe("PUT — vinculado (completar vacíos)", () => {
     espejo = fila({ ivaCondition: null });
     const r = await put({ domicilioCalle: "Nueva 1" });
     expect(r.status).toBe(400);
-    expect((await r.json()).errores).toEqual({ condicionIva: "Elija su condición frente al IVA." });
+    expect((await r.json()).errores).toEqual({ condicionIva: "Elegí tu condición frente al IVA." });
     expect(fetchAlegra).not.toHaveBeenCalled();
   });
 
   it("provincia fuera de la lista ⇒ 400", async () => {
     const r = await put({ domicilioCalle: "Nueva 1", domicilioProvincia: "Narnia" });
     expect(r.status).toBe(400);
-    expect((await r.json()).errores.domicilioProvincia).toBe("Seleccione una provincia de la lista.");
+    expect((await r.json()).errores.domicilioProvincia).toBe("Elegí una provincia de la lista.");
   });
 
   it("nada que completar ⇒ 200 sin_cambios, sin PUT", async () => {
@@ -155,7 +155,7 @@ describe("PUT — vinculado (completar vacíos)", () => {
     permitir.mockReturnValue(false);
     const r = await put({ domicilioCalle: "Nueva 1" });
     expect(r.status).toBe(429);
-    expect((await r.json()).error).toBe("Demasiados intentos. Inténtelo de nuevo en un minuto.");
+    expect((await r.json()).error).toBe("Demasiados intentos. Probá de nuevo en un minuto.");
     expect(permitir).toHaveBeenCalledWith("facturacion:clerk:user_1", 3, 60_000);
   });
 });
@@ -186,7 +186,7 @@ describe("PUT — no vinculado (perfil, como siempre)", () => {
     const r = await put({ pais: "AR", condicionIva: "exento", tipoDoc: "DNI", nroDoc: "12345678" });
     expect(r.status).toBe(400);
     const json = await r.json();
-    expect(json.error).toBe("Revise los datos de facturación.");
+    expect(json.error).toBe("Revisá los datos de facturación.");
     expect(json.errores.tipoDoc).toMatch(/exige CUIT/);
   });
 

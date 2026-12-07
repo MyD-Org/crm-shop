@@ -39,7 +39,7 @@ describe("CatalogoFiltros sin porClave (tabla de atributos ilegible o consulta c
     const t = texto(renderizar(base, { categoria: "TERMICAS" }));
     expect(t).not.toContain("Tono de luz");
     expect(t).not.toContain("Potencia");
-    expect(t).not.toContain("Elija una categoría");
+    expect(t).not.toContain("Al elegir una categoría");
     expect(t).toContain("Marcas");
     expect(t).toContain("Precio");
   });
@@ -54,7 +54,7 @@ describe("CatalogoFiltros sin porClave (tabla de atributos ilegible o consulta c
 describe("CatalogoFiltros con facetas por tipo (porClave presente)", () => {
   it("sin categoría ni búsqueda: el aviso, sin grupos por tipo ni Características planas", () => {
     const t = texto(renderizar({ ...base, porClave: [] }));
-    expect(t).toContain("Elija una categoría para ver más filtros");
+    expect(t).toContain("Al elegir una categoría aparecen más filtros");
     expect(t).not.toContain("Tono de luz");
     expect(t).not.toContain("Potencia");
     expect(t).toContain("Categorías");
@@ -68,7 +68,7 @@ describe("CatalogoFiltros con facetas por tipo (porClave presente)", () => {
     expect(t).toContain("Polos");
     expect(t).toMatch(/1\s*12/);
     expect(t).toMatch(/2\s*7/);
-    expect(t).not.toContain("Elija una categoría");
+    expect(t).not.toContain("Al elegir una categoría");
   });
 
   it("no muestra el conteo plano de atributos ni un slider de potencia que no esté en las facetas", () => {
@@ -108,6 +108,6 @@ describe("CatalogoFiltros con facetas por tipo (porClave presente)", () => {
 
   it("categoría raíz sin claves elegibles: aviso de categoría más específica", () => {
     const t = texto(renderizar({ ...base, porClave: [] }, { categoria: "ELECTRICIDAD" }));
-    expect(t).toContain("Elija una categoría más específica para ver más filtros");
+    expect(t).toContain("Al elegir una categoría más específica aparecen más filtros");
   });
 });

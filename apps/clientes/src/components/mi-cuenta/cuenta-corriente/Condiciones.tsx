@@ -12,6 +12,7 @@ import {
   textoConsulta,
 } from "@/lib/cuenta-corriente/vista-condiciones";
 import { RUTAS_MI_CUENTA } from "@/lib/mi-cuenta-nav";
+import { textosDe, type Registro } from "@/lib/registro";
 import { IconoFlecha } from "../iconos";
 
 function Fila({ label, children }: { label: string; children: ReactNode }) {
@@ -32,6 +33,8 @@ function Fila({ label, children }: { label: string; children: ReactNode }) {
  *
  * El límite sale del espejo; la deuda y el disponible están en Facturas y saldo
  * (se calculan con Alegra en vivo y esta página no la consulta).
+ *
+ * Server component: el trato de la marca llega por prop (`registro`, `lib/registro.ts`).
  */
 export function Condiciones({
   condiciones,
@@ -39,13 +42,16 @@ export function Condiciones({
   cuit,
   limiteCredito,
   tenant,
+  registro,
 }: {
   condiciones: CondicionesComerciales;
   razonsocial: string;
   cuit: string | null;
   limiteCredito: number | null;
   tenant: string | null;
+  registro: Registro;
 }) {
+  const r = textosDe(registro);
   const plazo = plazoAparte(condiciones);
   const limite = limiteVisible(limiteCredito);
   const { vendedor, transporte, descuentos } = condiciones;
@@ -71,7 +77,7 @@ export function Condiciones({
           {limite !== null && (
             <div className="mt-3">
               <BotonEnlace variant="link" size="inline" href={RUTAS_MI_CUENTA.facturas}>
-                Ver su saldo y su crédito disponible <IconoFlecha />
+                {r("Ver su saldo y su crédito disponible", "Ver tu saldo y tu crédito disponible")} <IconoFlecha />
               </BotonEnlace>
             </div>
           )}
@@ -120,7 +126,7 @@ export function Condiciones({
       </div>
 
       <p className="text-xs text-muted">
-        Estas condiciones son informativas y pueden actualizarse. {textoConsulta(!!vendedor, tenant)}
+        Estas condiciones son informativas y pueden actualizarse. {textoConsulta(r, !!vendedor, tenant)}
       </p>
     </section>
   );

@@ -84,8 +84,10 @@ describe("politicaCsp", () => {
     expect(csp).toMatch(/form-action [^;]*https:\/\/\*\.mercadopago\.com\.ar/);
     expect(csp).toMatch(/img-src [^;]*https:\/\/media\.plataforma\.example [^;]*https:\/\/otro\.example/);
     expect(csp).toMatch(/connect-src [^;]*https:\/\/\*\.r2\.cloudflarestorage\.com/);
-    // Sin duplicar el host que aparece en las dos variables: una vez por directiva (img, frame, object).
-    expect(csp.match(/https:\/\/media\.plataforma\.example/g)).toHaveLength(3);
+    // Los videos de la home salen del mismo bucket.
+    expect(csp).toMatch(/media-src 'self' blob: https:\/\/media\.plataforma\.example [^;]*https:\/\/otro\.example/);
+    // Sin duplicar el host que aparece en las dos variables: una vez por directiva (img, media, frame, object).
+    expect(csp.match(/https:\/\/media\.plataforma\.example/g)).toHaveLength(4);
   });
 
   it("'unsafe-eval' sólo en desarrollo, y report-uri sólo si está la variable", () => {

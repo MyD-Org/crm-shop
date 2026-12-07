@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Button } from "@myd-org/ui";
 import { hrefPedido } from "@/lib/mi-cuenta-nav";
 import { useSondeoPago } from "./useSondeoPago";
+import { useMarca } from "@/components/MarcaProvider";
+import { textosDe } from "@/lib/registro";
 
 /**
  * "Estamos confirmando su pago": el procesador tardó en responder y el pedido quedó pendiente.
@@ -33,6 +35,8 @@ export function PagoEnConfirmacion({
   /** `payment_id` con el que volvió de Mercado Pago, si lo hay. */
   pagoMercadoPagoId?: string;
 }) {
+  // `rv` y no `r`: `r` es el resultado del sondeo en el callback de abajo.
+  const rv = textosDe(useMarca().registro);
   const { agotado, reiniciar } = useSondeoPago(
     pedidoId,
     (r) => {
@@ -49,7 +53,7 @@ export function PagoEnConfirmacion({
   if (agotado && silencioso) {
     return (
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted">
-        <span>¿Ya completó la validación?</span>
+        <span>{rv("¿Ya completó la validación?", "¿Ya completaste la validación?")}</span>
         <Button variant="secondary" size="sm" onClick={reiniciar}>
           Consultar ahora
         </Button>
@@ -60,13 +64,18 @@ export function PagoEnConfirmacion({
   if (agotado) {
     return (
       <div className="rounded-xl border border-border bg-surface p-5">
-        <p className="text-sm font-bold text-text">Su pago todavía se está confirmando</p>
+        <p className="text-sm font-bold text-text">
+          {rv("Su pago todavía se está confirmando", "Tu pago todavía se está confirmando")}
+        </p>
         <p className="mt-1 text-sm text-muted">
-          Le enviaremos un correo con el resultado. También puede verlo en{" "}
+          {rv(
+            "Le enviaremos un correo con el resultado. También puede verlo en",
+            "Te vamos a mandar un correo con el resultado. También podés verlo en",
+          )}{" "}
           <Link href={hrefPedido(pedidoId)} className="underline">
             Mi cuenta → Pedidos
           </Link>
-          . No hace falta que pague de nuevo.
+          {rv(". No hace falta que pague de nuevo.", ". No hace falta que pagues de nuevo.")}
         </p>
         <Button variant="secondary" className="mt-3" onClick={reiniciar}>
           Consultar ahora
@@ -79,10 +88,12 @@ export function PagoEnConfirmacion({
 
   return (
     <div role="status" aria-live="polite" className="rounded-xl border border-border bg-surface p-5">
-      <p className="text-sm font-bold text-text">Estamos confirmando su pago</p>
+      <p className="text-sm font-bold text-text">{rv("Estamos confirmando su pago", "Estamos confirmando tu pago")}</p>
       <p className="mt-1 text-sm text-muted">
-        El procesador todavía lo está confirmando. Esta pantalla se actualiza sola apenas haya un resultado; no hace falta
-        que pague de nuevo.
+        {rv(
+          "El procesador todavía lo está confirmando. Esta pantalla se actualiza sola apenas haya un resultado; no hace falta que pague de nuevo.",
+          "El procesador todavía lo está confirmando. Esta pantalla se actualiza sola apenas haya un resultado; no hace falta que pagues de nuevo.",
+        )}
       </p>
     </div>
   );

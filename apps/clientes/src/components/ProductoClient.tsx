@@ -30,6 +30,7 @@ import { useHidratado } from "@/lib/hidratado";
 import { abrirHojaCarrito } from "@/components/BarraCarritoMobile";
 import { AvisoReingresoForm } from "@/components/AvisoReingresoForm";
 import { mostrarAvisoReingreso } from "@/lib/aviso-reingreso-visibilidad";
+import { BotonComprarAhora } from "@/components/carrito/BotonComprarAhora";
 import { BotonFavorito } from "@/components/BotonFavorito";
 import { BotonCompartir } from "@/components/BotonCompartir";
 import { GaleriaProducto } from "@/components/GaleriaProducto";
@@ -46,6 +47,7 @@ import { nombreDeLinea } from "@/lib/nombre-linea";
 import { track } from "@/lib/tracking/track";
 import { TEXTOS_VARIANTES, etiquetaDeOpcion, rutaFichaVariante } from "@/lib/variantes-ficha";
 import { TEXTO_FUERA_DE_CUENTA } from "@/components/TarjetasPrecioCuenta";
+import { useRegistro } from "@/components/MarcaProvider";
 
 function CheckIcon() {
   return (
@@ -156,6 +158,8 @@ export function ProductoClient({
   /** Logos de las tarjetas que acepta Mercado Pago: van al pie de "Ver medios de pago". */
   logosTarjetas?: PaymentLogo[];
 }) {
+  // Trato de la marca para los textos que le hablan al cliente (CLAUDE.md, «Registro por marca»).
+  const r = useRegistro();
   // La ficha viene cacheada con el precio público; si el visitante tiene una lista privada, se pisa
   // acá (precio, sin "con medio" ni cuotas). Con sesión, hasta que llega se muestra un marcador.
   //
@@ -268,7 +272,7 @@ export function ProductoClient({
   // Con el carrito la compra puede alcanzar un nivel mayor que el del producto solo: la línea verde
   // pasa a ese nivel (con el monto de ESTE producto) y el recuadro sólo habla de lo que falta.
   const cuotasConCarrito = cuotasFichaConCarrito(progresoCarrito, producto.id, qty, mejorCuota);
-  const metaCarrito = metaCuotasFicha(progresoCarrito, cuotasConCarrito !== null);
+  const metaCarrito = metaCuotasFicha(progresoCarrito, r, cuotasConCarrito !== null);
   const cuotasHasta = metaCarrito || cuotasConCarrito ? null : cuotasHastaFicha(cuotas);
   // Sólo para mostrar: el nombre real (para buscar, ordenar, SEO/JSON-LD)
   // sigue siendo `producto.name` tal como lo resolvió el servidor.
@@ -295,7 +299,7 @@ export function ProductoClient({
       <span className="grid">
         <span aria-hidden={agregado} className={`${CARA_BOTON} ${agregado ? CARA_ARRIBA : CARA_VISIBLE}`}>
           <CartIcon />
-          {consultePrecio ? "Consulte el precio" : agotado ? "Sin stock" : "Agregar al carrito"}
+          {consultePrecio ? r("Consulte el precio", "Consultá el precio") : agotado ? "Sin stock" : "Agregar al carrito"}
         </span>
         <span aria-hidden={!agregado} className={`${CARA_BOTON} ${agregado ? CARA_VISIBLE : CARA_ABAJO}`}>
           <CheckIcon />
@@ -341,16 +345,26 @@ export function ProductoClient({
         Ver carrito ({cantidadCarrito})
       </Button>
     </div>
-  ) : (
-    <Button
-      size="lg"
-      onClick={() => addItem(lineaCarrito(), 1)}
-      disabled={agotado || noComprable}
-      className="flex w-full items-center justify-center gap-2 whitespace-nowrap"
-    >
+  ) : agotado || noComprable ? (
+    <Button size="lg" disabled className="flex w-full items-center justify-center gap-2 whitespace-nowrap">
       <CartIcon />
-      {consultePrecio ? "Consulte el precio" : agotado ? "Sin stock" : "Agregar al carrito"}
+      {consultePrecio ? r("Consulte el precio", "Consultá el precio") : agotado ? "Sin stock" : "Agregar al carrito"}
     </Button>
+  ) : (
+    // Las dos decisiones a la vista: sumar y seguir mirando, o comprar ya (va directo al checkout).
+    <div className="flex items-center gap-2">
+      <Button
+        size="lg"
+        variant="secondary"
+        onClick={() => addItem(lineaCarrito(), 1)}
+        aria-label="Agregar al carrito"
+        className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap"
+      >
+        <CartIcon />
+        Agregar
+      </Button>
+      <BotonComprarAhora producto={lineaCarrito()} className="min-w-0 flex-1" />
+    </div>
   );
 
   const detalle = (
@@ -464,7 +478,7 @@ export function ProductoClient({
 
             <div>
               {precioPendiente ? (
-                <div aria-busy="true" aria-label="Cargando su precio" className="space-y-2">
+                <div aria-busy="true" aria-label="Cargando el precio" className="space-y-2">
                   <Skeleton className="h-10 w-44" />
                   <Skeleton className="h-4 w-56" />
                 </div>
@@ -472,7 +486,10 @@ export function ProductoClient({
                 <p className="text-lg font-semibold text-muted">{TEXTO_FUERA_DE_CUENTA}</p>
               ) : sinPrecio ? (
                 <p className="text-lg font-semibold text-muted">
-                  Precio no disponible. Consulte por WhatsApp o por teléfono.
+                  {r(
+                    "Precio no disponible. Consulte por WhatsApp o por teléfono.",
+                    "Precio no disponible. Consultanos por WhatsApp o por teléfono.",
+                  )}
                 </p>
               ) : precioDeCliente ? (
                 <>
@@ -561,6 +578,10 @@ export function ProductoClient({
               {botonAgregar}
               <BotonFavorito productId={producto.id} />
             </div>
+            {/* «Comprar ahora»: la cantidad elegida al carrito y directo al checkout (desktop). */}
+            {!agotado && !noComprable ? (
+              <BotonComprarAhora producto={lineaCarrito()} cantidad={qty} className="hidden w-full lg:inline-flex" />
+            ) : null}
             {aConfirmar && (
               <p className="hidden text-sm text-muted lg:block" data-testid="se-confirma-por-contacto">
                 {TEXTO_SE_CONFIRMA_POR_CONTACTO}

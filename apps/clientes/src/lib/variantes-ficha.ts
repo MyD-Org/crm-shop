@@ -1,10 +1,11 @@
 /**
  * Piezas puras del selector de variantes (flag `variantes-selector`, change `variantes-de-producto`):
  * sin base ni React, para usarlas igual desde el servidor (resumen de las cards) y el navegador
- * (ficha y cards). Los textos visibles van en usted.
+ * (ficha y cards). Los textos visibles van neutros o con trato por marca (`textosPanel(r)`).
  */
 import type { Product, ResumenVariantes } from "@/data/products";
 import { agotadoSinModalidad, type VentaSinStock } from "@/lib/venta-sin-stock";
+import type { ElegirTexto } from "@/lib/registro";
 
 /** Cuántas etiquetas de opciones nombra la card; el resto va como "+N". */
 export const MAX_ETIQUETAS_CARD = 3;
@@ -93,20 +94,28 @@ export function opcionInicial<T extends { id: string; stock: Product["stock"]; v
   return opciones.find((o) => !agotadoSinModalidad(o)) ?? deLaCard ?? opciones[0] ?? null;
 }
 
-export const TEXTOS_PANEL = {
-  verDetalle: "Ver detalle del producto",
-  // Corto: comparte renglón con el contador de cantidad y no debe partirse en dos líneas.
-  agregarAlCarrito: "Agregar",
-  cargando: "Cargando opciones",
-  error: "No se pudieron cargar las opciones.",
-  reintentar: "Reintentar",
-  sinPrecio: "Precio no disponible. Consulte por WhatsApp o por teléfono.",
-  /** Opción fuera de la cuenta de precios de esta tienda (E5): agotada y sin precio. Registro neutro. */
-  fueraDeCuenta: "Sin stock",
-  precioDeSuCuenta: "Precio de su cuenta",
-  sinImpuestos: "precio sin impuestos nacionales",
-  ayuda: "Elija una opción para agregarla a su carrito.",
-} as const;
+/**
+ * Textos del panel de opciones. Lo que le habla al cliente va con las dos versiones (CLAUDE.md,
+ * «Registro por marca»): `r` la pasa el componente (`useRegistro()`), nunca se adivina acá.
+ */
+export const textosPanel = (r: ElegirTexto) =>
+  ({
+    verDetalle: "Ver detalle del producto",
+    // Corto: comparte renglón con el contador de cantidad y no debe partirse en dos líneas.
+    agregarAlCarrito: "Agregar",
+    cargando: "Cargando opciones",
+    error: "No se pudieron cargar las opciones.",
+    reintentar: "Reintentar",
+    sinPrecio: r(
+      "Precio no disponible. Consulte por WhatsApp o por teléfono.",
+      "Precio no disponible. Consultanos por WhatsApp o por teléfono.",
+    ),
+    /** Opción fuera de la cuenta de precios de esta tienda (E5): agotada y sin precio. Registro neutro. */
+    fueraDeCuenta: "Sin stock",
+    precioDeSuCuenta: r("Precio de su cuenta", "Precio de tu cuenta"),
+    sinImpuestos: "precio sin impuestos nacionales",
+    ayuda: r("Elija una opción para agregarla a su carrito.", "Elegí una opción para agregarla a tu carrito."),
+  }) as const;
 
 /**
  * Texto de una opción en el selector. La agotada NO va tachada (se leía como "no elegida"): se le

@@ -11,16 +11,21 @@
  *   coincide. El cobro igual lo revalida el servidor.
  */
 import type { OpcionesCuotasPedido } from "@/app/api/pedidos/[id]/cuotas/route";
-import { hayQueRecongelar } from "./cuotas-formulario";
+import { avisoCuotasNoDisponibles, hayQueRecongelar } from "./cuotas-formulario";
+import type { TextosCuotas } from "./cuotas-textos";
+import type { OpcionCuotasPedido } from "./cuotas-pedido";
 import { leerFormaCobro, type OpcionCobro } from "./pagos/opciones-cobro";
 import { fetchConToken } from "./invitado-token-cliente";
+import type { ElegirTexto } from "./registro";
 
 export type { OpcionesCuotasPedido };
 
 type Fetcher = (url: string, init: RequestInit & { body: string }) => Promise<Response>;
 
-const SIN_CONEXION = "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.";
-const NO_SE_PUDO = "No pudimos actualizar las cuotas de su pedido. Inténtelo de nuevo.";
+const sinConexion = (r: ElegirTexto) =>
+  r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.");
+const noSePudo = (r: ElegirTexto) =>
+  r("No pudimos actualizar las cuotas de su pedido. Inténtelo de nuevo.", "No pudimos actualizar las cuotas de tu pedido. Probá de nuevo.");
 
 /** Con qué tarjeta se consultan las cuotas: Mercado Pago manda el BIN; Payway, la marca (detectada o elegida). */
 export interface ConsultaCuotas {
@@ -66,6 +71,8 @@ export async function asegurarCuotasDelPedido(a: {
    * en el POST: sin ella el servidor volvería a la forma por defecto del medio.
    */
   forma?: OpcionCobro | null;
+  /** El trato de la marca (`useRegistro()`), para los errores que se arman acá. */
+  r: ElegirTexto;
   fetcher?: Fetcher;
 }): Promise<ResultadoAsegurar> {
   const forma = a.actual.formaCobro != null ? a.forma : undefined;
@@ -87,7 +94,7 @@ export async function asegurarCuotasDelPedido(a: {
       formaCobro?: unknown;
       error?: unknown;
     } | null;
-    if (!res.ok || !json) return { ok: false, error: typeof json?.error === "string" ? json.error : NO_SE_PUDO };
+    if (!res.ok || !json) return { ok: false, error: typeof json?.error === "string" ? json.error : noSePudo(a.r) };
     return {
       ok: true,
       cambio: true,
@@ -96,6 +103,21 @@ export async function asegurarCuotasDelPedido(a: {
       ...(json.formaCobro !== undefined ? { formaCobro: leerFormaCobro(json.formaCobro) } : {}),
     };
   } catch {
-    return { ok: false, error: SIN_CONEXION };
+    return { ok: false, error: sinConexion(a.r) };
   }
+}
+
+/**
+ * `avisoCuotasNoDisponibles` (`lib/cuotas-formulario.ts`, en usted) con el trato de la marca: la misma
+ * decisión de cuándo avisar, el texto de `textosCuotas(useRegistro())`.
+ */
+export function avisoCuotasNoDisponiblesCon(
+  opciones: readonly OpcionCuotasPedido[],
+  clave: string | null,
+  marca: { id: string | null; nombre?: string } | null,
+  t: TextosCuotas,
+): string | null {
+  if (!clave || !marca || avisoCuotasNoDisponibles(opciones, clave, marca) === null) return null;
+  const [tipo, n] = clave.split("-");
+  return t.formularioNoDisponible(Number(n), tipo === "sin_interes", marca.nombre ?? null);
 }

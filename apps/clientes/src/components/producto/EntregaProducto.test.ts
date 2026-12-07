@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type FC, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CONFIG_ENVIO_DEFAULT } from "@/lib/envio";
@@ -7,6 +7,8 @@ import type { DisponibilidadVista, LocalDisponibilidad } from "@/lib/disponibili
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 import { EntregaProducto } from "./EntregaProducto";
+import { MarcaProvider, type MarcaCliente } from "@/components/MarcaProvider";
+import type { Registro } from "@/lib/registro";
 
 const texto = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -25,8 +27,17 @@ const producto = (a: Est, b: Est): DisponibilidadVista =>
     },
   }) as unknown as DisponibilidadVista;
 
-const render = (props: Record<string, unknown>) =>
-  renderToStaticMarkup(createElement(EntregaProducto, { configEnvio: CONFIG_ENVIO_DEFAULT, ...props }));
+const marca = (registro: Registro): MarcaCliente => ({ base: "generica", recursosCentral: false, nombre: "Tienda", lema: "", registro });
+
+/** De usted por defecto (los textos de siempre); `registro: "vos"` para el trato de vos. */
+const render = (props: Record<string, unknown>, registro: Registro = "usted") =>
+  renderToStaticMarkup(
+    createElement(
+      MarcaProvider as FC<{ marca: MarcaCliente; children?: ReactNode }>,
+      { marca: marca(registro) },
+      createElement(EntregaProducto, { configEnvio: CONFIG_ENVIO_DEFAULT, ...props }),
+    ),
+  );
 
 describe("EntregaProducto: sin elección", () => {
   it("retiro resumido: el mejor estado y Ver locales, sin nombrar locales; envío a domicilio", () => {
@@ -119,6 +130,16 @@ describe("EntregaProducto: retiro elegido", () => {
     expect(t).toContain("Despacho dentro de 3 días hábiles");
     expect(h).toContain("text-muted");
   });
+
+  it("con trato de vos: «También podés pedirlo…»", () => {
+    const t = texto(
+      render(
+        { disponibilidad: { producto: producto({ estado: "disponible" }, { estado: "disponible" }), locales }, localElegido: "sede-a" },
+        "vos",
+      ),
+    );
+    expect(t).toContain("También podés pedirlo con envío a domicilio");
+  });
 });
 
 describe("EntregaProducto: envío elegido", () => {
@@ -134,6 +155,7 @@ describe("EntregaProducto: envío elegido", () => {
     expect(t).toContain("Envío a Calle Ejemplo 123");
     expect(t).toContain("O retírelo gratis en el local");
     expect(t.indexOf("Envío a Calle Ejemplo 123")).toBeLessThan(t.indexOf("O retírelo"));
+    expect(texto(render(props, "vos"))).toContain("O retiralo gratis en el local");
     expect(t).toContain("O retírelo gratis en el local Disponible hoy en 1 local Ver locales");
   });
 
@@ -165,5 +187,14 @@ describe("EntregaProducto: envío elegido", () => {
   it("en el carrito (con detalle por local) no cambia el formato", () => {
     const h = render({ ...props, detallePorLocal: {} });
     expect(h).not.toContain("data-entrega");
+  });
+});
+
+describe("EntregaProducto: sin ubicación (carrito), con el trato de la marca", () => {
+  const props = { ubicacionConocida: false, detallePorLocal: {} };
+
+  it("usted: «Ingrese su localidad…»; vos: «Ingresá tu localidad…»", () => {
+    expect(texto(render(props))).toContain("Ingrese su localidad para ver plazo y costo");
+    expect(texto(render(props, "vos"))).toContain("Ingresá tu localidad para ver plazo y costo");
   });
 });

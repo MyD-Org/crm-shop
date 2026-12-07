@@ -14,6 +14,7 @@ import { EditorTiendaOficial } from "./EditorTiendaOficial";
 import { EditorTiles } from "./EditorTiles";
 import { EditorVisitenos } from "./EditorVisitenos";
 import { EditorWhatsapp } from "./EditorWhatsapp";
+import { EditorCombos, EditorOfertaSemana, EditorPuertas, EditorReels, EditorRegalos } from "./EditoresVidriera";
 
 export interface EditorProps<T> {
   valor: T;
@@ -42,4 +43,9 @@ export const EDITORES: Record<SeccionHome, ComponentType<EditorProps<any>>> = {
   promociones: EditorPromociones,
   promosPago: EditorPromosPago,
   visitenos: EditorVisitenos,
+  ofertaSemana: EditorOfertaSemana,
+  reels: EditorReels,
+  combos: EditorCombos,
+  regalos: EditorRegalos,
+  puertas: EditorPuertas,
 };

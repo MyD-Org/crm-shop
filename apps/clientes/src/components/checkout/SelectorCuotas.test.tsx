@@ -39,9 +39,10 @@ describe("SelectorCuotas", () => {
     expect(h).not.toContain("sólo con");
   });
 
-  it("con tarjeta: 'Cuotas con su Visa' y qué cuotas sin interés son de otras tarjetas", () => {
+  it("con tarjeta: 'Cuotas con tu Visa' y qué cuotas sin interés son de otras tarjetas", () => {
     const h = html({ marca: { id: "naranja", nombre: "Naranja" } });
-    expect(h).toContain("Cuotas con su Naranja");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(h).toContain("Cuotas con tu Naranja");
     expect(h).toContain("12 cuotas sin interés: sólo con Visa y Mastercard.");
   });
 
@@ -67,7 +68,7 @@ describe("SelectorCuotas", () => {
 });
 
 describe("SelectorCuotas con cupón sólo en 1 pago", () => {
-  const AVISO = "Su cupón es válido sólo en 1 pago: en cuotas sin interés no se aplica y no se recupera.";
+  const AVISO = "El cupón es válido sólo en 1 pago: en cuotas sin interés no se aplica y no se recupera.";
   it("avisa al elegir cuotas sin interés; en 1 pago no", () => {
     expect(html({ elegida: tres, avisoCupon: AVISO })).toContain(AVISO);
     expect(html({ elegida: unPago, avisoCupon: AVISO })).not.toContain(AVISO);

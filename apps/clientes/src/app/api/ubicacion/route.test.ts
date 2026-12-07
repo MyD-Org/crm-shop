@@ -17,6 +17,12 @@ vi.mock("@/lib/direcciones-envio-db", () => ({
   crearDireccion: (...a: unknown[]) => crearDireccion(...a),
   DireccionesLlenasError: class DireccionesLlenasError extends Error {},
 }));
+// Trato de la marca: los textos de siempre son los de usted; un caso aparte prueba el de vos.
+const marca = vi.hoisted(() => ({ registro: "usted" as "usted" | "vos" }));
+vi.mock("@/lib/marca", async (orig) => ({
+  ...(await orig<typeof import("@/lib/marca")>()),
+  getMarca: async () => ({ registro: marca.registro }),
+}));
 vi.mock("@/lib/sucursales-datos", () => ({ sucursalesCacheadas: async () => ({ sucursales, zonas: [] }) }));
 vi.mock("@/lib/sucursales-repo", async (orig) => ({
   ...(await orig<typeof import("@/lib/sucursales-repo")>()),
@@ -349,6 +355,19 @@ describe("POST /api/ubicacion: {id, cp}", () => {
       sinCookie(res);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("cp inválido en una marca que trata de vos: el mismo error, de vos", async () => {
+    marca.registro = "vos";
+    try {
+      const res = await post({ id: "06518010", cp: "12" });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(
+        "Ingresá un código postal válido: 4 dígitos o formato CPA, por ejemplo 5000 o C1425ABC.",
+      );
+    } finally {
+      marca.registro = "usted";
+    }
   });
 
   it("cp ausente sin sesión: ok (el Shop ya no pide el código postal)", async () => {

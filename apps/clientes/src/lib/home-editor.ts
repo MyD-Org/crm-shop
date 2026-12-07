@@ -59,6 +59,11 @@ export const TITULOS_SECCION: Record<SeccionHome, string> = {
   whatsapp: "Contacto por WhatsApp",
   busquedaAsistida: "Búsqueda asistida",
   visitenos: "Visítenos",
+  ofertaSemana: "Oferta de la semana",
+  reels: "Videos de Instagram",
+  combos: "Combos",
+  regalos: "Regalos por precio",
+  puertas: "Entradas por tipo de cliente",
 };
 
 /** Texto plano + qué caracteres van en acento. El contrato guarda `*marcas*`;
@@ -195,6 +200,41 @@ export function normalizarPayload(seccion: SeccionHome, borrador: unknown): unkn
     if (Array.isArray(o.ctas)) o.ctas = (o.ctas as unknown[]).filter((e) => !sinEtiqueta(e));
   }
 
+  // Vidriera: las listas sin su dato principal (SKU, video, título) no se guardan, y las
+  // cantidades y montos que el formulario maneja como texto pasan a número.
+  if (seccion === "ofertaSemana") {
+    o.variantes = Array.isArray(o.variantes)
+      ? (o.variantes as { sku?: unknown }[]).filter((v) => esTextoNoVacio(v?.sku))
+      : [];
+  }
+  if (seccion === "reels") {
+    o.items = Array.isArray(o.items) ? (o.items as { video?: unknown }[]).filter((v) => esTextoNoVacio(v?.video)) : [];
+    if (o.perfil !== undefined && sinEtiqueta(o.perfil)) delete o.perfil;
+  }
+  if (seccion === "combos") {
+    o.items = Array.isArray(o.items)
+      ? (o.items as { titulo?: unknown; lineas?: unknown }[])
+          .filter((c) => esTextoNoVacio(c?.titulo))
+          .map((c) => ({
+            ...c,
+            lineas: Array.isArray(c.lineas)
+              ? (c.lineas as { sku?: unknown; cantidad?: unknown }[])
+                  .filter((l) => esTextoNoVacio(l?.sku))
+                  .map((l) => ({ ...l, cantidad: aEntero(l.cantidad) ?? 1 }))
+              : [],
+          }))
+      : [];
+  }
+  if (seccion === "regalos") {
+    o.skus = Array.isArray(o.skus) ? (o.skus as string[]).filter(esTextoNoVacio) : [];
+    o.cortes = Array.isArray(o.cortes)
+      ? (o.cortes as unknown[]).map(aEntero).filter((n): n is number => n !== null && n > 0).sort((a, b) => a - b)
+      : [];
+  }
+  if (seccion === "puertas") {
+    o.items = Array.isArray(o.items) ? (o.items as { titulo?: unknown }[]).filter((p) => esTextoNoVacio(p?.titulo)) : [];
+  }
+
   if (Array.isArray(o.camposOcultos) && o.camposOcultos.length === 0) delete o.camposOcultos;
   if (o.visibilidadTextos && typeof o.visibilidadTextos === "object") {
     const textos = Object.fromEntries(Object.entries(o.visibilidadTextos).filter(([, v]) => v !== undefined));
@@ -224,6 +264,14 @@ export function normalizarPayload(seccion: SeccionHome, borrador: unknown): unkn
   }
 
   return o;
+}
+
+/** Número entero desde lo que deja un campo de formulario («80.000», "3", 3); null si no lo es. */
+function aEntero(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? Math.round(v) : null;
+  if (typeof v !== "string") return null;
+  const n = Number.parseInt(v.replace(/[.\s$]/g, ""), 10);
+  return Number.isNaN(n) ? null : n;
 }
 
 function esTextoNoVacio(v: unknown): v is string {

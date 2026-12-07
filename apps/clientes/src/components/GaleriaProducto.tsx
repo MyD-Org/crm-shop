@@ -8,6 +8,7 @@ import { LightbulbIcon } from "@/components/catalogo/iconos";
 import { VisorFotos, Chevron, etiquetaFlecha } from "@/components/VisorFotos";
 import { VideoFacade, IconoPlay } from "@/components/producto/VideoFacade";
 import { armarItems, claveItem, debeMontarIframe } from "@/components/galeria-items";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Galería de la ficha con las fotos del overlay del CRM (portada = [0]), ya
@@ -54,6 +55,7 @@ export function GaleriaProducto({
   /** Pestaña pegada a la esquina superior izquierda de la foto (p. ej. «OFERTA −9 %»). */
   etiqueta?: ReactNode;
 }) {
+  const r = useRegistro();
   const [activa, setActiva] = useState(0);
   const [visor, setVisor] = useState<{
     inicial: number;
@@ -121,7 +123,7 @@ export function GaleriaProducto({
             // desplazan (nativo) y el snap la deja en una foto entera.
             tabIndex={varias ? 0 : undefined}
             role={varias ? "region" : undefined}
-            aria-label={varias ? "Fotos del producto, deslice para ver más" : undefined}
+            aria-label={varias ? r("Fotos del producto, deslice para ver más", "Fotos del producto, deslizá para ver más") : undefined}
             // overscroll-x-contain: al llegar a la última foto, el gesto no
             // sigue de largo como "atrás" del navegador.
             className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring)]"

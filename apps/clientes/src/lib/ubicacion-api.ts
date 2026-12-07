@@ -5,9 +5,9 @@ import { NextResponse } from "next/server";
 import {
   COOKIE_UBICACION,
   COOKIE_UBICACION_MAX_AGE,
-  TEXTOS_UBICACION,
   serializarCookieUbicacion,
   type CookieUbicacion,
+  type TextosUbicacion,
   type UbicacionVisitante,
 } from "./ubicacion";
 
@@ -21,7 +21,8 @@ export function errorUbicacion(mensaje: string, status: number): NextResponse {
   return NextResponse.json({ error: mensaje }, { status });
 }
 
-export const demasiadasConsultas = () => errorUbicacion(TEXTOS_UBICACION.demasiadas, 429);
+/** 429 del rate limit, con el trato de la marca (`textosUbicacion(r)` que arma cada ruta). */
+export const demasiadasConsultas = (T: TextosUbicacion) => errorUbicacion(T.demasiadas, 429);
 
 /** Cookie HttpOnly: sólo la lee el servidor. Reemplaza por completo la elección anterior. */
 export function armarCookie(c: CookieUbicacion): string {

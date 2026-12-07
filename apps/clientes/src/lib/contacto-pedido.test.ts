@@ -66,7 +66,7 @@ describe("plazo y mensaje por defecto", () => {
 
 describe("armarContactoPedido", () => {
   it("con sucursal: plazo de las reglas y enlace con el número visible", () => {
-    const c = armarContactoPedido({ horasHabiles: 24, whatsapp: TEL, numeroPedido: "PED-00000042" });
+    const c = armarContactoPedido({ registro: "usted", horasHabiles: 24, whatsapp: TEL, numeroPedido: "PED-00000042" });
     expect(c.mensaje).toBe("Nos comunicaremos dentro de las 24 horas hábiles.");
     expect(c.whatsapp?.visible).toBe(TEL);
     expect(c.whatsapp?.url).toBe(
@@ -74,13 +74,20 @@ describe("armarContactoPedido", () => {
     );
   });
 
+  it("de vos: el texto precargado del chat también", () => {
+    const c = armarContactoPedido({ registro: "vos", horasHabiles: 24, whatsapp: TEL, numeroPedido: "PED-00000042" });
+    expect(c.whatsapp?.url).toBe(
+      `https://wa.me/5491155550100?text=${encodeURIComponent("Hola, te escribo por mi pedido PED-00000042.")}`,
+    );
+  });
+
   it("el plazo sigue a la regla (48 h)", () => {
-    expect(armarContactoPedido({ horasHabiles: 48, whatsapp: TEL }).mensaje).toContain("48 horas hábiles");
+    expect(armarContactoPedido({ registro: "usted", horasHabiles: 48, whatsapp: TEL }).mensaje).toContain("48 horas hábiles");
   });
 
   it("sin sucursal (o sin número): texto genérico y sin WhatsApp", () => {
     for (const whatsapp of [null, undefined, "", "   ", "abc"]) {
-      const c = armarContactoPedido({ horasHabiles: 24, whatsapp });
+      const c = armarContactoPedido({ registro: "usted", horasHabiles: 24, whatsapp });
       expect(c.whatsapp).toBeNull();
       expect(c.mensaje).toBe("Nos comunicaremos dentro de las 24 horas hábiles.");
     }
@@ -88,6 +95,7 @@ describe("armarContactoPedido", () => {
 
   it("mensaje propio: reemplaza {plazo} y {whatsapp}", () => {
     const c = armarContactoPedido({
+      registro: "usted",
       horasHabiles: 24,
       whatsapp: TEL,
       mensajeConfirmacion: "Le responderemos dentro de {plazo}. Consultas: {whatsapp}. {plazo}",
@@ -97,6 +105,7 @@ describe("armarContactoPedido", () => {
 
   it("mensaje propio con {whatsapp}: siempre lo reemplaza por 'WhatsApp', con o sin número", () => {
     const c1 = armarContactoPedido({
+      registro: "usted",
       horasHabiles: 24,
       whatsapp: TEL,
       mensajeConfirmacion: "Escriba a {whatsapp} o espere {plazo}.",
@@ -104,6 +113,7 @@ describe("armarContactoPedido", () => {
     expect(c1.mensaje).toBe("Escriba a WhatsApp o espere 24 horas hábiles.");
 
     const c2 = armarContactoPedido({
+      registro: "usted",
       horasHabiles: 24,
       whatsapp: null,
       mensajeConfirmacion: "Escriba a {whatsapp} o espere {plazo}.",
@@ -113,7 +123,7 @@ describe("armarContactoPedido", () => {
 
   it("mensaje vacío o en blanco = el por defecto", () => {
     for (const m of ["", "   ", null, undefined]) {
-      expect(armarContactoPedido({ horasHabiles: 24, whatsapp: TEL, mensajeConfirmacion: m }).mensaje).toBe(
+      expect(armarContactoPedido({ registro: "usted", horasHabiles: 24, whatsapp: TEL, mensajeConfirmacion: m }).mensaje).toBe(
         mensajePorDefecto(24),
       );
     }

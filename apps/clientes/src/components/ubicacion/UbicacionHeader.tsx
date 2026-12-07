@@ -1,5 +1,8 @@
 import { connection } from "next/server";
 import { lineasEnviarA, opcionVigente } from "@/lib/enviar-a";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
+import { textosUbicacion } from "@/lib/ubicacion";
 import { ubicacionDelVisitante } from "@/lib/ubicacion-servidor";
 import { EnviarAContenido } from "./EnviarAContenido";
 import { SelectorUbicacion } from "./SelectorUbicacion";
@@ -32,7 +35,8 @@ export function UbicacionReserva({ enLinea = false }: { enLinea?: boolean }) {
 export async function UbicacionHeader({ enLinea = false }: { enLinea?: boolean }) {
   // Lee cookie e identidad: hueco por request.
   await connection();
-  const { ubicacion, origen, eleccion, nombrePila } = await ubicacionDelVisitante();
+  const [{ ubicacion, origen, eleccion, nombrePila }, marca] = await Promise.all([ubicacionDelVisitante(), getMarca()]);
+  const T = textosUbicacion(textosDe(marca.registro));
   // Envío sin dirección guardada (localidad o calle exacta): el modal la ofrece marcada como "Actual".
   const localidadActual =
     eleccion.tipo === "envio" && !eleccion.direccion
@@ -45,7 +49,7 @@ export async function UbicacionHeader({ enLinea = false }: { enLinea?: boolean }
       localidadActual={localidadActual}
       className={enLinea ? BOTON_EN_LINEA : BOTON}
     >
-      <EnviarAContenido lineas={lineasEnviarA(eleccion, nombrePila)} enLinea={enLinea} />
+      <EnviarAContenido lineas={lineasEnviarA(eleccion, nombrePila, T)} enLinea={enLinea} />
     </SelectorUbicacion>
   );
 }

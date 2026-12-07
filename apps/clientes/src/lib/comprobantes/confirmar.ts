@@ -57,16 +57,17 @@ export type ResultadoConfirmar =
   | { ok: true; status: "pending" | "loaded"; duplicadoDe?: { id: string; submittedAt: Date } | null }
   | { ok: false; status: number; code: string; error: string };
 
+/** Neutros, sin trato: sirven igual a las tiendas de vos y a las de usted (`lib/registro.ts`). */
 export const ERRORES_CONFIRMAR = {
   not_found: { status: 404, error: "No encontramos el comprobante." },
-  in_progress: { status: 202, error: "El comprobante se está procesando. Inténtelo de nuevo en unos segundos." },
+  in_progress: { status: 202, error: "El comprobante se está procesando. Puede tardar unos segundos más." },
   upload_missing: { status: 409, error: "Todavía no recibimos el archivo del comprobante." },
   file_too_large: { status: 413, error: "El archivo supera el máximo de 20 MB." },
-  size_mismatch: { status: 413, error: "El archivo no coincide con el que indicó al informar el pago." },
-  unsupported_type: { status: 415, error: "El archivo no es un comprobante válido. Suba un PDF o una imagen." },
+  size_mismatch: { status: 413, error: "El archivo no coincide con el indicado al informar el pago." },
+  unsupported_type: { status: 415, error: "El archivo no es un comprobante válido. Se acepta un PDF o una imagen." },
   image_too_large: { status: 415, error: "La imagen es demasiado grande." },
-  processing_failed: { status: 422, error: "No pudimos procesar la imagen. Suba un PDF u otra imagen." },
-  storage_error: { status: 502, error: "No pudimos verificar el archivo. Inténtelo de nuevo en unos minutos." },
+  processing_failed: { status: 422, error: "No pudimos procesar la imagen. Se acepta un PDF u otra imagen." },
+  storage_error: { status: 502, error: "No pudimos verificar el archivo. Conviene reintentar en unos minutos." },
 } as const;
 
 export type CodigoErrorConfirmar = keyof typeof ERRORES_CONFIRMAR;

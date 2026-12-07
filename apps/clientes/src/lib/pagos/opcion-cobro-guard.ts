@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
 import type { MedioPago } from "@/lib/medios-pago";
 import { opcionHabilitada, type OpcionCobro } from "./opciones-cobro";
-import { MENSAJE_RECHAZO } from "./tipos";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
+import { mensajesRechazo } from "./tipos";
 
+/** Versión de usted; al comprador va con el trato de la marca (`rechazoPorOpcionDeCobro`). */
 export const MSG_MEDIO_NO_VERIFICADO =
   "No pudimos verificar el medio de pago. Inténtelo de nuevo en unos minutos.";
 
@@ -25,11 +28,17 @@ export async function rechazoPorOpcionDeCobro(
 ): Promise<NextResponse | null> {
   const medio = (medios ?? (await leerMediosPagoTolerante())).find((m) => m.slug === pagoMetodo);
   if (!medio) {
-    return NextResponse.json({ error: MSG_MEDIO_NO_VERIFICADO, motivo: "medio_no_verificado" }, { status: 502 });
+    const error = elegirRegistro(
+      (await getMarca()).registro,
+      MSG_MEDIO_NO_VERIFICADO,
+      "No pudimos verificar el medio de pago. Probá de nuevo en unos minutos.",
+    );
+    return NextResponse.json({ error, motivo: "medio_no_verificado" }, { status: 502 });
   }
   if (opcionHabilitada(procesadorId, medio.opcionesCobro, opcion)) return null;
+  const rechazo = mensajesRechazo(textosDe((await getMarca()).registro));
   return NextResponse.json(
-    { error: MENSAJE_RECHAZO.opcion_no_habilitada, motivo: "opcion_no_habilitada" },
+    { error: rechazo.opcion_no_habilitada, motivo: "opcion_no_habilitada" },
     { status: 422 },
   );
 }

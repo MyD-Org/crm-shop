@@ -53,7 +53,7 @@ describe("PedidoDetalle: pedido a confirmar por modalidad", () => {
     );
     expect(detalle).toContain("<PedidoContacto");
     const pagina = readFileSync(join(__dirname, "..", "..", "app", "mi-cuenta", "pedidos", "[id]", "page.tsx"), "utf8");
-    expect(pagina).toContain("contactoDelPedido(pedido.id, pedido.numero)");
+    expect(pagina).toContain("contactoDelPedido(pedido.id, registro, pedido.numero)");
     expect(pagina).toContain("pedido.aConfirmar");
   });
 });

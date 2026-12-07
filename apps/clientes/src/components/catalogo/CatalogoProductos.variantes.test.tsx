@@ -91,13 +91,14 @@ describe("CatalogoProductos: fuera de la cuenta de precios (E5)", () => {
     expect(out).toContain("Sin stock");
     expect(out).toContain('href="/producto/mdp:9"');
     expect(out).not.toContain('data-testid="agregar"');
-    expect(out).not.toContain("Consulte");
+    expect(out).not.toMatch(/Consult[eá]/);
     expect(out).not.toContain("$");
   });
 
   it("con lista privada en «Consulte» sigue siendo «Consulte» si está en cuenta", () => {
     const out = html([prod("10", { price: 0, precioFinal: undefined, precioCuenta: "consulte" })]);
-    expect(out).toContain("Consulte");
+    // Sin provider rige la marca por defecto (de vos): «Consultá».
+    expect(out).toMatch(/Consult[eá]/);
     expect(out).not.toContain("Sin stock");
   });
 });

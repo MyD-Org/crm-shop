@@ -41,7 +41,7 @@ describe("DireccionForm", () => {
   });
 
   it("el error del API (en usted) se ve en la variante embebida", () => {
-    const h = html({ variante: "embebida", error: "No pudimos guardar los cambios. Inténtelo de nuevo." });
-    expect(h).toContain("No pudimos guardar los cambios. Inténtelo de nuevo.");
+    const h = html({ variante: "embebida", error: "No pudimos guardar los cambios. Conviene reintentar en un momento." });
+    expect(h).toContain("No pudimos guardar los cambios. Conviene reintentar en un momento.");
   });
 });

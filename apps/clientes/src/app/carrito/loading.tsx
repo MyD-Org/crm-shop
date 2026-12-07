@@ -27,7 +27,7 @@ export default function CargandoCarrito() {
       </div>
 
       <p className="sr-only" role="status">
-        Cargando su carrito…
+        Cargando el carrito…
       </p>
     </main>
   );

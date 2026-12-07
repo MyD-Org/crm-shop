@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SLUG_TRANSFERENCIA } from "../cuentas-bancarias";
-import { avisoComprobante, TEXTO_AVISO_FALTA, TEXTO_AVISO_EN_REVISION } from "./aviso-card";
+import { textosDe } from "../registro";
+import { avisoComprobante, textosAvisoComprobante } from "./aviso-card";
 
 const base = { pagoMetodoSlug: SLUG_TRANSFERENCIA, pagoEstado: "pendiente", estado: "pendiente" };
 
@@ -27,8 +28,14 @@ describe("avisoComprobante", () => {
   it("null si el pago falló", () => {
     expect(avisoComprobante({ ...base, pagoEstado: "fallido" })).toBeNull();
   });
-  it("los textos van en usted", () => {
-    expect(TEXTO_AVISO_FALTA).toContain("Súbalo");
-    expect(TEXTO_AVISO_EN_REVISION).toContain("su comprobante");
+  it("los textos van con el trato de la marca: usted (genérica) y vos (Luz Atlántica)", () => {
+    const usted = textosAvisoComprobante(textosDe("usted"));
+    expect(usted.falta).toContain("Súbalo");
+    expect(usted.en_revision).toBe("Recibimos su comprobante. Le avisaremos cuando registremos el pago.");
+    const vos = textosAvisoComprobante(textosDe("vos"));
+    expect(vos.falta).toBe(
+      "Falta el comprobante de la transferencia. Subilo dentro de las 24 h hábiles para que no se cancele tu pedido.",
+    );
+    expect(vos.en_revision).toBe("Recibimos tu comprobante. Te avisamos cuando registremos el pago.");
   });
 });

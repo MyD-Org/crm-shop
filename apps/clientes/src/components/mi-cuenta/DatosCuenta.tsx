@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Card } from "@myd-org/ui";
 import { FacturacionForm, type PerfilFacturacionUI } from "@/components/FacturacionForm";
 import { CompletarFacturacionDialog } from "@/components/checkout/CompletarFacturacionDialog";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { DatosDelContactoPublico } from "@/lib/datos-del-contacto";
 import { useAlOcultar } from "@/lib/use-al-ocultar";
 import { CuentaClienteCard } from "./CuentaClienteCard";
@@ -45,6 +46,7 @@ export function DatosCuenta({
   facturacionVinculada?: DatosDelContactoPublico;
 }) {
   const router = useRouter();
+  const r = useRegistro();
   const vinculado = Boolean(razonSocialVinculada);
   const [completando, setCompletando] = useState(false);
   // Al salir de Mis datos el diálogo se cierra: al volver no reaparece abierto.
@@ -70,15 +72,26 @@ export function DatosCuenta({
   const deSuCuenta = fv ? ["espejo", "mixto", "vivo"].includes(fv.fuente) : false;
   const puedeCompletar = Boolean(fv && fv.faltantes.length > 0 && fv.fuente !== "no_disponible");
 
+  const paraFacturar = r(
+    "Los necesitamos para emitirle la factura de sus compras.",
+    "Los necesitamos para hacerte la factura de tus compras.",
+  );
+
   function descripcionFacturacion(): string {
-    if (!vinculado) return "Los necesitamos para emitirle la factura de sus compras.";
+    if (!vinculado) return paraFacturar;
     if (fv?.fuente === "no_disponible") {
-      return "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.";
+      return r(
+        "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.",
+        "No pudimos obtener tus datos de facturación. Probá de nuevo en unos minutos.",
+      );
     }
     if (deSuCuenta || !fv) {
-      return "Estos datos provienen de su cuenta en nuestro sistema. Si algo no es correcto, escríbanos y lo corregimos.";
+      return r(
+        "Estos datos provienen de su cuenta en nuestro sistema. Si algo no es correcto, escríbanos y lo corregimos.",
+        "Estos datos vienen de tu cuenta en nuestro sistema. Si algo no está bien, escribinos y lo corregimos.",
+      );
     }
-    return "Los necesitamos para emitirle la factura de sus compras.";
+    return paraFacturar;
   }
 
   return (
@@ -88,7 +101,7 @@ export function DatosCuenta({
       <Card title="Datos de facturación" description={descripcionFacturacion()}>
         {puedeCompletar && fv && (
           <div className="mb-4 flex flex-col items-start gap-2">
-            <p className="text-sm text-muted">Faltan datos para emitirle la factura.</p>
+            <p className="text-sm text-muted">{r("Faltan datos para emitirle la factura.", "Faltan datos para hacerte la factura.")}</p>
             <Button size="sm" aria-haspopup="dialog" onClick={() => setCompletando(true)}>
               Completar datos
             </Button>
@@ -97,7 +110,7 @@ export function DatosCuenta({
               onOpenChange={setCompletando}
               facturacion={fv}
               perfil={null}
-              descripcion="Los necesitamos para emitirle la factura de sus compras. Se cargan una sola vez."
+              descripcion={`${paraFacturar} Se cargan una sola vez.`}
             />
           </div>
         )}

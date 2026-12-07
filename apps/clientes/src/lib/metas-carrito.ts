@@ -1,8 +1,10 @@
 /**
  * Metas del carrito que se muestran como barras (envío gratis, más cuotas sin interés). Módulo puro:
- * arma las metas a partir de lo calculado y las ordena, la más cercana primero.
+ * arma las metas a partir de lo calculado y las ordena, la más cercana primero. Los textos llevan el
+ * trato de la marca: quien llama pasa su `r` (`useRegistro()`), nunca se adivina acá.
  */
-import { TEXTOS_CUOTAS } from "./cuotas-textos";
+import { textosCuotas } from "./cuotas-textos";
+import type { ElegirTexto } from "./registro";
 import { fmtPrecio } from "./format";
 import type { ProgresoCuotas } from "./cuotas-sin-interes";
 
@@ -24,13 +26,19 @@ export interface MetaCarrito {
   aria: string;
 }
 
-export function metaEnvio(p: { faltante: number; pct: number; alcanzado: boolean } | null): MetaCarrito | null {
+export function metaEnvio(
+  p: { faltante: number; pct: number; alcanzado: boolean } | null,
+  r: ElegirTexto,
+): MetaCarrito | null {
   if (!p) return null;
   return {
     id: "envio",
     texto: p.alcanzado
-      ? "Su compra tiene envío a domicilio gratis"
-      : `Le faltan ${fmtPrecio(p.faltante)} sin impuestos para el envío gratis`,
+      ? r("Su compra tiene envío a domicilio gratis", "Tu compra tiene envío a domicilio gratis")
+      : r(
+          `Le faltan ${fmtPrecio(p.faltante)} sin impuestos para el envío gratis`,
+          `Te faltan ${fmtPrecio(p.faltante)} sin impuestos para el envío gratis`,
+        ),
     pct: p.pct,
     alcanzada: p.alcanzado,
     aria: "Progreso hacia el envío gratis",
@@ -38,8 +46,9 @@ export function metaEnvio(p: { faltante: number; pct: number; alcanzado: boolean
 }
 
 /** Sin progreso (flag apagado, cuenta corriente, sin mínimos) o sin cuotas que informar: null. */
-export function metaCuotas(p: ProgresoCuotas | null | undefined): MetaCarrito | null {
+export function metaCuotas(p: ProgresoCuotas | null | undefined, r: ElegirTexto): MetaCarrito | null {
   if (!p) return null;
+  const TEXTOS_CUOTAS = textosCuotas(r);
   if (p.proximo) {
     const alcanzado =
       p.cuotasActuales !== null && p.montoCuota != null

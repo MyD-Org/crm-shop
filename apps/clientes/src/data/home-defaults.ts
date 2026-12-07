@@ -11,10 +11,24 @@ import {
   MAX_REFERENCIAS,
 } from "../lib/promociones/promo";
 import type { PromocionesContent } from "../lib/promociones/tipos";
+import type { CombosContent, OfertaSemanaContent, PuertasContent, RegalosContent, ReelsContent } from "../lib/vidriera/tipos";
+import { erroresCombos, erroresOfertaSemana, erroresPuertas, erroresReels, erroresRegalos, type Validadores } from "../lib/vidriera/validar";
 
 const RE_UUID_CAMPANIA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type { EstrellaPromo, ItemPromo, PromocionesContent, Referencia } from "../lib/promociones/tipos";
+export type {
+  CombosContent,
+  ItemCombo,
+  ItemPuerta,
+  ItemReel,
+  LineaCombo,
+  OfertaSemanaContent,
+  PuertasContent,
+  RegalosContent,
+  ReelsContent,
+  VarianteOferta,
+} from "../lib/vidriera/tipos";
 
 /**
  * Contenido por defecto de la home, editable desde la home por un usuario
@@ -205,6 +219,12 @@ export type HomeContent = {
   whatsapp: WhatsappContent;
   busquedaAsistida: BusquedaAsistidaContent;
   visitenos: VisitenosContent;
+  /** Vidriera (`lib/vidriera/tipos.ts`): las secciones que empujan a comprar. */
+  ofertaSemana: OfertaSemanaContent;
+  reels: ReelsContent;
+  combos: CombosContent;
+  regalos: RegalosContent;
+  puertas: PuertasContent;
   /** Dónde se ve cada sección que el admin restringió desde el editor (las
    *  que no figuran se ven siempre). Se guarda en su propia fila de
    *  home_content (`ocultas`), así no pisa el contenido de la sección. */
@@ -238,6 +258,11 @@ export const SECCIONES_HOME = [
   "promociones",
   "promosPago",
   "visitenos",
+  "ofertaSemana",
+  "reels",
+  "combos",
+  "regalos",
+  "puertas",
 ] as const;
 
 export type SeccionHome = (typeof SECCIONES_HOME)[number];
@@ -249,13 +274,21 @@ export type SeccionHome = (typeof SECCIONES_HOME)[number];
  */
 export const ORDEN_HOME = [
   "hero",
+  // Vidriera: la oferta de la semana y los videos, lo primero después del hero (change
+  // `home-vidriera`). En una home con orden guardado entran detrás de su predecesora
+  // (`completarOrden`): la oferta detrás del hero, los videos detrás de la oferta.
+  "ofertaSemana",
+  "reels",
   "promociones",
   "promosPago",
   "marquee",
   "busquedaAsistida",
+  "combos",
   "ambientes",
   "destacados",
+  "regalos",
   "tiendaOficial",
+  "puertas",
   "bannerDeco",
   "decoGrid",
   "servicios",
@@ -270,15 +303,137 @@ export const WHATSAPP_VISITENOS_POR_DEFECTO: NonNullable<VisitenosContent["whats
   label: "Consultar por WhatsApp",
 };
 
-/** Sin dirección ni enlace: son datos de cada sitio (repo público). */
-const DEFAULTS_VISITENOS: VisitenosContent = {
+/** Sin dirección ni enlace: son datos de cada sitio (repo público). Trato de usted: tienda genérica. */
+const VISITENOS_USTED: VisitenosContent = {
   eyebrow: "Nuestro local",
   titulo: "Visítenos en nuestro *local*",
   bajada: "Venga a conocer los productos y recibir asesoramiento en persona.",
   whatsapp: WHATSAPP_VISITENOS_POR_DEFECTO,
 };
 
+/** La de Central (Luz Atlántica): trato de vos, el de su base. */
+const DEFAULTS_VISITENOS: VisitenosContent = {
+  eyebrow: "Nuestro local",
+  titulo: "Vení a conocer nuestro *local*",
+  bajada: "Mirá los productos en persona y te asesoramos para tu proyecto.",
+  whatsapp: WHATSAPP_VISITENOS_POR_DEFECTO,
+};
+
+/** WhatsApp y búsqueda asistida de una tienda genérica: trato de usted. */
+const WHATSAPP_USTED: WhatsappContent = {
+  titulo: "¿Necesita asesoramiento?",
+  texto: "Escríbanos por WhatsApp y lo ayudamos a elegir el producto correcto.",
+  href: "https://wa.me/",
+};
+const BUSQUEDA_ASISTIDA_USTED: BusquedaAsistidaContent = {
+  eyebrow: "Búsqueda asistida",
+  titulo: "Cuéntenos qué *necesita*",
+  bajada: "Descríbalo con sus palabras y le mostramos los productos que le sirven.",
+  placeholder: "Por ejemplo: luz cálida para el living",
+  ejemplosTitulo: "Pruebe con",
+  ejemplos: [{ texto: "luz cálida para el living" }, { texto: "reflector para el patio" }, { texto: "tira led para la cocina" }],
+};
+
 const CATALOGO_ILUMINACION = "/catalogo?categoria=ILUMINACION";
+
+/**
+ * Vidriera de la tienda de Central (Luz Atlántica), con productos reales del catálogo (SKUs de
+ * Alegra) para que la home arranque armada; se re-curan desde el editor. Sin videos: son archivos
+ * del bucket de cada tienda y se suben desde el editor («Lo viste en Instagram» no se muestra
+ * hasta tener uno). Los textos van de vos: es el trato por defecto de la base "central".
+ */
+const DEFAULTS_VIDRIERA: Pick<HomeContent, "ofertaSemana" | "reels" | "combos" | "regalos" | "puertas"> = {
+  // «Destacada», no «Oferta»: la galponera va a precio normal. Con precio de campaña, el editor puede
+  // cambiarlo a «Oferta de la semana» (la vista tacha el precio de antes sola).
+  ofertaSemana: {
+    eyebrow: "Destacada de la semana",
+    titulo: "Galponeras *UFO King*",
+    bajada: "Para galpones, talleres y depósitos. Elegí la potencia y llevala hoy.",
+    variantes: [
+      { sku: "KHB-100-CW-KNG", etiqueta: "100 W" },
+      { sku: "KHB-150-CW-KNG", etiqueta: "150 W" },
+      { sku: "KHB-200-CW-KNG", etiqueta: "200 W" },
+    ],
+  },
+  reels: {
+    titulo: "Lo viste en *Instagram*",
+    bajada: "Tocá el + y va directo al carrito.",
+    items: [],
+  },
+  combos: {
+    titulo: "Combos *listos*",
+    bajada: "Todo lo que lleva el trabajo, en un solo toque.",
+    items: [
+      {
+        eyebrow: "Para durlock",
+        titulo: "Atornillador durlock completo",
+        bajada: "Atornillador brushless 20 V, batería de 2 Ah, cargador, adaptador de tiras y una tira de tornillos.",
+        lineas: [
+          { sku: "JDDS204283-JDV", cantidad: 1 },
+          { sku: "JDLBP520-JDV", cantidad: 1 },
+          { sku: "JDFCP518-4-JDV", cantidad: 1 },
+          { sku: "JDCDS2088-JDV", cantidad: 1 },
+          { sku: "JDXS2512C-JDV", cantidad: 1 },
+        ],
+      },
+      {
+        eyebrow: "Para los cortes de luz",
+        titulo: "Kit de 3 lámparas de emergencia",
+        bajada: "Tres bulbos de 12 W con batería: siguen dando luz cuando se corta.",
+        lineas: [{ sku: "5063-TCM", cantidad: 3 }],
+      },
+      {
+        eyebrow: "Para el patio",
+        titulo: "Guirnalda lista para colgar",
+        bajada: "Guirnalda de 5 m con 8 portalámparas y 8 lámparas vintage de luz cálida.",
+        lineas: [
+          { sku: "8002-TCM", cantidad: 1 },
+          { sku: "3350-AKAI", cantidad: 8 },
+        ],
+      },
+    ],
+  },
+  regalos: {
+    eyebrow: "Faltan {dias} para Navidad",
+    fecha: "2026-12-24",
+    hasta: "2026-12-25T00:00:00-03:00",
+    titulo: "Regalos que *se encienden*",
+    bajada: "Retiralo hoy en el local o recibilo en tu casa.",
+    cortes: [30000, 80000],
+    skus: [
+      "FUNGUS-B-MCL",
+      "IPT-FD-10A-INT",
+      "5063-TCM",
+      "3350-AKAI",
+      "JDCDS520-JDV",
+      "8002-TCM",
+      "KHB-100-CW-KNG",
+      "VULCANO-MCL",
+      "JDDS204283-JDV",
+      "JDMD15851-4-JDV",
+    ],
+  },
+  puertas: {
+    titulo: "¿Para qué lo *necesitás*?",
+    items: [
+      {
+        titulo: "Para tu casa",
+        bajada: "Veladores, colgantes, guirnaldas y todo para el patio.",
+        imagen: "/images/deco-velador.webp",
+        imagenAlt: "Velador encendido sobre una mesa de luz",
+        href: CATALOGO_ILUMINACION,
+      },
+      {
+        titulo: "Para el gremio",
+        bajada: "Protecciones, cables, galponeras y precio por cantidad.",
+        imagen: "/images/prod-panel-warm.webp",
+        imagenAlt: "Panel LED",
+        href: "/catalogo?categoria=ELECTRICIDAD",
+        oscura: true,
+      },
+    ],
+  },
+};
 
 export const DEFAULTS_HOME: HomeContent = {
   anuncio: {
@@ -377,27 +532,27 @@ export const DEFAULTS_HOME: HomeContent = {
   },
   servicios: {
     items: [
-      { titulo: "Retiro en local", texto: "Sin cargo. Coordinamos con usted día y horario." },
+      { titulo: "Retiro en local", texto: "Sin cargo. Coordinamos con vos el día y el horario." },
       { titulo: "Stock real", texto: "Disponibilidad online sincronizada con nuestro depósito." },
-      { titulo: "Pedido sin pago online", texto: "Arme su pedido y un asesor lo contacta para coordinar el pago." },
-      { titulo: "Asesoramiento personalizado", texto: "Lo ayudamos por WhatsApp a elegir el producto correcto y a armar su pedido." },
+      { titulo: "Pedido sin pago online", texto: "Armá tu pedido y un asesor te contacta para coordinar el pago." },
+      { titulo: "Asesoramiento personalizado", texto: "Te ayudamos por WhatsApp a elegir el producto correcto y a armar tu pedido." },
     ],
   },
   navBadge: { categoria: "ILUMINACION", texto: "Nuevo" },
   promosPago: {},
   whatsapp: {
-    titulo: "¿Necesita asesoramiento?",
-    texto: "Escríbanos por WhatsApp y lo ayudamos a elegir el producto correcto.",
+    titulo: "¿Necesitás asesoramiento?",
+    texto: "Escribinos por WhatsApp y te ayudamos a elegir el producto correcto.",
     // El número real vive en el contenido editable (home_content): acá sólo un
     // enlace neutro que pasa la validación, sin datos de la tienda (repo público).
     href: "https://wa.me/",
   },
   busquedaAsistida: {
     eyebrow: "Búsqueda asistida",
-    titulo: "Cuéntenos qué *necesita*",
-    bajada: "Descríbalo con sus palabras y le mostramos los productos que le sirven.",
+    titulo: "Contanos qué *necesitás*",
+    bajada: "Describilo con tus palabras y te mostramos los productos que te sirven.",
     placeholder: "Por ejemplo: luz cálida para el living",
-    ejemplosTitulo: "Pruebe con",
+    ejemplosTitulo: "Probá con",
     // Una necesidad, un ambiente y un uso.
     ejemplos: [
       { texto: "luz cálida para el living" },
@@ -406,6 +561,7 @@ export const DEFAULTS_HOME: HomeContent = {
     ],
   },
   visitenos: DEFAULTS_VISITENOS,
+  ...DEFAULTS_VIDRIERA,
   // El anuncio en mobile ocupa varias filas: arranca solo en desktop hasta que
   // sea un carrusel de mensajes. El admin lo puede cambiar desde el editor.
   // "Visítenos" nace oculta en todos los sitios: el editor la muestra cuando la arma.
@@ -466,11 +622,24 @@ export function defaultsHomeGenerica(marca: Pick<Marca, "nombre">): HomeContent 
     tiendaOficial: { cta: DEFAULTS_HOME.tiendaOficial.cta, skus: [] },
     promociones: DEFAULTS_HOME.promociones,
     promosPago: DEFAULTS_HOME.promosPago,
-    whatsapp: DEFAULTS_HOME.whatsapp,
-    busquedaAsistida: DEFAULTS_HOME.busquedaAsistida,
-    visitenos: DEFAULTS_HOME.visitenos,
+    whatsapp: WHATSAPP_USTED,
+    busquedaAsistida: BUSQUEDA_ASISTIDA_USTED,
+    visitenos: VISITENOS_USTED,
+    // Vidriera: sin productos de otra empresa (los SKUs de Central no existen en otro catálogo) y
+    // oculta hasta que el editor la arme. Textos neutros o de usted: el trato por defecto de una
+    // tienda genérica.
+    ofertaSemana: { eyebrow: "Destacado de la semana", variantes: [] },
+    reels: { titulo: "Nuestros *videos*", items: [] },
+    combos: { titulo: "Combos *listos*", items: [] },
+    regalos: { titulo: "Ideas para *regalar*", cortes: [30000, 80000], skus: [] },
+    puertas: { items: [] },
     visibilidad: {
       hero: "nunca",
+      ofertaSemana: "nunca",
+      reels: "nunca",
+      combos: "nunca",
+      regalos: "nunca",
+      puertas: "nunca",
       marquee: "nunca",
       ambientes: "nunca",
       bannerDeco: "nunca",
@@ -740,6 +909,25 @@ export function erroresSeccion(key: string, payload: unknown, hosts: readonly st
         if (!ok) errores.push("whatsapp debe ser { label, texto?, visibilidad? }");
       }
       break;
+    case "ofertaSemana":
+    case "reels":
+    case "combos":
+    case "regalos":
+    case "puertas": {
+      const v: Validadores = {
+        errores,
+        texto,
+        textosTitulo,
+        linkOpcional,
+        esTexto,
+        esHref,
+        esImagen: (x: unknown): x is string => esImagen(x, hosts),
+        esSoloEnOpcional,
+        hosts,
+      };
+      ({ ofertaSemana: erroresOfertaSemana, reels: erroresReels, combos: erroresCombos, regalos: erroresRegalos, puertas: erroresPuertas })[key](o, v);
+      break;
+    }
     case "busquedaAsistida":
       texto("eyebrow", true);
       textosTitulo();

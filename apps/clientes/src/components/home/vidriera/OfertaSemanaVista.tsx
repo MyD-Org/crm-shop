@@ -48,6 +48,9 @@ export function OfertaSemanaVista({ contenido, variantes }: { contenido: OfertaS
   const linea = lineaCarrito(p);
   const { agregado, agregar } = useAgregado();
   const { addItem } = useCart();
+  // Sin video ni portada, la foto del producto ya va en grande: la miniatura junto al precio sobra
+  // y el recuadro de la foto no necesita el alto de un video vertical.
+  const conVideo = !!(contenido.video || contenido.poster);
 
   const encabezado = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -67,7 +70,7 @@ export function OfertaSemanaVista({ contenido, variantes }: { contenido: OfertaS
     >
       <div className="px-5 pb-3 pt-5 md:hidden">{encabezado}</div>
 
-      <div className="relative aspect-[9/13] bg-black/30 md:aspect-auto md:min-h-[560px]">
+      <div className={`relative bg-black/30 md:aspect-auto md:min-h-[560px] ${conVideo ? "aspect-[9/13]" : "aspect-[5/4]"}`}>
         {contenido.video ? (
           <VideoVertical src={contenido.video} poster={contenido.poster ?? foto} titulo={nombre} className="absolute inset-0" />
         ) : contenido.poster ? (
@@ -118,9 +121,11 @@ export function OfertaSemanaVista({ contenido, variantes }: { contenido: OfertaS
         ) : null}
 
         <div className="flex items-center gap-4">
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-white md:h-24 md:w-24">
-            {foto ? <Image src={foto} alt={nombre} fill sizes="96px" className="object-contain p-2" /> : null}
-          </div>
+          {conVideo ? (
+            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-white md:h-24 md:w-24">
+              {foto ? <Image src={foto} alt={nombre} fill sizes="96px" className="object-contain p-2" /> : null}
+            </div>
+          ) : null}
           <div className="flex min-w-0 flex-col gap-0.5">
             {sinPrecio ? (
               <span className="text-lg font-bold text-white">Consultar precio</span>
@@ -139,9 +144,11 @@ export function OfertaSemanaVista({ contenido, variantes }: { contenido: OfertaS
         </div>
 
         <p className="flex items-center gap-2 text-sm font-semibold text-on-primary/90">
-          <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px] text-success-sobre-oscuro" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
+          {p.stock === "out" ? null : (
+            <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px] text-success-sobre-oscuro" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          )}
           {stock}
         </p>
 

@@ -70,7 +70,7 @@ function TarjetaCombo({ combo }: { combo: ComboVista }) {
           </div>
         )}
         {t.unidades > 1 ? (
-          <span className="absolute right-3 top-3 rounded-full bg-primary px-2.5 py-1 text-xs font-extrabold text-on-primary">
+          <span className="absolute right-3 top-3 z-10 rounded-full bg-primary px-2.5 py-1 text-xs font-extrabold text-on-primary shadow-sm">
             {t.unidades} productos
           </span>
         ) : null}

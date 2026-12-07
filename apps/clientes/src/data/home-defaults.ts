@@ -303,12 +303,35 @@ export const WHATSAPP_VISITENOS_POR_DEFECTO: NonNullable<VisitenosContent["whats
   label: "Consultar por WhatsApp",
 };
 
-/** Sin dirección ni enlace: son datos de cada sitio (repo público). */
-const DEFAULTS_VISITENOS: VisitenosContent = {
+/** Sin dirección ni enlace: son datos de cada sitio (repo público). Trato de usted: tienda genérica. */
+const VISITENOS_USTED: VisitenosContent = {
   eyebrow: "Nuestro local",
   titulo: "Visítenos en nuestro *local*",
   bajada: "Venga a conocer los productos y recibir asesoramiento en persona.",
   whatsapp: WHATSAPP_VISITENOS_POR_DEFECTO,
+};
+
+/** La de Central (Luz Atlántica): trato de vos, el de su base. */
+const DEFAULTS_VISITENOS: VisitenosContent = {
+  eyebrow: "Nuestro local",
+  titulo: "Vení a conocer nuestro *local*",
+  bajada: "Mirá los productos en persona y te asesoramos para tu proyecto.",
+  whatsapp: WHATSAPP_VISITENOS_POR_DEFECTO,
+};
+
+/** WhatsApp y búsqueda asistida de una tienda genérica: trato de usted. */
+const WHATSAPP_USTED: WhatsappContent = {
+  titulo: "¿Necesita asesoramiento?",
+  texto: "Escríbanos por WhatsApp y lo ayudamos a elegir el producto correcto.",
+  href: "https://wa.me/",
+};
+const BUSQUEDA_ASISTIDA_USTED: BusquedaAsistidaContent = {
+  eyebrow: "Búsqueda asistida",
+  titulo: "Cuéntenos qué *necesita*",
+  bajada: "Descríbalo con sus palabras y le mostramos los productos que le sirven.",
+  placeholder: "Por ejemplo: luz cálida para el living",
+  ejemplosTitulo: "Pruebe con",
+  ejemplos: [{ texto: "luz cálida para el living" }, { texto: "reflector para el patio" }, { texto: "tira led para la cocina" }],
 };
 
 const CATALOGO_ILUMINACION = "/catalogo?categoria=ILUMINACION";
@@ -507,27 +530,27 @@ export const DEFAULTS_HOME: HomeContent = {
   },
   servicios: {
     items: [
-      { titulo: "Retiro en local", texto: "Sin cargo. Coordinamos con usted día y horario." },
+      { titulo: "Retiro en local", texto: "Sin cargo. Coordinamos con vos el día y el horario." },
       { titulo: "Stock real", texto: "Disponibilidad online sincronizada con nuestro depósito." },
-      { titulo: "Pedido sin pago online", texto: "Arme su pedido y un asesor lo contacta para coordinar el pago." },
-      { titulo: "Asesoramiento personalizado", texto: "Lo ayudamos por WhatsApp a elegir el producto correcto y a armar su pedido." },
+      { titulo: "Pedido sin pago online", texto: "Armá tu pedido y un asesor te contacta para coordinar el pago." },
+      { titulo: "Asesoramiento personalizado", texto: "Te ayudamos por WhatsApp a elegir el producto correcto y a armar tu pedido." },
     ],
   },
   navBadge: { categoria: "ILUMINACION", texto: "Nuevo" },
   promosPago: {},
   whatsapp: {
-    titulo: "¿Necesita asesoramiento?",
-    texto: "Escríbanos por WhatsApp y lo ayudamos a elegir el producto correcto.",
+    titulo: "¿Necesitás asesoramiento?",
+    texto: "Escribinos por WhatsApp y te ayudamos a elegir el producto correcto.",
     // El número real vive en el contenido editable (home_content): acá sólo un
     // enlace neutro que pasa la validación, sin datos de la tienda (repo público).
     href: "https://wa.me/",
   },
   busquedaAsistida: {
     eyebrow: "Búsqueda asistida",
-    titulo: "Cuéntenos qué *necesita*",
-    bajada: "Descríbalo con sus palabras y le mostramos los productos que le sirven.",
+    titulo: "Contanos qué *necesitás*",
+    bajada: "Describilo con tus palabras y te mostramos los productos que te sirven.",
     placeholder: "Por ejemplo: luz cálida para el living",
-    ejemplosTitulo: "Pruebe con",
+    ejemplosTitulo: "Probá con",
     // Una necesidad, un ambiente y un uso.
     ejemplos: [
       { texto: "luz cálida para el living" },
@@ -597,9 +620,9 @@ export function defaultsHomeGenerica(marca: Pick<Marca, "nombre">): HomeContent 
     tiendaOficial: { cta: DEFAULTS_HOME.tiendaOficial.cta, skus: [] },
     promociones: DEFAULTS_HOME.promociones,
     promosPago: DEFAULTS_HOME.promosPago,
-    whatsapp: DEFAULTS_HOME.whatsapp,
-    busquedaAsistida: DEFAULTS_HOME.busquedaAsistida,
-    visitenos: DEFAULTS_HOME.visitenos,
+    whatsapp: WHATSAPP_USTED,
+    busquedaAsistida: BUSQUEDA_ASISTIDA_USTED,
+    visitenos: VISITENOS_USTED,
     // Vidriera: sin productos de otra empresa (los SKUs de Central no existen en otro catálogo) y
     // oculta hasta que el editor la arme. Textos neutros o de usted: el trato por defecto de una
     // tienda genérica.

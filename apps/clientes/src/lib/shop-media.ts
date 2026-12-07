@@ -107,6 +107,25 @@ export function homeImagenKey(tenantId: string, id: string, ancho: number = ANCH
   return `home/${tenantId}/v/${id}-${ancho}.webp`;
 }
 
+/** Formatos de video que se suben para la home (los que un `<video>` reproduce en todos lados). */
+export const TIPOS_VIDEO_HOME = { "video/mp4": "mp4", "video/webm": "webm" } as const;
+export type TipoVideoHome = keyof typeof TIPOS_VIDEO_HOME;
+/** Un reel de 30 s exportado para la web pesa 3–10 MB; 40 MB deja margen sin ahogar la home. */
+export const MAX_BYTES_VIDEO_HOME = 40 * 1024 * 1024;
+
+/**
+ * Key de un video de la home (oferta de la semana, videos de Instagram):
+ * `home/{tenant}/video/{uuid}.{mp4|webm}`. Sin variantes: el archivo se sube tal cual lo exportó
+ * el editor de video (vertical, comprimido).
+ */
+export function homeVideoKey(tenantId: string, id: string, tipo: TipoVideoHome): string {
+  if (!TENANT_ID_RE.test(tenantId)) throw new Error(`tenantId inválido para key de R2: ${JSON.stringify(tenantId)}`);
+  if (!UUID_RE.test(id)) throw new Error(`id inválido para key de R2: ${JSON.stringify(id)}`);
+  const ext = TIPOS_VIDEO_HOME[tipo];
+  if (!ext) throw new Error(`tipo de video inválido para key de R2: ${JSON.stringify(tipo)}`);
+  return `home/${tenantId}/video/${id}.${ext}`;
+}
+
 /**
  * Base pública de las imágenes, o null.
  *

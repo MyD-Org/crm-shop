@@ -26,7 +26,16 @@ import { KEY_FOOTER, validarDatosFooter } from "@/data/footer";
 import { KEY_DECORACION, validarDecoracion } from "@/data/decoracion";
 import { errorOrden } from "@/lib/orden-secciones";
 import { borrarSeccionHome, guardarSeccionHome, leerSeccionHome } from "@/lib/home-guardar";
-import { ANCHOS_IMAGEN_HOME, getShopMediaR2, homeImagenKey, urlPublicaHome } from "@/lib/shop-media";
+import {
+  ANCHOS_IMAGEN_HOME,
+  MAX_BYTES_VIDEO_HOME,
+  TIPOS_VIDEO_HOME,
+  getShopMediaR2,
+  homeImagenKey,
+  homeVideoKey,
+  urlPublicaHome,
+  type TipoVideoHome,
+} from "@/lib/shop-media";
 import { shopTenantId } from "@/lib/tenant";
 import { getMarca } from "@/lib/marca";
 import { precioPrincipal } from "@/lib/promociones/promo";
@@ -76,6 +85,7 @@ const ERROR_GUARDAR_FOOTER = "No se pudo guardar el pie de página. Inténtelo d
 
 const TTL_FIRMA_S = 600;
 const MAX_BYTES_VARIANTE = 5 * 1024 * 1024;
+const VIDEO_INVALIDO = "El video tiene que ser MP4 o WebM de hasta 40 MB.";
 /** Tope de resultados del selector: alcanza para elegir a mano, sin paginar. */
 const LIMITE_BUSQUEDA_PRODUCTOS = 20;
 /** Tope de destacados (el mismo que `cantidad` en el editor). */
@@ -325,6 +335,45 @@ export async function firmarSubidaImagenHome(input: {
     return { ok: true, subidas, urlPublica };
   } catch (err) {
     console.error("[home-acciones] no se pudo firmar la subida:", err);
+    return { ok: false, errores: [ERROR_FIRMA] };
+  }
+}
+
+export type ResultadoFirmaVideo =
+  | { ok: true; url: string; headers: Record<string, string>; urlPublica: string }
+  | { ok: false; errores: string[] };
+
+/**
+ * Firma la subida de UN video de la home (oferta de la semana, videos de Instagram) directo a R2,
+ * igual que las imágenes: el navegador hace el PUT y el contenido guarda la URL pública. El key lo
+ * arma el servidor (nunca el navegador) y el tamaño queda atado a la firma (`contentLength`).
+ */
+export async function firmarSubidaVideoHome(input: { tipo: string; bytes: number }): Promise<ResultadoFirmaVideo> {
+  if (!(await esAdmin())) return { ok: false, errores: [SIN_PERMISO] };
+
+  const r2 = getShopMediaR2();
+  if (!r2) return { ok: false, errores: [R2_NO_CONFIGURADO] };
+
+  const tipo = input?.tipo as TipoVideoHome;
+  const bytes = Number(input?.bytes);
+  if (!(tipo in TIPOS_VIDEO_HOME) || !Number.isInteger(bytes) || bytes <= 0 || bytes > MAX_BYTES_VIDEO_HOME)
+    return { ok: false, errores: [VIDEO_INVALIDO] };
+
+  let tenantId: string;
+  try {
+    tenantId = shopTenantId();
+  } catch {
+    return { ok: false, errores: [R2_NO_CONFIGURADO] };
+  }
+
+  try {
+    const key = homeVideoKey(tenantId, randomUUID(), tipo);
+    const { url, headers } = await r2.presignPut(key, { contentType: tipo, contentLength: bytes, ttlSeconds: TTL_FIRMA_S });
+    const urlPublica = urlPublicaHome(key);
+    if (!urlPublica) return { ok: false, errores: [R2_NO_CONFIGURADO] };
+    return { ok: true, url, headers, urlPublica };
+  } catch (err) {
+    console.error("[home-acciones] no se pudo firmar la subida del video:", err);
     return { ok: false, errores: [ERROR_FIRMA] };
   }
 }

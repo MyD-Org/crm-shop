@@ -33,6 +33,7 @@ import { HeroPiedra } from "@/components/home/HeroPiedra";
 import { isPiedraImage } from "@/components/home/escena-piedra";
 import { IconoWhatsapp } from "@/components/IconoWhatsapp";
 import { VisitenosPiedra } from "@/components/piedra/VisitenosPiedra";
+import { PuertasHome } from "@/components/home/vidriera/PuertasHome";
 
 /* ── Icons (mismo criterio que el header: SVG inline, sin deps) ─── */
 
@@ -125,6 +126,10 @@ export function HomeClient({
   promosPago = null,
   busquedaAsistida = null,
   piedra = false,
+  ofertaSemana = null,
+  reels = null,
+  combos = null,
+  regalos = null,
 }: {
   contenido: HomeContent;
   /**
@@ -147,6 +152,15 @@ export function HomeClient({
    * `<Suspense fallback={null}>`, armado en app/page.tsx. Sin promos no dibuja nada.
    */
   promosPago?: ReactNode;
+  /**
+   * Vidriera (`components/home/vidriera/`): oferta de la semana, videos de Instagram, combos y
+   * regalos por precio. Huecos por request con su `<Suspense fallback={null}>`, armados en
+   * app/page.tsx (precio, stock y vigencia son por request). Sin contenido vendible no dibujan nada.
+   */
+  ofertaSemana?: ReactNode;
+  reels?: ReactNode;
+  combos?: ReactNode;
+  regalos?: ReactNode;
   /**
    * "Cuéntenos qué necesita" (flag `busqueda-ia`): hueco por request con su
    * `<Suspense fallback={null}>`, armado en app/page.tsx. Va debajo de la
@@ -171,6 +185,7 @@ export function HomeClient({
   const decoGrid = sinCamposOcultos(contenido.decoGrid);
   const whatsapp = sinCamposOcultos(contenido.whatsapp);
   const visitenos = sinCamposOcultos(contenido.visitenos);
+  const puertas = sinCamposOcultos(contenido.puertas);
   const vis = (s: SeccionHome) => visibilidadDe(contenido.visibilidad, s);
   const promosEnHero = vis("hero") !== "nunca";
   const promosPagoEditable = (
@@ -196,6 +211,51 @@ export function HomeClient({
     // Con el hero visible las promos van a su pie (mismo criterio que app/page.tsx); la sección
     // propia queda para cuando el hero está oculto.
     promosPago: promosEnHero ? null : <Contenido>{promosPagoEditable}</Contenido>,
+    ofertaSemana: (
+      <Contenido>
+        <Reveal>
+          <SeccionEditable seccion="ofertaSemana" titulo={contenido.ofertaSemana.titulo} visibilidad={vis("ofertaSemana")} botonTop="top-[calc(clamp(20px,3vw,36px)+0.75rem)]">
+            {ofertaSemana}
+          </SeccionEditable>
+        </Reveal>
+      </Contenido>
+    ),
+    reels: (
+      <Contenido>
+        <Reveal>
+          <SeccionEditable seccion="reels" titulo={contenido.reels.titulo} visibilidad={vis("reels")} botonTop="top-[calc(clamp(40px,5vw,72px)-2.5rem)]">
+            {reels}
+          </SeccionEditable>
+        </Reveal>
+      </Contenido>
+    ),
+    combos: (
+      <Contenido>
+        <Reveal>
+          <SeccionEditable seccion="combos" titulo={contenido.combos.titulo} visibilidad={vis("combos")} botonTop="top-[calc(clamp(56px,7vw,96px)-2.5rem)]">
+            {combos}
+          </SeccionEditable>
+        </Reveal>
+      </Contenido>
+    ),
+    regalos: (
+      <Contenido>
+        <Reveal>
+          <SeccionEditable seccion="regalos" titulo={contenido.regalos.titulo} visibilidad={vis("regalos")} botonTop="top-[calc(clamp(56px,7vw,96px)+0.75rem)]">
+            {regalos}
+          </SeccionEditable>
+        </Reveal>
+      </Contenido>
+    ),
+    puertas: (
+      <Contenido>
+        <Reveal>
+          <SeccionEditable seccion="puertas" titulo={puertas.titulo} visibilidad={vis("puertas")} botonTop="top-[calc(clamp(56px,7vw,96px)-2.5rem)]">
+            <PuertasHome contenido={puertas} />
+          </SeccionEditable>
+        </Reveal>
+      </Contenido>
+    ),
     promociones: (
       <Contenido>
         <Reveal>

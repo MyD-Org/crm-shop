@@ -193,6 +193,9 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
       ...(meta ? [META_PIXEL] : []),
       ...(ga4 ? [GTM, ...GA] : []),
     ],
+    // Videos de la home (oferta de la semana, videos de Instagram): los sube el editor al bucket de
+    // medios, igual que las imágenes. Sin esta directiva el `<video>` cae en default-src 'self'.
+    "media-src": ["'self'", "blob:", ...medios],
     // next/font sirve las fuentes desde el mismo origen.
     "font-src": ["'self'", "data:", ...MERCADO_PAGO],
     "connect-src": [

@@ -620,8 +620,8 @@ describe("promociones (spec 2026-10-26-promociones-home §1)", () => {
     expect(DEFAULTS_HOME.promociones.eyebrow).toBe("Abrimos la tienda online");
   });
 
-  it("va después del hero en el orden por defecto", () => {
-    expect(ORDEN_HOME[1]).toBe("promociones");
+  it("va después del hero y la vidriera (oferta de la semana y videos) en el orden por defecto", () => {
+    expect(ORDEN_HOME.slice(0, 4)).toEqual(["hero", "ofertaSemana", "reels", "promociones"]);
   });
 
   it("el default valida y no tiene productos ni fechas", () => {
@@ -711,13 +711,18 @@ describe("orden de las secciones de la home", () => {
     expect(DEFAULTS_HOME.orden).toEqual([...ORDEN_HOME]);
     expect(ORDEN_HOME).toEqual([
       "hero",
+      "ofertaSemana",
+      "reels",
       "promociones",
       "promosPago",
       "marquee",
       "busquedaAsistida",
+      "combos",
       "ambientes",
       "destacados",
+      "regalos",
       "tiendaOficial",
+      "puertas",
       "bannerDeco",
       "decoGrid",
       "servicios",

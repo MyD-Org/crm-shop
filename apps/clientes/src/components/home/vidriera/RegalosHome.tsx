@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { VacioEnEdicion } from "./VacioEnEdicion";
 import type { RegalosContent } from "@/data/home-defaults";
 import { ahoraServidor, productosVidriera } from "@/lib/vidriera/productos";
 import { buscarPorSku, porSku, repartirPorRangos, skusUnicos, textoConDias, vigente } from "@/lib/vidriera/vidriera";
@@ -12,7 +13,7 @@ import { RegalosVista } from "./RegalosVista";
 export async function RegalosHome({ contenido }: { contenido: RegalosContent }) {
   await connection();
   const ahora = ahoraServidor();
-  if (!vigente(contenido.hasta, ahora)) return null;
+  if (!vigente(contenido.hasta, ahora)) return <VacioEnEdicion motivo="La fecha de fin ya pasó: la sección no se muestra." />;
   const skus = skusUnicos(contenido.skus);
   const mapa = porSku(await productosVidriera(skus));
   const productos = skus
@@ -21,6 +22,6 @@ export async function RegalosHome({ contenido }: { contenido: RegalosContent }) 
   // Un modelo agrupado puede venir por más de un código: una sola vez.
   const unicos = [...new Map(productos.map((p) => [p.id, p])).values()];
   const rangos = repartirPorRangos(unicos, contenido.cortes);
-  if (rangos.length === 0) return null;
+  if (rangos.length === 0) return <VacioEnEdicion motivo="Sin productos con stock para mostrar." />;
   return <RegalosVista contenido={{ ...contenido, eyebrow: textoConDias(contenido.eyebrow, contenido.fecha, ahora) }} rangos={rangos} />;
 }

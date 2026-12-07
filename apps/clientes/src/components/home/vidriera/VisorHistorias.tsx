@@ -141,7 +141,7 @@ export function VisorHistorias({ reels, inicio, onCerrar }: { reels: ReelVista[]
           }}
           onPointerUp={tocar}
         >
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption -- videos de producto sin diálogo */}
+          { }
           <video
             key={reel.video}
             ref={video}

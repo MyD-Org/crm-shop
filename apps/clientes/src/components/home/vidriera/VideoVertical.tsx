@@ -72,7 +72,7 @@ export function VideoVertical({
 
   return (
     <div className={cn("relative overflow-hidden bg-black", className)}>
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- videos de producto sin diálogo; el texto clave va en pantalla y en el título */}
+      { }
       <video
         ref={ref}
         src={cerca ? src : undefined}

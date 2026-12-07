@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { VacioEnEdicion } from "./VacioEnEdicion";
 import type { ReelsContent } from "@/data/home-defaults";
 import { productosVidriera } from "@/lib/vidriera/productos";
 import { buscarPorSku, porSku, skusUnicos } from "@/lib/vidriera/vidriera";
@@ -12,7 +13,7 @@ import { ReelsVista, type ReelVista } from "./ReelsVista";
 export async function ReelsHome({ contenido }: { contenido: ReelsContent }) {
   await connection();
   const items = contenido.items.filter((i) => i.visibilidad !== "nunca" && i.video);
-  if (items.length === 0) return null;
+  if (items.length === 0) return <VacioEnEdicion motivo="Sin videos cargados: la sección no se muestra hasta subir el primero." />;
   const productos = porSku(await productosVidriera(skusUnicos(items.map((i) => i.sku))));
   const reels: ReelVista[] = items.map((i) => {
     const producto = buscarPorSku(productos, i.sku);

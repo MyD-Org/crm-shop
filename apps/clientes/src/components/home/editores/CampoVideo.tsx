@@ -54,7 +54,6 @@ export function CampoVideo({
       <Field label={label}>
         <div className="flex items-center gap-3">
           {fuente ? (
-            // eslint-disable-next-line jsx-a11y/media-has-caption -- previa muda del editor
             <video src={fuente} muted playsInline loop autoPlay className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
           ) : (
             <div className="h-24 w-[54px] shrink-0 rounded-md border border-dashed border-border" />

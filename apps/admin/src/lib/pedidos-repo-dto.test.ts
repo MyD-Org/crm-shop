@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { toPedidoDetalleDto, type PedidoItemRow, type PedidoRow } from "./pedidos-repo"
+import { sitioCompraATexto, toPedidoDetalleDto, type PedidoItemRow, type PedidoRow } from "./pedidos-repo"
 
 // El DTO del detalle arma cada ítem campo por campo. Acá se fija lo que decide el ROL:
 // `costoUnitario` sólo existe con `incluirCosto`; `stockActual` viaja siempre. Datos inventados.
@@ -132,5 +132,20 @@ describe("toPedidoDetalleDto: campaña de precios de la línea", () => {
     expect(con).toMatchObject({ precioNormal: 160, campaniaNombre: "Black Friday" })
     const [sin] = toPedidoDetalleDto(pedido, [item()]).items
     expect(sin).toMatchObject({ precioNormal: null, campaniaNombre: null })
+  })
+})
+
+describe("sitio de compra del pedido", () => {
+  it("muestra el dominio sin protocolo ni www", () => {
+    expect(sitioCompraATexto("https://www.tienda-a.example")).toBe("tienda-a.example")
+    expect(sitioCompraATexto("https://tienda-b.example")).toBe("tienda-b.example")
+  })
+  it("null si el pedido es anterior o el valor no es un origen válido", () => {
+    expect(sitioCompraATexto(null)).toBeNull()
+    expect(sitioCompraATexto("no es url")).toBeNull()
+    expect(sitioCompraATexto("http://tienda.example")).toBeNull()
+  })
+  it("viaja en el DTO del detalle", () => {
+    expect(toPedidoDetalleDto({ ...pedido, sitioOrigen: "https://tienda-a.example" }, []).sitioCompra).toBe("tienda-a.example")
   })
 })

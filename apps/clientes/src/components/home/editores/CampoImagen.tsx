@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, Field, FileDropZone, Input, Spinner } from "@myd-org/ui";
 import { firmarSubidaImagenHome } from "@/lib/home-acciones";
+import { useUltimo } from "@/hooks/useUltimo";
 import { generarVariantes, ImagenInvalida } from "../redimensionar";
 
 const ERROR_SUBIDA = "No se pudo subir la imagen. Verifique la configuración de CORS del bucket e inténtelo de nuevo.";
@@ -33,6 +34,7 @@ export function CampoImagen({
   contener?: boolean;
 }) {
   const [previa, setPrevia] = useState<string | null>(null);
+  const onChangeUltimo = useUltimo(onChange);
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +67,8 @@ export function CampoImagen({
       }
 
       setPrevia(URL.createObjectURL(elegida.blob));
-      onChange(firma.urlPublica);
+      // El onChange del último render: el de cuando empezó la subida pisaría lo cargado mientras tanto.
+      onChangeUltimo.current(firma.urlPublica);
     } catch (e) {
       setError(e instanceof ImagenInvalida ? e.message : ERROR_SUBIDA);
     } finally {

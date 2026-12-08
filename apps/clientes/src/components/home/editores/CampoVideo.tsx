@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, Button, Field, FileDropZone, Spinner } from "@myd-org/ui";
 import { firmarSubidaVideoHome } from "@/lib/home-acciones";
+import { useUltimo } from "@/hooks/useUltimo";
 
 const ERROR_SUBIDA = "No se pudo subir el video. Verifique la configuración de CORS del bucket e inténtelo de nuevo.";
 
@@ -24,6 +25,7 @@ export function CampoVideo({
   hint?: string;
 }) {
   const [previa, setPrevia] = useState<string | null>(null);
+  const onChangeUltimo = useUltimo(onChange);
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +42,8 @@ export function CampoVideo({
       const res = await fetch(firma.url, { method: "PUT", headers: firma.headers, body: file });
       if (!res.ok) throw new Error(`PUT ${res.status}`);
       setPrevia(URL.createObjectURL(file));
-      onChange(firma.urlPublica);
+      // El onChange del último render: el de cuando empezó la subida pisaría lo cargado mientras tanto.
+      onChangeUltimo.current(firma.urlPublica);
     } catch {
       setError(ERROR_SUBIDA);
     } finally {

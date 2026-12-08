@@ -1,3 +1,4 @@
+import { origenSeguro } from "@/lib/shop-destino"
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm"
 import { intentosDelPedido, type IntentoPedidoDto } from "@/lib/pagos-intentos-repo"
 import { getDb, type Db } from "@/db"
@@ -1720,6 +1721,9 @@ export interface PedidoDetalleDto extends PedidoListaDto {
   cliente: { codigo: string | null; cuenta: string; razonSocial: string | null; cuit: string | null; email: string | null }
   contacto: { nombre: string; telefono: string }
   entrega: { tipo: string; ciudad: string | null; direccion: string | null }
+  /** Dominio de la tienda donde se hizo el pedido (`orders.sitio_origen`, sin `https://` ni `www.`).
+   *  null = pedido anterior a la columna o valor inválido. */
+  sitioCompra: string | null
   facturacion: {
     tipoDoc: string | null
     nroDoc: string | null
@@ -1842,6 +1846,12 @@ function toItemDto(item: ItemParaDto, incluirCosto: boolean): PedidoItemDto {
   return dto
 }
 
+/** `https://www.tienda.example` → `tienda.example`. null si el origen no es válido. */
+export function sitioCompraATexto(sitioOrigen: string | null | undefined): string | null {
+  const origen = origenSeguro(sitioOrigen)
+  return origen ? new URL(origen).host.replace(/^www\./, "") : null
+}
+
 export interface DetalleDtoOpciones {
   /** `DetalleExtras.pagoManual` (incluye los medios configurables). Sin él, sólo la lista fija. */
   pagoManual?: boolean
@@ -1875,6 +1885,7 @@ export function toPedidoDetalleDto(
     },
     contacto: { nombre: row.contactoNombre, telefono: row.contactoTelefono },
     entrega: { tipo: row.entregaTipo, ciudad: row.entregaCiudad, direccion: row.entregaDireccion },
+    sitioCompra: sitioCompraATexto(row.sitioOrigen),
     facturacion: {
       tipoDoc: row.facturacionTipoDoc,
       nroDoc: row.facturacionNroDoc,

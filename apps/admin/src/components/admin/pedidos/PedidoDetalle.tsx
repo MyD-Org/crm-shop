@@ -403,6 +403,7 @@ export function PedidoDetalle({
                       .filter(Boolean)
                       .join(" · ")}
                   </Dato>
+                  <Dato label="Sitio de compra">{pedido.sitioCompra}</Dato>
                 </dl>
               </div>
               <div className="min-w-0">

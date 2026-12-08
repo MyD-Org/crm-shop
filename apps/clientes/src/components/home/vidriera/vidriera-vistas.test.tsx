@@ -17,6 +17,15 @@ import { ReelsVista } from "./ReelsVista";
 import { RegalosVista } from "./RegalosVista";
 
 const transf = { slug: "transferencia", nombre: "Transferencia" };
+
+// Contenido de ejemplo de cada sección: los defaults del código arrancan vacíos y ocultos.
+const OFERTA = { ...DEFAULTS_HOME.ofertaSemana, titulo: "Galponeras *UFO King*", variantes: [] };
+const PUERTAS = {
+  items: [
+    { titulo: "Para tu casa", imagen: "/images/deco-velador.webp", href: "/catalogo" },
+    { titulo: "Para el gremio", imagen: "/images/prod-panel-warm.webp", href: "/catalogo", oscura: true },
+  ],
+};
 const prod = (o: Partial<Product> & { id: string }): Product =>
   ({
     name: `Producto ${o.id}`,
@@ -35,7 +44,7 @@ describe("oferta de la semana", () => {
   ];
 
   it("título con acento, pastillas por variante, precio con el medio y Comprar ahora", () => {
-    const html = renderToStaticMarkup(<OfertaSemanaVista contenido={DEFAULTS_HOME.ofertaSemana} variantes={variantes} />);
+    const html = renderToStaticMarkup(<OfertaSemanaVista contenido={OFERTA} variantes={variantes} />);
     expect(html).toContain("UFO King");
     expect(html).toContain("100 W");
     expect(html).toContain("150 W");
@@ -47,10 +56,10 @@ describe("oferta de la semana", () => {
   });
 
   it("sin video muestra la foto del producto, y con video el reproductor", () => {
-    const sin = renderToStaticMarkup(<OfertaSemanaVista contenido={DEFAULTS_HOME.ofertaSemana} variantes={variantes} />);
+    const sin = renderToStaticMarkup(<OfertaSemanaVista contenido={OFERTA} variantes={variantes} />);
     expect(sin).not.toContain("<video");
     const con = renderToStaticMarkup(
-      <OfertaSemanaVista contenido={{ ...DEFAULTS_HOME.ofertaSemana, video: "https://media.example/v.mp4" }} variantes={variantes} />,
+      <OfertaSemanaVista contenido={{ ...OFERTA, video: "https://media.example/v.mp4" }} variantes={variantes} />,
     );
     expect(con).toContain("<video");
     expect(con).toContain("Activar el sonido");
@@ -58,7 +67,7 @@ describe("oferta de la semana", () => {
 
   it("con fecha de fin, la cuenta regresiva", () => {
     const html = renderToStaticMarkup(
-      <OfertaSemanaVista contenido={{ ...DEFAULTS_HOME.ofertaSemana, hasta: "2099-01-01T00:00:00-03:00" }} variantes={variantes} />,
+      <OfertaSemanaVista contenido={{ ...OFERTA, hasta: "2099-01-01T00:00:00-03:00" }} variantes={variantes} />,
     );
     expect(html).toContain('role="timer"');
   });
@@ -93,9 +102,24 @@ describe("regalos", () => {
     expect(html).toContain('data-card="a"');
     expect(html).not.toContain('data-card="b"');
   });
+
+  it("la foto de fondo y el texto del botón son del comercio", () => {
+    const rangos = [{ etiqueta: "Hasta $ 30.000", productos: [prod({ id: "a" })] }];
+    const con = renderToStaticMarkup(
+      <RegalosVista
+        contenido={{ ...DEFAULTS_HOME.regalos, fondo: "/images/deco-guirnalda.webp", linkTodos: "/catalogo", linkTodosTexto: "Ver todos los regalos" }}
+        rangos={rangos}
+      />,
+    );
+    expect(con).toContain("deco-guirnalda");
+    expect(con).toContain("Ver todos los regalos");
+    const sin = renderToStaticMarkup(<RegalosVista contenido={{ ...DEFAULTS_HOME.regalos, linkTodos: "/catalogo" }} rangos={rangos} />);
+    expect(sin).not.toContain("<img");
+    expect(sin).toContain("Ver más");
+  });
 });
 
-describe("videos de Instagram", () => {
+describe("videos con producto", () => {
   it("historias, video y el producto con su botón para agregar", () => {
     const html = renderToStaticMarkup(
       <ReelsVista
@@ -115,7 +139,7 @@ describe("videos de Instagram", () => {
 
 describe("entradas por tipo de cliente", () => {
   it("una tarjeta por entrada, la oscura con el color de marca", () => {
-    const html = renderToStaticMarkup(<PuertasHome contenido={DEFAULTS_HOME.puertas} />);
+    const html = renderToStaticMarkup(<PuertasHome contenido={PUERTAS} />);
     expect(html).toContain("Para tu casa");
     expect(html).toContain("Para el gremio");
     expect(html).toContain("bg-primary");

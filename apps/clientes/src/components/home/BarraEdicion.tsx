@@ -49,6 +49,7 @@ export function BarraEdicion({
   const [abrirLegal, setAbrirLegal] = useState(false);
   const [abrirFooter, setAbrirFooter] = useState(false);
   const [abrirOrden, setAbrirOrden] = useState(false);
+  const [abrirMetas, setAbrirMetas] = useState(false);
   // Al salir de la home los editores se cierran: al volver no reaparecen abiertos.
   useAlOcultar(() => {
     setAbrirAnuncio(false);
@@ -56,9 +57,11 @@ export function BarraEdicion({
     setAbrirLegal(false);
     setAbrirFooter(false);
     setAbrirOrden(false);
+    setAbrirMetas(false);
   });
   const vAnuncio = visibilidadDe(visibilidad, "anuncio");
   const vNavBadge = visibilidadDe(visibilidad, "navBadge");
+  const vMetas = visibilidadDe(visibilidad, "metasCompra");
 
   return (
     <div
@@ -78,6 +81,9 @@ export function BarraEdicion({
       <Button variant="outline" size="sm" onClick={() => setAbrirNavBadge(true)}>
         {`Badge del menú${SUFIJO[vNavBadge]}`}
       </Button>
+      <Button variant="outline" size="sm" onClick={() => setAbrirMetas(true)}>
+        {`Metas del carrito${SUFIJO[vMetas]}`}
+      </Button>
       <Button variant="outline" size="sm" onClick={() => setAbrirLegal(true)}>
         Datos legales
       </Button>
@@ -86,6 +92,7 @@ export function BarraEdicion({
       </Button>
       <DialogoSeccion seccion="anuncio" visibilidad={vAnuncio} open={abrirAnuncio} onOpenChange={setAbrirAnuncio} />
       <DialogoSeccion seccion="navBadge" visibilidad={vNavBadge} open={abrirNavBadge} onOpenChange={setAbrirNavBadge} />
+      <DialogoSeccion seccion="metasCompra" visibilidad={vMetas} open={abrirMetas} onOpenChange={setAbrirMetas} />
       <DialogoDatosLegales inicial={legal} open={abrirLegal} onOpenChange={setAbrirLegal} />
       <DialogoFooter inicial={footer} open={abrirFooter} onOpenChange={setAbrirFooter} />
       <DialogoOrden

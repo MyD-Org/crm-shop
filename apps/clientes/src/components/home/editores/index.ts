@@ -6,6 +6,7 @@ import { EditorBannerDeco } from "./EditorBannerDeco";
 import { EditorDestacados } from "./EditorDestacados";
 import { EditorHero } from "./EditorHero";
 import { EditorMarquee } from "./EditorMarquee";
+import { EditorMetasCompra } from "./EditorMetasCompra";
 import { EditorNavBadge } from "./EditorNavBadge";
 import { EditorPromociones } from "./EditorPromociones";
 import { EditorPromosPago } from "./EditorPromosPago";
@@ -48,4 +49,5 @@ export const EDITORES: Record<SeccionHome, ComponentType<EditorProps<any>>> = {
   combos: EditorCombos,
   regalos: EditorRegalos,
   puertas: EditorPuertas,
+  metasCompra: EditorMetasCompra,
 };

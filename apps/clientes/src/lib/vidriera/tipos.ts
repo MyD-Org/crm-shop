@@ -5,10 +5,11 @@
  *
  * - `ofertaSemana`: el producto de la semana (el de la pauta) con su video, variantes en
  *   pastillas, cuenta regresiva y «Comprar ahora».
- * - `reels`: los videos verticales de Instagram, cada uno con su producto a un toque. En el
- *   celular arriba van como «historias» (círculos) que llevan a la repisa.
+ * - `reels`: videos verticales propios (los mismos de las redes, o no), cada uno con su producto a
+ *   un toque. En el celular arriba van como «historias» (círculos) que llevan a la repisa.
  * - `combos`: grupos de productos con cantidad que entran al carrito juntos.
- * - `regalos`: una repisa por rango de precio con fecha de fin (Navidad, Día del Padre…).
+ * - `regalos`: una repisa por rango de precio con fecha de fin. La ocasión (Navidad, Día del Padre,
+ *   Hot Sale) es contenido: textos, fecha y fondo los carga el comercio.
  * - `puertas`: dos (o tres) entradas grandes por tipo de cliente (casa, gremio).
  *
  * Los textos de estas secciones los escribe cada comercio con el trato de su marca; los fijos del
@@ -38,7 +39,11 @@ export type OfertaSemanaContent = TextosSeccion & {
 export type ItemReel = {
   video: string;
   poster?: string;
-  /** Producto que se ofrece con el video. Sin producto el video queda solo, sin botón. */
+  /**
+   * Producto que se ofrece con el video. Sin producto el video queda solo, sin botón. Con producto
+   * que no se puede vender (sin stock, oculto, borrado), el video no se muestra: prometería un «+»
+   * que no está.
+   */
   sku?: string;
   /** Nombre corto del círculo de historias («Galpón», «Neón»). */
   etiqueta?: string;
@@ -81,6 +86,13 @@ export type RegalosContent = TextosSeccion & {
   cortes: number[];
   skus: string[];
   linkTodos?: string;
+  /** Texto del enlace de `linkTodos`. Ausente: «Ver más». */
+  linkTodosTexto?: string;
+  /**
+   * Foto de fondo de la banda (la ambientación de la ocasión: luces de Navidad, un asado). Se
+   * oscurece con el color de la marca para que el texto se lea. Ausente: el color de la marca solo.
+   */
+  fondo?: string;
 };
 
 export type ItemPuerta = {

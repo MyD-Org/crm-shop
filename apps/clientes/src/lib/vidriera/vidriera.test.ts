@@ -13,6 +13,7 @@ import {
   sugerenciaEnvioGratis,
   textoConDias,
   totalCombo,
+  videosConProducto,
   vigente,
 } from "./vidriera";
 
@@ -147,5 +148,35 @@ describe("vidriera: sugerencia para el envío gratis", () => {
   it("no sugiere algo que no alcanza ni algo que cuesta más del triple de lo que falta", () => {
     expect(sugerenciaEnvioGratis(20000, candidatos, new Set())).toBeNull();
     expect(sugerenciaEnvioGratis(0, candidatos, new Set())).toBeNull();
+  });
+});
+
+describe("vidriera: videos con producto", () => {
+  const mapa = porSku([
+    prod({ id: "1", sku: "CON-STOCK" }),
+    prod({ id: "2", sku: "SIN-STOCK", stock: "out" }),
+    prod({ id: "3", sku: "A-PEDIDO", stock: "out", ventaSinStock: { id: "m1", texto: "A pedido", plazoDias: null, flujo: "a_confirmar" } }),
+    prod({ id: "4", sku: "SIN-PRECIO", price: 0 }),
+  ]);
+
+  it("muestra el video con su producto vendible y el video sin producto", () => {
+    const r = videosConProducto([{ video: "/a.mp4", sku: "CON-STOCK" }, { video: "/b.mp4" }], mapa);
+    expect(r.map((v) => [v.video, v.producto?.id ?? null])).toEqual([
+      ["/a.mp4", "1"],
+      ["/b.mp4", null],
+    ]);
+  });
+
+  it("saca el video cuyo producto no se puede vender (sin stock, sin precio o inexistente)", () => {
+    const r = videosConProducto(
+      [
+        { video: "/sin-stock.mp4", sku: "SIN-STOCK" },
+        { video: "/sin-precio.mp4", sku: "SIN-PRECIO" },
+        { video: "/borrado.mp4", sku: "NO-EXISTE" },
+        { video: "/a-pedido.mp4", sku: "A-PEDIDO" },
+      ],
+      mapa,
+    );
+    expect(r.map((v) => v.video)).toEqual(["/a-pedido.mp4"]);
   });
 });

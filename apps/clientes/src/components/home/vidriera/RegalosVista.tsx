@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { AccentText } from "@myd-org/ui";
 import type { RegalosContent } from "@/data/home-defaults";
@@ -9,9 +10,10 @@ import { TarjetaProductoCarrusel } from "@/components/TarjetaProductoCarrusel";
 import type { RangoPrecio } from "@/lib/vidriera/vidriera";
 
 /**
- * Regalos por rango de precio: la banda oscura de la marca, pestañas por presupuesto («Hasta
- * $ 30.000») y las cards de siempre del catálogo (precio, cuotas, agregar): quien busca un regalo
- * piensa primero cuánto quiere gastar.
+ * Repisa por presupuesto: la banda oscura de la marca, pestañas por rango de precio («Hasta
+ * $ 30.000») y las cards de siempre del catálogo (precio, cuotas, agregar). Sirve para cualquier
+ * ocasión (quien busca un regalo piensa primero cuánto quiere gastar): textos, fecha y foto de fondo
+ * son del comercio. La foto se oscurece con el color de la marca para que el texto se lea.
  */
 export function RegalosVista({ contenido, rangos }: { contenido: RegalosContent; rangos: RangoPrecio<Product>[] }) {
   const [activo, setActivo] = useState(0);
@@ -24,8 +26,15 @@ export function RegalosVista({ contenido, rangos }: { contenido: RegalosContent;
       aria-labelledby={idTitulo}
       className="relative mt-[clamp(56px,7vw,96px)] overflow-hidden rounded-[32px] bg-primary px-[clamp(18px,3.4vw,48px)] py-[clamp(32px,4.4vw,64px)] text-on-primary"
     >
-      {/* Luz cálida de fondo: un solo halo dorado, quieto, detrás del título. */}
-      <span aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-encendido/20 blur-3xl" />
+      {contenido.fondo ? (
+        <>
+          <Image src={contenido.fondo} alt="" aria-hidden fill sizes="100vw" className="pointer-events-none object-cover" />
+          <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/85 via-primary/75 to-primary/90" />
+        </>
+      ) : (
+        // Luz cálida de fondo: un solo halo dorado, quieto, detrás del título.
+        <span aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-encendido/20 blur-3xl" />
+      )}
 
       <div className="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div className="flex max-w-[56ch] flex-col gap-2">
@@ -81,7 +90,7 @@ export function RegalosVista({ contenido, rangos }: { contenido: RegalosContent;
           href={contenido.linkTodos}
           className="relative mt-6 inline-flex min-h-12 items-center rounded-xl border-[1.5px] border-white/30 px-5 text-[15px] font-extrabold text-white transition-colors hover:border-white/60"
         >
-          Ver más ideas
+          {contenido.linkTodosTexto || "Ver más"}
         </Link>
       ) : null}
     </section>

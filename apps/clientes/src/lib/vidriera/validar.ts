@@ -151,6 +151,8 @@ export function erroresRegalos(o: Record<string, unknown>, v: Validadores): void
   v.texto("eyebrow", true);
   v.textosTitulo();
   v.linkOpcional("linkTodos");
+  v.texto("linkTodosTexto", true);
+  imagenOpcional(v, "fondo", o.fondo);
   if (o.fecha !== undefined && !esFechaDia(o.fecha)) v.errores.push("fecha debe ser un día AAAA-MM-DD");
   if (o.hasta !== undefined && !esFechaHoraIso(o.hasta)) v.errores.push("hasta debe ser una fecha ISO con zona horaria");
   if (typeof o.eyebrow === "string" && o.eyebrow.includes("{dias}") && o.fecha === undefined)

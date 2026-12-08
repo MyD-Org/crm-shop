@@ -6,12 +6,13 @@ import { claveProvincia } from "@/lib/sucursales";
 import { entregaDelCarrito } from "@/lib/entrega-eleccion";
 import { CONFIG_ENVIO_DEFAULT, configEnvioPublica } from "@/lib/envio";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
-import { getDecoracion } from "@/lib/home-datos";
+import { getContenidoHome, getDecoracion } from "@/lib/home-datos";
+import { metasCompraVigentes } from "@/lib/metas-compra";
 import { reglasVentaCacheadas } from "@/lib/sucursales-datos";
 import { opcionesCheckoutDelVisitante } from "@/lib/zona-servidor";
 import { compraInvitadoHabilitada } from "@/lib/compra-invitado-flag";
 import { pagoTransferenciaDelVisitante } from "@/lib/pago-transferencia-servidor";
-import { candidatosEnvioGratis } from "@/lib/vidriera/productos";
+import { ahoraServidor, candidatosEnvioGratis } from "@/lib/vidriera/productos";
 
 export default async function CarritoPage() {
   const [{ clerkUserId, cliente }, reglas, { piedra }] = await Promise.all([
@@ -54,6 +55,11 @@ export default async function CarritoPage() {
   // Sugerencia para llegar al envío gratis: sólo tiene sentido con envío a domicilio (con retiro no hay
   // barra). Si la lectura falla, el carrito sigue sin sugerencia.
   const sugeridos = entregaTipo === "envio" ? await candidatosEnvioGratis().catch(() => []) : [];
+  // Metas de compra del comercio («comprando desde $ X»): las vigentes a la hora del request. Ocultas
+  // desde el editor o si la lectura falla, ninguna.
+  const home = await getContenidoHome().catch(() => null);
+  const metasCompra =
+    home && home.visibilidad.metasCompra !== "nunca" ? metasCompraVigentes(home.metasCompra.items, ahoraServidor()) : [];
   return (
     <CarritoClient
       pagoTransferencia={pagoTransferencia}
@@ -67,6 +73,7 @@ export default async function CarritoPage() {
       ubicacionConocida={ubicacionConocida}
       piedra={piedra}
       sugeridos={sugeridos}
+      metasCompra={metasCompra}
     />
   );
 }

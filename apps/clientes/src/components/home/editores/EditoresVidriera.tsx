@@ -27,9 +27,19 @@ import type { EditorProps } from "./index";
  * «Guardar» del diálogo; los productos se eligen con el mismo buscador de los destacados.
  */
 
-function CampoFechaFin({ valor, onChange, hint }: { valor?: string; onChange: (iso?: string) => void; hint: string }) {
+export function CampoFechaFin({
+  valor,
+  onChange,
+  hint,
+  label = "Termina",
+}: {
+  valor?: string;
+  onChange: (iso?: string) => void;
+  hint: string;
+  label?: string;
+}) {
   return (
-    <Field label="Termina" hint={hint}>
+    <Field label={label} hint={hint}>
       <Input
         type="datetime-local"
         value={valor ? deIsoArgentina(valor) : ""}
@@ -113,7 +123,7 @@ export function EditorReels({ valor, onChange }: EditorProps<ReelsContent>) {
             onChange={(e) => onChange({ ...valor, perfil: { label: e.target.value, href: valor.perfil?.href ?? "" } })}
           />
         </Field>
-        <Field label="Enlace al perfil" hint="URL https del perfil de Instagram">
+        <Field label="Enlace al perfil" hint="URL https del perfil (Instagram, TikTok, YouTube)">
           <Input
             value={valor.perfil?.href ?? ""}
             onChange={(e) => onChange({ ...valor, perfil: { label: valor.perfil?.label ?? "", href: e.target.value } })}
@@ -228,7 +238,7 @@ export function EditorCombos({ valor, onChange }: EditorProps<CombosContent>) {
   );
 }
 
-// ── Regalos por precio ────────────────────────────────────────────────────
+// ── Repisa por presupuesto ────────────────────────────────────────────────
 
 export function EditorRegalos({ valor, onChange }: EditorProps<RegalosContent>) {
   return (
@@ -236,7 +246,7 @@ export function EditorRegalos({ valor, onChange }: EditorProps<RegalosContent>) 
       <CamposTitulo valor={valor} onChange={onChange} conEyebrow />
       <p className="text-sm text-muted">
         En el texto superior, <code>{"{dias}"}</code> se reemplaza por los días que faltan para la fecha de la ocasión:
-        «Faltan {"{dias}"} para Navidad» se ve «Faltan 18 días para Navidad».
+        «Faltan {"{dias}"} para Navidad» se ve «Faltan 18 días para Navidad». Sirve para cualquier ocasión: Navidad, Día del Padre, Hot Sale.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Fecha de la ocasión" hint="Para {dias}. Por ejemplo, el 24 de diciembre.">
@@ -258,9 +268,22 @@ export function EditorRegalos({ valor, onChange }: EditorProps<RegalosContent>) 
           }
         />
       </Field>
-      <Field label="Enlace de 'Ver más ideas'" hint="Ruta interna o URL https. Vacío: no se muestra.">
-        <Input value={valor.linkTodos ?? ""} onChange={(e) => onChange({ ...valor, linkTodos: e.target.value || undefined })} />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Enlace del botón de abajo" hint="Ruta interna o URL https. Vacío: sin botón.">
+          <Input value={valor.linkTodos ?? ""} onChange={(e) => onChange({ ...valor, linkTodos: e.target.value || undefined })} />
+        </Field>
+        <Field label="Texto del botón" hint="Vacío: «Ver más».">
+          <Input value={valor.linkTodosTexto ?? ""} onChange={(e) => onChange({ ...valor, linkTodosTexto: e.target.value || undefined })} />
+        </Field>
+      </div>
+      <CampoImagen
+        label="Foto de fondo"
+        valor={valor.fondo ?? ""}
+        onChange={(fondo) => onChange({ ...valor, fondo: fondo || undefined })}
+      />
+      <p className="-mt-2 text-sm text-muted">
+        La ambientación de la ocasión (luces de Navidad, una mesa de asado). Se oscurece con el color de la marca para que el texto se lea. Vacío: el color de la marca solo.
+      </p>
       <div>
         <p className="mb-2 text-sm font-semibold text-text">Productos</p>
         <p className="mb-2 text-sm text-muted">Se reparten solos por rango según su precio de hoy. Los que no tienen stock no se muestran.</p>

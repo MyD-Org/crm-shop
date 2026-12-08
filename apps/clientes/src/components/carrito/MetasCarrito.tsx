@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Progress } from "@myd-org/ui";
 import type { MetaCarrito } from "@/lib/metas-carrito";
 import { TextoConEnfasis } from "./TextoConEnfasis";
@@ -28,7 +29,7 @@ function LineaMeta({ visto, texto, enfasis }: { visto: boolean; texto: string; e
 }
 
 /**
- * Bloque de metas del carrito (envío gratis, más cuotas sin interés): una barra por meta, apiladas en
+ * Bloque de metas del carrito (envío gratis, más cuotas sin interés, metas de compra del comercio): una barra por meta, apiladas en
  * el MISMO recuadro y ya ordenadas (la más cercana primero). Sin metas no se dibuja nada.
  * `compacta`: variante del checkout (menos aire y barra fina), con el mismo texto y énfasis.
  */
@@ -43,6 +44,11 @@ export function MetasCarrito({ metas, compacta = false }: { metas: MetaCarrito[]
           )}
           <LineaMeta visto={m.alcanzada} texto={m.texto} enfasis={m.enfasis} />
           <Progress value={m.pct} aria-label={m.aria} tone="success" size={compacta ? "sm" : undefined} />
+          {m.enlace ? (
+            <Link href={m.enlace.href} className="inline-block text-xs font-semibold text-text underline underline-offset-2 hover:text-primary">
+              {m.enlace.label}
+            </Link>
+          ) : null}
         </div>
       ))}
     </div>

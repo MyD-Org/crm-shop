@@ -20,6 +20,7 @@ import { useCotizacion, type DestinoCotizacion } from "@/hooks/useCotizacion";
 import { FilaEnvioZona } from "@/components/carrito/FilaEnvioZona";
 import { MetasCarrito } from "@/components/carrito/MetasCarrito";
 import { metaCuotas, metaEnvio, ordenarMetas } from "@/lib/metas-carrito";
+import { metaDeCompra, type MetaCompra } from "@/lib/metas-compra";
 import { fmtPrecio } from "@/lib/format";
 import { ahorroCampania, campaniaDeLinea, precioLineaCarrito, totalesEstimados } from "@/lib/carrito-precios";
 import { nombreConMarca } from "@/lib/formato-nombre";
@@ -100,8 +101,11 @@ export function CarritoClient({
   piedra = false,
   pagoTransferencia = null,
   sugeridos = [],
+  metasCompra = [],
 }: {
   conSesion: boolean;
+  /** Metas de compra vigentes del comercio («comprando desde $ X»), ya filtradas por fecha en el servidor. */
+  metasCompra?: MetaCompra[];
   /**
    * Productos curados de la home (`candidatosEnvioGratis`) para sugerir el que cubre lo que falta
    * para el envío gratis. Vacío = sin sugerencia.
@@ -339,7 +343,13 @@ export function CarritoClient({
   // conocida está en el alcance (sin ubicación o fuera de alcance no se promete nada).
   const progresoEnvio = progresoEnvioGratis(subtotal, provincia, configEnvio);
   // Metas apiladas en un solo bloque, la más cercana primero (envío gratis y más cuotas sin interés).
-  const metas = ordenarMetas([metaEnvio(progresoEnvio, r), metaCuotas(ultimoProgresoCuotas, r)]);
+  // Las metas del comercio miden los productos con impuestos (sin envío ni cupón), como el resumen.
+  const productosConImpuestos = subtotal !== null && iva !== null ? subtotal + iva : null;
+  const metas = ordenarMetas([
+    metaEnvio(progresoEnvio, r),
+    metaCuotas(ultimoProgresoCuotas, r),
+    ...metasCompra.map((m, i) => metaDeCompra(m, productosConImpuestos, i)),
+  ]);
 
   const lineasConProblema = cotizacion?.lineas.filter((l) => l.problema).length ?? 0;
   // Venta sin stock: el pedido incluye líneas que se confirman por contacto (no se cobra al comprar).

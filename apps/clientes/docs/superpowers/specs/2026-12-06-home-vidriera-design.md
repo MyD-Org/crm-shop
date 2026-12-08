@@ -88,3 +88,21 @@ vidriera nace oculta.
 - Subir los videos de cada sección desde el editor. En el repo no hay archivos de video.
 - Medir con PostHog: comparar la home nueva contra la anterior con un flag, mirando el paso del
   carrito a la compra.
+
+## Revisión del 08/12: genérica y sin contenido en el código
+
+Después de ver la vidriera cargada en staging se decidió que nada de una campaña viva en el código:
+
+- **La vidriera arranca vacía y oculta en toda tienda**, también en la base "central"
+  (`VIDRIERA_OCULTA` en `home-defaults.ts`). Al desplegar no se prende nada sola: cada sección se
+  muestra desde el editor cuando su contenido está curado. Los títulos por defecto son neutros.
+- **Videos con producto** (`reels`): deja de llamarse «de Instagram» en el editor y en los textos
+  por defecto. Un video con producto que no se puede vender se saca (`videosConProducto`): la
+  sección promete un «+» que lo suma al carrito. Un video sin producto a propósito sigue solo.
+- **Repisa por presupuesto** (`regalos`): la ocasión es contenido. Suma foto de fondo (`fondo`, se
+  oscurece con el color de la marca) y el texto del botón (`linkTodosTexto`, por defecto «Ver más»).
+- **Metas del carrito** (`metasCompra`, `lib/metas-compra.ts`): «comprando desde $ X» pasa algo
+  (un sorteo, un regalo por compra). Se editan desde «Metas del carrito» en la barra de edición:
+  monto, texto mientras falta (con `{monto}`), texto al llegar, desde/hasta y un enlace a las
+  bases. Se ven en el carrito como una barra más, junto a envío gratis y cuotas, medidas sobre los
+  productos con impuestos (sin envío ni cupón). Hasta 3 a la vez.

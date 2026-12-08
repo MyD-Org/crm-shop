@@ -6,7 +6,7 @@
 import type { Product } from "@/data/products";
 import { fmtPrecioCorto } from "@/lib/format";
 import { nombreDeLinea } from "@/lib/nombre-linea";
-import type { LineaCombo } from "./tipos";
+import type { ItemReel, LineaCombo } from "./tipos";
 
 const normalizar = (sku: string) => sku.trim().toUpperCase();
 
@@ -43,6 +43,27 @@ export function lineaCarrito(
 
 export function buscarPorSku<T>(mapa: Map<string, T>, sku: string | undefined): T | undefined {
   return sku ? mapa.get(normalizar(sku)) : undefined;
+}
+
+/** ¿Se puede vender hoy? Con precio, y con stock o venta sin stock habilitada. */
+export function sePuedeVender(p: Pick<Product, "price" | "stock" | "ventaSinStock"> | undefined): boolean {
+  return !!p && p.price > 0 && (p.stock !== "out" || !!p.ventaSinStock);
+}
+
+/**
+ * Los videos que se muestran, cada uno con su producto. Un video sin producto a propósito va solo
+ * (`producto: null`). Un video con producto que hoy no se puede vender se saca: la sección promete
+ * un «+» que lo suma al carrito, y vuelve solo cuando el producto vuelve a venderse.
+ */
+export function videosConProducto<T extends Pick<Product, "sku" | "codigosElegidos" | "price" | "stock" | "ventaSinStock">>(
+  items: readonly ItemReel[],
+  productos: Map<string, T>,
+): (ItemReel & { producto: T | null })[] {
+  return items.flatMap((i): (ItemReel & { producto: T | null })[] => {
+    if (!i.sku) return [{ ...i, producto: null }];
+    const producto = buscarPorSku(productos, i.sku);
+    return producto && sePuedeVender(producto) ? [{ ...i, producto }] : [];
+  });
 }
 
 // ── Fechas ────────────────────────────────────────────────────────────────

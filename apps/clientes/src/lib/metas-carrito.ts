@@ -1,5 +1,6 @@
 /**
- * Metas del carrito que se muestran como barras (envío gratis, más cuotas sin interés). Módulo puro:
+ * Metas del carrito que se muestran como barras (envío gratis, más cuotas sin interés y las metas de
+ * compra que carga el comercio, `lib/metas-compra.ts`). Módulo puro:
  * arma las metas a partir de lo calculado y las ordena, la más cercana primero. Los textos llevan el
  * trato de la marca: quien llama pasa su `r` (`useRegistro()`), nunca se adivina acá.
  */
@@ -9,7 +10,8 @@ import { fmtPrecio } from "./format";
 import type { ProgresoCuotas } from "./cuotas-sin-interes";
 
 export interface MetaCarrito {
-  id: "envio" | "cuotas";
+  /** `compra-N`: una meta de compra del comercio (sorteo, regalo por compra). */
+  id: "envio" | "cuotas" | `compra-${number}`;
   texto: string;
   /** Fragmento de `texto` que se resalta (el monto que falta); ausente = sin énfasis. */
   enfasis?: string;
@@ -24,6 +26,8 @@ export interface MetaCarrito {
   pct: number;
   alcanzada: boolean;
   aria: string;
+  /** Enlace a las bases o al detalle (sólo las metas de compra). */
+  enlace?: { label: string; href: string };
 }
 
 export function metaEnvio(
@@ -80,8 +84,11 @@ export function metaCuotas(p: ProgresoCuotas | null | undefined, r: ElegirTexto)
   };
 }
 
-/** Las metas presentes, la más cercana (mayor avance) primero; a igual avance, envío antes que cuotas. */
+/**
+ * Las metas presentes, la más cercana (mayor avance) primero; a igual avance, envío, después cuotas y
+ * al final las metas de compra del comercio.
+ */
 export function ordenarMetas(metas: readonly (MetaCarrito | null)[]): MetaCarrito[] {
-  const peso = (m: MetaCarrito) => (m.id === "envio" ? 0 : 1);
+  const peso = (m: MetaCarrito) => (m.id === "envio" ? 0 : m.id === "cuotas" ? 1 : 2);
   return metas.filter((m): m is MetaCarrito => m !== null).sort((a, b) => b.pct - a.pct || peso(a) - peso(b));
 }

@@ -60,10 +60,11 @@ export const TITULOS_SECCION: Record<SeccionHome, string> = {
   busquedaAsistida: "Búsqueda asistida",
   visitenos: "Visítenos",
   ofertaSemana: "Oferta de la semana",
-  reels: "Videos de Instagram",
+  reels: "Videos con producto",
   combos: "Combos",
-  regalos: "Regalos por precio",
+  regalos: "Repisa por presupuesto",
   puertas: "Entradas por tipo de cliente",
+  metasCompra: "Metas del carrito",
 };
 
 /** Texto plano + qué caracteres van en acento. El contrato guarda `*marcas*`;

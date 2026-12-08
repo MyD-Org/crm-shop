@@ -12,7 +12,8 @@ import {
 } from "../lib/promociones/promo";
 import type { PromocionesContent } from "../lib/promociones/tipos";
 import type { CombosContent, OfertaSemanaContent, PuertasContent, RegalosContent, ReelsContent } from "../lib/vidriera/tipos";
-import { erroresCombos, erroresOfertaSemana, erroresPuertas, erroresReels, erroresRegalos, type Validadores } from "../lib/vidriera/validar";
+import { erroresCombos, erroresOfertaSemana, erroresPuertas, erroresReels, erroresRegalos, esFechaHoraIso, type Validadores } from "../lib/vidriera/validar";
+import { erroresMetasCompra, type MetasCompraContent } from "../lib/metas-compra";
 
 const RE_UUID_CAMPANIA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -225,6 +226,8 @@ export type HomeContent = {
   combos: CombosContent;
   regalos: RegalosContent;
   puertas: PuertasContent;
+  /** Metas de compra del carrito (`lib/metas-compra.ts`): «comprando desde $ X», cargadas por el comercio. */
+  metasCompra: MetasCompraContent;
   /** Dónde se ve cada sección que el admin restringió desde el editor (las
    *  que no figuran se ven siempre). Se guarda en su propia fila de
    *  home_content (`ocultas`), así no pisa el contenido de la sección. */
@@ -263,6 +266,7 @@ export const SECCIONES_HOME = [
   "combos",
   "regalos",
   "puertas",
+  "metasCompra",
 ] as const;
 
 export type SeccionHome = (typeof SECCIONES_HOME)[number];
@@ -337,103 +341,27 @@ const BUSQUEDA_ASISTIDA_USTED: BusquedaAsistidaContent = {
 const CATALOGO_ILUMINACION = "/catalogo?categoria=ILUMINACION";
 
 /**
- * Vidriera de la tienda de Central (Luz Atlántica), con productos reales del catálogo (SKUs de
- * Alegra) para que la home arranque armada; se re-curan desde el editor. Sin videos: son archivos
- * del bucket de cada tienda y se suben desde el editor («Lo viste en Instagram» no se muestra
- * hasta tener uno). Los textos van de vos: es el trato por defecto de la base "central".
+ * Vidriera de toda tienda (Central o genérica): vacía y OCULTA (`VIDRIERA_OCULTA`) hasta que el
+ * comercio la arma desde el editor. Nada de productos ni de ocasiones en el código: qué se ofrece,
+ * con qué textos y hasta cuándo es contenido de cada tienda, y una sección no se prende sola al
+ * desplegar. Los títulos son neutros (sin trato), un punto de partida para editar.
  */
 const DEFAULTS_VIDRIERA: Pick<HomeContent, "ofertaSemana" | "reels" | "combos" | "regalos" | "puertas"> = {
-  // «Destacada», no «Oferta»: la galponera va a precio normal. Con precio de campaña, el editor puede
-  // cambiarlo a «Oferta de la semana» (la vista tacha el precio de antes sola).
-  ofertaSemana: {
-    eyebrow: "Destacada de la semana",
-    titulo: "Galponeras *UFO King*",
-    bajada: "Para galpones, talleres y depósitos. Elegí la potencia y llevala hoy.",
-    variantes: [
-      { sku: "KHB-100-CW-KNG", etiqueta: "100 W" },
-      { sku: "KHB-150-CW-KNG", etiqueta: "150 W" },
-      { sku: "KHB-200-CW-KNG", etiqueta: "200 W" },
-    ],
-  },
-  reels: {
-    titulo: "Lo viste en *Instagram*",
-    bajada: "Tocá el + y va directo al carrito.",
-    items: [],
-  },
-  combos: {
-    titulo: "Combos *listos*",
-    bajada: "Todo lo que lleva el trabajo, en un solo toque.",
-    items: [
-      {
-        eyebrow: "Para durlock",
-        titulo: "Atornillador durlock completo",
-        bajada: "Atornillador brushless 20 V, batería de 2 Ah, cargador, adaptador de tiras y una tira de tornillos.",
-        lineas: [
-          { sku: "JDDS204283-JDV", cantidad: 1 },
-          { sku: "JDLBP520-JDV", cantidad: 1 },
-          { sku: "JDFCP518-4-JDV", cantidad: 1 },
-          { sku: "JDCDS2088-JDV", cantidad: 1 },
-          { sku: "JDXS2512C-JDV", cantidad: 1 },
-        ],
-      },
-      {
-        eyebrow: "Para los cortes de luz",
-        titulo: "Kit de 3 lámparas de emergencia",
-        bajada: "Tres bulbos de 12 W con batería: siguen dando luz cuando se corta.",
-        lineas: [{ sku: "5063-TCM", cantidad: 3 }],
-      },
-      {
-        eyebrow: "Para el patio",
-        titulo: "Guirnalda lista para colgar",
-        bajada: "Guirnalda de 5 m con 8 portalámparas y 8 lámparas vintage de luz cálida.",
-        lineas: [
-          { sku: "8002-TCM", cantidad: 1 },
-          { sku: "3350-AKAI", cantidad: 8 },
-        ],
-      },
-    ],
-  },
-  regalos: {
-    eyebrow: "Faltan {dias} para Navidad",
-    fecha: "2026-12-24",
-    hasta: "2026-12-25T00:00:00-03:00",
-    titulo: "Regalos que *se encienden*",
-    bajada: "Retiralo hoy en el local o recibilo en tu casa.",
-    cortes: [30000, 80000],
-    skus: [
-      "FUNGUS-B-MCL",
-      "IPT-FD-10A-INT",
-      "5063-TCM",
-      "3350-AKAI",
-      "JDCDS520-JDV",
-      "8002-TCM",
-      "KHB-100-CW-KNG",
-      "VULCANO-MCL",
-      "JDDS204283-JDV",
-      "JDMD15851-4-JDV",
-    ],
-  },
-  puertas: {
-    titulo: "¿Para qué lo *necesitás*?",
-    items: [
-      {
-        titulo: "Para tu casa",
-        bajada: "Veladores, colgantes, guirnaldas y todo para el patio.",
-        imagen: "/images/deco-velador.webp",
-        imagenAlt: "Velador encendido sobre una mesa de luz",
-        href: CATALOGO_ILUMINACION,
-      },
-      {
-        titulo: "Para el gremio",
-        bajada: "Protecciones, cables, galponeras y precio por cantidad.",
-        imagen: "/images/prod-panel-warm.webp",
-        imagenAlt: "Panel LED",
-        href: "/catalogo?categoria=ELECTRICIDAD",
-        oscura: true,
-      },
-    ],
-  },
+  ofertaSemana: { eyebrow: "Destacado de la semana", variantes: [] },
+  reels: { titulo: "Así *funciona*", bajada: "Con el + va directo al carrito.", items: [] },
+  combos: { titulo: "Combos *listos*", items: [] },
+  regalos: { titulo: "Por *presupuesto*", cortes: [30000, 80000], skus: [] },
+  puertas: { items: [] },
 };
+
+/** Visibilidad de arranque de la vidriera: todo oculto hasta que el editor lo muestre. */
+const VIDRIERA_OCULTA = {
+  ofertaSemana: "nunca",
+  reels: "nunca",
+  combos: "nunca",
+  regalos: "nunca",
+  puertas: "nunca",
+} as const satisfies MapaVisibilidad;
 
 export const DEFAULTS_HOME: HomeContent = {
   anuncio: {
@@ -562,10 +490,11 @@ export const DEFAULTS_HOME: HomeContent = {
   },
   visitenos: DEFAULTS_VISITENOS,
   ...DEFAULTS_VIDRIERA,
+  metasCompra: { items: [] },
   // El anuncio en mobile ocupa varias filas: arranca solo en desktop hasta que
   // sea un carrusel de mensajes. El admin lo puede cambiar desde el editor.
   // "Visítenos" nace oculta en todos los sitios: el editor la muestra cuando la arma.
-  visibilidad: { anuncio: "desktop", visitenos: "nunca" },
+  visibilidad: { anuncio: "desktop", visitenos: "nunca", ...VIDRIERA_OCULTA },
   orden: [...ORDEN_HOME],
 };
 
@@ -625,21 +554,12 @@ export function defaultsHomeGenerica(marca: Pick<Marca, "nombre">): HomeContent 
     whatsapp: WHATSAPP_USTED,
     busquedaAsistida: BUSQUEDA_ASISTIDA_USTED,
     visitenos: VISITENOS_USTED,
-    // Vidriera: sin productos de otra empresa (los SKUs de Central no existen en otro catálogo) y
-    // oculta hasta que el editor la arme. Textos neutros o de usted: el trato por defecto de una
-    // tienda genérica.
-    ofertaSemana: { eyebrow: "Destacado de la semana", variantes: [] },
-    reels: { titulo: "Nuestros *videos*", items: [] },
-    combos: { titulo: "Combos *listos*", items: [] },
-    regalos: { titulo: "Ideas para *regalar*", cortes: [30000, 80000], skus: [] },
-    puertas: { items: [] },
+    // Vidriera: vacía y oculta hasta que el editor la arme, igual que en Central.
+    ...DEFAULTS_VIDRIERA,
+    metasCompra: { items: [] },
     visibilidad: {
       hero: "nunca",
-      ofertaSemana: "nunca",
-      reels: "nunca",
-      combos: "nunca",
-      regalos: "nunca",
-      puertas: "nunca",
+      ...VIDRIERA_OCULTA,
       marquee: "nunca",
       ambientes: "nunca",
       bannerDeco: "nunca",
@@ -928,6 +848,9 @@ export function erroresSeccion(key: string, payload: unknown, hosts: readonly st
       ({ ofertaSemana: erroresOfertaSemana, reels: erroresReels, combos: erroresCombos, regalos: erroresRegalos, puertas: erroresPuertas })[key](o, v);
       break;
     }
+    case "metasCompra":
+      erroresMetasCompra(o, { errores, esTexto, esHref, esFechaHoraIso });
+      break;
     case "busquedaAsistida":
       texto("eyebrow", true);
       textosTitulo();

@@ -165,7 +165,19 @@ export function CatalogoProductos({
           // Final con IVA si se conoce; si no, el de siempre.
           // Sin centavos en la card market: "$ 273.761", no "$ 273.760,99".
           price={medioPrimero ? Math.round(medio.precioFinal ?? medio.price) : market ? Math.round(vv.precio) : vv.precio}
-          priceNote={vv.nota}
+          // En market las cuotas van al final de la card (DS 0.67.0): lo que acompaña al precio
+          // (ahorro de su lista y "$ X con otros medios") queda arriba, junto a él.
+          priceNote={
+            market ? (
+              <>
+                {vv.nota}
+                <EtiquetaPrecioCliente producto={p} />
+                {medioPrimero && <span className="block text-xs">{fmtPesosEnteros(vv.precio)} con otros medios</span>}
+              </>
+            ) : (
+              vv.nota
+            )
+          }
           oldPrice={vv.esDesde || p.oldPrice == null ? undefined : market ? Math.round(p.oldPrice) : p.oldPrice}
           badge={p.campania ? badgeCampania(p.campania) : p.porCantidad ? badgePorCantidad(p.porCantidad) : (badgePromo(promoDe(p.sku), p) ?? badgeProducto(p))}
           {...propsCardCampania(p.campania)}
@@ -199,15 +211,11 @@ export function CatalogoProductos({
           }
           installments={
             market ? (
-              <>
-                <EtiquetaPrecioCliente producto={p} />
-                {medioPrimero && <span className="block">{fmtPesosEnteros(vv.precio)} con otros medios</span>}
-                {reservarCuotas && (
-                  <span className="block min-h-4.5">
-                    <CuotasCard opcion={vv.esDesde ? null : (cuotasPorProducto.get(p.id) ?? null)} />
-                  </span>
-                )}
-              </>
+              reservarCuotas ? (
+                <span className="block min-h-4.5">
+                  <CuotasCard opcion={vv.esDesde ? null : (cuotasPorProducto.get(p.id) ?? null)} />
+                </span>
+              ) : undefined
             ) : reservarCuotas || reservarMedio || esPrecioDeCliente(p) ? (
               <>
                 {/* Sólo con su lista privada; sin ella no dibuja nada. */}

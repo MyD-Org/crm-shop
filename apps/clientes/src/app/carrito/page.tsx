@@ -7,6 +7,7 @@ import { entregaDelCarrito } from "@/lib/entrega-eleccion";
 import { CONFIG_ENVIO_DEFAULT, configEnvioPublica } from "@/lib/envio";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { getContenidoHome, getDecoracion } from "@/lib/home-datos";
+import { visibilidadDe } from "@/data/home-defaults";
 import { metasCompraVigentes } from "@/lib/metas-compra";
 import { reglasVentaCacheadas } from "@/lib/sucursales-datos";
 import { opcionesCheckoutDelVisitante } from "@/lib/zona-servidor";
@@ -56,10 +57,12 @@ export default async function CarritoPage() {
   // barra). Si la lectura falla, el carrito sigue sin sugerencia.
   const sugeridos = entregaTipo === "envio" ? await candidatosEnvioGratis().catch(() => []) : [];
   // Metas de compra del comercio («comprando desde $ X»): las vigentes a la hora del request. Ocultas
-  // desde el editor o si la lectura falla, ninguna.
+  // desde el editor o si la lectura falla, ninguna; «sólo computadora / sólo celular» se resuelve por CSS.
   const home = await getContenidoHome().catch(() => null);
+  const visibilidadMetas = home ? visibilidadDe(home.visibilidad, "metasCompra") : "nunca";
   const metasCompra =
-    home && home.visibilidad.metasCompra !== "nunca" ? metasCompraVigentes(home.metasCompra.items, ahoraServidor()) : [];
+    home && visibilidadMetas !== "nunca" ? metasCompraVigentes(home.metasCompra.items, ahoraServidor()) : [];
+  const soloEnMetasCompra = visibilidadMetas === "desktop" || visibilidadMetas === "mobile" ? visibilidadMetas : undefined;
   return (
     <CarritoClient
       pagoTransferencia={pagoTransferencia}
@@ -74,6 +77,7 @@ export default async function CarritoPage() {
       piedra={piedra}
       sugeridos={sugeridos}
       metasCompra={metasCompra}
+      soloEnMetasCompra={soloEnMetasCompra}
     />
   );
 }

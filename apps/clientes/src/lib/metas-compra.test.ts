@@ -47,6 +47,11 @@ describe("metas de compra: barra del carrito", () => {
     expect(m?.enfasis).toBeUndefined();
   });
 
+  it("lleva dónde se ve («sólo computadora / sólo celular» del editor); sin eso, siempre", () => {
+    expect(metaDeCompra(SORTEO, 1000, 0, "mobile")?.soloEn).toBe("mobile");
+    expect(metaDeCompra(SORTEO, 1000, 0)).not.toHaveProperty("soloEn");
+  });
+
   it("se ordena con las demás: a igual avance, después de envío y cuotas", () => {
     const compra = metaDeCompra(SORTEO, 50000, 0)!;
     const envio = { ...compra, id: "envio" as const };

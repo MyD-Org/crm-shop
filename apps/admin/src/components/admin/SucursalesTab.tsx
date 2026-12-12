@@ -9,6 +9,9 @@ import { normalizarIdentificador } from "@/lib/identificador"
 import { PROVINCIAS } from "@/lib/provincias"
 import { ReglasVentaCard } from "./ReglasVentaCard"
 import { ReceiptsEmailForm } from "./ReceiptsEmailForm"
+import { TiendasStockCard } from "./TiendasStockCard"
+import type { TiendaStockDto } from "@/lib/tiendas-stock"
+import { tiendaDeSucursal } from "@/lib/tiendas-stock"
 import { DESCRIPCION_CUENTA_ALEGRA } from "@/lib/sucursales-texto"
 import { validarSucursalCambios, validarSucursalNueva } from "@/lib/sucursales-validacion"
 
@@ -28,6 +31,8 @@ interface Props {
   initialCuentas: CuentasYAsignaciones
   /** Email de empresa que recibe los avisos de comprobantes (`tenants.receipts_email`). */
   initialReceiptsEmail: string
+  /** Tiendas con su interruptor de stock propio. Sólo llega para superadmin (sin él no se muestra). */
+  initialTiendas?: TiendaStockDto[]
 }
 
 type ApiError = { error?: string; code?: string; campo?: string }
@@ -148,7 +153,7 @@ function CheckboxLabel(props: { id: string; checked: boolean; onChange: (v: bool
 
 const porOrden = (a: SucursalDto, b: SucursalDto) => a.orden - b.orden || a.nombre.localeCompare(b.nombre)
 
-export function SucursalesTab({ initialSucursales, initialCuentas, initialReceiptsEmail }: Props) {
+export function SucursalesTab({ initialSucursales, initialCuentas, initialReceiptsEmail, initialTiendas }: Props) {
   const [sucursales, setSucursales] = useState(initialSucursales)
   const [cuentas, setCuentas] = useState(initialCuentas)
   const [cuentaForm, setCuentaForm] = useState<CuentaForm | null>(null)
@@ -382,7 +387,17 @@ export function SucursalesTab({ initialSucursales, initialCuentas, initialReceip
                 render: (s) => {
                   const c = cuentaDe(s.slug)
                   if (!c) return <span style={{ color: "var(--ink-soft)" }}>Sin asignar</span>
-                  return c.principal ? "Principal del negocio" : c.nombre
+                  const nombre = c.principal ? "Principal del negocio" : c.nombre
+                  // Superadmin: a qué tienda pertenece la sucursal (la de su cuenta de Alegra).
+                  const clave = initialTiendas ? tiendaDeSucursal(s.slug, cuentas) : null
+                  const tienda = clave ? initialTiendas?.find((t) => t.cuenta === clave)?.tienda : undefined
+                  if (!tienda) return nombre
+                  return (
+                    <div className="flex flex-col">
+                      <span>{nombre}</span>
+                      <span className="text-xs" style={{ color: "var(--ink-soft)" }}>Tienda: {tienda}</span>
+                    </div>
+                  )
                 },
                 hideBelow: "md",
               },
@@ -431,6 +446,10 @@ export function SucursalesTab({ initialSucursales, initialCuentas, initialReceip
           </div>
         </div>
       </Card>
+
+      {initialTiendas && initialTiendas.length > 0 && (
+        <TiendasStockCard initialTiendas={initialTiendas} sucursales={sucursales} cuentas={cuentas} />
+      )}
 
       <Card
         title="Avisos de comprobantes de pago"

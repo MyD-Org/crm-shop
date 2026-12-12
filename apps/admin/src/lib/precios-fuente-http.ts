@@ -55,3 +55,14 @@ export function leerEntradaAprobar(body: Record<string, unknown>): Lectura<{ cue
   if (typeof huella !== "string" || !HUELLA_RE.test(huella)) return { ok: false, error: MSG_GENERE_INFORME, campo: "huella" }
   return { ok: true, valor: { cuentaId, huella } }
 }
+
+export const MSG_INDIQUE_TIENDA = "Indique la tienda."
+export const MSG_INDIQUE_STOCK_PROPIO = "Indique si la tienda usa sólo el stock de sus sucursales."
+
+/** `{ cuentaId, stockSoloPropio: boolean }` del interruptor de stock propio (tiendas-separadas, S1). */
+export function leerEntradaStockPropio(body: Record<string, unknown>): Lectura<{ cuentaId: string; stockSoloPropio: boolean }> {
+  const { cuentaId, stockSoloPropio } = body
+  if (typeof cuentaId !== "string" || !UUID.test(cuentaId)) return { ok: false, error: MSG_INDIQUE_TIENDA, campo: "cuentaId" }
+  if (typeof stockSoloPropio !== "boolean") return { ok: false, error: MSG_INDIQUE_STOCK_PROPIO, campo: "stockSoloPropio" }
+  return { ok: true, valor: { cuentaId, stockSoloPropio } }
+}

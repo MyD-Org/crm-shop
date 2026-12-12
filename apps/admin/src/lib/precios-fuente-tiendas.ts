@@ -40,6 +40,16 @@ export interface TiendaFuente {
    * la principal, el sitio principal del tenant; null = sin sitio (o, en la principal, tenant sin URL).
    */
   sitioOrigen: string | null
+  /**
+   * 0117 (tiendas-separadas, S1): el Shop de esta tienda sólo usa las sucursales de su cuenta.
+   * false si la cuenta no tiene fila en `precios_fuente_cuenta`.
+   */
+  stockSoloPropio: boolean
+  /**
+   * Slugs de las sucursales asignadas a la cuenta (las "propias" de la tienda, mismo criterio que la
+   * vista 0115 `sucursales_cuenta_shop`), por orden y slug. Vacío = la tienda no tiene sucursales.
+   */
+  sucursalesPropias: string[]
 }
 
 export const MSG_CALCULO_SIN_USO =
@@ -85,6 +95,10 @@ export interface CuentaConSitio {
   /** Sitio deducido (`resolverSitiosDeCuentas`); null = sin sitio. */
   sitioOrigen: string | null
   tienda: string
+  /** 0117: ver `TiendaFuente.stockSoloPropio`. */
+  stockSoloPropio: boolean
+  /** Slugs de las sucursales asignadas a la cuenta, por orden y slug. */
+  sucursalesPropias: string[]
 }
 
 /**
@@ -99,7 +113,10 @@ export async function leerCuentasConSitio(
 ): Promise<CuentaConSitio[]> {
   const rows = await filas(
     ej,
-    sql`SELECT a.id, a.slug, a.nombre, a.principal, f.cuenta_id AS fuente, f.modo, f.sitio_origen
+    sql`SELECT a.id, a.slug, a.nombre, a.principal, f.cuenta_id AS fuente, f.modo, f.sitio_origen,
+               coalesce(f.stock_solo_propio, false) AS stock_solo_propio,
+               coalesce((SELECT array_agg(s.slug ORDER BY s.orden, s.slug) FROM sucursales s
+                         WHERE s.tenant_id = a.tenant_id AND s.cuenta_alegra_id = a.id), '{}'::text[]) AS sucursales
         FROM alegra_cuentas a
         LEFT JOIN precios_fuente_cuenta f ON f.tenant_id = a.tenant_id AND f.cuenta_id = a.id
         WHERE a.tenant_id = ${tenantId} AND (a.principal OR a.activa)
@@ -124,6 +141,8 @@ export async function leerCuentasConSitio(
       configurada: r.fuente !== null && r.fuente !== undefined,
       tienda: nombreTienda(base, t),
       modo: r.modo === "alegra" ? "alegra" : "calculo",
+      stockSoloPropio: r.stock_solo_propio === true,
+      sucursalesPropias: Array.isArray(r.sucursales) ? (r.sucursales as unknown[]).map(String) : [],
     }
   })
 }
@@ -147,6 +166,8 @@ export async function leerTiendasFuente(
       principal: c.principal,
       modo: c.modo,
       sitioOrigen: c.sitioOrigen,
+      stockSoloPropio: c.stockSoloPropio,
+      sucursalesPropias: c.sucursalesPropias,
     }))
 }
 

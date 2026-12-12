@@ -778,6 +778,13 @@
       "when": 1795365000000,
       "tag": "0116_catalog_datos_envio_peso_origen",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1795366000000,
+      "tag": "0117_tiendas_stock_solo_propio",
+      "breakpoints": true
     }
   ]
 }

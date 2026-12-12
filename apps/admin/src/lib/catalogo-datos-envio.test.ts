@@ -6,9 +6,12 @@ import {
   planearCargaCoresa,
   normalizarSku,
   numeroPositivo,
+  origenPesoAlGuardar,
   parsearMedidas,
   skuCoresaDeCodigo,
   textosDatosEnvio,
+  validarDatosEnvioManual,
+  type DatosEnvio,
 } from "./catalogo-datos-envio"
 
 describe("parsearMedidas", () => {
@@ -276,5 +279,109 @@ describe("diagnosticoSinSufijo", () => {
       ["RA-VEN-T2-46F-0000250", "RA-VEN-T2-46F-0000225", "RA-VEN-X", "RA-VEN-Y"],
     )
     expect(r).toEqual({ exactos: 1, porSufijo: { "-RON": 2, "-RNN": 1 } })
+  })
+})
+
+describe("validarDatosEnvioManual", () => {
+  const completo = { pesoKg: 1.5, altoCm: 10, anchoCm: 20, largoCm: 30, unidadMinima: 1, unidadesPorCaja: 24 }
+  const error = (body: unknown) => {
+    const r = validarDatosEnvioManual(body)
+    return r.ok ? null : { error: r.error, campo: r.campo }
+  }
+
+  it("acepta todos los datos y los devuelve", () => {
+    expect(validarDatosEnvioManual(completo)).toEqual({ ok: true, datos: completo })
+  })
+
+  it("los campos ausentes, null o vacíos quedan en null", () => {
+    expect(validarDatosEnvioManual({ pesoKg: 2, altoCm: "", unidadMinima: null })).toEqual({
+      ok: true,
+      datos: { pesoKg: 2, altoCm: null, anchoCm: null, largoCm: null, unidadMinima: null, unidadesPorCaja: null },
+    })
+  })
+
+  it("acepta texto con coma decimal y redondea (peso a 3 decimales, lados a 2)", () => {
+    const r = validarDatosEnvioManual({ pesoKg: "1,23456", altoCm: "10,456", anchoCm: " 2 ", largoCm: "3.004" })
+    expect(r).toEqual({
+      ok: true,
+      datos: { pesoKg: 1.235, altoCm: 10.46, anchoCm: 2, largoCm: 3, unidadMinima: null, unidadesPorCaja: null },
+    })
+  })
+
+  it("bordes del peso: 0,001 y 1000 entran; fuera de eso, error en pesoKg", () => {
+    expect(validarDatosEnvioManual({ pesoKg: 0.001 }).ok).toBe(true)
+    expect(validarDatosEnvioManual({ pesoKg: 1000 }).ok).toBe(true)
+    for (const pesoKg of [0, 0.0009, 1000.01, -1, "abc", 2000]) {
+      expect(error({ pesoKg })).toEqual({ error: "Ingrese un peso entre 0,001 y 1000 kg.", campo: "pesoKg" })
+    }
+  })
+
+  it("medidas: las tres o ninguna", () => {
+    expect(error({ altoCm: 10, anchoCm: 20 })).toEqual({
+      error: "Indique las tres medidas o deje las tres vacías.",
+      campo: "medidas",
+    })
+    expect(error({ pesoKg: 1, largoCm: 5 })?.campo).toBe("medidas")
+  })
+
+  it("bordes de los lados: 0,1 y 500 entran; fuera de eso, error en medidas", () => {
+    expect(validarDatosEnvioManual({ altoCm: 0.1, anchoCm: 500, largoCm: 1 }).ok).toBe(true)
+    for (const lado of [0, 0.09, 500.1, 600, "x"]) {
+      expect(error({ altoCm: 10, anchoCm: lado, largoCm: 10 })).toEqual({
+        error: "Ingrese medidas entre 0,1 y 500 cm.",
+        campo: "medidas",
+      })
+    }
+  })
+
+  it("unidad mínima y unidades por caja: enteros de 1 a 100000", () => {
+    expect(validarDatosEnvioManual({ unidadMinima: 1, unidadesPorCaja: 100000 }).ok).toBe(true)
+    expect(validarDatosEnvioManual({ unidadMinima: "12" }).ok).toBe(true)
+    for (const v of [0, 1.5, 100001, "2,5", -3]) {
+      expect(error({ unidadMinima: v })).toEqual({
+        error: "Ingrese un número entero entre 1 y 100000.",
+        campo: "unidadMinima",
+      })
+      expect(error({ unidadesPorCaja: v })?.campo).toBe("unidadesPorCaja")
+    }
+  })
+
+  it("sin ningún dato → error en body", () => {
+    const sinDatos = { error: "Ingrese al menos un dato de envío.", campo: "body" }
+    expect(error({})).toEqual(sinDatos)
+    expect(error({ pesoKg: null, altoCm: "", anchoCm: null, largoCm: null })).toEqual(sinDatos)
+  })
+
+  it("un cuerpo que no es objeto → error en body", () => {
+    for (const body of [null, "texto", 3, [1, 2]]) {
+      expect(error(body)).toEqual({ error: "El cuerpo del pedido no es JSON válido.", campo: "body" })
+    }
+  })
+})
+
+describe("origenPesoAlGuardar", () => {
+  const anterior: DatosEnvio = {
+    pesoKg: 0.5,
+    pesoOrigen: "derivado_master",
+    altoCm: null,
+    anchoCm: null,
+    largoCm: null,
+    unidadMinima: null,
+    unidadesPorCaja: null,
+    fuente: "coresa",
+  }
+
+  it("sin peso → null", () => {
+    expect(origenPesoAlGuardar(anterior, null)).toBeNull()
+    expect(origenPesoAlGuardar(null, null)).toBeNull()
+  })
+  it("peso igual al guardado → conserva el origen anterior", () => {
+    expect(origenPesoAlGuardar(anterior, 0.5)).toBe("derivado_master")
+    expect(origenPesoAlGuardar({ ...anterior, pesoOrigen: "declarado" }, 0.5)).toBe("declarado")
+  })
+  it("peso distinto o sin fila anterior → 'manual'", () => {
+    expect(origenPesoAlGuardar(anterior, 0.6)).toBe("manual")
+    expect(origenPesoAlGuardar(null, 0.5)).toBe("manual")
+    expect(origenPesoAlGuardar({ ...anterior, pesoKg: null, pesoOrigen: null }, 0.5)).toBe("manual")
   })
 })

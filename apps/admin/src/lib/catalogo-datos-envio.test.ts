@@ -172,11 +172,27 @@ describe("pesoDeCoresa", () => {
       descarte: "mayor_30kg",
     })
   })
-  it("descarta el derivado menor a 1 g", () => {
-    expect(pesoDeCoresa({ "Peso Caja Master (kg)": "0.5", "Caja Master": "1000" }, null)).toMatchObject({
+  it("un derivado menor a 1 g se lleva al mínimo guardable (0,001), no se descarta", () => {
+    expect(pesoDeCoresa({ "Peso Caja Master (kg)": "0.5", "Caja Master": "1000" }, null)).toEqual({
+      pesoKg: 0.001,
+      pesoOrigen: "derivado_master",
+      derivado: 0.0005,
+      descarte: null,
+    })
+    expect(pesoDeCoresa({ "Peso Caja Master (kg)": "0.0009996", "Caja Master": "1" }, null).pesoKg).toBe(0.001)
+  })
+  it("un declarado menor a 1 g también se lleva a 0,001", () => {
+    expect(pesoDeCoresa({ "Peso Venta (kg)": "0.0004" }, null)).toEqual({
+      pesoKg: 0.001,
+      pesoOrigen: "declarado",
+      derivado: null,
+      descarte: null,
+    })
+  })
+  it("el mínimo de 0,001 igual pasa por el control de densidad", () => {
+    expect(pesoDeCoresa({ "Peso Caja Master (kg)": "0.0005", "Caja Master": "1" }, { altoCm: 0.1, anchoCm: 0.1, largoCm: 0.1 })).toMatchObject({
       pesoKg: null,
-      pesoOrigen: null,
-      descarte: "menor_1g",
+      descarte: "densidad",
     })
   })
   it("descarta por densidad mayor a 8 kg/dm³ si hay medidas", () => {

@@ -11,8 +11,9 @@
  *
  * Medidas: sólo de la caja de venta ("Medidas Venta"), nunca de la master.
  * Peso (`pesoDeCoresa`, con tests): "Peso Venta" si es > 0 ('declarado'); si no, peso master ÷
- * unidades por master ('derivado_master', estimado), descartado si da > 30 kg, < 0,001 kg o una
- * densidad > 8 kg/dm³ con las medidas de venta. Declarado y derivado que difieren más de 3x se
+ * unidades por master ('derivado_master', estimado), descartado si da > 30 kg o una densidad
+ * > 8 kg/dm³ con las medidas de venta. Un peso menor a 0,001 kg se guarda como 0,001 (el mínimo de
+ * la columna). Declarado y derivado que difieren más de 3x se
  * listan (se carga el declarado). La lógica es `planearCargaCoresa` (pura).
  *
  * Dry-run por defecto: sin --aplicar sólo LEE (catálogo del tenant + datos de envío actuales) e
@@ -141,11 +142,12 @@ async function main() {
   console.log(`  con peso: ${cuenta((d) => d.pesoKg !== null)}`)
   console.log(`    declarado: ${cuenta((d) => d.pesoOrigen === "declarado")}`)
   console.log(`    derivado de la caja master (estimado): ${cuenta((d) => d.pesoOrigen === "derivado_master")}`)
+  console.log(`    llevados al mínimo de 0,001 kg: ${cuenta((d) => d.pesoKg === 0.001)}`)
   console.log(`  con peso y medidas: ${cuenta((d) => d.pesoKg !== null && d.altoCm !== null)}`)
   console.log(`  con unidad mínima: ${cuenta((d) => d.unidadMinima !== null)}`)
   console.log(`  con caja master: ${cuenta((d) => d.unidadesPorCaja !== null)}`)
   console.log(`Derivados descartados: ${plan.pesosDescartados.length}`)
-  for (const motivo of ["mayor_30kg", "menor_1g", "densidad"] as const) {
+  for (const motivo of ["mayor_30kg", "densidad"] as const) {
     const xs = plan.pesosDescartados.filter((d) => d.motivo === motivo)
     console.log(`  ${motivo}: ${xs.length}${ej(xs.map((d) => `${d.code}=${d.derivado}`), 5)}`)
   }

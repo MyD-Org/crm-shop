@@ -70,14 +70,17 @@ export interface FilaCoresa {
 
 /** Un derivado por encima de esto no es el peso de una unidad de venta (p. ej. 8038 kg). */
 export const PESO_DERIVADO_MAX_KG = 30
-/** Menos de 1 g tras redondear: dato roto (master en gramos o unidades de más). */
+/**
+ * Mínimo que guarda la columna (numeric(10,3)). Un peso menor (declarado o derivado) se lleva a
+ * este valor en vez de descartarse: a un ítem chico el transporte le cobra el mínimo igual.
+ */
 export const PESO_MIN_KG = 0.001
 /** Densidad máxima creíble de una caja de venta (kg/dm³); más que eso, el master está mal. */
 export const DENSIDAD_MAX_KG_DM3 = 8
 /** Declarado y derivado que difieren más que este factor se listan en el reporte (no se corrigen). */
 export const RAZON_DIFERENCIA_AVISO = 3
 
-export type MotivoDescartePeso = "mayor_30kg" | "menor_1g" | "densidad"
+export type MotivoDescartePeso = "mayor_30kg" | "densidad"
 
 export interface PesoCoresa {
   pesoKg: number | null
@@ -93,8 +96,9 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000
  * Peso por unidad de venta de una fila de Coresa:
  * 1. "Peso Venta (kg)" > 0 → ese, 'declarado' (aunque el derivado diga otra cosa).
  * 2. si no, "Peso Caja Master (kg)" ÷ "Caja Master" (entero > 0), redondeado a 3 decimales →
- *    'derivado_master', salvo que sea > 30 kg, < 0,001 kg (sin redondear) o, si hay medidas de venta, más denso
- *    que 8 kg/dm³: entonces se descarta (peso null) con el motivo.
+ *    'derivado_master', salvo que sea > 30 kg o, si hay medidas de venta, más denso que
+ *    8 kg/dm³: entonces se descarta (peso null) con el motivo.
+ * Un peso (declarado o derivado) menor a 0,001 kg se guarda como 0,001.
  */
 export function pesoDeCoresa(
   fila: FilaCoresa,
@@ -104,18 +108,18 @@ export function pesoDeCoresa(
   const master = numeroPositivo(fila["Peso Caja Master (kg)"])
   const unidades = enteroPositivo(fila["Caja Master"])
   const crudo = master !== null && unidades !== null ? master / unidades : null
-  // Menos de 1 g se mira ANTES de redondear (0,5 kg ÷ 1000 = 0,0005 redondearía a 0,001) y se
-  // informa con 6 decimales para que el reporte no muestre 0.
+  // Se informa con 6 decimales si es menor a 1 g, para que el reporte no muestre 0.
   const derivado = crudo === null ? null : crudo < PESO_MIN_KG ? Math.round(crudo * 1e6) / 1e6 : round3(crudo)
-  if (declarado !== null) return { pesoKg: declarado, pesoOrigen: "declarado", derivado, descarte: null }
-  if (derivado === null) return { pesoKg: null, pesoOrigen: null, derivado: null, descarte: null }
+  const alMinimo = (n: number) => Math.max(n, PESO_MIN_KG)
+  if (declarado !== null) return { pesoKg: round3(alMinimo(declarado)), pesoOrigen: "declarado", derivado, descarte: null }
+  if (derivado === null || crudo === null) return { pesoKg: null, pesoOrigen: null, derivado: null, descarte: null }
+  const peso = crudo < PESO_MIN_KG ? PESO_MIN_KG : derivado
   let descarte: MotivoDescartePeso | null = null
-  if ((crudo as number) < PESO_MIN_KG) descarte = "menor_1g"
-  else if (derivado > PESO_DERIVADO_MAX_KG) descarte = "mayor_30kg"
-  else if (medidas && derivado / ((medidas.altoCm * medidas.anchoCm * medidas.largoCm) / 1000) > DENSIDAD_MAX_KG_DM3)
+  if (peso > PESO_DERIVADO_MAX_KG) descarte = "mayor_30kg"
+  else if (medidas && peso / ((medidas.altoCm * medidas.anchoCm * medidas.largoCm) / 1000) > DENSIDAD_MAX_KG_DM3)
     descarte = "densidad"
   if (descarte) return { pesoKg: null, pesoOrigen: null, derivado, descarte }
-  return { pesoKg: derivado, pesoOrigen: "derivado_master", derivado, descarte: null }
+  return { pesoKg: peso, pesoOrigen: "derivado_master", derivado, descarte: null }
 }
 
 /**

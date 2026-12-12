@@ -534,6 +534,22 @@ export const crmSucursalesCuenta = publico
   .existing();
 
 /**
+ * Interruptor de stock propio por tienda (`public.tiendas_shop`, migración 0117 del CRM, change
+ * `tiendas-separadas`): una fila por cuenta de Alegra del tenant ('principal' siempre, el slug de cada
+ * secundaria activa) con `stock_solo_propio`. Encendido, la tienda de esa cuenta sólo usa las
+ * sucursales de su cuenta (`crmSucursalesCuenta`). `precios_fuente_cuenta` sigue cerrada: sólo la
+ * vista abre el par. La lee `leerAlcanceTienda` de forma tolerante (sin la vista o sin permiso, sin
+ * recorte: como antes).
+ */
+export const crmTiendas = publico
+  .view("tiendas_shop", {
+    tenantId: text("tenant_id").notNull(),
+    cuenta: text("cuenta").notNull(),
+    stockSoloPropio: boolean("stock_solo_propio").notNull(),
+  })
+  .existing();
+
+/**
  * Zonas: provincia -> sucursal (`public.zonas`, migración 0041 del CRM). SELECT de la tabla entera
  * (no tiene nada sensible). Una fila por provincia y tenant; sin fila = sucursal predeterminada.
  */

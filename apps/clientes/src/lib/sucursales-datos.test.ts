@@ -36,6 +36,26 @@ describe("sucursalesCacheadas", () => {
     expect(cacheLife).toHaveBeenCalledWith("sucursales");
   });
 
+  it("la cuenta de la tienda llega a la lectura cacheada (y entra en la clave)", async () => {
+    leer.mockResolvedValue({ sucursales: [], zonas: [] });
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    await sucursalesCacheadas();
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "principal");
+    await sucursalesCacheadas();
+    vi.unstubAllEnvs();
+    expect(leer.mock.calls.map((c) => c[1])).toEqual([{ cuenta: "mdp" }, { cuenta: "principal" }]);
+  });
+
+  it("sin cuenta resoluble (Vercel sin SHOP_CUENTA_ALEGRA): lee sin recorte, sin tirar", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    leer.mockResolvedValue({ sucursales: [], zonas: [] });
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "");
+    vi.stubEnv("VERCEL_ENV", "production");
+    await sucursalesCacheadas();
+    vi.unstubAllEnvs();
+    expect(leer.mock.calls[0][1]).toEqual({ cuenta: null });
+  });
+
   it("si la lectura falla: vacío con perfil degradado, sin tirar", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     leer.mockRejectedValue(new Error("base caída"));

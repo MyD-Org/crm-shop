@@ -15,6 +15,7 @@ import {
   type FilaAviso,
 } from "@/lib/aviso-reingreso-repo";
 import type { SucursalDato } from "@/lib/sucursales";
+import { leerSucursalesYZonas } from "@/lib/sucursales-repo";
 import { assertLocalTestDb } from "./db-url";
 
 /**
@@ -227,6 +228,24 @@ describe("hayDisponible y productosAvisables", () => {
     expect((await hayDisponible(["M"], { sucursales: DOS })).has("M")).toBe(true);
     await db.execute(sql`update public.catalog_stock_sucursal set stock = 0 where alegra_id = 'M'`);
     expect((await hayDisponible(["M"], { sucursales: DOS })).has("M")).toBe(false);
+  });
+
+  it("tienda con stock_solo_propio: el stock de la otra tienda no dispara el aviso", async () => {
+    await producto("T", 0);
+    const principal = "00000000-0000-4000-8000-0000000000f1";
+    const mdp = "00000000-0000-4000-8000-0000000000f2";
+    await db.execute(sql`insert into public.alegra_cuentas (id, tenant_id, slug, nombre, principal) values
+      (${principal}, ${TENANT}, 'principal', 'Principal', true), (${mdp}, ${TENANT}, 'mdp', 'Secundaria', false)`);
+    await db.execute(sql`insert into public.sucursales (tenant_id, slug, nombre, orden, predeterminada, cuenta_alegra_id) values
+      (${TENANT}, 'igz', 'Iguazú', 1, true, ${principal}), (${TENANT}, 'mdp', 'Mar del Plata', 2, false, ${mdp})`);
+    await db.execute(sql`insert into public.catalog_stock_sucursal (tenant_id, sucursal, alegra_id, stock, origen) values
+      (${TENANT}, 'igz', 'T', 5, 'manual'), (${TENANT}, 'mdp', 'T', 0, 'manual')`);
+    await db.execute(sql`insert into public.precios_fuente_cuenta (tenant_id, cuenta_id, stock_solo_propio) values (${TENANT}, ${mdp}, true)`);
+    // Lo que usa el cron por defecto: las sucursales leídas sin caché, recortadas a la tienda.
+    const deMdp = (await leerSucursalesYZonas(undefined, { cuenta: "mdp" })).sucursales;
+    expect((await hayDisponible(["T"], { sucursales: deMdp })).has("T")).toBe(false);
+    const dePrincipal = (await leerSucursalesYZonas(undefined, { cuenta: "principal" })).sucursales;
+    expect((await hayDisponible(["T"], { sucursales: dePrincipal })).has("T")).toBe(true);
   });
 
   it("procesa más de 100 ids en tandas", async () => {

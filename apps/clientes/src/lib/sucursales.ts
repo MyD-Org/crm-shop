@@ -372,3 +372,50 @@ export function asignarSucursal(
     ...(porLineas ? { lineas: porLineas.lineas, demoraDias: porLineas.demoraDias } : {}),
   };
 }
+
+/**
+ * Alcance de una tienda (change `tiendas-separadas`, S1): `activo` = interruptor
+ * `stock_solo_propio` de la cuenta de Alegra de la tienda (vista `tiendas_shop`, migración 0117 del
+ * CRM); `propias` = slugs de las sucursales de esa cuenta (vista `sucursales_cuenta_shop`, 0115).
+ */
+export interface AlcanceTienda {
+  activo: boolean;
+  propias: string[];
+}
+
+/**
+ * Recorta sucursales y zonas a las de la tienda. Identidad (los mismos objetos) si no hay alcance,
+ * si el interruptor está apagado o si la cuenta no tiene sucursales propias (configuración
+ * incompleta: no se deja la tienda sin stock). Encendido:
+ *
+ * - Sucursal ajena: `activa:false`, `predeterminada:false`. NO se elimina (un pedido viejo conserva
+ *   su nombre y su local), pero deja de contar para stock, retiro, respaldo y cobro.
+ * - Predeterminada por tienda: si la del tenant no es propia y activa, pasa a serlo la primera
+ *   propia activa por (`orden`, `slug`). Así `resolverZona` da `zona:default` y no un respaldo.
+ * - Zona que apunta a una sucursal ajena: se descarta (la provincia cae en la predeterminada propia).
+ * - Zona propia con `facturaSucursal` ajena: `facturaSucursal:null` (no se cobra ni factura por la
+ *   cuenta de la otra tienda).
+ *
+ * Pura: no muta la entrada.
+ */
+export function recortarATienda<S extends SucursalDato>(
+  datos: { sucursales: S[]; zonas: ZonaDato[] },
+  alcance: AlcanceTienda | null,
+): { sucursales: S[]; zonas: ZonaDato[] } {
+  if (!alcance?.activo || alcance.propias.length === 0) return datos;
+  const propias = new Set(alcance.propias);
+  const marcadas = datos.sucursales.map((s) =>
+    propias.has(s.slug) ? s : { ...s, activa: false, predeterminada: false },
+  );
+  const predeterminadaPropia = marcadas.some((s) => s.predeterminada && s.activa);
+  const nueva = predeterminadaPropia ? null : (activas(marcadas)[0]?.slug ?? null);
+  const sucursales = marcadas.map((s) => {
+    if (nueva === null) return s;
+    const debe = s.slug === nueva;
+    return s.predeterminada === debe ? s : { ...s, predeterminada: debe };
+  });
+  const zonas = datos.zonas
+    .filter((z) => propias.has(z.sucursal))
+    .map((z) => (z.facturaSucursal && !propias.has(z.facturaSucursal) ? { ...z, facturaSucursal: null } : z));
+  return { sucursales, zonas };
+}

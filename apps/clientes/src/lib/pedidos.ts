@@ -313,7 +313,10 @@ export async function crearPedido(
         const ocultos = await noVisiblesEnTx(tx, ids, datos.agrupar);
         if (ocultos.length > 0) throw new ProductoNoDisponibleError(ocultos);
       }
-      const [sucursalesYZonas, reglas] = await Promise.all([leerSucursalesYZonas(tx), leerReglasVenta(tx)]);
+      // En serie: `leerSucursalesYZonas` lee el alcance de la tienda en un savepoint que puede fallar
+      // (vista del CRM ausente) y otra consulta encolada detrás en la misma conexión abortaría.
+      const sucursalesYZonas = await leerSucursalesYZonas(tx);
+      const reglas = await leerReglasVenta(tx);
       const activas = sucursalesYZonas.sucursales
         .filter((s) => s.activa)
         .sort((a, b) => a.orden - b.orden || a.slug.localeCompare(b.slug))

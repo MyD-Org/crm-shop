@@ -3,10 +3,140 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./tenant", () => ({ shopTenantId: () => "tenant-ejemplo" }));
 vi.mock("@/db", () => ({ getDb: () => ({}) }));
 
-import { configEnvioDeFila, leerConfigEnvio, leerSucursalesYZonas, type FilaEnvio } from "./sucursales-repo";
+import {
+  configEnvioDeFila,
+  leerAlcanceTienda,
+  leerConfigEnvio,
+  leerSucursalesYZonas,
+  type FilaEnvio,
+} from "./sucursales-repo";
 import { CONFIG_ENVIO_DEFAULT } from "./envio";
 import { getTableColumns } from "drizzle-orm";
-import { crmSucursales } from "@/db/crm";
+import { crmSucursales, crmSucursalesCuenta, crmTiendas, crmZonas } from "@/db/crm";
+
+/**
+ * DB falsa: cada `from(tabla)` devuelve las filas de esa tabla (`limit` y `where` no filtran: el
+ * filtro por tenant y cuenta lo verifica la integración). `falla` = tablas cuya lectura tira.
+ */
+function dbFalsa(filas: Map<unknown, unknown[]>, falla: Set<unknown> = new Set()) {
+  const leidas: unknown[] = [];
+  const consulta = (tabla: unknown) => {
+    leidas.push(tabla);
+    const resultado = falla.has(tabla) ? Promise.reject(new Error("permission denied")) : Promise.resolve(filas.get(tabla) ?? []);
+    resultado.catch(() => {});
+    return Object.assign(resultado, { limit: () => resultado });
+  };
+  const db = { select: () => ({ from: (tabla: unknown) => ({ where: () => consulta(tabla) }) }) };
+  return { db, leidas };
+}
+
+const SUCURSALES = [
+  { slug: "igz", orden: 1, activa: true, predeterminada: true, aceptaRetiro: true, aceptaEnvio: true, envioCiudades: [], schedule: {}, scheduleExceptions: [] },
+  { slug: "mdp", orden: 2, activa: true, predeterminada: false, aceptaRetiro: true, aceptaEnvio: true, envioCiudades: [], schedule: {}, scheduleExceptions: [] },
+];
+const ZONAS = [
+  { id: "z-mis", provinciaClave: "misiones", sucursal: "igz", facturaSucursal: "igz" },
+  { id: "z-ba", provinciaClave: "buenosaires", sucursal: "mdp", facturaSucursal: "igz" },
+];
+
+function filasCon(tiendas: unknown[], propias: unknown[] = [{ slug: "mdp" }]) {
+  return new Map<unknown, unknown[]>([
+    [crmSucursales, SUCURSALES],
+    [crmZonas, ZONAS],
+    [crmTiendas, tiendas],
+    [crmSucursalesCuenta, propias],
+  ]);
+}
+
+describe("leerAlcanceTienda", () => {
+  it("interruptor encendido: activo con las sucursales de la cuenta", async () => {
+    const { db } = dbFalsa(filasCon([{ activo: true }]));
+    expect(await leerAlcanceTienda("mdp", db as never)).toEqual({ activo: true, propias: ["mdp"] });
+  });
+
+  it("apagado: inactivo, sin leer las sucursales de la cuenta", async () => {
+    const { db, leidas } = dbFalsa(filasCon([{ activo: false }]));
+    expect(await leerAlcanceTienda("mdp", db as never)).toEqual({ activo: false, propias: [] });
+    expect(leidas).not.toContain(crmSucursalesCuenta);
+  });
+
+  it("sin fila para la cuenta: inactivo", async () => {
+    const { db } = dbFalsa(filasCon([]));
+    expect(await leerAlcanceTienda("mdp", db as never)).toEqual({ activo: false, propias: [] });
+  });
+
+  it("vista ausente o sin permiso: null y log, sin tirar", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db } = dbFalsa(filasCon([]), new Set([crmTiendas]));
+    expect(await leerAlcanceTienda("mdp", db as never)).toBeNull();
+    expect(String(error.mock.calls[0][0])).toContain("alcance de tienda");
+    error.mockRestore();
+  });
+
+  it("encendido sin sucursales propias: lo avisa en el log", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db } = dbFalsa(filasCon([{ activo: true }], []));
+    expect(await leerAlcanceTienda("mdp", db as never)).toEqual({ activo: true, propias: [] });
+    expect(String(error.mock.calls[0][0])).toContain("sin sucursales propias");
+    error.mockRestore();
+  });
+
+  it("dentro de una transacción lee en un savepoint (un error no aborta el pedido)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db: interna } = dbFalsa(filasCon([]), new Set([crmTiendas]));
+    const savepoints: number[] = [];
+    const tx = {
+      ...interna,
+      rollback: () => {},
+      transaction: async <T,>(fn: (sp: unknown) => Promise<T>) => {
+        savepoints.push(1);
+        return fn(interna);
+      },
+    };
+    expect(await leerAlcanceTienda("mdp", tx as never)).toBeNull();
+    expect(savepoints).toHaveLength(1);
+    vi.mocked(console.error).mockRestore();
+  });
+});
+
+describe("leerSucursalesYZonas con el alcance de la tienda", () => {
+  it("encendido en mdp: igz inactiva, mdp predeterminada, zona de igz fuera y factura ajena a null", async () => {
+    const { db } = dbFalsa(filasCon([{ activo: true }]));
+    const r = await leerSucursalesYZonas(db as never, { cuenta: "mdp" });
+    expect(r.sucursales.map((s) => [s.slug, s.activa, s.predeterminada])).toEqual([
+      ["igz", false, false],
+      ["mdp", true, true],
+    ]);
+    expect(r.zonas).toEqual([{ id: "z-ba", provinciaClave: "buenosaires", sucursal: "mdp", facturaSucursal: null }]);
+  });
+
+  it("deploy inerte: apagado, sin fila o sin la vista devuelve exactamente lo de antes", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db: sinRecorte } = dbFalsa(filasCon([]));
+    const antes = await leerSucursalesYZonas(sinRecorte as never, { cuenta: null });
+    for (const db of [
+      dbFalsa(filasCon([{ activo: false }])).db,
+      dbFalsa(filasCon([])).db,
+      dbFalsa(filasCon([{ activo: true }]), new Set([crmTiendas])).db,
+      dbFalsa(filasCon([{ activo: true }], [])).db,
+    ]) {
+      expect(await leerSucursalesYZonas(db as never, { cuenta: "mdp" })).toEqual(antes);
+    }
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("sin cuenta explícita usa la del despliegue (principal fuera de Vercel)", async () => {
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "");
+    vi.stubEnv("VERCEL_ENV", "");
+    const { db } = dbFalsa(filasCon([{ activo: true }], [{ slug: "igz" }]));
+    const r = await leerSucursalesYZonas(db as never);
+    expect(r.sucursales.map((s) => [s.slug, s.activa])).toEqual([
+      ["igz", true],
+      ["mdp", false],
+    ]);
+    vi.unstubAllEnvs();
+  });
+});
 
 /** La lectura filtra por tenant y sólo pide columnas concedidas por el GRANT del CRM. */
 describe("leerSucursalesYZonas", () => {
@@ -27,7 +157,7 @@ describe("leerSucursalesYZonas", () => {
         }),
       }),
     };
-    const r = await leerSucursalesYZonas(db as never);
+    const r = await leerSucursalesYZonas(db as never, { cuenta: null });
     expect(wheres).toHaveLength(2);
     expect(r.zonas).toEqual([{ id: "z" }]);
     // El horario sale normalizado: siete días, y lo inválido de la base se descarta.

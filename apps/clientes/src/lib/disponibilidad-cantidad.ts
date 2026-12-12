@@ -42,10 +42,13 @@ const miles = new Intl.NumberFormat("es-AR");
 const unidadesTexto = (n: number) => `${miles.format(n)} ${n === 1 ? "disponible" : "disponibles"}`;
 const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 /** Mismo criterio que el catálogo (`derivarStock`): con menos de `STOCK_BAJO`, «Últimas unidades». */
-const enLocal = (nombre: string, n: number): Pick<StockPorLocal, "texto" | "tono"> =>
-  n < STOCK_BAJO
-    ? { texto: `Últimas unidades en ${nombre}: ${unidadesTexto(n)}`, tono: "demora" }
-    : { texto: `En stock en ${nombre}: ${unidadesTexto(n)}`, tono: "ok" };
+/** Con `nombre` null (la tienda tiene un solo local) no se nombra el local: «En stock: 4 disponibles». */
+const enLocal = (nombre: string | null, n: number): Pick<StockPorLocal, "texto" | "tono"> => {
+  const en = nombre ? ` en ${nombre}` : "";
+  return n < STOCK_BAJO
+    ? { texto: `Últimas unidades${en}: ${unidadesTexto(n)}`, tono: "demora" }
+    : { texto: `En stock${en}: ${unidadesTexto(n)}`, tono: "ok" };
+};
 
 /**
  * El stock de la etiqueta de la ficha, dicho por local.
@@ -55,6 +58,9 @@ const enLocal = (nombre: string, n: number): Pick<StockPorLocal, "texto" | "tono
  *   texto del tramo, la misma regla del pedido). Sin unidades ahí: «Sin stock en <local>».
  * - Sin ubicación elegida (la zona sería la predeterminada, no la del visitante): cuántas hay en
  *   cada local, sin suponer cuál es el suyo.
+ *
+ * Con un solo local en la tienda (p. ej. una tienda con `stock_solo_propio`) no se nombra el local:
+ * no hay otro con el que confundirlo.
  *
  * `null` = no hay datos por sucursal (flag apagado, no inventariable o una sucursal sin nombre): la
  * ficha muestra la etiqueta de siempre.
@@ -67,6 +73,7 @@ export function stockPorLocal(
   const unidades = v?.unidades;
   if (!v || !unidades) return null;
   const nombre = (slug: string) => locales.find((l) => l.slug === slug)?.nombre;
+  const unico = locales.length === 1;
   const conStock = Object.entries(unidades).filter(([, n]) => n > 0);
   if (conStock.length === 0) return null;
 
@@ -76,15 +83,15 @@ export function stockPorLocal(
     const aca = unidades[ref.local];
     const masEnOtra = Math.max(0, ...Object.entries(unidades).filter(([s]) => s !== ref.local).map(([, n]) => n));
     const detalle = aca < masEnOtra ? detalleDesde(v, aca + 1, ref) : undefined;
-    if (aca > 0) return { ...enLocal(nombreRef, aca), ...(detalle ? { detalle } : {}) };
-    return { texto: `Sin stock en ${nombreRef}`, tono: "demora", ...(detalle ? { detalle } : {}) };
+    if (aca > 0) return { ...enLocal(unico ? null : nombreRef, aca), ...(detalle ? { detalle } : {}) };
+    return { texto: unico ? "Sin stock" : `Sin stock en ${nombreRef}`, tono: "demora", ...(detalle ? { detalle } : {}) };
   }
 
   // Sin local de referencia: una sola sucursal con stock se nombra; varias, cada una con lo suyo.
   const nombradas = conStock.map(([s, n]) => ({ s, n, nombre: nombre(s) }));
   if (nombradas.some((x) => !x.nombre)) return null;
   if (nombradas.length === 1) {
-    return enLocal(nombradas[0].nombre!, nombradas[0].n);
+    return enLocal(unico ? null : nombradas[0].nombre!, nombradas[0].n);
   }
   const orden = (s: string) => locales.findIndex((l) => l.slug === s);
   const partes = nombradas.sort((a, b) => orden(a.s) - orden(b.s)).map((x) => `${miles.format(x.n)} en ${x.nombre}`);

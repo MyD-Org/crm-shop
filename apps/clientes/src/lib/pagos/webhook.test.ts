@@ -19,6 +19,11 @@ vi.mock("@/lib/pedidos", () => ({
   registrarCobro: (...a: unknown[]) => registrarCobro(...a),
 }));
 vi.mock("@/lib/tenant", () => ({ shopTenantId: () => "tenant-ejemplo" }));
+// Sin recorte por tienda (change `tiendas-separadas`): lo cubre cuentas-sucursales.test.ts.
+vi.mock("@/lib/sucursales-repo", async (orig) => ({
+  ...(await orig<typeof import("@/lib/sucursales-repo")>()),
+  cuentaDeLaTienda: () => null,
+}));
 vi.mock("@/db", () => ({
   getDb: () => ({
     select: () => ({

@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-let filas: { slug: string; activa: boolean; predeterminada: boolean }[] = [];
+let filas: { slug: string; activa: boolean; predeterminada: boolean; orden?: number }[] = [];
+// Alcance de la tienda (change `tiendas-separadas`): null = sin recorte (vista ausente, apagado).
+let alcance: { activo: boolean; propias: string[] } | null = null;
+let cuentaTienda: string | null = "principal";
+const leerAlcance = vi.fn<(...a: unknown[]) => Promise<typeof alcance>>(async () => alcance);
+vi.mock("@/lib/sucursales-repo", () => ({
+  cuentaDeLaTienda: () => cuentaTienda,
+  leerAlcanceTienda: (...a: unknown[]) => leerAlcance(...a),
+}));
 const lecturas = vi.fn();
 // Evidencia de credenciales rechazadas en el pedido (filas cerradas de pago_intentos).
 const rechazadas = vi.fn<(...a: unknown[]) => Promise<string[]>>(async () => []);
@@ -31,6 +39,9 @@ import {
 
 beforeEach(() => {
   limpiarMemoCuentas();
+  alcance = null;
+  cuentaTienda = "principal";
+  leerAlcance.mockClear();
   filas = [
     { slug: "mdp", activa: true, predeterminada: false },
     { slug: "igz", activa: true, predeterminada: true },
@@ -62,6 +73,53 @@ describe("leerDatosCuentas", () => {
     await leerDatosCuentas();
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0][0])).toContain("_MAR_DEL_PLATA");
+  });
+});
+
+describe("leerDatosCuentas recortado a la tienda (stock_solo_propio)", () => {
+  it("tienda mdp encendida: la predeterminada pasa a mdp y los slugs no incluyen igz", async () => {
+    cuentaTienda = "mdp";
+    alcance = { activo: true, propias: ["mdp"] };
+    expect(await leerDatosCuentas()).toEqual({ predeterminada: "mdp", slugs: ["mdp"] });
+    expect(leerAlcance).toHaveBeenCalledWith("mdp", expect.anything());
+  });
+
+  it("tienda principal encendida con su predeterminada propia: la conserva, sin la ajena", async () => {
+    alcance = { activo: true, propias: ["igz"] };
+    expect(await leerDatosCuentas()).toEqual({ predeterminada: "igz", slugs: ["igz"] });
+  });
+
+  it("varias propias: la primera activa por orden, no la inactiva", async () => {
+    cuentaTienda = "mdp";
+    filas = [
+      { slug: "igz", activa: true, predeterminada: true, orden: 1 },
+      { slug: "mdp-centro", activa: false, predeterminada: false, orden: 2 },
+      { slug: "mdp-puerto", activa: true, predeterminada: false, orden: 3 },
+    ];
+    alcance = { activo: true, propias: ["mdp-centro", "mdp-puerto"] };
+    expect(await leerDatosCuentas()).toEqual({ predeterminada: "mdp-puerto", slugs: ["mdp-puerto", "mdp-centro"] });
+  });
+
+  it("alcance null (vista ausente), apagado o sin propias: igual que siempre", async () => {
+    const esperado = { predeterminada: "igz", slugs: ["igz", "mdp"] };
+    alcance = null;
+    expect(await leerDatosCuentas()).toEqual(esperado);
+    alcance = { activo: false, propias: [] };
+    expect(await leerDatosCuentas()).toEqual(esperado);
+    alcance = { activo: true, propias: [] };
+    expect(await leerDatosCuentas()).toEqual(esperado);
+  });
+
+  it("sin cuenta de la tienda resoluble: no lee el alcance", async () => {
+    cuentaTienda = null;
+    expect((await leerDatosCuentas()).predeterminada).toBe("igz");
+    expect(leerAlcance).not.toHaveBeenCalled();
+  });
+
+  it("el cobro de un pedido sin sucursal en la tienda mdp sale por mdp", async () => {
+    cuentaTienda = "mdp";
+    alcance = { activo: true, propias: ["mdp"] };
+    expect(await cuentaPrevistaDelPedido({ sucursal: null, facturaSucursal: null })).toBe("mdp");
   });
 });
 

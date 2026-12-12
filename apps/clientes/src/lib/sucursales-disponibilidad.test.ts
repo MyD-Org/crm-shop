@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import casos from "./__fixtures__/sucursales-lineas-casos.json";
-import type { ReglasVenta, SucursalDato } from "./sucursales";
+import { recortarATienda, type ReglasVenta, type SucursalDato } from "./sucursales";
 import {
   armarStockPorSucursal,
   conTramosPorCantidad,
@@ -392,5 +392,31 @@ describe("tramos por cantidad (ficha)", () => {
     expect(r.Q.tramos?.map((t) => t.desde)).toEqual([2]);
     expect(r.Q.retiro?.["sede-b"].estado).toBe("disponible");
     expect(r.P.tramos?.map((t) => t.desde)).toEqual([3, 22]);
+  });
+});
+
+describe("disponibilidad con la tienda recortada (stock_solo_propio, change tiendas-separadas)", () => {
+  // Tienda de sede-b encendida: sede-a queda inactiva para esta tienda.
+  const recortadas = recortarATienda({ sucursales, zonas: [] }, { activo: true, propias: ["sede-b"] }).sucursales;
+  const tienda = { ...base, sucursales: recortadas, zona: "sede-b" };
+
+  it("stock 0 en la propia y 10 en la otra tienda: sin stock (el respaldo no cruza de tienda)", () => {
+    const r = disponibilidadPorSucursal({ ...tienda, stockPorSucursal: { P: { "sede-a": 10, "sede-b": 0 } } });
+    expect(r.productos.P.envio).toEqual({ estado: "sin_stock", origen: null, demoraDias: null });
+    expect(r.lineasATraer).toEqual([]);
+    // Retiro: el local de la otra tienda ya no se ofrece.
+    const retiro = disponibilidadPorSucursal({ ...tienda, modalidad: "retiro", stockPorSucursal: { P: { "sede-a": 10 } } });
+    expect(Object.keys(retiro.productos.P.retiro ?? {})).toEqual(["sede-b"]);
+    expect(retiro.productos.P.retiro?.["sede-b"].estado).toBe("sin_stock");
+  });
+
+  it("un producto sólo de la otra cuenta (sin fila propia) se ve como sin stock, no se oculta", () => {
+    const r = disponibilidadPorSucursal({ ...tienda, stockPorSucursal: { P: { "sede-a": 5 } } });
+    expect(r.productos.P).toMatchObject({ servible: true, envio: { estado: "sin_stock", origen: null } });
+  });
+
+  it("con stock propio: disponible desde la propia", () => {
+    const r = disponibilidadPorSucursal({ ...tienda, stockPorSucursal: { P: { "sede-a": 10, "sede-b": 2 } } });
+    expect(r.productos.P.envio).toMatchObject({ estado: "disponible", origen: "sede-b" });
   });
 });

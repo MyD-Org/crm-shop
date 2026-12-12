@@ -1,0 +1,84 @@
+{
+  "_comentario": "Recorte de sucursales y zonas por tienda (change tiendas-separadas, S1). Datos ficticios. `esperado.sucursales`: slug -> {activa, predeterminada} tras el recorte (el resto de los campos no cambia); `esperado.zonas`: la lista que queda, en el mismo orden. `identidad`: el recorte no cambia nada.",
+  "datasets": {
+    "dos_tiendas": {
+      "sucursales": [
+        { "slug": "sede-a", "aceptaRetiro": true, "aceptaEnvio": true, "envioCiudades": [], "orden": 1, "activa": true, "predeterminada": true },
+        { "slug": "sede-b", "aceptaRetiro": true, "aceptaEnvio": true, "envioCiudades": [], "orden": 2, "activa": true, "predeterminada": false }
+      ],
+      "zonas": [
+        { "id": "zona-misiones", "provinciaClave": "misiones", "sucursal": "sede-a", "facturaSucursal": "sede-a" },
+        { "id": "zona-buenos-aires", "provinciaClave": "buenosaires", "sucursal": "sede-b", "facturaSucursal": "sede-a" },
+        { "id": "zona-cordoba", "provinciaClave": "cordoba", "sucursal": "sede-b", "facturaSucursal": null }
+      ]
+    },
+    "propia_inactiva": {
+      "sucursales": [
+        { "slug": "sede-a", "aceptaRetiro": true, "aceptaEnvio": true, "envioCiudades": [], "orden": 1, "activa": true, "predeterminada": true },
+        { "slug": "sede-b", "aceptaRetiro": true, "aceptaEnvio": true, "envioCiudades": [], "orden": 2, "activa": false, "predeterminada": false },
+        { "slug": "sede-c", "aceptaRetiro": true, "aceptaEnvio": true, "envioCiudades": [], "orden": 3, "activa": true, "predeterminada": false }
+      ],
+      "zonas": []
+    }
+  },
+  "casos": [
+    { "caso": "sin alcance (vista ausente o error): sin cambios", "dataset": "dos_tiendas", "alcance": null, "identidad": true },
+    { "caso": "interruptor apagado: sin cambios", "dataset": "dos_tiendas", "alcance": { "activo": false, "propias": ["sede-b"] }, "identidad": true },
+    { "caso": "encendido sin sucursales propias: sin cambios (no se deja la tienda sin stock)", "dataset": "dos_tiendas", "alcance": { "activo": true, "propias": [] }, "identidad": true },
+    {
+      "caso": "tienda de sede-b: sede-a queda inactiva, sede-b pasa a predeterminada, zonas de sede-a fuera, factura ajena a null",
+      "dataset": "dos_tiendas",
+      "alcance": { "activo": true, "propias": ["sede-b"] },
+      "esperado": {
+        "sucursales": {
+          "sede-a": { "activa": false, "predeterminada": false },
+          "sede-b": { "activa": true, "predeterminada": true }
+        },
+        "zonas": [
+          { "id": "zona-buenos-aires", "provinciaClave": "buenosaires", "sucursal": "sede-b", "facturaSucursal": null },
+          { "id": "zona-cordoba", "provinciaClave": "cordoba", "sucursal": "sede-b", "facturaSucursal": null }
+        ]
+      }
+    },
+    {
+      "caso": "tienda de sede-a: conserva su predeterminada y su factura; las zonas de sede-b se descartan",
+      "dataset": "dos_tiendas",
+      "alcance": { "activo": true, "propias": ["sede-a"] },
+      "esperado": {
+        "sucursales": {
+          "sede-a": { "activa": true, "predeterminada": true },
+          "sede-b": { "activa": false, "predeterminada": false }
+        },
+        "zonas": [
+          { "id": "zona-misiones", "provinciaClave": "misiones", "sucursal": "sede-a", "facturaSucursal": "sede-a" }
+        ]
+      }
+    },
+    {
+      "caso": "una propia inactiva no se vuelve predeterminada: pasa la primera propia activa por orden",
+      "dataset": "propia_inactiva",
+      "alcance": { "activo": true, "propias": ["sede-b", "sede-c"] },
+      "esperado": {
+        "sucursales": {
+          "sede-a": { "activa": false, "predeterminada": false },
+          "sede-b": { "activa": false, "predeterminada": false },
+          "sede-c": { "activa": true, "predeterminada": true }
+        },
+        "zonas": []
+      }
+    },
+    {
+      "caso": "propias todas inactivas: ninguna activa ni predeterminada (la asignación falla explícita)",
+      "dataset": "propia_inactiva",
+      "alcance": { "activo": true, "propias": ["sede-b"] },
+      "esperado": {
+        "sucursales": {
+          "sede-a": { "activa": false, "predeterminada": false },
+          "sede-b": { "activa": false, "predeterminada": false },
+          "sede-c": { "activa": false, "predeterminada": false }
+        },
+        "zonas": []
+      }
+    }
+  ]
+}

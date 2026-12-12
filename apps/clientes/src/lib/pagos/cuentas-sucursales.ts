@@ -13,6 +13,8 @@ import { shopTenantId } from "@/lib/tenant";
 import { cuentaConfigurada } from "./credenciales";
 import { cuentaDeCobro, elegirCuenta, ordenarCandidatas, slugAVariable, type Candidata, type CuentaElegida } from "./cuenta-cobro";
 import { cuentasRechazadasDelPedido } from "@/lib/pedidos";
+import { cuentaDeLaTienda, leerAlcanceTienda } from "@/lib/sucursales-repo";
+import { recortarATienda } from "@/lib/sucursales";
 import { proveedorPago } from "./index";
 import type { ProveedorPago } from "./tipos";
 
@@ -28,10 +30,16 @@ type Ejecutor = Pick<ReturnType<typeof getDb>, "select">;
 
 /** Lectura SIN memo. La usa también el footer (`'use cache'`), que ya cachea por su cuenta. */
 export async function leerDatosCuentas(db: Ejecutor = getDb()): Promise<DatosCuentas> {
-  const filas = await db
-    .select({ slug: crmSucursales.slug, activa: crmSucursales.activa, predeterminada: crmSucursales.predeterminada })
+  const todas = await db
+    .select({
+      slug: crmSucursales.slug,
+      activa: crmSucursales.activa,
+      predeterminada: crmSucursales.predeterminada,
+      orden: crmSucursales.orden,
+    })
     .from(crmSucursales)
     .where(eq(crmSucursales.tenantId, shopTenantId()));
+  const filas = await recortarCuentasATienda(todas, db);
   // Una predeterminada activa antes que una inactiva (el CRM mantiene una sola, pero no se confía).
   const pred =
     filas.find((f) => f.predeterminada && f.activa)?.slug ?? filas.find((f) => f.predeterminada)?.slug ?? null;
@@ -48,6 +56,35 @@ export async function leerDatosCuentas(db: Ejecutor = getDb()): Promise<DatosCue
     else vistos.set(v, s);
   }
   return { predeterminada: pred, slugs };
+}
+
+/**
+ * Recorte de las cuentas a la tienda (change `tiendas-separadas`, S1), con la MISMA regla que
+ * `leerSucursalesYZonas` (`recortarATienda`): con `stock_solo_propio` encendido sólo quedan las
+ * sucursales de la cuenta de la tienda y la predeterminada pasa a ser la propia (la del tenant si es
+ * propia y activa; si no, la primera propia activa por orden). Así un pedido sin sucursal no se cobra
+ * por la cuenta de la otra tienda. Apagado, sin la vista o con error: las filas tal cual.
+ */
+async function recortarCuentasATienda<F extends { slug: string; activa: boolean; predeterminada: boolean; orden: number }>(
+  filas: F[],
+  db: Ejecutor,
+): Promise<F[]> {
+  const cuenta = cuentaDeLaTienda();
+  if (!cuenta) return filas;
+  const alcance = await leerAlcanceTienda(cuenta, db);
+  if (!alcance?.activo || alcance.propias.length === 0) return filas;
+  const propias = new Set(alcance.propias);
+  const { sucursales } = recortarATienda(
+    {
+      sucursales: filas.map((f) => ({ ...f, aceptaRetiro: true, aceptaEnvio: true, envioCiudades: [] as string[] })),
+      zonas: [],
+    },
+    alcance,
+  );
+  // `recortarATienda` conserva el orden y la cantidad: el índice empareja cada fila con su recorte.
+  return filas
+    .map((f, i) => ({ ...f, activa: sucursales[i].activa, predeterminada: sucursales[i].predeterminada }))
+    .filter((f) => propias.has(f.slug));
 }
 
 /**

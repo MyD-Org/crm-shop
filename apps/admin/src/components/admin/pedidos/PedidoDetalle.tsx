@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react"
 import { Alert, Badge, Button, Card, Dialog, Field, Select, Stepper, Table, Textarea, type StepItem, type TableColumn, useToast } from "@myd-org/ui"
 import type { PedidoDetalleDto, PedidoItemDto } from "@/lib/pedidos-repo"
 import { lineasFaltaStock, textoLineaAPedido, tituloAPedido } from "@/lib/pedido-venta-sin-stock"
-import { resumirMedidas, textoCaja, textoCobertura, textoPesoTotal, textoVolumenTotal } from "@/lib/pedido-medidas"
+import { cajaAprox, resumirMedidas, textoCaja, textoCobertura, textoPesoTotal, textoVolumenTotal } from "@/lib/pedido-medidas"
 import { reglaATexto, whatsappLink, type NombresSucursal } from "@/lib/sucursales-texto"
 import { whatsappClienteLink } from "@/lib/whatsapp-cliente"
 import { ESTADO_PEDIDO_LABEL, MOTIVO_MAX, type EntregaTipo, type EstadoPedido } from "@/lib/pedidos-transiciones"
@@ -605,7 +605,8 @@ function CajaLinea({ envio }: { envio: PedidoItemDto["envio"] | null }) {
 // de envío). Sirve también para preparar un retiro, así que se muestra en cualquier entrega.
 function BultoPedido({ items }: { items: PedidoItemDto[] }) {
   if (items.length === 0) return null
-  const r = resumirMedidas(items.map((i) => ({ qty: i.qty, envio: i.envio ?? null })))
+  const lineas = items.map((i) => ({ qty: i.qty, envio: i.envio ?? null }))
+  const r = resumirMedidas(lineas)
   const cobertura = textoCobertura(r)
   return (
     <div className="w-full max-w-xs text-sm md:order-1">
@@ -616,6 +617,9 @@ function BultoPedido({ items }: { items: PedidoItemDto[] }) {
         <>
           <dl className="flex flex-col gap-1 tabular-nums">
             <Total label="Volumen" valor={textoVolumenTotal(r)} />
+            {cajaAprox(lineas).map((f) => (
+              <Total key={f.label} label={f.label} valor={f.valor} />
+            ))}
             <Total label="Peso" valor={textoPesoTotal(r)} />
           </dl>
           {cobertura && (

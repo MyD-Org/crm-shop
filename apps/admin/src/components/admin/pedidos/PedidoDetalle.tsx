@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react"
 import { Alert, Badge, Button, Card, Dialog, Field, Select, Stepper, Table, Textarea, type StepItem, type TableColumn, useToast } from "@myd-org/ui"
 import type { PedidoDetalleDto, PedidoItemDto } from "@/lib/pedidos-repo"
 import { lineasFaltaStock, textoLineaAPedido, tituloAPedido } from "@/lib/pedido-venta-sin-stock"
+import { resumirMedidas, textoCaja, textoCobertura, textoPesoTotal, textoVolumenTotal } from "@/lib/pedido-medidas"
 import { reglaATexto, whatsappLink, type NombresSucursal } from "@/lib/sucursales-texto"
 import { whatsappClienteLink } from "@/lib/whatsapp-cliente"
 import { ESTADO_PEDIDO_LABEL, MOTIVO_MAX, type EntregaTipo, type EstadoPedido } from "@/lib/pedidos-transiciones"
@@ -279,6 +280,15 @@ export function PedidoDetalle({
       render: (i) => <span style={{ color: "var(--ink-soft)" }}>{fmtCantidad(i.ivaPorcentaje)} %</span>,
     },
     {
+      // Caja de venta por unidad (catalog_datos_envio). Bajo `md` se oculta y el dato va en la
+      // línea gris de DatosDelLocal, debajo del producto.
+      key: "caja",
+      header: "Caja",
+      hideBelow: "md",
+      className: "tabular-nums text-xs",
+      render: (i) => <CajaLinea envio={i.envio ?? null} />,
+    },
+    {
       key: "total",
       header: "Total",
       align: "right",
@@ -363,16 +373,20 @@ export function PedidoDetalle({
               rowKey={(i) => i.id}
               empty="Este pedido no tiene productos."
             />
-            <dl className="mt-3 ml-auto flex w-full max-w-xs flex-col gap-1 text-sm tabular-nums">
-              <Total label="Subtotal" valor={fmtMoneda(pedido.subtotal)} />
-              <Total label="IVA" valor={fmtMoneda(pedido.iva)} />
-              {/* El descuento ya está dentro de los unitarios: la línea informa cuánto se descontó. */}
-              {pedido.cupon && pedido.cupon.descuento > 0 && (
-                <Total label={`${pedido.cupon.texto} (incluido)`} valor={`−${fmtMoneda(pedido.cupon.descuento)}`} />
-              )}
-              <Total label="Envío" valor={fmtMoneda(pedido.costoEnvio)} />
-              <Total label="Total" valor={fmtMoneda(pedido.total)} destacado />
-            </dl>
+            {/* Bulto a la izquierda y totales en $ a la derecha; en mobile, primero los totales. */}
+            <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+              <dl className="flex w-full max-w-xs flex-col gap-1 text-sm tabular-nums ml-auto md:order-2">
+                <Total label="Subtotal" valor={fmtMoneda(pedido.subtotal)} />
+                <Total label="IVA" valor={fmtMoneda(pedido.iva)} />
+                {/* El descuento ya está dentro de los unitarios: la línea informa cuánto se descontó. */}
+                {pedido.cupon && pedido.cupon.descuento > 0 && (
+                  <Total label={`${pedido.cupon.texto} (incluido)`} valor={`−${fmtMoneda(pedido.cupon.descuento)}`} />
+                )}
+                <Total label="Envío" valor={fmtMoneda(pedido.costoEnvio)} />
+                <Total label="Total" valor={fmtMoneda(pedido.total)} destacado />
+              </dl>
+              <BultoPedido items={pedido.items} />
+            </div>
           </Seccion>
 
           <Seccion titulo="Cliente, facturación y entrega">
@@ -577,6 +591,40 @@ export function PedidoDetalle({
           </Card>
         </aside>
       </div>
+    </div>
+  )
+}
+
+// Caja de venta de una línea: "10 × 20 × 30 cm · 1,2 kg"; "Sin dato" más tenue, que se note.
+function CajaLinea({ envio }: { envio: PedidoItemDto["envio"] | null }) {
+  const texto = textoCaja(envio)
+  return <span style={{ color: texto === "Sin dato" ? "var(--ink-faint)" : "var(--ink-soft)" }}>{texto}</span>
+}
+
+// Volumen y peso del pedido: suma simple de la caja de venta × cantidad (sin empaquetado ni costo
+// de envío). Sirve también para preparar un retiro, así que se muestra en cualquier entrega.
+function BultoPedido({ items }: { items: PedidoItemDto[] }) {
+  if (items.length === 0) return null
+  const r = resumirMedidas(items.map((i) => ({ qty: i.qty, envio: i.envio ?? null })))
+  const cobertura = textoCobertura(r)
+  return (
+    <div className="w-full max-w-xs text-sm md:order-1">
+      <SubTitulo>Bulto del pedido</SubTitulo>
+      {r.sinMedidas === r.lineas && r.sinPeso === r.lineas ? (
+        <p style={{ color: "var(--ink-faint)" }}>No hay datos de envío para los productos de este pedido.</p>
+      ) : (
+        <>
+          <dl className="flex flex-col gap-1 tabular-nums">
+            <Total label="Volumen" valor={textoVolumenTotal(r)} />
+            <Total label="Peso" valor={textoPesoTotal(r)} />
+          </dl>
+          {cobertura && (
+            <p className="mt-1 text-xs" style={{ color: "var(--amber)" }}>
+              {cobertura}
+            </p>
+          )}
+        </>
+      )}
     </div>
   )
 }
@@ -806,6 +854,8 @@ function DatosDelLocal({ item }: { item: PedidoItemDto }) {
       {"costoUnitario" in item && (
         <> · Costo {item.costoUnitario == null ? "—" : fmtMoneda(item.costoUnitario)}</>
       )}
+      {/* En pantallas chicas la columna "Caja" está oculta: el dato va acá. */}
+      <span className="md:hidden"> · Caja {textoCaja(item.envio ?? null)}</span>
     </div>
   )
 }

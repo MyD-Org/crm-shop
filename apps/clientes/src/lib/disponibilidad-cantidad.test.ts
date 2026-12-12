@@ -126,3 +126,21 @@ describe("stockPorLocal", () => {
     );
   });
 });
+
+describe("stockPorLocal con un solo local en la tienda", () => {
+  const unico: LocalDisponibilidad[] = [{ slug: "sede-b", nombre: "Sede B" }];
+
+  it("no nombra el local con referencia", () => {
+    expect(stockPorLocal(vista({ "sede-b": 4 }), unico, { local: "sede-b", modalidad: "envio" })?.texto).toBe(
+      "En stock: 4 disponibles",
+    );
+  });
+
+  it("no nombra el local sin referencia", () => {
+    expect(stockPorLocal(vista({ "sede-b": 4 }), unico, null)?.texto).toBe("En stock: 4 disponibles");
+  });
+
+  it("últimas unidades sin nombre del local", () => {
+    expect(stockPorLocal(vista({ "sede-b": 1 }), unico, null)?.texto).toBe("Últimas unidades: 1 disponible");
+  });
+});

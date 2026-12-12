@@ -12,6 +12,8 @@ const t = (modo: "calculo" | "alegra", principal = false): TiendaFuente => ({
   principal,
   modo,
   sitioOrigen: principal ? null : "https://luz.cliente.example",
+  stockSoloPropio: false,
+  sucursalesPropias: [],
 })
 
 describe("resumirFuente: bloqueo sólo si NINGUNA tienda usa el cálculo", () => {

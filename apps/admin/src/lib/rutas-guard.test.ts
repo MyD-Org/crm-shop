@@ -152,6 +152,7 @@ const MAPA: Record<string, Entrada> = {
   // --- API: fijas y comunes
   [`${API}templates`]: { fijo: SUPERADMIN, motivo: "plantillas de Meta: superadmin (sin cambio)" },
   [`${API}whatsapp-onboarding`]: { fijo: SUPERADMIN, motivo: "alta de números: superadmin (sin cambio)" },
+  [`${API}tiendas`]: { fijo: SUPERADMIN, motivo: "stock propio por tienda (tiendas-separadas, S1): superadmin" },
   [`${API}usuarios`]: { comun: true, motivo: "self-edit del nombre para todo rol; la gestión exige canManageUsers" },
   [`${API}me`]: { comun: true, motivo: "disponibilidad del propio usuario" },
   [`${API}departments`]: { comun: true, motivo: "lista de departamentos, sin datos de sección" },

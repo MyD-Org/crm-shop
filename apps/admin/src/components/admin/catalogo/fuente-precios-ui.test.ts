@@ -57,6 +57,8 @@ const tienda = (t: Partial<TiendaFuente>): TiendaFuente => ({
   principal: true,
   modo: "calculo",
   sitioOrigen: "https://central.cliente.example",
+  stockSoloPropio: false,
+  sucursalesPropias: [],
   ...t,
 })
 const central = tienda({})

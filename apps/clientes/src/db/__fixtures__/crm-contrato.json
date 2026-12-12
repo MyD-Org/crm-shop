@@ -182,6 +182,11 @@
     "slug": "text",
     "cuenta": "text"
   },
+  "public.tiendas_shop": {
+    "tenant_id": "text",
+    "cuenta": "text",
+    "stock_solo_propio": "boolean"
+  },
   "public.zonas": {
     "id": "uuid",
     "tenant_id": "text",

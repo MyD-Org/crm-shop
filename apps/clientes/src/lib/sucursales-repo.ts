@@ -14,11 +14,15 @@ import {
   crmReglasVenta,
   crmSucursales,
   crmSucursalesCuenta,
+  crmTiendas,
   crmZonas,
 } from "@/db/crm";
 import { shopTenantId } from "./tenant";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import {
   CONFIG_DESPACHO_DEFAULT,
+  recortarATienda,
+  type AlcanceTienda,
   type ConfigDespacho,
   type ReglasVenta,
   type SucursalDato,
@@ -72,8 +76,70 @@ export async function leerSucursalesDeCuenta(cuenta: string, db: Ejecutor = getD
 /** Lo mínimo que hace falta de una conexión o transacción de drizzle. */
 type Ejecutor = Pick<ReturnType<typeof getDb>, "select">;
 
+/**
+ * ¿Es una transacción de drizzle? (`PgTransaction` tiene `rollback`; la conexión raíz, no). En una
+ * transacción una consulta fallida la aborta entera: lo opcional se lee en un savepoint.
+ */
+function esTransaccion(
+  db: Ejecutor,
+): db is Ejecutor & { transaction<T>(fn: (sp: Ejecutor) => Promise<T>): Promise<T> } {
+  const d = db as { rollback?: unknown; transaction?: unknown };
+  return typeof d.rollback === "function" && typeof d.transaction === "function";
+}
+
+/**
+ * Cuenta de la tienda de este despliegue para el recorte de sucursales (`shopCuentaPrecios()`), o null
+ * si no se puede resolver (en Vercel sin `SHOP_CUENTA_ALEGRA`): sin cuenta no hay recorte, como antes.
+ * Se llama SIEMPRE fuera de un `use cache` (la cuenta entra en la clave como argumento).
+ */
+export function cuentaDeLaTienda(): string | null {
+  try {
+    return shopCuentaPrecios();
+  } catch (err) {
+    console.error("[sucursales] no se pudo resolver la cuenta de la tienda; sin recorte:", err);
+    return null;
+  }
+}
+
+/**
+ * Alcance de la tienda de `cuenta` (change `tiendas-separadas`, S1): el interruptor
+ * `stock_solo_propio` (vista `tiendas_shop`, migración 0117 del CRM) y, sólo si está encendido, las
+ * sucursales de esa cuenta (vista 0115). Sin fila = apagado. Tolerante: si la vista no existe o falta
+ * el permiso devuelve null (sin recorte, como antes) y lo deja en el log; dentro de una transacción
+ * la lectura va en un savepoint, así un error no aborta el pedido.
+ */
+export async function leerAlcanceTienda(cuenta: string, db: Ejecutor = getDb()): Promise<AlcanceTienda | null> {
+  const leer = async (ej: Ejecutor): Promise<AlcanceTienda> => {
+    const [fila] = await ej
+      .select({ activo: crmTiendas.stockSoloPropio })
+      .from(crmTiendas)
+      .where(and(eq(crmTiendas.tenantId, shopTenantId()), eq(crmTiendas.cuenta, cuenta)))
+      .limit(1);
+    if (!fila?.activo) return { activo: false, propias: [] };
+    return { activo: true, propias: await leerSucursalesDeCuenta(cuenta, ej) };
+  };
+  try {
+    const alcance = esTransaccion(db) ? await db.transaction((sp) => leer(sp)) : await leer(db);
+    if (alcance.activo && alcance.propias.length === 0) {
+      // Configuración incompleta: el recorte no se aplica (no se deja la tienda sin stock).
+      console.error("[sucursales] stock_solo_propio sin sucursales propias", cuenta);
+    }
+    return alcance;
+  } catch (err) {
+    console.error("[sucursales] alcance de tienda", cuenta, err);
+    return null;
+  }
+}
+
+/**
+ * Sucursales y zonas del tenant, recortadas a la tienda (`recortarATienda`) si su interruptor
+ * `stock_solo_propio` está encendido. `opts.cuenta`: la cuenta de la tienda (ausente = la de este
+ * despliegue, `shopCuentaPrecios()`; null = sin recorte). Con el interruptor apagado, sin la vista o
+ * sin cuenta devuelve exactamente lo de siempre.
+ */
 export async function leerSucursalesYZonas(
   db: Ejecutor = getDb(),
+  opts: { cuenta?: string | null } = {},
 ): Promise<DatosSucursales> {
   const tenant = shopTenantId();
   const [sucursales, zonas] = await Promise.all([
@@ -107,7 +173,7 @@ export async function leerSucursalesYZonas(
       .from(crmZonas)
       .where(eq(crmZonas.tenantId, tenant)),
   ]);
-  return {
+  const datos: DatosSucursales = {
     sucursales: sucursales.map(({ schedule, scheduleExceptions, ...resto }) => ({
       ...resto,
       schedule: normalizarSchedule(schedule),
@@ -115,6 +181,11 @@ export async function leerSucursalesYZonas(
     })),
     zonas,
   };
+  // Después de las dos lecturas (no en paralelo): en una transacción el alcance va en un savepoint y
+  // no conviene que otra consulta quede encolada detrás de una que puede fallar.
+  const cuenta = opts.cuenta === undefined ? cuentaDeLaTienda() : opts.cuenta;
+  if (!cuenta) return datos;
+  return recortarATienda(datos, await leerAlcanceTienda(cuenta, db));
 }
 
 /** Reglas de venta del tenant tal como las guarda el CRM (`public.reglas_venta`). */

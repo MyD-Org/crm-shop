@@ -1705,6 +1705,11 @@ export const preciosFuenteCuenta = pgTable(
     sombraCursor: text("sombra_cursor"),
     sombraPendienteDesde: timestamp("sombra_pendiente_desde", { withTimezone: true }).defaultNow(),
     sombraCompletaAt: timestamp("sombra_completa_at", { withTimezone: true }),
+    // 0117 (tiendas-separadas, S1): el Shop de esta cuenta sólo usa las sucursales de su cuenta.
+    // Lo lee el Shop por la vista `tiendas_shop` (la tabla sigue cerrada a shop_app).
+    stockSoloPropio: boolean("stock_solo_propio").notNull().default(false),
+    stockSoloPropioCambiadoAt: timestamp("stock_solo_propio_cambiado_at", { withTimezone: true }),
+    stockSoloPropioCambiadoPor: text("stock_solo_propio_cambiado_por"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

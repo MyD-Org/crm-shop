@@ -15,6 +15,7 @@ import { conRespaldoSinCache } from "./cache-respaldo";
 import { TAG_SUCURSALES } from "./cache-tags";
 import {
   REGLAS_VENTA_DEFAULT,
+  cuentaDeLaTienda,
   leerConfigDespacho,
   leerConfigEnvio,
   leerReglasVenta,
@@ -24,17 +25,23 @@ import {
   type ReglasVentaTenant,
 } from "./sucursales-repo";
 
+/**
+ * Recortadas a la tienda de este despliegue (change `tiendas-separadas`): la cuenta
+ * (`shopCuentaPrecios()`) se resuelve ACÁ, fuera de la caché, y entra en la clave. El interruptor
+ * `stock_solo_propio` lo cambia el CRM, que pinga `/api/internal/sucursales/revalidar` (mismo tag).
+ */
 export function sucursalesCacheadas(): Promise<DatosSucursales> {
-  return conRespaldoSinCache("sucursales", sucursalesDeCache, () =>
-    leerSucursalesYZonas().catch(() => ({ sucursales: [], zonas: [] })),
+  const cuenta = cuentaDeLaTienda();
+  return conRespaldoSinCache("sucursales", () => sucursalesDeCache(cuenta), () =>
+    leerSucursalesYZonas(undefined, { cuenta }).catch(() => ({ sucursales: [], zonas: [] })),
   );
 }
 
-async function sucursalesDeCache(): Promise<DatosSucursales> {
+async function sucursalesDeCache(cuenta: string | null): Promise<DatosSucursales> {
   "use cache: remote";
   cacheTag(TAG_SUCURSALES);
   try {
-    const datos = await leerSucursalesYZonas();
+    const datos = await leerSucursalesYZonas(undefined, { cuenta });
     cacheLife("sucursales");
     return datos;
   } catch (err) {

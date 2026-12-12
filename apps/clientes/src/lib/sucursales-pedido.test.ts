@@ -12,6 +12,7 @@ import {
 } from "./sucursales-pedido";
 import { textosDe } from "./registro";
 import type { DatosSucursales, SucursalVista } from "./sucursales-repo";
+import { recortarATienda } from "./sucursales";
 
 const suc = (
   slug: string,
@@ -217,5 +218,41 @@ describe("mensajeSucursalPedido: trato de la marca", () => {
     const vos = mensajes.map((m) => mensajeSucursalPedido(m, textosDe("vos")));
     expect(vos.filter((t) => /\b(?:Seleccione|Revise|Quítelos|su|sus)\b/.test(t))).toEqual([]);
     expect(vos[3]).toBe("No hay disponibilidad de algunos productos para la sucursal que atiende tu pedido. Revisá el carrito.");
+  });
+});
+
+describe("decidirSucursalDePedido con la tienda recortada (stock_solo_propio)", () => {
+  const conFactura: DatosSucursales = {
+    ...datos,
+    zonas: [
+      { id: "z1", provinciaClave: "misiones", sucursal: "sede-a", facturaSucursal: "sede-a" },
+      { id: "z2", provinciaClave: "tucuman", sucursal: "sede-b", facturaSucursal: "sede-a" },
+    ],
+  };
+
+  it("tienda de sede-b: envío a Misiones (zona de sede-a) sale de sede-b, sin factura ajena", () => {
+    const r = decidirSucursalDePedido(
+      { entregaTipo: "envio", provincia: "misiones", ciudad: "Puerto Iguazú" },
+      recortarATienda(conFactura, { activo: true, propias: ["sede-b"] }),
+    );
+    expect(r?.sucursal).toBe("sede-b");
+    expect(r?.regla).toMatchObject({ motivo: "predeterminada", regla: "zona:default", facturaSucursal: null });
+  });
+
+  it("tienda de sede-b: zona propia con factura de la otra tienda factura null", () => {
+    const r = decidirSucursalDePedido(
+      { entregaTipo: "envio", provincia: "tucuman", ciudad: "San Miguel" },
+      recortarATienda(conFactura, { activo: true, propias: ["sede-b"] }),
+    );
+    expect(r?.regla).toMatchObject({ motivo: "zona", sucursalZona: "sede-b", facturaSucursal: null });
+  });
+
+  it("tienda de sede-a: su zona y su factura se respetan", () => {
+    const r = decidirSucursalDePedido(
+      { entregaTipo: "envio", provincia: "misiones", ciudad: "Puerto Iguazú" },
+      recortarATienda(conFactura, { activo: true, propias: ["sede-a"] }),
+    );
+    expect(r?.sucursal).toBe("sede-a");
+    expect(r?.regla).toMatchObject({ motivo: "zona", facturaSucursal: "sede-a" });
   });
 });

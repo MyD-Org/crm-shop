@@ -132,6 +132,10 @@ describe("contenido inicial y visibilidad", () => {
       "Hola, quiero cotizar una obra con productos Acme.",
     );
   });
+  it("los textos iniciales van neutros: sin trato de usted ni de vos", () => {
+    const t = JSON.stringify(contenidoInicial("oficial", "Acme"));
+    expect(t).not.toMatch(/\b(?:usted|le|su|Conozca|Tiene|Cuéntenos|tu|te|vos|Contanos|Conocé)\b/);
+  });
   it("el nivel marca no trae bloques de tienda oficial", () => {
     const inicial = contenidoInicial("marca", "Acme");
     expect(Object.keys(inicial).every((b) => BLOQUES_POR_NIVEL.marca.includes(b as never))).toBe(true);

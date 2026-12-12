@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG_ENVIO_DEFAULT, type ConfigEnvio } from "@/lib/envio";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * Envío a domicilio configurable (change `envio-gratis-configurable`): el servidor relee la
  * configuración SIN caché y decide con ella. Un envío a domicilio nunca se rechaza por no ser

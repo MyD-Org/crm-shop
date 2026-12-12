@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Badge, Button, EmptyState, Table, type TableColumn } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
 import type { ComprobanteCliente } from "@/lib/comprobantes/repo";
-import { PAGOS_CAIDOS } from "@/lib/cuenta-corriente/mensajes";
+import { useRegistro } from "@/components/MarcaProvider";
+import { mensajesCuentaCorriente } from "@/lib/cuenta-corriente/mensajes";
 import type { Pago } from "@/lib/cuenta-corriente/tipos";
 import { urlDocumento, type DocumentoAbierto } from "@/lib/cuenta-corriente/vista-facturas";
 import { datosFila, filasPagos, type FilaPago } from "@/lib/cuenta-corriente/vista-pagos";
@@ -36,11 +37,12 @@ export function PagosSeccion({
   informados: ComprobanteCliente[];
   whatsapp: ContactoWhatsApp | null;
 }) {
+  const r = useRegistro();
   const pagina = usePaginaApi<Pago>({
     ruta: "/api/mi-cuenta/pagos",
     campo: "pagos",
     inicial: { items: primeraPagina.pagos, total: primeraPagina.total },
-    errorCarga: PAGOS_CAIDOS,
+    errorCarga: mensajesCuentaCorriente(r).PAGOS_CAIDOS,
   });
   const [seleccion, setSeleccion] = useState<string[]>([]);
   const [detalle, setDetalle] = useState<Pago | null>(null);
@@ -59,7 +61,7 @@ export function PagosSeccion({
         f.tipo === "recibo" ? (
           <span className="font-medium text-text">Recibo {f.pago.id}</span>
         ) : (
-          <span className="text-text">Informado por usted</span>
+          <span className="text-text">{r("Informado por usted", "Informado por vos")}</span>
         ),
     },
     {
@@ -125,7 +127,7 @@ export function PagosSeccion({
   }
 
   if (primeraPagina.total === 0 && filas.length === 0) {
-    return <EmptyState title="Todavía no tiene pagos registrados." />;
+    return <EmptyState title="Todavía no hay pagos registrados." />;
   }
 
   return (

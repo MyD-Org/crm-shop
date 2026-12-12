@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fmtPesosEnteros } from "./format";
 import type { MetodoEnvioTienda as MetodoEnvio } from "./envio-zona-tienda";
-import { TEXTOS_ENVIO_ZONA, estimarEnvioPorLocalidad, estimarEnvioPorPunto, llegadaEstimada, metodoAtiendeOrigen, textoCuentaRegresiva, textoLineaLlegada, textoLlegada } from "./envio-zona-textos";
+import { textosDe } from "./registro";
+import { TEXTOS_ENVIO_ZONA, textosEnvioZona, estimarEnvioPorLocalidad, estimarEnvioPorPunto, llegadaEstimada, metodoAtiendeOrigen, textoCuentaRegresiva, textoLineaLlegada, textoLlegada } from "./envio-zona-textos";
 
 // Cuadrado grande alrededor de Mar del Plata ([lon, lat]).
 const CUADRADO = [[[[-58, -39], [-57, -39], [-57, -37.5], [-58, -37.5], [-58, -39]]]];
@@ -191,6 +192,11 @@ describe("textoLlegada", () => {
 });
 
 describe("registro de los textos", () => {
+  it("vos: la versión de la marca que trata de vos", () => {
+    const vos = textosEnvioZona(textosDe("vos"));
+    expect(vos.sinUbicar).toBe("Elegí tu dirección de la lista para calcular el envío en el día.");
+    expect(vos.pagoConfirmado).toBe(TEXTOS_ENVIO_ZONA.pagoConfirmado);
+  });
   it("todos en usted: sin tuteo ni voseo", () => {
     const todos = Object.values(TEXTOS_ENVIO_ZONA).join(" ");
     expect(todos).not.toMatch(/\b(tu|tus|te|vos|elegí|seleccioná|ingresá|revisá)\b/i);
@@ -206,7 +212,7 @@ describe("textoEntregaPedido", () => {
   it("sin confirmar es una estimación que cuenta desde la confirmación del pago", async () => {
     const { textoEntregaPedido } = await import("./envio-zona-textos");
     expect(textoEntregaPedido({ entregaEstimada: "2026-11-16", entregaConfirmada: null, medioOnline: false })).toBe(
-      "Entrega estimada: lunes 16/11, a partir de la confirmación de su pago",
+      "Entrega estimada: lunes 16/11, a partir de la confirmación del pago",
     );
   });
   it("sin fechas: null", async () => {

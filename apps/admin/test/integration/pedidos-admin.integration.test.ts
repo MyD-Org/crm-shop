@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { eq, sql } from "drizzle-orm"
 import { NextRequest } from "next/server"
 import { getDb } from "@/db"
-import { adminUsers, alegraContacts, catalogProducts } from "@/db/schema"
+import { adminUsers, alegraContacts, catalogDatosEnvio, catalogProducts } from "@/db/schema"
 import { shopOrderEventos, shopOrders, shopOrderItems, type ShopOrderRow } from "@/db/shop-schema"
 import { invalidateTenantRegistry } from "@/lib/tenants"
 import { crearSucursal } from "@/lib/sucursales-repo"
@@ -533,6 +533,29 @@ describe("admin: pedidos del Shop", () => {
       expect(ad["Lámpara A"]).toMatchObject({ stockActual: 7, costoUnitario: 277.9 })
       expect(ad["Lámpara B"]).toMatchObject({ stockActual: 0, costoUnitario: null })
       expect(ad["Lámpara C"]).toMatchObject({ stockActual: null, costoUnitario: null })
+    })
+
+    it("caja de venta por línea (catalog_datos_envio): con dato, sin fila y sin cruzar de tenant", async () => {
+      const pedido = await seedEn("pendiente")
+      // item-1: lados y peso declarado. item-2: sólo peso estimado. item-3: sin fila en A, pero el
+      // mismo alegra_id tiene fila en el tenant B (el JOIN va por tenant: no debe aparecer).
+      await getDb()
+        .insert(catalogDatosEnvio)
+        .values([
+          { tenantId: TENANT_A, alegraId: "item-1", pesoKg: "1.200", pesoOrigen: "declarado", altoCm: "10", anchoCm: "20", largoCm: "30", fuente: "coresa" },
+          { tenantId: TENANT_A, alegraId: "item-2", pesoKg: "0.500", pesoOrigen: "derivado_master", fuente: "coresa" },
+          { tenantId: TENANT_B, alegraId: "item-3", pesoKg: "9.000", pesoOrigen: "manual", altoCm: "1", anchoCm: "1", largoCm: "1", fuente: "manual" },
+        ])
+      await seedShopOrderItem(pedido.id, { name: "Lámpara A", alegraItemId: "item-1", qty: "2.000" })
+      await seedShopOrderItem(pedido.id, { name: "Lámpara B", alegraItemId: "item-2", qty: "1.000" })
+      await seedShopOrderItem(pedido.id, { name: "Lámpara C", alegraItemId: "item-3", qty: "1.000" })
+
+      const res = await detail(pedido.id)
+      expect(res.status).toBe(200)
+      const items = Object.fromEntries(((await res.json()).items as Record<string, unknown>[]).map((i) => [i.name as string, i]))
+      expect(items["Lámpara A"].envio).toEqual({ pesoKg: 1.2, pesoEstimado: false, ladosCm: [10, 20, 30] })
+      expect(items["Lámpara B"].envio).toEqual({ pesoKg: 0.5, pesoEstimado: true, ladosCm: null })
+      expect(items["Lámpara C"].envio).toBeNull()
     })
 
     it("id malformado o inexistente → el mismo 404 (nunca 500)", async () => {

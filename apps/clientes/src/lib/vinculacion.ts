@@ -57,8 +57,14 @@ import { urlSitioMail } from "./mail-layout";
 import { armarMailCodigoVinculacion, urlLogoMarca } from "./vinculacion-mail";
 import { getMarca } from "./marca";
 import { permitirAsync } from "./rate-limit";
+import { textosDe, type ElegirTexto } from "./registro";
 import { shopCuentaAlegra } from "./cuenta-alegra";
 import { getColoresMail } from "@/lib/tema-tenant-datos";
+
+/** `r(usted, vos)` con el trato de la marca de la tienda (`lib/registro.ts`). */
+async function textosDeLaMarca(): Promise<ElegirTexto> {
+  return textosDe((await getMarca()).registro);
+}
 
 /** Ventana de validez del código. */
 const VIGENCIA_MIN = 10;
@@ -364,6 +370,9 @@ export async function solicitarVinculacion(
 
   /** La única respuesta para todo camino que dependa de la existencia del CUIT. */
   const uniforme = { ok: true, expiraEn: VIGENCIA_MIN } as const;
+  // Marca de la tienda: el trato de los mensajes (`lib/registro.ts`) y, más abajo, el mail.
+  const marca = await getMarca();
+  const r = textosDe(marca.registro);
 
   /**
    * Límite de SONDEOS, antes de tocar Alegra a propósito: sin esto cada consulta
@@ -380,13 +389,16 @@ export async function solicitarVinculacion(
     return {
       ok: false,
       motivo: "rate_limit",
-      detalle: `Hizo demasiadas consultas. Espere ${VENTANA_RATE_LIMIT_MIN} minutos e inténtelo de nuevo.`,
+      detalle: r(
+        `Hizo demasiadas consultas. Espere ${VENTANA_RATE_LIMIT_MIN} minutos e inténtelo de nuevo.`,
+        `Hiciste demasiadas consultas. Esperá ${VENTANA_RATE_LIMIT_MIN} minutos y probá de nuevo.`,
+      ),
     };
   }
 
   // 6 dígitos = piso de un DNI o una cédula; menos que eso no es un documento.
   if (cuit.length < 6) {
-    return { ok: false, motivo: "formato", detalle: "Ingrese un documento válido." };
+    return { ok: false, motivo: "formato", detalle: r("Ingrese un documento válido.", "Ingresá un documento válido.") };
   }
 
   // --- Rate limit de ENVÍOS: evita usar la casilla de un cliente como buzón ---
@@ -400,7 +412,10 @@ export async function solicitarVinculacion(
     return {
       ok: false,
       motivo: "rate_limit",
-      detalle: `Pidió demasiados códigos. Espere ${VENTANA_RATE_LIMIT_MIN} minutos e inténtelo de nuevo.`,
+      detalle: r(
+        `Pidió demasiados códigos. Espere ${VENTANA_RATE_LIMIT_MIN} minutos e inténtelo de nuevo.`,
+        `Pediste demasiados códigos. Esperá ${VENTANA_RATE_LIMIT_MIN} minutos y probá de nuevo.`,
+      ),
     };
   }
 
@@ -422,7 +437,10 @@ export async function solicitarVinculacion(
     return {
       ok: false,
       motivo: "ya_vinculada",
-      detalle: "Su cuenta ya está vinculada. Si necesita cambiarla, escríbanos.",
+      detalle: r(
+        "Su cuenta ya está vinculada. Si necesita cambiarla, escríbanos.",
+        "Tu cuenta ya está vinculada. Si necesitás cambiarla, escribinos.",
+      ),
     };
   }
 
@@ -444,7 +462,10 @@ export async function solicitarVinculacion(
       return {
         ok: false,
         motivo: "servicio_caido",
-        detalle: "No pudimos verificar el documento en este momento. Inténtelo de nuevo en unos minutos.",
+        detalle: r(
+          "No pudimos verificar el documento en este momento. Inténtelo de nuevo en unos minutos.",
+          "No pudimos verificar el documento en este momento. Probá de nuevo en unos minutos.",
+        ),
       };
     }
   }
@@ -479,11 +500,11 @@ export async function solicitarVinculacion(
     alegraAccount: cuenta,
   });
 
-  const marca = await getMarca();
   const envio = await enviarEmail({
     to: email,
     ...armarMailCodigoVinculacion({
       codigo,
+      registro: marca.registro,
       vigenciaMin: VIGENCIA_MIN,
       tienda: marca.nombre,
       logoUrl: urlLogoMarca(marca),
@@ -524,6 +545,7 @@ async function validarCodigo(
   db: ReturnType<typeof getDb>,
   clerkUserId: string,
   codigo: string,
+  r: ElegirTexto,
   techo: number = MAX_INTENTOS,
 ): Promise<{ ok: true; otp: Otp } | { ok: false; detalle: string }> {
   const limpio = codigo.replace(/\D/g, "");
@@ -545,11 +567,11 @@ async function validarCodigo(
   // despliegue) apunta a un contacto de otra empresa en esta: no sirve, y se
   // responde igual que si no hubiera código pendiente.
   if (!otp || otp.alegraAccount !== shopCuentaAlegra()) {
-    return { ok: false, detalle: "No hay ningún código pendiente. Pida uno nuevo." };
+    return { ok: false, detalle: r("No hay ningún código pendiente. Pida uno nuevo.", "No hay ningún código pendiente. Pedí uno nuevo.") };
   }
 
   if (otp.expiresAt.getTime() < Date.now()) {
-    return { ok: false, detalle: "El código venció. Pida uno nuevo." };
+    return { ok: false, detalle: r("El código venció. Pida uno nuevo.", "El código venció. Pedí uno nuevo.") };
   }
 
   /**
@@ -578,7 +600,10 @@ async function validarCodigo(
     .returning({ intentos: linkOtps.intentos });
 
   if (!intento) {
-    return { ok: false, detalle: "Demasiados intentos fallidos. Pida un código nuevo." };
+    return {
+      ok: false,
+      detalle: r("Demasiados intentos fallidos. Pida un código nuevo.", "Demasiados intentos fallidos. Pedí un código nuevo."),
+    };
   }
 
   if (!hashesIguales(otp.codeHash, hashCodigo(clerkUserId, limpio))) {
@@ -587,8 +612,8 @@ async function validarCodigo(
       ok: false,
       detalle:
         restantes > 0
-          ? `Código incorrecto. Le quedan ${restantes} intentos.`
-          : "Código incorrecto. Pida un código nuevo.",
+          ? r(`Código incorrecto. Le quedan ${restantes} intentos.`, `Código incorrecto. Te quedan ${restantes} intentos.`)
+          : r("Código incorrecto. Pida un código nuevo.", "Código incorrecto. Pedí un código nuevo."),
     };
   }
 
@@ -619,12 +644,19 @@ async function releerContacto(alegraContactId: string): Promise<ContactoVinculab
  * email registrado, la misma prueba que hace falta para vincular.
  */
 export async function verificarCodigo(clerkUserId: string, codigo: string): Promise<ResultadoVerificacion> {
-  const valido = await validarCodigo(getDb(), clerkUserId, codigo);
+  const r = await textosDeLaMarca();
+  const valido = await validarCodigo(getDb(), clerkUserId, codigo, r);
   if (!valido.ok) return valido;
 
   const contacto = await releerContacto(valido.otp.alegraContactId);
   if (!contacto) {
-    return { ok: false, detalle: "No pudimos validar el código. Inténtelo de nuevo en unos minutos." };
+    return {
+      ok: false,
+      detalle: r(
+        "No pudimos validar el código. Inténtelo de nuevo en unos minutos.",
+        "No pudimos validar el código. Probá de nuevo en unos minutos.",
+      ),
+    };
   }
   return {
     ok: true,
@@ -672,14 +704,21 @@ export async function confirmarVinculacion(
   emailUsuario?: string,
 ): Promise<ResultadoConfirmacion> {
   const db = getDb();
-  const valido = await validarCodigo(db, clerkUserId, codigo, MAX_INTENTOS + 1);
+  const r = await textosDeLaMarca();
+  const valido = await validarCodigo(db, clerkUserId, codigo, r, MAX_INTENTOS + 1);
   if (!valido.ok) return valido;
   const { otp } = valido;
 
   // --- Código válido: releer el contacto y crear la vinculación ---
   const contacto = await releerContacto(otp.alegraContactId);
   if (!contacto) {
-    return { ok: false, detalle: "No pudimos completar la vinculación. Inténtelo de nuevo en unos minutos." };
+    return {
+      ok: false,
+      detalle: r(
+        "No pudimos completar la vinculación. Inténtelo de nuevo en unos minutos.",
+        "No pudimos completar la vinculación. Probá de nuevo en unos minutos.",
+      ),
+    };
   }
 
   const vinculado = await db.transaction(async (tx) => {
@@ -712,7 +751,10 @@ export async function confirmarVinculacion(
   if (!vinculado) {
     return {
       ok: false,
-      detalle: "Su cuenta ya está vinculada. Si necesita cambiarla, escríbanos.",
+      detalle: r(
+        "Su cuenta ya está vinculada. Si necesita cambiarla, escríbanos.",
+        "Tu cuenta ya está vinculada. Si necesitás cambiarla, escribinos.",
+      ),
     };
   }
 

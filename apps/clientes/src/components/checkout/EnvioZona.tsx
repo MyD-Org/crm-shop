@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { Button } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
 import type { EnvioEvaluado } from "@/lib/envio";
-import { TEXTOS_ENVIO_ZONA, llegadaEstimada, textoLineaLlegada } from "@/lib/envio-zona-textos";
+import { useRegistro } from "@/components/MarcaProvider";
+import { TEXTOS_ENVIO_ZONA, llegadaEstimada, textoLineaLlegada, textosEnvioZona } from "@/lib/envio-zona-textos";
 import { CartelEnvioRapido } from "@/components/envio/CartelEnvioRapido";
 
 /**
@@ -70,22 +71,23 @@ export function AvisoEnvioZona({
   onUbicar: () => void;
 }) {
   const llegada = useLlegada(envio, pagaEnLinea);
+  const T = textosEnvioZona(useRegistro());
   if (envio.sinUbicar) {
     if (envioACoordinar) {
       return (
         <div className="mt-3 rounded-lg bg-bg p-3 text-xs text-text" role="status" data-envio-zona="coordinar">
-          <p>{TEXTOS_ENVIO_ZONA.aCoordinarElegido}</p>
+          <p>{T.aCoordinarElegido}</p>
           <Button type="button" variant="link" size="sm" onClick={onUbicar}>
-            {TEXTOS_ENVIO_ZONA.volverAUbicar}
+            {T.volverAUbicar}
           </Button>
         </div>
       );
     }
     return (
       <div className="mt-3 rounded-lg bg-warning/10 p-3 text-xs text-text" role="alert" data-envio-zona="sin-ubicar">
-        <p>{TEXTOS_ENVIO_ZONA.sinUbicar}</p>
+        <p>{T.sinUbicar}</p>
         <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onCoordinar}>
-          {TEXTOS_ENVIO_ZONA.continuarACoordinar}
+          {T.continuarACoordinar}
         </Button>
       </div>
     );
@@ -103,7 +105,7 @@ export function AvisoEnvioZona({
       )}
       {llegada?.condicion && <p className="mt-0.5 text-success">{llegada.condicion}</p>}
       {envio.metodo.avisoFeriados && <p className="mt-0.5 text-muted">{envio.metodo.avisoFeriados}</p>}
-      {envio.metodo.precision === "calle" && <p className="mt-1 text-warning">{TEXTOS_ENVIO_ZONA.direccionAproximada}</p>}
+      {envio.metodo.precision === "calle" && <p className="mt-1 text-warning">{T.direccionAproximada}</p>}
     </div>
   );
 }

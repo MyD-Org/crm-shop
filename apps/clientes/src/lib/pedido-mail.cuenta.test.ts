@@ -3,6 +3,7 @@ import { REGISTRO, infracciones } from "@/test/registro-usted";
 import { armarMailPedido, transferenciaParaMail } from "./pedido-mail";
 
 const base = {
+  registro: "usted" as const,
   numero: "PED-00000042",
   contactoNombre: "Ana",
   comercio: "Tienda Demo",

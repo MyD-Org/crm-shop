@@ -7,6 +7,7 @@
  * La UI no decide visibilidad por su cuenta: el shell pinta lo que devuelve
  * `seccionesVisibles`.
  */
+import type { ElegirTexto } from "./registro";
 
 /** Rutas de Mi cuenta. Cada sección es una página propia. */
 export const RUTAS_MI_CUENTA = {
@@ -295,7 +296,7 @@ export function migasMiCuenta(pathname: string): Miga[] {
       inicio,
       { label: "Mi cuenta", href: RUTAS_MI_CUENTA.resumen },
       { label: "Mis datos", href: RUTAS_MI_CUENTA.datos },
-      { label: "Vincule su cuenta de cliente" },
+      { label: "Vincular cuenta de cliente" },
     ];
   }
 
@@ -313,19 +314,21 @@ export function migasMiCuenta(pathname: string): Miga[] {
  * Bajada del saludo de Mi cuenta. Queda fija en todas las secciones, así que
  * resume todo lo que se puede hacer, no sólo los pedidos. Facturas y favoritos
  * se mencionan sólo cuando su sección está desplegada, y facturas además sólo a
- * cuenta corriente: no se promete algo que el visitante no encuentra.
+ * cuenta corriente: no se promete algo que el visitante no encuentra. El trato
+ * es el de la marca (`lib/registro.ts`): quien llama pasa su `r`.
  */
 export function bajadaMiCuenta(
+  r: ElegirTexto,
   despliegue: CapacidadesDespliegue = CAPACIDADES_DESPLIEGUE,
   esCuentaCorriente = false,
 ): string {
   const acciones = [
-    "Siga sus pedidos",
-    esCuentaCorriente && despliegue.facturas && "consulte sus facturas y su saldo",
-    despliegue.favoritos && "guarde sus favoritos",
+    r("Siga sus pedidos", "Seguí tus pedidos"),
+    esCuentaCorriente && despliegue.facturas && r("consulte sus facturas y su saldo", "consultá tus facturas y tu saldo"),
+    despliegue.favoritos && r("guarde sus favoritos", "guardá tus favoritos"),
   ].filter(Boolean);
-  const datos = despliegue.direcciones ? "sus direcciones y datos" : "sus datos";
-  return `${acciones.join(", ")} y administre ${datos}.`;
+  const datos = despliegue.direcciones ? r("sus direcciones y datos", "tus direcciones y datos") : r("sus datos", "tus datos");
+  return `${acciones.join(", ")} ${r("y administre", "y administrá")} ${datos}.`;
 }
 
 /**

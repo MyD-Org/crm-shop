@@ -87,7 +87,11 @@ export function AvisosReingresoShell() {
       render: (p) => (
         <>
           <div className="font-medium" style={{ color: "var(--ink)" }}>{p.nombre}</div>
-          {p.marca && <div className="text-xs" style={{ color: "var(--ink-faint)" }}>{p.marca}</div>}
+          {(p.codigo || p.marca) && (
+            <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
+              {[p.codigo, p.marca].filter(Boolean).join(" · ")}
+            </div>
+          )}
         </>
       ),
     },

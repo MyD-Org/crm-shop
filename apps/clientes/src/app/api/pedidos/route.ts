@@ -3,7 +3,7 @@ import { NextResponse, after } from "next/server";
 import { identidadActual } from "@/lib/auth";
 import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
-import { cotizar, normalizarLineas, MAX_LINEAS, type Cotizacion } from "@/lib/cotizacion";
+import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS, type Cotizacion } from "@/lib/cotizacion";
 import type { EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
@@ -13,7 +13,7 @@ import { direccionParaEnvio } from "@/lib/direcciones-envio-db";
 import { provinciaCanonica } from "@/lib/provincias";
 import { crearPedido, getPedidoInvitadoPorClave, getPedidoPorClave, listarPedidos } from "@/lib/pedidos";
 import { marcarModalidadesCambiadas, marcarStockCambiado } from "@/lib/cache-invalidar";
-import { ProductoNoDisponibleError, StockInsuficienteError } from "@/lib/stock-disponible";
+import { ProductoNoDisponibleError, StockInsuficienteError, mensajeProductoNoDisponible } from "@/lib/stock-disponible";
 import { UnidadesCampaniaError } from "@/lib/campanias/unidades";
 import { admiteEnvio, telefonoValido } from "@/lib/facturacion";
 import { contactoExistenteEnAlegra, guardarTelefonoSiFalta } from "@/lib/facturacion-db";
@@ -22,10 +22,13 @@ import { sincronizarContactoConPerfil } from "@/lib/contacto-write-through";
 import { datosDelContacto, type DatosLeidos } from "@/lib/datos-del-contacto";
 import { datosDelContactoInvitado, resolverFacturacionInvitado, type ResultadoFacturacionInvitado } from "@/lib/facturacion-invitado";
 import { guardarCompraInvitado } from "@/lib/invitado-guarda";
-import { MENSAJES_INVITADO } from "@/lib/invitado-mensajes";
+import { mensajesInvitado } from "@/lib/invitado-mensajes";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
 import { acuñarTokenCompra } from "@/lib/pedido-token";
 import { cotizarConMedio } from "@/lib/pedido-medio";
-import { TEXTOS_CUOTAS } from "@/lib/cuotas-textos";
+import { textosCuotas } from "@/lib/cuotas-textos";
+import { textosEnvioZona } from "@/lib/envio-zona-textos";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
 import { mediosSegunComprador } from "@/lib/mercadopago-flag";
 import { SLUG_A_COORDINAR, esCompradorCuentaCorriente, pagoValidoConMedios } from "@/lib/medios-pago";
@@ -40,7 +43,7 @@ import { avisarPedidoSiFalta, avisoOperadorAlCrear } from "@/lib/pedido-avisos";
 import { SLUG_TRANSFERENCIA } from "@/lib/cuentas-bancarias";
 import { permitirAsync } from "@/lib/rate-limit";
 import { sucursalesHabilitadas } from "@/lib/sucursales-flag";
-import { SucursalPedidoError, localDeRetiro } from "@/lib/sucursales-pedido";
+import { SucursalPedidoError, localDeRetiro, mensajeSucursalPedido } from "@/lib/sucursales-pedido";
 import { sucursalesCacheadas } from "@/lib/sucursales-datos";
 import { idsAPedido, VentaSinStockCambioError } from "@/lib/venta-sin-stock";
 import { modalidadesActivas } from "@/lib/venta-sin-stock-repo";
@@ -62,6 +65,19 @@ import { mensajeCupon } from "@/lib/cupones/mensajes";
  */
 const MAX_PEDIDOS_POR_MINUTO = 5;
 
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder un error (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
+
+/** Las mismas `r` para los módulos de textos que la reciben. */
+async function trato() {
+  return textosDe((await getMarca()).registro);
+}
+
 /** GET /api/pedidos — pedidos de quien está logueado. */
 export async function GET() {
   const { clerkUserId, cliente } = await identidadActual();
@@ -79,7 +95,7 @@ export async function GET() {
   } catch (err) {
     console.error("[/api/pedidos] GET error:", err);
     return NextResponse.json(
-      { error: "No se pudieron cargar tus pedidos" },
+      { error: await rv("No se pudieron cargar sus pedidos", "No se pudieron cargar tus pedidos") },
       { status: 500 },
     );
   }
@@ -154,11 +170,14 @@ interface BodyPedido {
 const CLAVE_VALIDA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** 409 con la cotización para que el checkout marque qué línea cambió. */
-const productosCambiaron = (cotizacion: Cotizacion) =>
+const productosCambiaron = async (cotizacion: Cotizacion) =>
   NextResponse.json(
     {
-      error: "Algunos productos cambiaron. Revise el detalle antes de confirmar.",
-      cotizacion,
+      error: await rv(
+        "Algunos productos cambiaron. Revise el detalle antes de confirmar.",
+        "Algunos productos cambiaron. Revisá el detalle antes de confirmar.",
+      ),
+      cotizacion: cotizacionConTrato(cotizacion, await trato()),
     },
     { status: 409 },
   );
@@ -222,7 +241,12 @@ export async function POST(req: Request) {
     const quien = clerkUserId ? `clerk:${clerkUserId}` : `cliente:${cliente!.codigocliente}`;
     if (!await permitirAsync(`pedidos:${quien}`, MAX_PEDIDOS_POR_MINUTO, 60_000)) {
       return NextResponse.json(
-        { error: "Hizo demasiados intentos de confirmar el pedido. Espere un minuto e inténtelo de nuevo." },
+        {
+          error: await rv(
+            "Hizo demasiados intentos de confirmar el pedido. Espere un minuto e inténtelo de nuevo.",
+            "Hiciste demasiados intentos de confirmar el pedido. Esperá un minuto y probá de nuevo.",
+          ),
+        },
         { status: 429, headers: { "Retry-After": "60" } },
       );
     }
@@ -286,7 +310,7 @@ export async function POST(req: Request) {
   }
   // El invitado no tiene teléfono en Alegra al que recurrir: el que escribe tiene que ser uno de verdad.
   if (esInvitado && !telefonoValido(contactoTelefono)) {
-    return NextResponse.json({ error: MENSAJES_INVITADO.telefonoInvalido, campo: "contactoTelefono" }, { status: 400 });
+    return NextResponse.json({ error: mensajesInvitado(await trato()).telefonoInvalido, campo: "contactoTelefono" }, { status: 400 });
   }
   // Desde `envio-gratis-configurable` el envío siempre es a domicilio (ciudad y dirección): el
   // "Envío a coordinar" aparte se fusionó con él (si no es gratis, el costo se coordina).
@@ -300,7 +324,10 @@ export async function POST(req: Request) {
   if (aDomicilio && configEnvio && !configEnvio.domicilioActivo) {
     return NextResponse.json(
       {
-        error: "El envío a domicilio no está disponible. Elija retiro en el local.",
+        error: await rv(
+          "El envío a domicilio no está disponible. Elija retiro en el local.",
+          "El envío a domicilio no está disponible. Elegí retiro en el local.",
+        ),
         motivo: "envio_inactivo",
       },
       { status: 409 },
@@ -317,7 +344,7 @@ export async function POST(req: Request) {
   const entregaProvincia = aDomicilio ? provinciaCanonica(texto(body.entregaProvincia, 80)) : null;
   if (aDomicilio && !entregaProvincia) {
     return NextResponse.json(
-      { error: "Indique la provincia de entrega." },
+      { error: await rv("Indique la provincia de entrega.", "Indicá la provincia de entrega.") },
       { status: 400 },
     );
   }
@@ -353,7 +380,10 @@ export async function POST(req: Request) {
     if (sinCuentas) {
       return NextResponse.json(
         {
-          error: "El medio de pago elegido no está disponible por el momento. Seleccione otro medio de pago.",
+          error: await rv(
+            "El medio de pago elegido no está disponible por el momento. Seleccione otro medio de pago.",
+            "El medio de pago elegido no está disponible por el momento. Elegí otro medio de pago.",
+          ),
           motivo: "procesador_no_configurado",
         },
         { status: 409 },
@@ -389,6 +419,7 @@ export async function POST(req: Request) {
       body.facturacionInvitado,
       { tipo: entregaTipo, calle: entregaDireccion, ciudad: entregaCiudad, provincia: entregaProvincia },
       contactoNombre,
+      await trato(),
     );
     if (!f.ok) {
       return NextResponse.json({ error: f.error, motivo: f.motivo, campos: f.campos }, { status: 400 });
@@ -402,7 +433,7 @@ export async function POST(req: Request) {
     const entrada = body.complementoFacturacion;
     if (dc.interno && entrada && typeof entrada === "object" && !Array.isArray(entrada)) {
       // Sólo claves que faltan y con las mismas reglas que el modal (D1).
-      const r = validarComplemento(dc.interno.lectura, entrada as Record<string, unknown>);
+      const r = validarComplemento(dc.interno.lectura, entrada as Record<string, unknown>, await trato());
       if (r.ok) {
         datosFactura = r.datos;
         complementoUsado = true;
@@ -412,7 +443,10 @@ export async function POST(req: Request) {
       if (dc.fuente === "no_disponible") {
         return NextResponse.json(
           {
-            error: "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.",
+            error: await rv(
+              "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.",
+              "No pudimos obtener tus datos de facturación. Probá de nuevo en unos minutos.",
+            ),
             motivo: "facturacion_no_disponible",
           },
           { status: 409 },
@@ -420,7 +454,7 @@ export async function POST(req: Request) {
       }
       return NextResponse.json(
         {
-          error: "Cargue sus datos de facturación para continuar.",
+          error: await rv("Cargue sus datos de facturación para continuar.", "Cargá tus datos de facturación para continuar."),
           motivo: "facturacion_incompleta",
           faltantes: dc.faltantes,
         },
@@ -444,8 +478,10 @@ export async function POST(req: Request) {
   if (aDomicilio && !admiteEnvio(datosFactura.pais)) {
     return NextResponse.json(
       {
-        error:
+        error: await rv(
           "El envío a domicilio solo está disponible para compradores de Argentina. Seleccione retiro en el local.",
+          "El envío a domicilio solo está disponible para compradores de Argentina. Elegí retiro en el local.",
+        ),
         motivo: "envio_no_disponible_pais",
       },
       { status: 409 },
@@ -551,7 +587,7 @@ export async function POST(req: Request) {
     if (planBase.sinUbicar && !envioACoordinar) {
       return NextResponse.json(
         {
-          error: "Seleccione su dirección de la lista para calcular el envío en el día.",
+          error: textosEnvioZona(await trato()).sinUbicar,
           motivo: "direccion_sin_ubicar",
         },
         { status: 409 },
@@ -609,7 +645,7 @@ export async function POST(req: Request) {
         );
       }
       return NextResponse.json(
-        { error: TEXTOS_CUOTAS.cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
+        { error: textosCuotas(await trato()).cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
         { status: 422 },
       );
     }
@@ -629,9 +665,12 @@ export async function POST(req: Request) {
       if (cotizacion.lineas.some((l) => l.sinPrecio)) {
         return NextResponse.json(
           {
-            error: "Hay productos sin precio para su cuenta. Quítelos o consulte con un asesor.",
+            error: await rv(
+              "Hay productos sin precio para su cuenta. Quítelos o consulte con un asesor.",
+              "Hay productos sin precio para tu cuenta. Quitalos o consultá con un asesor.",
+            ),
             motivo: "sin_precio_cuenta",
-            cotizacion,
+            cotizacion: cotizacionConTrato(cotizacion, await trato()),
           },
           { status: 409 },
         );
@@ -654,7 +693,10 @@ export async function POST(req: Request) {
       if (creadoEnElMedio) return creadoEnElMedio;
       return NextResponse.json(
         {
-          error: "Su pedido incluye productos que se confirman por contacto. Revise el pedido para continuar.",
+          error: await rv(
+            "Su pedido incluye productos que se confirman por contacto. Revise el pedido para continuar.",
+            "Tu pedido incluye productos que se confirman por contacto. Revisalo para continuar.",
+          ),
           motivo: "pedido_a_confirmar",
           cotizacion,
         },
@@ -666,7 +708,10 @@ export async function POST(req: Request) {
       if (creadoEnElMedio) return creadoEnElMedio;
       return NextResponse.json(
         {
-          error: "Su pedido ya no se confirma por contacto: elija un medio de pago.",
+          error: await rv(
+            "Su pedido ya no se confirma por contacto: elija un medio de pago.",
+            "Tu pedido ya no se confirma por contacto: elegí un medio de pago.",
+          ),
           motivo: "pedido_ya_no_a_confirmar",
           cotizacion,
         },
@@ -692,7 +737,7 @@ export async function POST(req: Request) {
       if (costoVisto !== null && Math.abs(costoVisto - cotizacion.costoEnvio) >= 0.005) {
         return NextResponse.json(
           {
-            error: "El costo de envío cambió según su dirección. Revise el nuevo total antes de confirmar.",
+            error: textosEnvioZona(await trato()).precioCambio,
             motivo: "envio_cambio",
             totalNuevo: cotizacion.total,
             cotizacion,
@@ -705,7 +750,7 @@ export async function POST(req: Request) {
       if (body.cupon && cotizacion.cuponError) {
         return NextResponse.json(
           {
-            error: `${cotizacion.cuponError.mensaje} Revise el nuevo total antes de confirmar.`,
+            error: `${cotizacion.cuponError.mensaje} ${await rv("Revise el nuevo total antes de confirmar.", "Revisá el nuevo total antes de confirmar.")}`,
             motivo: "cupon",
             totalNuevo: cotizacion.total,
             cotizacion,
@@ -715,7 +760,10 @@ export async function POST(req: Request) {
       }
       return NextResponse.json(
         {
-          error: "El precio de algunos productos cambió. Revise el nuevo total antes de confirmar.",
+          error: await rv(
+            "El precio de algunos productos cambió. Revise el nuevo total antes de confirmar.",
+            "El precio de algunos productos cambió. Revisá el nuevo total antes de confirmar.",
+          ),
           motivo: "precio_cambio",
           totalNuevo: cotizacion.total,
           cotizacion,
@@ -835,7 +883,7 @@ export async function POST(req: Request) {
         });
         return NextResponse.json(
           {
-            error: "El costo de envío cambió según su dirección. Revise el nuevo total antes de confirmar.",
+            error: textosEnvioZona(await trato()).precioCambio,
             motivo: "envio_cambio",
             totalNuevo: recotizada.total,
             cotizacion: recotizada,
@@ -845,14 +893,21 @@ export async function POST(req: Request) {
       }
       if (err instanceof SucursalPedidoError) {
         return NextResponse.json(
-          { error: err.message, motivo: err.codigo, ...(err.ids.length > 0 ? { ids: err.ids } : {}) },
+          {
+            error: mensajeSucursalPedido(err.message, await trato()),
+            motivo: err.codigo,
+            ...(err.ids.length > 0 ? { ids: err.ids } : {}),
+          },
           { status: 409 },
         );
       }
       if (err instanceof ProductoNoDisponibleError) {
         // Se despublicó entre la cotización y el pedido: se re-cotiza para marcar la línea.
         const recotizada = await cotizar(lineas, opcionesCotizar);
-        return NextResponse.json({ error: err.message, cotizacion: recotizada, ids: err.ids }, { status: 409 });
+        return NextResponse.json(
+          { error: mensajeProductoNoDisponible(await trato()), cotizacion: recotizada, ids: err.ids },
+          { status: 409 },
+        );
       }
       if (err instanceof UnidadesCampaniaError) {
         // Otro checkout se llevó las últimas unidades a precio de campaña: se re-cotiza (ya con lo
@@ -860,7 +915,10 @@ export async function POST(req: Request) {
         const recotizada = await cotizar(lineas, opcionesCotizar);
         return NextResponse.json(
           {
-            error: "Ya no quedan suficientes unidades a precio de campaña de un producto. Revise el carrito.",
+            error: await rv(
+              "Ya no quedan suficientes unidades a precio de campaña de un producto. Revise el carrito.",
+              "Ya no quedan suficientes unidades a precio de campaña de un producto. Revisá el carrito.",
+            ),
             motivo: "unidades_campania",
             quedan: err.quedan,
             ids: err.ids,
@@ -944,7 +1002,7 @@ export async function POST(req: Request) {
     // importa para cualquiera que lea los logs.
     // Plazo prometido y WhatsApp de la sucursal asignada. Nunca hace fallar la respuesta (el pedido
     // ya existe): sin datos, la pantalla usa el texto genérico.
-    const contacto = await contactoDelPedido(pedido.id, pedido.numero);
+    const contacto = await contactoDelPedido(pedido.id, (await getMarca()).registro, pedido.numero);
 
     return NextResponse.json(
       {
@@ -960,7 +1018,7 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[/api/pedidos] POST error:", err);
     return NextResponse.json(
-      { error: "No pudimos registrar el pedido. Inténtelo de nuevo en un momento." },
+      { error: await rv("No pudimos registrar el pedido. Inténtelo de nuevo en un momento.", "No pudimos registrar el pedido. Probá de nuevo en un momento.") },
       { status: 500 },
     );
   }

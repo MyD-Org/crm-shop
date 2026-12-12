@@ -29,6 +29,7 @@ import { enTenantCatalogo } from "./catalogo-fuente";
 import { shopCuentaPrecios } from "./cuenta-alegra";
 import { joinOverlay } from "./nombre-exhibido";
 import { shopTenantId } from "./tenant";
+import { textosDe, type ElegirTexto } from "./registro";
 
 /**
  * Join de la reserva: la vista suma todos los tenants, el tenant va en el join.
@@ -116,13 +117,21 @@ export class StockInsuficienteError extends Error {
 /**
  * Con el flag `catalogo-solo-visibles`, alguna línea es de un producto despublicado en el overlay
  * del CRM (o sin fila de overlay: fail-closed, igual que el catálogo). Un carrito viejo no lo puede
- * comprar. El `message` se muestra tal cual al cliente.
+ * comprar. El `message` es la versión de usted; al comprador va `mensajeProductoNoDisponible(r)`.
  */
 export class ProductoNoDisponibleError extends Error {
   constructor(readonly ids: string[]) {
-    super("Uno de los productos de su carrito ya no está disponible. Revise su carrito.");
+    super(mensajeProductoNoDisponible(textosDe("usted")));
     this.name = "ProductoNoDisponibleError";
   }
+}
+
+/** El mensaje de `ProductoNoDisponibleError` con el trato de la marca (la ruta lo elige al responder). */
+export function mensajeProductoNoDisponible(r: ElegirTexto): string {
+  return r(
+    "Uno de los productos de su carrito ya no está disponible. Revise su carrito.",
+    "Uno de los productos de tu carrito ya no está disponible. Revisá tu carrito.",
+  );
 }
 
 /**

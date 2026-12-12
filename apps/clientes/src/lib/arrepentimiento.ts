@@ -69,13 +69,17 @@ const ETIQUETAS: Record<keyof CamposArrepentimiento, string> = {
   motivo: "El motivo",
 };
 
-/** Errores por campo, en usted. `{}` = válido. Pedido y motivo son opcionales. */
+/**
+ * Errores por campo. `{}` = válido. Pedido y motivo son opcionales. Neutros, sin trato (CLAUDE.md,
+ * «Registro por marca»): la acción los devuelve igual a una tienda de vos y a una de usted, sin
+ * tener que leer la marca.
+ */
 export function validarCampos(c: CamposArrepentimiento): ErroresArrepentimiento {
   const errores: ErroresArrepentimiento = {};
-  if (!c.nombre) errores.nombre = "Ingrese su nombre.";
-  if (!c.email) errores.email = "Ingrese su email.";
-  else if (!EMAIL_VALIDO.test(c.email)) errores.email = "Ingrese un email válido.";
-  if (!c.telefono) errores.telefono = "Ingrese su teléfono.";
+  if (!c.nombre) errores.nombre = "Falta el nombre.";
+  if (!c.email) errores.email = "Falta el email.";
+  else if (!EMAIL_VALIDO.test(c.email)) errores.email = "El email no es válido.";
+  if (!c.telefono) errores.telefono = "Falta el teléfono.";
 
   for (const campo of Object.keys(LARGOS) as (keyof CamposArrepentimiento)[]) {
     if (!errores[campo] && c[campo].length > LARGOS[campo]) {

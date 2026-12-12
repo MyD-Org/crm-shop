@@ -433,3 +433,14 @@ describe("descuento por cantidad en la cotización (mínimo de unidades)", () =>
     expect(l.porCantidad).toEqual({ minimo: 6, pct: 10, faltan: 2 });
   });
 });
+
+import { DETALLE_SIN_PRECIO, DETALLE_SIN_PRECIO_CUENTA, detalleConTrato } from "./cotizacion";
+import { textosDe } from "./registro";
+
+describe("detalleConTrato", () => {
+  it("usted: el detalle de siempre; vos: «Consultanos»; los neutros, igual", () => {
+    expect(detalleConTrato(DETALLE_SIN_PRECIO, textosDe("usted"))).toBe("Este producto no tiene precio publicado. Consúltenos.");
+    expect(detalleConTrato(DETALLE_SIN_PRECIO_CUENTA, textosDe("vos"))).toBe("Este producto no tiene precio para tu cuenta. Consultanos.");
+    expect(detalleConTrato("Sin stock por el momento.", textosDe("vos"))).toBe("Sin stock por el momento.");
+  });
+});

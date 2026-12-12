@@ -4,6 +4,8 @@ import { esIdProducto } from "@/lib/id-producto";
 import { listaPrivadaDelComprador } from "@/lib/lista-cuenta-repo";
 import { preciosCuentaPorIds } from "@/lib/precios-privados-repo";
 import { permitirAsync } from "@/lib/rate-limit";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /** Una página del catálogo son 24; con carruseles de la home alcanza de sobra. */
 const MAX_IDS = 60;
@@ -14,6 +16,12 @@ const SIN_CACHE = { "Cache-Control": "private, no-store" };
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: SIN_CACHE });
+}
+
+/** 429 con el trato de la marca (`lib/registro.ts`). */
+async function demasiadasConsultas(): Promise<string> {
+  const r = textosDe((await getMarca()).registro);
+  return r("Demasiadas consultas. Inténtelo de nuevo en un momento.", "Demasiadas consultas. Probá de nuevo en un momento.");
 }
 
 /**
@@ -32,7 +40,7 @@ export async function GET(req: Request) {
 
     const { cliente } = await identidadActual();
     if (!await permitirAsync(`precios-cuenta:${cliente?.codigocliente ?? "sin-cliente"}`, USOS_POR_MINUTO, 60_000)) {
-      return json({ error: "Demasiadas consultas. Inténtelo de nuevo en un momento." }, 429);
+      return json({ error: await demasiadasConsultas() }, 429);
     }
 
     const ids = [
@@ -42,6 +50,6 @@ export async function GET(req: Request) {
     return json({ conLista: true, precios: await preciosCuentaPorIds(listaId, ids) });
   } catch (err) {
     console.error(`[precios-cuenta] ${err instanceof Error ? err.name : "desconocido"}`);
-    return json({ error: "No se pudieron obtener sus precios." }, 503);
+    return json({ error: "No se pudieron obtener los precios." }, 503);
   }
 }

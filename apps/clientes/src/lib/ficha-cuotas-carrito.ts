@@ -12,7 +12,8 @@ import {
   type OpcionCuotas,
   type ProgresoCuotas,
 } from "./cuotas-sin-interes";
-import { TEXTOS_CUOTAS } from "./cuotas-textos";
+import { textosCuotas } from "./cuotas-textos";
+import type { ElegirTexto } from "./registro";
 import type { MetaCarrito } from "./metas-carrito";
 
 export interface LineaHipotetica {
@@ -75,9 +76,15 @@ export function cuotasFichaConCarrito(
  * - `nivelMayor` (la línea ya muestra un nivel subido por el carrito): sólo si hay un nivel más alto,
  *   "Sume $Y más y pague en 12 cuotas sin interés."; si no hay más, nada.
  * - Si no: "Le faltan $Y para pagar en…" (carrito + este producto) cuando falta algo; si no, nada.
+ * Con el trato de la marca (`r`, `lib/registro.ts`).
  */
-export function metaCuotasFicha(p: ProgresoCuotas | null | undefined, nivelMayor = false): MetaCarrito | null {
+export function metaCuotasFicha(
+  p: ProgresoCuotas | null | undefined,
+  r: ElegirTexto,
+  nivelMayor = false,
+): MetaCarrito | null {
   if (!p?.proximo) return null;
+  const TEXTOS_CUOTAS = textosCuotas(r);
   return {
     id: "cuotas",
     texto: nivelMayor

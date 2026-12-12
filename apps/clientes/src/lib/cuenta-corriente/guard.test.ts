@@ -5,7 +5,12 @@ const acceso = vi.fn();
 vi.mock("../auth", () => ({ identidadActual: () => identidad() }));
 vi.mock("../acceso-facturacion", () => ({ accesoFacturacion: () => acceso() }));
 
-import { jsonNoStore, NO_DISPONIBLE, requerirComprador, requerirCuentaCorriente, SIN_SESION, SIN_SESION_COMPRADOR } from "./guard";
+import { getMarca, MARCA_POR_DEFECTO } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
+import { jsonNoStore, mensajesSesion, NO_DISPONIBLE, requerirComprador, requerirCuentaCorriente } from "./guard";
+
+// La marca por defecto de los tests es la de Central: trata de vos.
+const { SIN_SESION, SIN_SESION_COMPRADOR } = mensajesSesion(textosDe("vos"));
 
 beforeEach(() => {
   identidad.mockReset();
@@ -14,12 +19,20 @@ beforeEach(() => {
 });
 
 describe("requerirCuentaCorriente", () => {
-  it("anónimo: 401 en usted y no-store", async () => {
+  it("anónimo: 401 con el trato de la marca y no-store", async () => {
     identidad.mockResolvedValue({ clerkUserId: null, cliente: null });
     const { error } = await requerirCuentaCorriente();
     expect(error?.status).toBe(401);
     expect(error?.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await error?.json()).toEqual({ error: SIN_SESION });
+    expect(SIN_SESION).toBe("Iniciá sesión para ver tu cuenta corriente.");
+  });
+
+  it("anónimo en una tienda que trata de usted: el mensaje de usted", async () => {
+    vi.mocked(getMarca).mockResolvedValueOnce({ ...MARCA_POR_DEFECTO, registro: "usted" });
+    identidad.mockResolvedValue({ clerkUserId: null, cliente: null });
+    const { error } = await requerirCuentaCorriente();
+    expect(await error?.json()).toEqual({ error: "Inicie sesión para ver su cuenta corriente." });
   });
 
   it("con sesión sin vínculo: 404, sin leer el espejo", async () => {
@@ -55,7 +68,7 @@ describe("jsonNoStore", () => {
 });
 
 describe("requerirComprador (comprobante por pedido: con o sin cuenta corriente)", () => {
-  it("anónimo: 401 en usted y no-store", async () => {
+  it("anónimo: 401 con el trato de la marca y no-store", async () => {
     identidad.mockResolvedValue({ clerkUserId: null, cliente: null });
     const { error } = await requerirComprador();
     expect(error?.status).toBe(401);

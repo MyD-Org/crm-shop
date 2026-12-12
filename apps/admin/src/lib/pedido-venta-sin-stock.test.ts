@@ -24,6 +24,7 @@ const item = (over: Partial<PedidoItemDto>): PedidoItemDto => ({
   precioSinCupon: null,
   aTraerDe: null,
   ventaSinStock: null,
+  envio: null,
   ...over,
 })
 

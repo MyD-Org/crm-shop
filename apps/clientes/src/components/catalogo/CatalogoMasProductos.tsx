@@ -3,7 +3,8 @@
 import type { Ref } from "react";
 import { Button, Progress } from "@myd-org/ui";
 import { esClicSimple } from "@/lib/navegacion-pendiente";
-import { TEXTOS_INFINITO, textoMostrando } from "@/lib/catalogo-infinito";
+import { textoMostrando, textosInfinito } from "@/lib/catalogo-infinito";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Final de la grilla con scroll infinito (sólo debajo de `lg`; desktop tiene la paginación):
@@ -29,6 +30,7 @@ export function CatalogoMasProductos({
   pedir: () => void;
   centinela: Ref<HTMLDivElement>;
 }) {
+  const T = textosInfinito(useRegistro());
   return (
     <div className="flex flex-col items-center gap-3 lg:hidden">
       <p role="status" className="text-sm font-bold text-muted">
@@ -37,9 +39,12 @@ export function CatalogoMasProductos({
       <Progress value={mostrados} max={total} size="sm" className="w-40" aria-hidden />
       {error ? (
         <div role="alert" className="flex flex-col items-center gap-3 text-center">
-          <p className="text-sm text-text">{TEXTOS_INFINITO.error}</p>
+          <p className="text-sm text-text">
+            {/* La de usted es la de `lib/catalogo-infinito.ts`. */}
+            {T.error}
+          </p>
           <Button variant="secondary" onClick={pedir}>
-            {TEXTOS_INFINITO.reintentar}
+            {T.reintentar}
           </Button>
         </div>
       ) : hrefSiguiente ? (
@@ -52,7 +57,7 @@ export function CatalogoMasProductos({
           }}
         >
           <Button variant="secondary" href={hrefSiguiente}>
-            {TEXTOS_INFINITO.verMas}
+            {T.verMas}
           </Button>
         </div>
       ) : null}

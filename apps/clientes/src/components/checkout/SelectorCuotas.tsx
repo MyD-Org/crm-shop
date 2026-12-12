@@ -2,7 +2,9 @@
 
 import { Alert, Field, Select } from "@myd-org/ui";
 import type { CuotasRestringidas, OpcionCuotasPedido } from "@/lib/cuotas-pedido";
-import { avisoConInteres, filasSelectorCuotas, textoRestringidas, tituloCuotas } from "@/lib/cuotas-formulario";
+import { avisoConInteres, filasSelectorCuotas, textoRestringidas } from "@/lib/cuotas-formulario";
+import { textosCuotas } from "@/lib/cuotas-textos";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Desplegable "Cuotas" dentro del formulario de pago: todas las cantidades en orden ("1 pago de $X",
@@ -36,7 +38,9 @@ export function SelectorCuotas({
   /** Cupón del pedido "sólo en 1 pago": se muestra al elegir cuotas sin interés. */
   avisoCupon?: string | null;
 }) {
-  const titulo = tituloCuotas(marca);
+  // «Cuotas con su Visa» con el trato de la marca (`tituloCuotas` de cuotas-formulario es la de usted).
+  const T = textosCuotas(useRegistro());
+  const titulo = marca?.nombre ? T.formularioTituloMarca(marca.nombre) : T.formularioTitulo;
   const aviso = elegida ? avisoConInteres(elegida, procesador) : null;
   const otrasTarjetas = marca ? textoRestringidas(restringidas) : [];
   return (

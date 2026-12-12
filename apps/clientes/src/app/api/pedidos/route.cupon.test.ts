@@ -3,6 +3,14 @@ import type { Cotizacion } from "@/lib/cotizacion";
 import type { ConfigEnvio } from "@/lib/envio";
 import type { PromocionCupon } from "@/lib/cupones/tipos";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * Cupón al confirmar el pedido (spec 2026-11-01-cupones-design.md): el servidor vuelve a validar y a
  * aplicar el cupón con las mismas reglas que el carrito; `totalVisto` corta si el cupón dejó de valer;
@@ -140,7 +148,7 @@ describe("POST /api/pedidos con cupón", () => {
   });
 
   it("cupón ilegible (no_disponible): nunca cobra de más sin avisar", async () => {
-    resolverCupon.mockResolvedValue({ ok: false, error: { motivo: "no_disponible", mensaje: "No pudimos validar el cupón. Inténtelo de nuevo en un momento." } });
+    resolverCupon.mockResolvedValue({ ok: false, error: { motivo: "no_disponible", mensaje: "No pudimos validar el cupón en este momento." } });
     const r = await post({ cupon: "LUZ-7KQ2M", totalVisto: 900 });
     expect(r.status).toBe(409);
     expect((await r.json()).cotizacion.cuponError.motivo).toBe("no_disponible");

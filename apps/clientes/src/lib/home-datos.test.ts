@@ -18,18 +18,21 @@ describe("combinarContenidoHome (lib)", () => {
     expect(out.destacados).toEqual(DEFAULTS_HOME.destacados);
   });
 
+  // La vidriera arranca oculta en toda tienda: se prende desde el editor.
+  const VIDRIERA = { ofertaSemana: "nunca", reels: "nunca", combos: "nunca", regalos: "nunca", puertas: "nunca" } as const;
+
   it("visibilidad: por defecto el anuncio solo en desktop; de la DB sólo keys y valores conocidos", () => {
-    expect(combinarContenidoHome([]).visibilidad).toEqual({ anuncio: "desktop", visitenos: "nunca" });
+    expect(combinarContenidoHome([]).visibilidad).toEqual({ anuncio: "desktop", visitenos: "nunca", ...VIDRIERA });
     const out = combinarContenidoHome([
       { key: "ocultas", payload: { whatsapp: "mobile", cualquiera: "nunca", hero: "a veces", anuncio: "siempre" } },
     ]);
-    expect(out.visibilidad).toEqual({ anuncio: "siempre", visitenos: "nunca", whatsapp: "mobile" });
-    expect(combinarContenidoHome([{ key: "ocultas", payload: 42 }]).visibilidad).toEqual({ anuncio: "desktop", visitenos: "nunca" });
+    expect(out.visibilidad).toEqual({ anuncio: "siempre", visitenos: "nunca", ...VIDRIERA, whatsapp: "mobile" });
+    expect(combinarContenidoHome([{ key: "ocultas", payload: 42 }]).visibilidad).toEqual({ anuncio: "desktop", visitenos: "nunca", ...VIDRIERA });
   });
 
   it("visibilidad: el formato viejo (array de ocultas) se lee como \"nunca\"", () => {
     const out = combinarContenidoHome([{ key: "ocultas", payload: ["whatsapp", "cualquiera", "hero", "hero"] }]);
-    expect(out.visibilidad).toEqual({ anuncio: "desktop", visitenos: "nunca", hero: "nunca", whatsapp: "nunca" });
+    expect(out.visibilidad).toEqual({ anuncio: "desktop", visitenos: "nunca", ...VIDRIERA, hero: "nunca", whatsapp: "nunca" });
   });
 });
 

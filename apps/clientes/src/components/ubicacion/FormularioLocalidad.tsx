@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Input, RadioGroup, Spinner } from "@myd-org/ui";
 import { urlGeocode, type Sugerencia } from "@/components/DireccionAutocomplete";
 import { MIN_CARACTERES_LOCALIDAD } from "@/lib/georef";
-import { TEXTOS_UBICACION as T } from "@/lib/ubicacion";
+import { useTextosUbicacion } from "./useTextosUbicacion";
 
 /** Mínimo para consultar: con 2 o 3 caracteres sólo responde una abreviatura del comercio. */
 const MIN_CARACTERES_ABREVIATURA = 2;
@@ -64,6 +64,7 @@ export function FormularioLocalidad({
   /** Envío por zona: el buscador también encuentra calle y altura. */
   conCalle?: boolean;
 }) {
+  const T = useTextosUbicacion();
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<Resultado[] | null>(null);
   const [buscando, setBuscando] = useState(false);

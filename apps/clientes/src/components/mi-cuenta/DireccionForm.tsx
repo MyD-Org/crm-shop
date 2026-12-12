@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Textarea } from "@myd-org/ui";
 import { DireccionAutocomplete } from "@/components/DireccionAutocomplete";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { DireccionPrellenada } from "@/lib/direccion-envio";
 import {
   LARGOS_DIRECCION,
@@ -55,6 +56,7 @@ export function DireccionForm({
   onCancelar: () => void;
   variante?: "card" | "embebida";
 }) {
+  const r = useRegistro();
   const [form, setForm] = useState<FormularioDireccion>(inicial);
   /** Lo que había antes de aplicar la facturación, para volver al destildar. */
   const [respaldo, setRespaldo] = useState<FormularioDireccion | null>(null);
@@ -126,7 +128,7 @@ export function DireccionForm({
         }}
         ciudad={form.ciudad}
         provincia={form.provincia}
-        placeholder="Escriba la calle y el número…"
+        placeholder={r("Escriba la calle y el número…", "Escribí la calle y el número…")}
         error={errores.calle}
       />
 
@@ -143,7 +145,7 @@ export function DireccionForm({
             options={OPCIONES_PROVINCIA}
             value={form.provincia}
             onValueChange={(v) => set("provincia", v)}
-            placeholder="Seleccione la provincia"
+            placeholder={r("Seleccione la provincia", "Elegí la provincia")}
             aria-invalid={Boolean(errores.provincia)}
           />
         </Field>

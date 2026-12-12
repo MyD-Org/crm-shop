@@ -1,5 +1,6 @@
 import type { Order, PagoEstado } from "@/data/orders";
 import { esPagoEnLinea } from "./medios-pago";
+import type { ElegirTexto } from "./registro";
 
 /**
  * ¿Se esconde el estado del pago de un pedido en Mi cuenta?
@@ -27,24 +28,31 @@ export interface PagoEstadoVista {
 /**
  * Cómo se muestra el estado del pago de un pedido en Mi cuenta (detalle): procesando, aprobado o
  * rechazado, dicho claro. `null` = no se muestra (un pedido que no se cobra en línea no tiene "pago
- * pendiente" que mostrar: ver `ocultarEstadoPago`). Puro: lo usan componentes de cliente.
+ * pendiente" que mostrar: ver `ocultarEstadoPago`). Puro: lo usan componentes de cliente. El
+ * detalle va con el trato de la marca (`r`, `lib/registro.ts`).
  */
 export function pagoEstadoVista(
   o: Pick<Order, "pagoEstado" | "pagoMetodoSlug" | "pagoEnProceso">,
+  r: ElegirTexto,
 ): PagoEstadoVista | null {
   if (ocultarEstadoPago(o.pagoEstado, o.pagoMetodoSlug)) return null;
   if (o.pagoEstado === "pagado") return { label: "Pago aprobado" };
   if (o.pagoEstado === "fallido") {
     return {
       label: "Pago rechazado",
-      detalle: "No se pudo completar el pago y no se le cobró. Puede intentarlo nuevamente o elegir otro medio de pago.",
+      detalle: r(
+        "No se pudo completar el pago y no se le cobró. Puede intentarlo nuevamente o elegir otro medio de pago.",
+        "No se pudo completar el pago y no se te cobró. Podés intentarlo de nuevo o elegir otro medio de pago.",
+      ),
     };
   }
   if (o.pagoEnProceso) {
     return {
       label: "Pago en proceso",
-      detalle:
+      detalle: r(
         "Estamos confirmando su pago con el procesador. Le enviaremos un correo cuando se resuelva; no hace falta que pague de nuevo.",
+        "Estamos confirmando tu pago con el procesador. Te mandamos un correo cuando se resuelva; no hace falta que pagues de nuevo.",
+      ),
     };
   }
   return { label: "Pago pendiente" };

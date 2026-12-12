@@ -4,6 +4,7 @@ import {
   cacheControlMedios,
   getShopMediaR2,
   homeImagenKey,
+  homeVideoKey,
   resetShopMediaR2,
   shopMediaConfig,
   urlPublicaHome,
@@ -120,5 +121,18 @@ describe("getShopMediaR2 firma Cache-Control", () => {
     expect(new URL(url).searchParams.get("X-Amz-SignedHeaders")).toContain("cache-control");
     vi.unstubAllEnvs();
     resetShopMediaR2();
+  });
+});
+
+describe("homeVideoKey", () => {
+  it("arma la key con tenant, uuid y la extensión del tipo", () => {
+    expect(homeVideoKey("central-led", UUID, "video/mp4")).toBe(`home/central-led/video/${UUID}.mp4`);
+    expect(homeVideoKey("central-led", UUID, "video/webm")).toBe(`home/central-led/video/${UUID}.webm`);
+  });
+
+  it("lanza con tenantId, id o tipo inválidos", () => {
+    expect(() => homeVideoKey("../x", UUID, "video/mp4")).toThrow();
+    expect(() => homeVideoKey("central-led", "no-es-uuid", "video/mp4")).toThrow();
+    expect(() => homeVideoKey("central-led", UUID, "video/quicktime" as "video/mp4")).toThrow();
   });
 });

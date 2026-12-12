@@ -7,6 +7,8 @@ let resuelta: { ubicacion: unknown; eleccion: Eleccion };
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/ubicacion-servidor", () => ({ ubicacionDelVisitante: async () => resuelta }));
+let registro: "usted" | "vos" = "usted";
+vi.mock("@/lib/marca", () => ({ getMarca: async () => ({ registro }) }));
 
 import { EnvioProductoUbicacion } from "./EnvioProductoUbicacion";
 
@@ -68,5 +70,15 @@ describe("EnvioProductoUbicacion con envío por zona y condición de origen", ()
     resuelta = { ubicacion: { localidad: loc.etiqueta ?? "", provincia: "Buenos Aires", id: loc.georefId }, eleccion: { tipo: "envio" } };
     const h = await EnvioProductoUbicacion({ configEnvio: config });
     expect(texto(renderToStaticMarkup(h))).toContain("Envío rápido");
+  });
+});
+
+describe("EnvioProductoUbicacion sin ubicación: pide la localidad con el trato de la marca", () => {
+  it("usted y vos", async () => {
+    resuelta = { ubicacion: null, eleccion: { tipo: "ninguna" } };
+    registro = "usted";
+    expect(texto(await render())).toBe("Ingrese su localidad para ver plazo y costo");
+    registro = "vos";
+    expect(texto(await render())).toBe("Ingresá tu localidad para ver plazo y costo");
   });
 });

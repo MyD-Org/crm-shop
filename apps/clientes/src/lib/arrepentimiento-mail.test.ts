@@ -3,6 +3,7 @@ import { REGISTRO, infracciones } from "@/test/registro-usted";
 import { armarMailArrepentimientoCliente, armarMailArrepentimientoComercio } from "./arrepentimiento-mail";
 
 const cliente = armarMailArrepentimientoCliente({
+  registro: "usted",
   codigo: "ARR-000042",
   nombre: "Ana Pérez",
   pedido: "PED-00001000",
@@ -34,7 +35,7 @@ describe("mail al cliente", () => {
   });
 
   it("sin pedido ni motivo no muestra etiquetas vacías", () => {
-    const m = armarMailArrepentimientoCliente({ codigo: "ARR-000001", nombre: "Ana" });
+    const m = armarMailArrepentimientoCliente({ registro: "usted", codigo: "ARR-000001", nombre: "Ana" });
     expect(m.text).not.toContain("Pedido:");
     expect(m.text).not.toContain("Motivo:");
     expect(m.html).not.toContain("Pedido");
@@ -58,7 +59,7 @@ describe("aviso al comercio", () => {
 describe("ambos mails", () => {
   it("escapan el HTML que tipea la persona", () => {
     const motivo = '<script>alert("x")</script>';
-    const c = armarMailArrepentimientoCliente({ codigo: "ARR-000001", nombre: "<b>Ana</b>", motivo });
+    const c = armarMailArrepentimientoCliente({ registro: "usted", codigo: "ARR-000001", nombre: "<b>Ana</b>", motivo });
     const k = armarMailArrepentimientoComercio({
       codigo: "ARR-000001",
       nombre: "<b>Ana</b>",
@@ -87,6 +88,7 @@ describe("ambos mails", () => {
     }
 
     const conSitio = armarMailArrepentimientoCliente({
+      registro: "usted",
       codigo: "ARR-000042",
       nombre: "Ana Pérez",
       comercio: "Tienda Ejemplo",
@@ -102,5 +104,27 @@ describe("ambos mails", () => {
       expect(m.html).toContain('<meta charset="utf-8">');
       expect(m.html).toContain('<meta name="color-scheme" content="light">');
     }
+  });
+});
+
+describe("copia al cliente en una tienda que trata de vos", () => {
+  const vos = armarMailArrepentimientoCliente({
+    registro: "vos",
+    codigo: "ARR-000042",
+    nombre: "Ana Pérez",
+    comercio: "Tienda Ejemplo",
+    logoUrl: null,
+  });
+
+  it("asunto, título, bajada y pie en vos", () => {
+    expect(vos.subject).toBe("Tienda Ejemplo — Recibimos tu solicitud de arrepentimiento ARR-000042");
+    expect(vos.html).toContain("Recibimos tu solicitud");
+    expect(vos.text).toContain("Registramos tu solicitud de revocación de compra con el código ARR-000042. Guardalo para cualquier consulta.");
+    expect(vos.text).toContain("El comercio te va a contactar para coordinar la devolución del producto.");
+    expect(`${vos.subject}${vos.html}${vos.text}`).not.toMatch(/\b(su|usted)\b|Guárdelo|responda/i);
+  });
+
+  it("el aviso al comercio no cambia: es interno, en usted", () => {
+    expect(comercio.subject).not.toMatch(/\btu\b/i);
   });
 });

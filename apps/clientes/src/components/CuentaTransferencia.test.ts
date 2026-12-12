@@ -55,7 +55,8 @@ describe("CuentaTransferencia", () => {
 
   it("sin cuenta (null): mensaje neutro, sin datos bancarios", () => {
     const t = texto(renderToStaticMarkup(createElement(CuentaTransferencia, { cuenta: null })));
-    expect(t).toBe("Le enviaremos los datos para transferir");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(t).toBe("Te mandamos los datos para transferir");
     expect(t).not.toContain("CBU");
   });
 });

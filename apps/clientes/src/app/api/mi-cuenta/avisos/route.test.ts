@@ -72,7 +72,7 @@ describe("GET /api/mi-cuenta/avisos", () => {
     listarAvisos.mockRejectedValue(new Error("permission denied for 42 secreto"));
     const res = await GET();
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: "No pudimos obtener sus avisos. Inténtelo de nuevo en unos minutos." });
+    expect(await res.json()).toEqual({ error: "No pudimos obtener tus avisos. Probá de nuevo en unos minutos." });
     expect(JSON.stringify(log.mock.calls)).not.toContain("secreto");
     log.mockRestore();
   });
@@ -103,7 +103,7 @@ describe("PATCH /api/mi-cuenta/avisos", () => {
   it("ids con forma inválida: 400 en usted", async () => {
     const res = await patch({ ids: "todos" });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "Indique los avisos a marcar como leídos." });
+    expect(await res.json()).toEqual({ error: "Faltan los avisos a marcar como leídos." });
     expect((await patch({ ids: [1, 2] })).status).toBe(400);
     expect(marcarLeidos).not.toHaveBeenCalled();
   });
@@ -114,7 +114,7 @@ describe("PATCH /api/mi-cuenta/avisos", () => {
     const res = await patch({ ids: [] });
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({
-      error: "No pudimos marcar sus avisos como leídos. Inténtelo de nuevo en unos minutos.",
+      error: "No pudimos marcar tus avisos como leídos. Probá de nuevo en unos minutos.",
     });
   });
 });

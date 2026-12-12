@@ -31,9 +31,14 @@ export type ResultadoSondeo =
    */
   | { fase: "sinCobro" };
 
-/** Lo que se le dice al comprador cuando el cobro nunca salió: nada que esperar, puede reintentar. */
+/**
+ * Lo que se le dice al comprador cuando el cobro nunca salió: nada que esperar, puede reintentar.
+ * Los textos de este módulo son neutros, sin trato (CLAUDE.md, «Registro por marca»): el sondeo lo
+ * comparten el checkout y Mi cuenta y no recibe la marca. Los rechazos del procesador ya llegan del
+ * servidor con el trato de la marca (`GET /api/pedidos/[id]/pago`).
+ */
 export const MENSAJE_SIN_COBRO =
-  "No se realizó ningún cobro: el pago no llegó a enviarse. Inténtelo de nuevo o elija otro medio de pago.";
+  "No se realizó ningún cobro: el pago no llegó a enviarse. Se puede reintentar o pagar con otro medio.";
 
 interface RespuestaEstado {
   estado?: string;
@@ -43,7 +48,7 @@ interface RespuestaEstado {
 }
 
 const MENSAJE_NO_COBRABLE =
-  "Este pedido ya no se puede pagar en línea. Si todavía desea la compra, genere un pedido nuevo desde el carrito.";
+  "Este pedido ya no se puede pagar en línea. Para comprar igual, hay que armar un pedido nuevo desde el carrito.";
 
 export async function consultarPagoDelPedido(
   pedidoId: string,
@@ -66,7 +71,7 @@ export async function consultarPagoDelPedido(
   if (json.estado === "pagado") return { fase: "pagado" };
   if (json.estado === "fallido") {
     const cobrable = json.cobrable !== false;
-    const mensaje = json.mensaje ?? "No pudimos procesar el pago. Inténtelo de nuevo o elija otro medio de pago.";
+    const mensaje = json.mensaje ?? "No pudimos procesar el pago. Se puede reintentar o pagar con otro medio.";
     return { fase: "rechazado", mensaje: cobrable ? mensaje : `${mensaje} ${MENSAJE_NO_COBRABLE}`, cobrable };
   }
   if (json.sinCobro) return { fase: "sinCobro" };

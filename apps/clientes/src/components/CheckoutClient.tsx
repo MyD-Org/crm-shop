@@ -18,10 +18,25 @@ import { Alert, Button, Checkbox, Field, Input, PaymentLogos, Select, Spinner, S
 import { useCart } from "@/context/CartContext";
 import { useCotizacion } from "@/hooks/useCotizacion";
 import { AvisoEnvioZona, FilaEnvioResumen } from "@/components/checkout/EnvioZona";
-import { TEXTOS_ENVIO_ZONA, textoPrecioEstimado } from "@/lib/envio-zona-textos";
+import { textoPrecioEstimado, textosEnvioZona } from "@/lib/envio-zona-textos";
 import { camposPedidoEnvioZona, destinoParaCotizar, precargaDeUbicacion, type UbicacionElegida } from "@/lib/envio-zona-checkout";
 import { formaInicialDelMedio, pagoParaCotizar } from "@/lib/lista-medio";
-import { ahorroFrente, bajadaOpcion, opcionElegida, opcionesDePago, PIE_CUENTA_MP, textoConfirmar, tituloEnFrase, tituloOpcion, type OpcionPago } from "@/lib/opciones-pago";
+import {
+  ahorroFrente,
+  bajadaOpcion,
+  opcionElegida,
+  opcionesDePago,
+  pieCuentaMp,
+  pieDelMedioCon,
+  pieTransferencia,
+  textoConfirmar,
+  textoPagaConMedioCon,
+  tituloEnFrase,
+  tituloOpcion,
+  type OpcionPago,
+} from "@/lib/opciones-pago";
+import { useMarca } from "@/components/MarcaProvider";
+import { textosDe } from "@/lib/registro";
 import { leerFormaCobro, type OpcionCobro } from "@/lib/pagos/opciones-cobro";
 import { contenidoDistinto, COPY_CARRITO, type CartItem } from "@/lib/carrito-cliente";
 import { PagoMercadoPago } from "@/components/PagoMercadoPago";
@@ -92,8 +107,6 @@ import {
   esPagoEnLinea,
   medioElegido,
   mediosParaModalidad,
-  pieDelMedio,
-  textoPagaConMedio,
   type MedioPago,
 } from "@/lib/medios-pago";
 import { DisponibilidadLineas, ListaLineas } from "@/components/producto/DisponibilidadLineas";
@@ -101,12 +114,11 @@ import { resumenEntregaPedido, type DisponibilidadVista } from "@/lib/disponibil
 import { itemDe } from "@/lib/tracking/eventos";
 import { track } from "@/lib/tracking/track";
 import { InformarPago } from "@/components/mi-cuenta/cuenta-corriente/InformarPago";
-import { TEXTO_PLAZO_COMPROBANTE_CHECKOUT } from "@/lib/comprobantes/pedido";
+import { textoPlazoComprobanteCheckout } from "@/lib/comprobantes/pedido";
 import { rutaIngreso } from "@/lib/ingreso";
 import { CuentaTransferencia } from "@/components/CuentaTransferencia";
 import { PasoNumerado } from "@/components/PasoNumerado";
 import { useAvisarAlSalir } from "@/components/checkout/useAvisarAlSalir";
-import { PIE_TRANSFERENCIA } from "@/lib/pie-pago-transferencia";
 import { SLUG_TRANSFERENCIA, type CuentaPagoSnapshot } from "@/lib/cuentas-bancarias";
 import { precargaDeEntrega, puedeCambiarMedioPago, retomaEnPasoPago, type EntregaDelPedido } from "@/lib/cambiar-medio-pago";
 import { DomicilioInvitado, FormularioInvitado } from "@/components/FormularioInvitado";
@@ -122,7 +134,7 @@ import {
   validarContactoInvitado,
   type DatosInvitado,
 } from "@/lib/invitado-form";
-import { ERRORES_INVITADO, TEXTOS_INVITADO } from "@/lib/invitado-textos";
+import { erroresInvitado, textosInvitado } from "@/lib/invitado-textos";
 import { CrearCuentaCta } from "@/components/CrearCuentaCta";
 import { fetchConToken, fijarTokenInvitado, quitarTokenDeLaUrl } from "@/lib/invitado-token-cliente";
 
@@ -282,14 +294,6 @@ function RadioCard({
  * Datos de la cuenta para transferir en el paso Pago. `undefined` = todavía no llegó la cotización
  * (o no hay sesión): no se muestra nada hasta tenerla; `null` = sin cuenta aplicable.
  */
-const TEXTO_SESION_VENCIDA = "Su sesión venció. Inicie sesión para confirmar el pedido.";
-
-/**
- * Aviso del paso Pago cuando ningún medio aplica a la entrega elegida: el comprador tiene que saber
- * ANTES de confirmar que no va a pagar ahora ni elegir cómo.
- */
-const AVISO_PAGO_A_COORDINAR =
-  "El pago se coordina con un asesor después de confirmar su pedido.";
 
 interface Props {
   /** Id del pedido cuyo pago se reintenta (`/checkout?pedido=`): se retoma ese, nunca se crea otro. */
@@ -471,6 +475,25 @@ export function CheckoutClient({
   invitado = null,
 }: Props) {
   const { items, vaciarTrasPedido, ready, addItems, cupon, setCupon } = useCart();
+  // Trato de la marca (`lib/registro.ts`). Memoizado: lo usan handlers y efectos, y `useRegistro()`
+  // devuelve una función nueva en cada render.
+  const { registro } = useMarca();
+  const r = useMemo(() => textosDe(registro), [registro]);
+  const TEXTOS_INVITADO = useMemo(() => textosInvitado(r), [r]);
+  const ERRORES_INVITADO = useMemo(() => erroresInvitado(r), [r]);
+  const TEXTOS_ENVIO_ZONA = useMemo(() => textosEnvioZona(r), [r]);
+  const TEXTO_SESION_VENCIDA = r(
+    "Su sesión venció. Inicie sesión para confirmar el pedido.",
+    "Tu sesión venció. Iniciá sesión para confirmar el pedido.",
+  );
+  /**
+   * Aviso del paso Pago cuando ningún medio aplica a la entrega elegida: el comprador tiene que saber
+   * ANTES de confirmar que no va a pagar ahora ni elegir cómo.
+   */
+  const AVISO_PAGO_A_COORDINAR = r(
+    "El pago se coordina con un asesor después de confirmar su pedido.",
+    "El pago se coordina con un asesor después de confirmar tu pedido.",
+  );
   // Compra como invitado: sus datos (correo, facturación) se cargan acá y viajan en el pedido; nada
   // se guarda en el navegador.
   const invitadoActivo = invitado?.activo === true;
@@ -1058,12 +1081,12 @@ export function CheckoutClient({
   }
   /** Paso «Sus datos» del invitado: contacto y documento (el domicilio se pide en la entrega). */
   function continuarDesdeInvitado() {
-    const errores = validarContactoInvitado(datosInv);
-    const fact = erroresFacturacionInvitado(datosInv, entregaInvitado);
+    const errores = validarContactoInvitado(datosInv, r);
+    const fact = erroresFacturacionInvitado(datosInv, entregaInvitado, r);
     if (fact && !camposDomicilio.includes(fact.campo)) errores[fact.campo] = fact.error;
     setErroresInv(errores);
     if (Object.keys(errores).length > 0) {
-      setErrorPaso("Revise los datos marcados para continuar.");
+      setErrorPaso(r("Revise los datos marcados para continuar.", "Revisá los datos marcados para continuar."));
       return;
     }
     irAPaso("entrega");
@@ -1072,7 +1095,7 @@ export function CheckoutClient({
 
   function continuarDesdeContacto() {
     if (!contactoCompleto) {
-      setErrorPaso("Ingrese su nombre y un teléfono para continuar.");
+      setErrorPaso(r("Ingrese su nombre y un teléfono para continuar.", "Ingresá tu nombre y un teléfono para continuar."));
       return;
     }
     irAPaso("entrega");
@@ -1080,7 +1103,7 @@ export function CheckoutClient({
 
   function validarEntrega(): boolean {
     if (invitadoActivo) {
-      const fact = erroresFacturacionInvitado(datosInv, entregaInvitado);
+      const fact = erroresFacturacionInvitado(datosInv, entregaInvitado, r);
       if (fact) {
         setErroresInv({ [fact.campo]: fact.error });
         setErrorPaso(fact.error);
@@ -1088,11 +1111,18 @@ export function CheckoutClient({
       }
     }
     if (!entregaCompleta) {
-      setErrorPaso("Indique la provincia, la ciudad y la dirección de entrega.");
+      setErrorPaso(
+        r("Indique la provincia, la ciudad y la dirección de entrega.", "Indicá la provincia, la ciudad y la dirección de entrega."),
+      );
       return false;
     }
     if (aDomicilio && cotizacion && !envioDisponible) {
-      setErrorPaso("El envío a domicilio no está disponible. Elija retiro en el local.");
+      setErrorPaso(
+        r(
+          "El envío a domicilio no está disponible. Elija retiro en el local.",
+          "El envío a domicilio no está disponible. Elegí retiro en el local.",
+        ),
+      );
       return false;
     }
     if (sinUbicarPendiente) {
@@ -1179,13 +1209,13 @@ export function CheckoutClient({
         return;
       }
       if (res.status === 409 || res.status === 422) {
-        setErrorEnvio(json?.error ?? "El pedido cambió. Revíselo.");
+        setErrorEnvio(json?.error ?? r("El pedido cambió. Revíselo.", "El pedido cambió. Revisalo."));
         recotizar();
         return;
       }
       setErrorEnvio(json?.error ?? "No pudimos cambiar el medio de pago.");
     } catch {
-      setErrorEnvio("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setErrorEnvio(r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo."));
     } finally {
       setEnviando(false);
     }
@@ -1275,7 +1305,7 @@ export function CheckoutClient({
       // El desafío sirve una sola vez: se pida lo que se pida, para reintentar hace falta otro.
       if (invitadoActivo) setReinicioTurnstile((n) => n + 1);
       if (invitadoActivo && res.status === 400 && Array.isArray(json?.campos)) {
-        setErrorEnvio(json.error ?? "Revise sus datos de facturación.");
+        setErrorEnvio(json.error ?? r("Revise sus datos de facturación.", "Revisá tus datos de facturación."));
         irAPaso("entrega");
         return;
       }
@@ -1283,7 +1313,9 @@ export function CheckoutClient({
       if (res.status === 409 && json?.motivo === "facturacion_incompleta") {
         // Faltan datos de facturación (p. ej. cambiaron en Alegra): se abre el
         // modal con lo que falta, sin recotizar.
-        setErrorEnvio(json.error ?? "Cargue sus datos de facturación para continuar.");
+        setErrorEnvio(
+          json.error ?? r("Cargue sus datos de facturación para continuar.", "Cargá tus datos de facturación para continuar."),
+        );
         setComplementoFacturacion(null);
         setFaltantes409(Array.isArray(json.faltantes) ? json.faltantes : facturacion.faltantes);
         if (facturacion.vinculado) setModalFacturacion(true);
@@ -1301,7 +1333,13 @@ export function CheckoutClient({
       if (res.status === 409 && json?.motivo === "cupon") {
         // El código se usó o se agotó entre la cotización y el pedido: nada se creó. Se recotiza (el
         // campo del cupón muestra el motivo) para que confirme el total nuevo.
-        setErrorEnvio(json.error ?? "No pudimos aplicar su cupón. Revise el total antes de confirmar.");
+        setErrorEnvio(
+          json.error ??
+            r(
+              "No pudimos aplicar su cupón. Revise el total antes de confirmar.",
+              "No pudimos aplicar tu cupón. Revisá el total antes de confirmar.",
+            ),
+        );
         recotizar();
         return;
       }
@@ -1315,7 +1353,13 @@ export function CheckoutClient({
         // el total se vuelve a pedir a /api/carrito/cotizar (lista a confirmar) y ése es el
         // `totalVisto` del reintento. Nunca se usa el total del 409.
         setFlujoVisto("a_confirmar");
-        setErrorEnvio(json.error ?? "Su pedido incluye productos que se confirman por contacto. Revise el pedido para continuar.");
+        setErrorEnvio(
+          json.error ??
+            r(
+              "Su pedido incluye productos que se confirman por contacto. Revise el pedido para continuar.",
+              "Tu pedido incluye productos que se confirman por contacto. Revisalo para continuar.",
+            ),
+        );
         recotizar();
         irAPaso("entrega");
         return;
@@ -1325,7 +1369,13 @@ export function CheckoutClient({
         // la modalidad pasó a en línea). Vuelve el flujo normal y el paso Pago; el total se vuelve a
         // pedir a /api/carrito/cotizar con el medio que se elija. Nunca se usa la cotización del 409.
         setFlujoVisto("normal");
-        setErrorEnvio(json.error ?? "Su pedido ya no se confirma por contacto: elija un medio de pago.");
+        setErrorEnvio(
+          json.error ??
+            r(
+              "Su pedido ya no se confirma por contacto: elija un medio de pago.",
+              "Tu pedido ya no se confirma por contacto: elegí un medio de pago.",
+            ),
+        );
         recotizar();
         irAPaso("pago");
         return;
@@ -1333,7 +1383,7 @@ export function CheckoutClient({
       if (res.status === 409) {
         // El servidor recotizó y algo cambió. Se refresca la vista para que el
         // cliente vea QUÉ cambió en vez de un error suelto.
-        setErrorEnvio(json?.error ?? "El pedido cambió. Revíselo.");
+        setErrorEnvio(json?.error ?? r("El pedido cambió. Revíselo.", "El pedido cambió. Revisalo."));
         recotizar();
         return;
       }
@@ -1394,7 +1444,7 @@ export function CheckoutClient({
       }
       if (!esPagoEnLinea(pagoParaEnviar)) vaciarTrasPedido();
     } catch {
-      setErrorEnvio("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setErrorEnvio(r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo."));
     } finally {
       setEnviando(false);
     }
@@ -1434,10 +1484,13 @@ export function CheckoutClient({
       setErrorCancelar(
         res.status === 409 && json?.error
           ? json.error
-          : "No se pudo cancelar el pedido. Inténtelo de nuevo en un momento.",
+          : r(
+              "No se pudo cancelar el pedido. Inténtelo de nuevo en un momento.",
+              "No se pudo cancelar el pedido. Probá de nuevo en un momento.",
+            ),
       );
     } catch {
-      setErrorCancelar("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setErrorCancelar(r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo."));
     } finally {
       setCancelando(false);
     }
@@ -1479,7 +1532,13 @@ export function CheckoutClient({
         const res = await fetchConToken(`/api/pedidos/${confirmado.id}/medio`);
         if (!res.ok) {
           const json = (await res.json().catch(() => null)) as { error?: string } | null;
-          setErrorCancelar(json?.error ?? "No se pudo cambiar el medio de pago. Inténtelo de nuevo en un momento.");
+          setErrorCancelar(
+          json?.error ??
+            r(
+              "No se pudo cambiar el medio de pago. Inténtelo de nuevo en un momento.",
+              "No se pudo cambiar el medio de pago. Probá de nuevo en un momento.",
+            ),
+        );
           return;
         }
         const json = (await res.json().catch(() => null)) as {
@@ -1499,7 +1558,7 @@ export function CheckoutClient({
       setErrorEnvio(null);
       irAPaso("pago");
     } catch {
-      setErrorCancelar("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setErrorCancelar(r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo."));
     } finally {
       setCancelando(false);
     }
@@ -1545,7 +1604,9 @@ export function CheckoutClient({
     return (
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-10 lg:flex-row lg:items-start">
         <section className="min-w-0 flex-1 rounded-[28px] border border-border bg-surface p-5 sm:p-8">
-          <h1 className="font-display text-[clamp(28px,3vw,36px)] font-medium tracking-tight text-text">Complete su compra</h1>
+          <h1 className="font-display text-[clamp(28px,3vw,36px)] font-medium tracking-tight text-text">
+            {r("Complete su compra", "Completá tu compra")}
+          </h1>
           <p className="mt-1 mb-6 text-sm text-muted">Pedido {confirmado.numero}</p>
 
           {/* Un componente de pago por procesador: sumar otro es un caso más acá. */}
@@ -1602,7 +1663,10 @@ export function CheckoutClient({
             />
           ) : (
             <p role="alert" className="text-center text-sm text-danger">
-              Este medio de pago no está disponible en este momento. Vuelva al carrito y elija otro.
+              {r(
+                "Este medio de pago no está disponible en este momento. Vuelva al carrito y elija otro.",
+                "Este medio de pago no está disponible en este momento. Volvé al carrito y elegí otro.",
+              )}
             </p>
           )}
         </section>
@@ -1652,22 +1716,29 @@ export function CheckoutClient({
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-10 lg:flex-row lg:items-start">
         <section className="min-w-0 flex-1 rounded-[28px] border border-border bg-surface p-5 sm:p-8">
           <h1 className="font-display text-[clamp(28px,3vw,36px)] font-medium tracking-tight text-text">
-            {comprobanteInformado ? "Estamos revisando su pago" : "Transfiera para confirmar su pedido"}
+            {comprobanteInformado
+              ? r("Estamos revisando su pago", "Estamos revisando tu pago")
+              : r("Transfiera para confirmar su pedido", "Transferí para confirmar tu pedido")}
           </h1>
           <p className="mt-1 text-sm text-muted">
             Pedido {confirmado.numero} · Lo preparamos cuando registremos el pago.
           </p>
           <ol className="mt-8 flex flex-col gap-8">
-            <PasoNumerado numero={1} titulo="Transfiera el importe exacto">
+            <PasoNumerado numero={1} titulo={r("Transfiera el importe exacto", "Transferí el importe exacto")}>
               <CuentaTransferencia cuenta={cuenta} importe={confirmado.total} />
             </PasoNumerado>
             {/* Sin cuenta todavía no hay a dónde transferir: el comprobante se pide recién con los datos. */}
             {cuenta && (
-              <PasoNumerado numero={2} titulo="Envíenos el comprobante" hecho={comprobanteInformado}>
+              <PasoNumerado numero={2} titulo={r("Envíenos el comprobante", "Mandanos el comprobante")} hecho={comprobanteInformado}>
                 {invitadoActivo ? (
                   <p className="text-sm text-muted">{TEXTOS_INVITADO.transferenciaComprobante}</p>
                 ) : comprobanteInformado ? (
-                  <Alert tone="success">Recibimos su comprobante. Le avisaremos cuando registremos el pago.</Alert>
+                  <Alert tone="success">
+                    {r(
+                      "Recibimos su comprobante. Le avisaremos cuando registremos el pago.",
+                      "Recibimos tu comprobante. Te avisamos cuando registremos el pago.",
+                    )}
+                  </Alert>
                 ) : (
                   <div className="flex flex-col items-stretch gap-3">
                     <InformarPago
@@ -1675,15 +1746,17 @@ export function CheckoutClient({
                       pedido={{ id: confirmado.id, numero: confirmado.numero, total: confirmado.total }}
                       onInformado={() => setComprobanteInformado(true)}
                     />
-                    <p className="text-sm text-muted">{TEXTO_PLAZO_COMPROBANTE_CHECKOUT}</p>
+                    <p className="text-sm text-muted">{textoPlazoComprobanteCheckout(r)}</p>
                   </div>
                 )}
               </PasoNumerado>
             )}
-            <PasoNumerado numero={cuenta ? 3 : 2} titulo="Le avisamos">
+            <PasoNumerado numero={cuenta ? 3 : 2} titulo={r("Le avisamos", "Te avisamos")}>
               <p className="text-sm text-muted">
-                Cuando registremos el pago le escribimos{emailCliente ? ` a ${emailCliente}` : ""} y preparamos su
-                pedido.
+                {r(
+                  `Cuando registremos el pago le escribimos${emailCliente ? ` a ${emailCliente}` : ""} y preparamos su pedido.`,
+                  `Cuando registremos el pago te escribimos${emailCliente ? ` a ${emailCliente}` : ""} y preparamos tu pedido.`,
+                )}
               </p>
             </PasoNumerado>
           </ol>
@@ -1752,25 +1825,34 @@ export function CheckoutClient({
           <p className={`mx-auto mt-3 max-w-md text-sm text-muted ${ENTRADA_EXITO} delay-[240ms]`}>
             {pagado ? (
               <>
-                Ya cobramos su pedido. Nos comunicaremos con usted para coordinar el{" "}
-                {entrega === "envio" ? "envío" : "retiro"}.
+                {r(
+                  `Ya cobramos su pedido. Nos comunicaremos con usted para coordinar el ${entrega === "envio" ? "envío" : "retiro"}.`,
+                  `Ya cobramos tu pedido. Te vamos a escribir para coordinar el ${entrega === "envio" ? "envío" : "retiro"}.`,
+                )}
               </>
             ) : confirmado.aConfirmar ? (
               <>{TEXTO_PEDIDO_A_CONFIRMAR}</>
             ) : medioSel && esCuentaCorriente ? (
               <>
-                Su pedido quedó a confirmar; todavía no se realizó ningún cobro. {textoPagaConMedio(medioSel.nombre)}
+                {r(
+                  "Su pedido quedó a confirmar; todavía no se realizó ningún cobro.",
+                  "Tu pedido quedó a confirmar; todavía no se realizó ningún cobro.",
+                )}{" "}
+                {textoPagaConMedioCon(medioSel.nombre, r)}
               </>
             ) : !medioSel ? (
               // Sin medio elegido: ningún medio aplicaba a la entrega.
               <>
-                Un asesor se comunicará con usted para coordinar el{" "}
-                {entrega === "envio" ? "envío" : "retiro"} y el pago.
+                {r(
+                  `Un asesor se comunicará con usted para coordinar el ${entrega === "envio" ? "envío" : "retiro"} y el pago.`,
+                  `Un asesor te va a escribir para coordinar el ${entrega === "envio" ? "envío" : "retiro"} y el pago.`,
+                )}
               </>
             ) : null}
             {emailCliente && (
               <>
-                {(pagado || confirmado.aConfirmar || esCuentaCorriente || !medioSel) && " "}Le enviamos el detalle a {emailCliente}.
+                {(pagado || confirmado.aConfirmar || esCuentaCorriente || !medioSel) && " "}
+                {r(`Le enviamos el detalle a ${emailCliente}.`, `Te mandamos el detalle a ${emailCliente}.`)}
               </>
             )}
           </p>
@@ -1834,7 +1916,7 @@ export function CheckoutClient({
   if ((ready && items.length === 0 && buscandoPendiente) || cambiarAlRetomar) {
     return (
       <main className="mx-auto flex max-w-contenido flex-1 flex-col items-center justify-center gap-4 px-4 py-20">
-        <Spinner label="Buscando su pedido" />
+        <Spinner label={r("Buscando su pedido", "Buscando tu pedido")} />
       </main>
     );
   }
@@ -1852,7 +1934,7 @@ export function CheckoutClient({
   }
 
   const etiquetaPaso: Record<PasoCheckout, string> = {
-    datos: "Sus datos",
+    datos: r("Sus datos", "Tus datos"),
     entrega: seccionFacturacion ? "Domicilio y entrega" : "Entrega",
     pago: "Pago",
   };
@@ -1900,7 +1982,7 @@ export function CheckoutClient({
           ? textoPrecioEstimado(cotizacion.envioEstimado.metodo, cotizacion.envioEstimado.tipo, cotizacion.envioEstimado.precio)
           : "Costo de envío a coordinar"
     : evaluarEnvio(Number.POSITIVE_INFINITY, provinciaEntrega || null, configEnvio).gratis
-      ? "Gratis según el monto de su compra"
+      ? r("Gratis según el monto de su compra", "Gratis según el monto de tu compra")
       : "Costo de envío a coordinar";
 
   /** Opciones de entrega: en su sección o dentro del paso del domicilio fiscal. */
@@ -1913,7 +1995,7 @@ export function CheckoutClient({
                 selected={opcionEntrega === "retiro"}
                 onClick={() => setOpcionEntrega("retiro")}
                 title={ENTREGA_LABEL.retiro}
-                description="Retire su pedido en el local que elija"
+                description={r("Retire su pedido en el local que elija", "Retirá tu pedido en el local que elijas")}
               />
               {envioOfrecido && (
                 <RadioCard
@@ -2022,7 +2104,10 @@ export function CheckoutClient({
 
                 {(usarFiscal || guardada) && provinciaEntrega === "" && (
                   <p className="mt-3 text-xs text-muted">
-                    Esta dirección no tiene una provincia válida. Elija otra dirección o cárguela de nuevo.
+                    {r(
+                      "Esta dirección no tiene una provincia válida. Elija otra dirección o cárguela de nuevo.",
+                      "Esta dirección no tiene una provincia válida. Elegí otra dirección o cargala de nuevo.",
+                    )}
                   </p>
                 )}
                 {/* Sin calle escrita todavía (la localidad puede venir precargada de «Enviar a») no se avisa que
@@ -2041,7 +2126,10 @@ export function CheckoutClient({
                 {cotizacion && !envioDisponible && (
                   <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning/10 p-3 text-xs text-text">
                     <span className="mt-px text-warning"><AlertIcon /></span>
-                    El envío a domicilio no está disponible. Elija retiro en el local.
+                    {r(
+                      "El envío a domicilio no está disponible. Elija retiro en el local.",
+                      "El envío a domicilio no está disponible. Elegí retiro en el local.",
+                    )}
                   </p>
                 )}
               </>
@@ -2063,7 +2151,7 @@ export function CheckoutClient({
                   maxLength={500}
                   placeholder={
                     entrega === "retiro"
-                      ? "Horario en que pasará a retirar, quién retira, etc."
+                      ? r("Horario en que pasará a retirar, quién retira, etc.", "Horario en que vas a pasar a retirar, quién retira, etc.")
                       : "Horario de entrega, referencia del domicilio, etc."
                   }
                 />
@@ -2077,25 +2165,31 @@ export function CheckoutClient({
   const motivoNoConfirmar =
     !puedeConfirmar && !enviando
       ? estado === "no_auth" && !invitadoActivo
-                ? "Inicie sesión para confirmar el pedido."
+                ? r("Inicie sesión para confirmar el pedido.", "Iniciá sesión para confirmar el pedido.")
                 : invitadoActivo && turnstileToken === null && datosCompletos
                   ? TEXTOS_INVITADO.verificacionPendiente
                 : !facturacionCompleta
-                ? "Cargue sus datos de facturación para continuar."
+                ? r("Cargue sus datos de facturación para continuar.", "Cargá tus datos de facturación para continuar.")
                 : pasoActual !== pasoFinal
-                  ? "Complete los pasos para confirmar el pedido."
+                  ? r("Complete los pasos para confirmar el pedido.", "Completá los pasos para confirmar el pedido.")
                 : cotizacion?.hayProblemas
-                  ? "Revise los productos marcados en rojo."
+                  ? r("Revise los productos marcados en rojo.", "Revisá los productos marcados en rojo.")
                   : !datosCompletos
-                    ? "Complete todos los campos para continuar."
+                    ? r("Complete todos los campos para continuar.", "Completá todos los campos para continuar.")
                     : aDomicilio && !envioDisponible
-                      ? "Elija retiro en el local: el envío no está disponible."
+                      ? r("Elija retiro en el local: el envío no está disponible.", "Elegí retiro en el local: el envío no está disponible.")
                       : sinUbicarPendiente
                         ? TEXTOS_ENVIO_ZONA.sinUbicar
                       : "Confirmando precios y stock…"
       : null;
   // A confirmar (venta sin stock): no se cobra, el pie no habla de ningún medio.
-  const pieConfirmar = sinPasoPago ? TEXTO_CARRITO_A_CONFIRMAR : conCuenta ? PIE_TRANSFERENCIA : opcionSel?.forma === "cuenta_mp" ? PIE_CUENTA_MP : pieDelMedio(medioSel);
+  const pieConfirmar = sinPasoPago
+    ? TEXTO_CARRITO_A_CONFIRMAR
+    : conCuenta
+      ? pieTransferencia(r)
+      : opcionSel?.forma === "cuenta_mp"
+        ? pieCuentaMp(r)
+        : pieDelMedioCon(medioSel, r);
 
   /**
    * Pedido a confirmar (venta sin stock): el paso Entrega es el último y termina en "Confirmar
@@ -2120,12 +2214,21 @@ export function CheckoutClient({
     estado === "ok" && !!cotizacion && !cotizacion.hayProblemas && cotizacion.lineas.length > 0 && (!aDomicilio || envioDisponible) && !enviando;
   const motivoTrasGuardar =
     estado === "no_auth"
-      ? "Inicie sesión para confirmar el pedido."
+      ? r("Inicie sesión para confirmar el pedido.", "Iniciá sesión para confirmar el pedido.")
       : cotizacion?.hayProblemas
-        ? "Sus datos se guardaron. Revise los productos marcados en rojo para confirmar el pedido."
+        ? r(
+            "Sus datos se guardaron. Revise los productos marcados en rojo para confirmar el pedido.",
+            "Tus datos se guardaron. Revisá los productos marcados en rojo para confirmar el pedido.",
+          )
         : aDomicilio && !envioDisponible
-          ? "Sus datos se guardaron. Elija retiro en el local: el envío no está disponible."
-          : "Sus datos se guardaron. Estamos confirmando precios y stock: inténtelo de nuevo en unos segundos.";
+          ? r(
+              "Sus datos se guardaron. Elija retiro en el local: el envío no está disponible.",
+              "Tus datos se guardaron. Elegí retiro en el local: el envío no está disponible.",
+            )
+          : r(
+              "Sus datos se guardaron. Estamos confirmando precios y stock: inténtelo de nuevo en unos segundos.",
+              "Tus datos se guardaron. Estamos confirmando precios y stock: probá de nuevo en unos segundos.",
+            );
   const bloqueConfirmarSinPago = (
     <div className="mt-5">
       {/* El error del paso ya lo muestra `bloqueEntrega`. */}
@@ -2179,11 +2282,13 @@ export function CheckoutClient({
       {estadoFacturacion.aviso === "faltan_datos" && !seccionFacturacion && (
         <div className="mb-6 rounded-xl border border-warning/40 bg-warning/5 p-4">
           <p className="text-sm font-semibold text-text">
-            Faltan sus datos de facturación
+            {r("Faltan sus datos de facturación", "Faltan tus datos de facturación")}
           </p>
           <p className="mt-1 text-sm text-muted">
-            Los necesitamos para emitirle la factura de esta compra. Se cargan
-            una sola vez.
+            {r(
+              "Los necesitamos para emitirle la factura de esta compra. Se cargan una sola vez.",
+              "Los necesitamos para emitirte la factura de esta compra. Se cargan una sola vez.",
+            )}
           </p>
           <Button
             variant="ghost"
@@ -2199,7 +2304,10 @@ export function CheckoutClient({
       {estadoFacturacion.aviso === "no_disponible" && (
         <div className="mb-6 rounded-xl border border-warning/40 bg-warning/5 p-4">
           <p className="text-sm text-text">
-            No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.
+            {r(
+              "No pudimos obtener sus datos de facturación. Inténtelo de nuevo en unos minutos.",
+              "No pudimos obtener tus datos de facturación. Probá de nuevo en unos minutos.",
+            )}
           </p>
         </div>
       )}
@@ -2247,7 +2355,10 @@ export function CheckoutClient({
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <p className="text-sm text-muted">
-                    Su documento figura como cliente. Vincule su cuenta para registrar esta compra en ella.
+                    {r(
+                      "Su documento figura como cliente. Vincule su cuenta para registrar esta compra en ella.",
+                      "Tu documento figura como cliente. Vinculá tu cuenta para registrar esta compra en ella.",
+                    )}
                   </p>
                   <Button size="sm" onClick={() => setVinculando(true)}>
                     Vincular mi cuenta
@@ -2267,8 +2378,11 @@ export function CheckoutClient({
                 {pasoActual === "entrega"
                   ? "El domicilio fiscal va en la factura."
                   : facturacion.completo
-                    ? "Revise que sus datos estén correctos."
-                    : "Los necesitamos para emitirle la factura. Se cargan una sola vez."}
+                    ? r("Revise que sus datos estén correctos.", "Revisá que tus datos estén correctos.")
+                    : r(
+                        "Los necesitamos para emitirle la factura. Se cargan una sola vez.",
+                        "Los necesitamos para emitirte la factura. Se cargan una sola vez.",
+                      )}
               </p>
               <FacturacionForm
                 pasos
@@ -2353,7 +2467,7 @@ export function CheckoutClient({
                 label="Teléfono"
                 hint={
                   facturacion.telefonoAlegra
-                    ? "Es el de su cuenta. Puede cambiarlo sólo para esta compra."
+                    ? r("Es el de su cuenta. Puede cambiarlo sólo para esta compra.", "Es el de tu cuenta. Podés cambiarlo sólo para esta compra.")
                     : undefined
                 }
               >
@@ -2392,12 +2506,16 @@ export function CheckoutClient({
             {cabeceraPasos}
             {medioSel ? (
               <>
-                <h2 className="mb-1 font-display text-2xl font-medium text-text">{esCuentaCorriente ? "Medio de pago" : "¿Cómo quiere pagar?"}</h2>
-                {!esCuentaCorriente && <p className="mb-4 text-sm text-muted">Cada opción muestra el total que pagará con ese medio.</p>}
+                <h2 className="mb-1 font-display text-2xl font-medium text-text">{esCuentaCorriente ? "Medio de pago" : r("¿Cómo quiere pagar?", "¿Cómo querés pagar?")}</h2>
+                {!esCuentaCorriente && (
+                  <p className="mb-4 text-sm text-muted">
+                    {r("Cada opción muestra el total que pagará con ese medio.", "Cada opción muestra el total que vas a pagar con ese medio.")}
+                  </p>
+                )}
                 {esCuentaCorriente ? (
                   // Cuenta corriente: un único medio, sin elección.
                   <>
-                    <p className="text-sm font-semibold text-text">{textoPagaConMedio(medioSel.nombre)}</p>
+                    <p className="text-sm font-semibold text-text">{textoPagaConMedioCon(medioSel.nombre, r)}</p>
                     {conPreciosDeCliente && (
                       <p className="mt-1 text-sm text-muted">{TEXTOS_PRECIOS_CLIENTE.checkoutPago}</p>
                     )}
@@ -2417,7 +2535,7 @@ export function CheckoutClient({
                           cuponNoAplica={cupon && !pedidoACambiar ? cotizacion?.cuponPorOpcion?.[o.clave] === false : undefined}
                           textoAhorro={ahorroDe(o)?.texto ?? null}
                           titulo={tituloOpcion(o, m.nombre)}
-                          bajada={bajadaOpcion(o)}
+                          bajada={bajadaOpcion(o, r)}
                           logos={
                             o.forma === "credito" || o.forma === "debito"
                               ? (o.slug === SLUG_PAYWAY ? tarjetasDelConvenioPayway : tarjetasMercadoPago)?.[o.forma]?.map((t) => ({ name: t.nombre, src: t.logo }))

@@ -8,14 +8,18 @@
  * (apps/admin/src/lib/pedido-estado-email.ts). Usa el layout común de `mail-layout.ts` (tarjeta
  * de 440px, franja azul, logo o nombre de la tienda, pie con el comercio y el link al sitio).
  * Todo dato del comprador pasa por `escapeHtml`, y el asunto sale en una sola línea.
+ *
+ * Al comprador le habla con el trato de la marca (`registro`, `lib/registro.ts`); el mail al local
+ * (`armarMailPedidoOperador`) es interno y sigue en usted, como el CRM.
  */
 import { escapeHtml as e } from "./escape-html";
 import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, tarjetaMail, type ColoresMail } from "./mail-layout";
 import { textoPagaConMedio } from "./medios-pago";
 import { SLUG_TRANSFERENCIA, type CuentaPagoSnapshot } from "./cuentas-bancarias";
-import { TEXTO_PLAZO_COMPROBANTE } from "./comprobantes/pedido";
+import { textoPlazoComprobante } from "./comprobantes/pedido";
 import { montoPorCuota } from "./cuotas-sin-interes";
 import { TEXTOS_CUOTAS } from "./cuotas-textos";
+import { textosDe, type ElegirTexto, type Registro } from "./registro";
 
 export interface MailPedido {
   subject: string;
@@ -44,6 +48,8 @@ const filaCupon = (c: CuponMail | null | undefined): [string, string][] =>
 
 export interface DatosMailPedido {
   aviso: AvisoPedidoShop;
+  /** Trato de la marca del sitio (`lib/registro.ts`): la misma marca que da el logo y los colores. */
+  registro: Registro;
   /** "PED-00000042". */
   numero: string;
   contactoNombre: string;
@@ -108,7 +114,8 @@ export function transferenciaParaMail(
 }
 
 /** Mismo texto que `CuentaTransferencia` del checkout (no se importa: eso es un componente). */
-const TEXTO_SIN_CUENTA = "Le enviaremos los datos para transferir";
+const textoSinCuenta = (r: ElegirTexto) =>
+  r("Le enviaremos los datos para transferir", "Te mandamos los datos para transferir");
 
 /** Filas de la cuenta, sin los datos vacíos. */
 function filasCuenta(c: CuentaPagoSnapshot, total: number | undefined): [string, string][] {
@@ -123,7 +130,11 @@ function filasCuenta(c: CuentaPagoSnapshot, total: number | undefined): [string,
   return filas.filter(([, v]) => v.trim() !== "");
 }
 
-function bloqueTransferenciaHtml(t: { cuenta: CuentaPagoSnapshot | null }, total: number | undefined): string {
+function bloqueTransferenciaHtml(
+  t: { cuenta: CuentaPagoSnapshot | null },
+  total: number | undefined,
+  r: ElegirTexto,
+): string {
   const interior = t.cuenta
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-family:${FUENTE_MAIL};margin-top:6px">${filasCuenta(
         t.cuenta,
@@ -138,21 +149,25 @@ function bloqueTransferenciaHtml(t: { cuenta: CuentaPagoSnapshot | null }, total
         )
         .join("")}
         </table>
-        <p style="margin:10px 0 0;font-size:14px;line-height:1.55;color:#1c2733">${e(TEXTO_PLAZO_COMPROBANTE)}</p>`
-    : `<p style="margin:6px 0 0;font-size:14px;line-height:1.55;color:#77808a">${e(TEXTO_SIN_CUENTA)}</p>`;
+        <p style="margin:10px 0 0;font-size:14px;line-height:1.55;color:#1c2733">${e(textoPlazoComprobante(r))}</p>`
+    : `<p style="margin:6px 0 0;font-size:14px;line-height:1.55;color:#77808a">${e(textoSinCuenta(r))}</p>`;
   return `
       <tr><td style="padding:20px 32px 0;font-family:${FUENTE_MAIL};color:#1c2733">
         <p style="margin:0;font-size:15px;font-weight:700">Datos para transferir</p>${interior}
       </td></tr>`;
 }
 
-function bloqueTransferenciaTexto(t: { cuenta: CuentaPagoSnapshot | null }, total: number | undefined): string[] {
+function bloqueTransferenciaTexto(
+  t: { cuenta: CuentaPagoSnapshot | null },
+  total: number | undefined,
+  r: ElegirTexto,
+): string[] {
   return [
     "",
     "Datos para transferir",
     ...(t.cuenta
-      ? [...filasCuenta(t.cuenta, total).map(([k, v]) => `${k}: ${v}`), "", TEXTO_PLAZO_COMPROBANTE]
-      : [TEXTO_SIN_CUENTA]),
+      ? [...filasCuenta(t.cuenta, total).map(([k, v]) => `${k}: ${v}`), "", textoPlazoComprobante(r)]
+      : [textoSinCuenta(r)]),
   ];
 }
 
@@ -171,45 +186,69 @@ function cantidad(n: number): string {
   return n.toLocaleString("es-AR", { maximumFractionDigits: 3 });
 }
 
-const COPY: Record<AvisoPedidoShop, { asunto: string; titulo: string; bajada: (d: DatosMailPedido) => string }> = {
-  recibido: {
-    asunto: "recibido",
-    titulo: "Recibimos su pedido",
-    bajada: (d) =>
-      d.pagoCuentaCorriente && d.pago
-        ? `Registramos su pedido. ${textoPagaConMedio(d.pago)} Le avisaremos por este medio cada vez que avance.`
-        : d.aConfirmar
-          ? "Registramos su pedido. Quedó a confirmar y no se realizó ningún cobro: nos comunicaremos con usted para confirmarlo. Le avisaremos por este medio cada vez que avance."
-          : "Registramos su pedido. Le avisaremos por este medio cada vez que avance.",
-  },
-  pago_recibido: {
-    asunto: "con pago aprobado",
-    titulo: "¡Gracias por su compra!",
-    bajada: () =>
-      "Su pago fue aprobado y su pedido quedó registrado. Le avisaremos por este medio cada vez que avance.",
-  },
-  pago_rechazado: {
-    asunto: "pago no procesado",
-    titulo: "No pudimos procesar su pago",
-    bajada: () =>
-      "El pago de su pedido no se pudo completar y no se le cobró. Puede reintentar el pago o elegir otro medio de pago; su pedido sigue registrado.",
-  },
-  pago_pendiente: {
-    asunto: "pendiente de pago",
-    titulo: "Su pedido está pendiente de pago",
-    bajada: () =>
-      "Todavía no recibimos el pago de su pedido. Puede completarlo cuando quiera con el botón «Pagar su pedido»; mientras la reserva esté vigente, su pedido sigue registrado.",
-  },
-};
+/**
+ * Título y bajada de cada aviso con el trato de la marca (`lib/registro.ts`). El asunto es neutro
+ * ("Pedido PED-… recibido"): sirve igual a las dos.
+ */
+function copyDe(
+  aviso: AvisoPedidoShop,
+  r: ElegirTexto,
+): { asunto: string; titulo: string; bajada: (d: DatosMailPedido) => string } {
+  const avisaremos = r("Le avisaremos por este medio cada vez que avance.", "Te avisamos por este medio cada vez que avance.");
+  const copy: Record<AvisoPedidoShop, { asunto: string; titulo: string; bajada: (d: DatosMailPedido) => string }> = {
+    recibido: {
+      asunto: "recibido",
+      titulo: r("Recibimos su pedido", "Recibimos tu pedido"),
+      bajada: (d) =>
+        d.pagoCuentaCorriente && d.pago
+          ? `${r("Registramos su pedido.", "Registramos tu pedido.")} ${r(textoPagaConMedio(d.pago), `Vas a pagar con ${d.pago}.`)} ${avisaremos}`
+          : d.aConfirmar
+            ? r(
+                "Registramos su pedido. Quedó a confirmar y no se realizó ningún cobro: nos comunicaremos con usted para confirmarlo. Le avisaremos por este medio cada vez que avance.",
+                "Registramos tu pedido. Quedó a confirmar y no se realizó ningún cobro: te contactamos para confirmarlo. Te avisamos por este medio cada vez que avance.",
+              )
+            : `${r("Registramos su pedido.", "Registramos tu pedido.")} ${avisaremos}`,
+    },
+    pago_recibido: {
+      asunto: "con pago aprobado",
+      titulo: r("¡Gracias por su compra!", "¡Gracias por tu compra!"),
+      bajada: () =>
+        `${r("Su pago fue aprobado y su pedido quedó registrado.", "Tu pago está aprobado y tu pedido quedó registrado.")} ${avisaremos}`,
+    },
+    pago_rechazado: {
+      asunto: "pago no procesado",
+      titulo: r("No pudimos procesar su pago", "No pudimos procesar tu pago"),
+      bajada: () =>
+        r(
+          "El pago de su pedido no se pudo completar y no se le cobró. Puede reintentar el pago o elegir otro medio de pago; su pedido sigue registrado.",
+          "El pago de tu pedido no se pudo completar y no se te cobró. Podés reintentar el pago o elegir otro medio de pago; tu pedido sigue registrado.",
+        ),
+    },
+    pago_pendiente: {
+      asunto: "pendiente de pago",
+      titulo: r("Su pedido está pendiente de pago", "Tu pedido está pendiente de pago"),
+      bajada: () =>
+        r(
+          "Todavía no recibimos el pago de su pedido. Puede completarlo cuando quiera con el botón «Pagar su pedido»; mientras la reserva esté vigente, su pedido sigue registrado.",
+          "Todavía no recibimos el pago de tu pedido. Podés completarlo cuando quieras con el botón «Pagar tu pedido»; mientras la reserva esté vigente, tu pedido sigue registrado.",
+        ),
+    },
+  };
+  return copy[aviso];
+}
 
 const estiloBoton = (c: ColoresMail) =>
   `display:inline-block;background:${c.marca};color:${c.sobreMarca};text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px`;
 const estiloEnlace = (c: ColoresMail) =>
   `display:inline-block;color:${c.marca};text-decoration:underline;font-size:14px;font-weight:600;padding:10px 12px`;
 
-/** Texto que acompaña a «Cree su cuenta» en el mail del invitado. */
-export const TEXTO_CREE_SU_CUENTA =
-  "Cree su cuenta con este mismo correo electrónico y encontrará sus pedidos en Mi cuenta.";
+/** Texto que acompaña a «Cree su cuenta» en el mail del invitado, con el trato de la marca. */
+export function textoCreeSuCuenta(r: ElegirTexto): string {
+  return r(
+    "Cree su cuenta con este mismo correo electrónico y encontrará sus pedidos en Mi cuenta.",
+    "Creá tu cuenta con este mismo correo electrónico y vas a encontrar tus pedidos en Mi cuenta.",
+  );
+}
 
 /**
  * El medio con lo que cobró el procesador: "Mercado Pago, 12 cuotas de $6.980,64" y, si pagó más que el
@@ -269,7 +308,10 @@ function resumen(d: DatosMailPedido): string {
 }
 
 export function armarMailPedido(d: DatosMailPedido): MailPedido {
-  const copy = COPY[d.aviso];
+  const r = textosDe(d.registro);
+  const copy = copyDe(d.aviso, r);
+  const pagarSuPedido = r("Pagar su pedido", "Pagar tu pedido");
+  const creeSuCuenta = r("Cree su cuenta", "Creá tu cuenta");
   const bajada = copy.bajada(d);
   const nombre = d.contactoNombre.trim();
   const saludo = nombre ? `Hola, ${nombre}:` : "Hola:";
@@ -296,7 +338,7 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
             : ""
         }
         <p style="margin:12px 0 0;font-size:14px;color:#77808a">Pedido <strong style="color:#1c2733">${e(d.numero)}</strong></p>
-      </td></tr>${conResumen ? resumen(d) : ""}${transferencia ? bloqueTransferenciaHtml(transferencia, d.total) : ""}
+      </td></tr>${conResumen ? resumen(d) : ""}${transferencia ? bloqueTransferenciaHtml(transferencia, d.total, r) : ""}
       <tr><td style="padding:24px 32px 28px;font-family:${FUENTE_MAIL}">
         ${
           reintento
@@ -308,10 +350,10 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
             : d.pedidosUrl
             ? `<a href="${e(d.pedidosUrl)}" style="${estiloBoton(c)}">Ver mis pedidos</a>`
             : ""
-        }${pagar ? `<a href="${e(pagar)}" style="${estiloBoton(c)}">Pagar su pedido</a>` : ""}${
+        }${pagar ? `<a href="${e(pagar)}" style="${estiloBoton(c)}">${e(pagarSuPedido)}</a>` : ""}${
           cuenta
-            ? `${pagar || reintento ? " " : ""}<a href="${e(cuenta)}" style="${estiloEnlace(c)}">Cree su cuenta</a>
-        <p style="margin:8px 0 0;font-size:13px;line-height:1.55;color:#77808a">${e(TEXTO_CREE_SU_CUENTA)}</p>`
+            ? `${pagar || reintento ? " " : ""}<a href="${e(cuenta)}" style="${estiloEnlace(c)}">${e(creeSuCuenta)}</a>
+        <p style="margin:8px 0 0;font-size:13px;line-height:1.55;color:#77808a">${e(textoCreeSuCuenta(r))}</p>`
             : ""
         }
       </td></tr>`;
@@ -345,11 +387,11 @@ export function armarMailPedido(d: DatosMailPedido): MailPedido {
     "",
     `Pedido ${d.numero}`,
     ...lineasTexto,
-    ...(transferencia ? bloqueTransferenciaTexto(transferencia, d.total) : []),
+    ...(transferencia ? bloqueTransferenciaTexto(transferencia, d.total, r) : []),
     ...(reintento ? ["", `Reintentar el pago: ${reintento}`] : []),
-    ...(pagar ? ["", `Pagar su pedido: ${pagar}`] : []),
+    ...(pagar ? ["", `${pagarSuPedido}: ${pagar}`] : []),
     ...(d.pedidosUrl ? ["", `Ver mis pedidos: ${d.pedidosUrl}`] : []),
-    ...(cuenta ? ["", `Cree su cuenta: ${cuenta}`, TEXTO_CREE_SU_CUENTA] : []),
+    ...(cuenta ? ["", `${creeSuCuenta}: ${cuenta}`, textoCreeSuCuenta(r)] : []),
     "",
     ...pieTexto(d.comercio, d.sitioUrl),
   ].join("\n");

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, SelectionBar, type RenderLink } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
 import { enlaceWhatsApp, mensajeFacturas, type ContactoWhatsApp } from "@/lib/cuenta-corriente/whatsapp";
 import { saldoDe } from "@/lib/cuenta-corriente/vista-facturas";
@@ -25,6 +26,7 @@ export function WhatsAppFacturas({
   seleccionadas: Factura[];
   onLimpiar: () => void;
 }) {
+  const r = useRegistro();
   const pagar = enlaceWhatsApp(contacto.numero, mensajeFacturas("pagar", contacto.datos, seleccionadas));
   const consultar = enlaceWhatsApp(contacto.numero, mensajeFacturas("consultar", contacto.datos, seleccionadas));
   const saldo = seleccionadas.reduce((s, f) => s + saldoDe(f), 0);
@@ -35,7 +37,7 @@ export function WhatsAppFacturas({
       count={n}
       label={n === 1 ? "1 factura seleccionada" : `${n} facturas seleccionadas`}
       summary={`Saldo: ${fmtPrecio(saldo)}`}
-      emptyHint="Seleccione facturas para pagarlas o consultarlas por WhatsApp."
+      emptyHint={r("Seleccione facturas para pagarlas o consultarlas por WhatsApp.", "Elegí facturas para pagarlas o consultarlas por WhatsApp.")}
       onClear={onLimpiar}
     >
       {pagar && (

@@ -3,7 +3,7 @@ import { REGISTRO, infracciones } from "@/test/registro-usted";
 import { armarMailCodigoVinculacion, urlLogoMarca } from "./vinculacion-mail";
 import { MARCA_POR_DEFECTO, resolverMarca } from "./marca-base";
 
-const mail = armarMailCodigoVinculacion({ codigo: "123456", vigenciaMin: 10, tienda: "Tienda Ejemplo" });
+const mail = armarMailCodigoVinculacion({ registro: "usted", codigo: "123456", vigenciaMin: 10, tienda: "Tienda Ejemplo" });
 
 describe("armarMailCodigoVinculacion", () => {
   it("asunto y texto plano llevan el código entero (autocompletado del celular)", () => {
@@ -16,6 +16,16 @@ describe("armarMailCodigoVinculacion", () => {
     expect(mail.html).toContain("123 456");
     expect(mail.html).toContain("Su código es 123456. Vence en 10 minutos.");
     expect(mail.html).toContain("Tienda Ejemplo");
+  });
+
+  it("tienda que trata de vos (Luz Atlántica): asunto, cuerpo y texto en vos", () => {
+    const vos = armarMailCodigoVinculacion({ registro: "vos", codigo: "123456", vigenciaMin: 10, tienda: "Tienda Ejemplo" });
+    expect(vos.subject).toBe("123456 es tu código para vincular tu cuenta");
+    expect(vos.html).toContain("Vinculá tu cuenta");
+    expect(vos.html).toContain("Tu código es 123456. Vence en 10 minutos.");
+    expect(vos.html).toContain("Si no lo pediste, ignorá este mensaje");
+    expect(vos.text).toContain("Tu código para vincular tu cuenta en la tienda de Tienda Ejemplo es 123456.");
+    for (const parte of [vos.subject, vos.html, vos.text]) expect(parte).not.toMatch(/\b(su|sus|usted)\b|ignore|pidió/i);
   });
 
   it("todo en usted: sin voseo ni tuteo", () => {
@@ -34,6 +44,7 @@ describe("armarMailCodigoVinculacion", () => {
     expect(mail.text).toContain("Este es un mensaje automático.");
 
     const conSitio = armarMailCodigoVinculacion({
+      registro: "usted",
       codigo: "123456",
       vigenciaMin: 10,
       tienda: "Tienda Ejemplo",
@@ -44,12 +55,13 @@ describe("armarMailCodigoVinculacion", () => {
   });
 
   it("escapa el nombre de la tienda", () => {
-    const m = armarMailCodigoVinculacion({ codigo: "123456", vigenciaMin: 10, tienda: "<b>X</b>" });
+    const m = armarMailCodigoVinculacion({ registro: "usted", codigo: "123456", vigenciaMin: 10, tienda: "<b>X</b>" });
     expect(m.html).not.toContain("<b>X</b>");
   });
 
   it("con logo: imagen con el nombre de la tienda como alt; sin logo, el nombre en texto", () => {
     const conLogo = armarMailCodigoVinculacion({
+      registro: "usted",
       codigo: "123456",
       vigenciaMin: 10,
       tienda: "Tienda Ejemplo",
@@ -86,7 +98,7 @@ describe("urlLogoMarca", () => {
   });
 
   it("el mail de otra marca lleva su nombre y nada de Central", () => {
-    const mail = armarMailCodigoVinculacion({ codigo: "123456", vigenciaMin: 15, tienda: "Tienda Uno", logoUrl: null });
+    const mail = armarMailCodigoVinculacion({ registro: "usted", codigo: "123456", vigenciaMin: 15, tienda: "Tienda Uno", logoUrl: null });
     expect(mail.html).toContain("Tienda Uno");
     expect(mail.text).toContain("Tienda Uno");
     expect(`${mail.subject}${mail.html}${mail.text}`).not.toMatch(/central/i);

@@ -78,7 +78,7 @@ function limpio(v: unknown): string {
   return typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
 }
 
-const MSJ_LARGO = (max: number) => `Use hasta ${max} caracteres.`;
+const MSJ_LARGO = (max: number) => `Hasta ${max} caracteres.`;
 
 export function validarDireccion(entrada: unknown): ResultadoValidacion {
   if (typeof entrada !== "object" || entrada === null || Array.isArray(entrada)) {
@@ -97,13 +97,13 @@ export function validarDireccion(entrada: unknown): ResultadoValidacion {
   if (etiqueta.length > LARGOS_DIRECCION.etiqueta) {
     errores.etiqueta = MSJ_LARGO(LARGOS_DIRECCION.etiqueta);
   }
-  if (!calle) errores.calle = "Indique la calle y el número.";
+  if (!calle) errores.calle = "Falta la calle y el número.";
   else if (calle.length > LARGOS_DIRECCION.calle) errores.calle = MSJ_LARGO(LARGOS_DIRECCION.calle);
-  if (!ciudad) errores.ciudad = "Indique la localidad.";
+  if (!ciudad) errores.ciudad = "Falta la localidad.";
   else if (ciudad.length > LARGOS_DIRECCION.ciudad) errores.ciudad = MSJ_LARGO(LARGOS_DIRECCION.ciudad);
-  if (!provincia) errores.provincia = "Seleccione la provincia.";
-  if (!cp) errores.cp = "Indique el código postal.";
-  else if (!CP_VALIDO.test(cp)) errores.cp = "Indique un código postal válido (por ejemplo, 3370).";
+  if (!provincia) errores.provincia = "Falta la provincia.";
+  if (!cp) errores.cp = "Falta el código postal.";
+  else if (!CP_VALIDO.test(cp)) errores.cp = "El código postal no es válido (por ejemplo: 3370).";
   if (referencias.length > LARGOS_DIRECCION.referencias) {
     errores.referencias = MSJ_LARGO(LARGOS_DIRECCION.referencias);
   }

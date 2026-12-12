@@ -90,7 +90,7 @@ describe("CheckoutClient: pedido a confirmar por modalidad", () => {
   it("409 pedido_ya_no_a_confirmar: vuelve el flujo normal, RECOTIZA y va a Pago; nunca usa la cotización del 409", () => {
     const r = rama('if (res.status === 409 && json?.motivo === "pedido_ya_no_a_confirmar") {');
     expect(r).toContain('setFlujoVisto("normal");');
-    expect(r).toContain("setErrorEnvio(json.error");
+    expect(r).toMatch(/setErrorEnvio\(\s*json\.error/);
     expect(r).toContain("recotizar();");
     expect(r).toContain('irAPaso("pago");');
     expect(r).not.toMatch(/json\.cotizacion|totalNuevo|setConfirmado/);
@@ -103,7 +103,7 @@ describe("CheckoutClient: pedido a confirmar por modalidad", () => {
 
   it("a confirmar el pedido sale con a_coordinar y sin pie de medio", () => {
     expect(fuente).toContain("pagoMetodo: pagoParaEnviar,");
-    expect(fuente).toContain("const pieConfirmar = sinPasoPago ? TEXTO_CARRITO_A_CONFIRMAR :");
+    expect(fuente).toMatch(/const pieConfirmar = sinPasoPago\s*\?\s*TEXTO_CARRITO_A_CONFIRMAR\s*:/);
   });
 
   it('éxito: "Pedido recibido" con el texto sin cobro y el bloque de contacto', () => {

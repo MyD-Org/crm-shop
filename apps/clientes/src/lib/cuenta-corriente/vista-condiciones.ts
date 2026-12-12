@@ -3,6 +3,7 @@
  * apps/admin/src/components/portal/CondicionesClient.tsx: lo que no está
  * cargado no se inventa.
  */
+import type { ElegirTexto } from "../registro";
 import type { CondicionesComerciales } from "./tipos";
 
 export const SIN_DATOS = "Sin datos";
@@ -22,10 +23,13 @@ export function limiteVisible(limite: number | null): number | null {
   return limite != null && limite > 0 ? limite : null;
 }
 
-/** "Ante cualquier duda, consulte con …" */
-export function textoConsulta(tieneVendedor: boolean, tenant: string | null): string {
-  if (tieneVendedor) return "Ante cualquier duda, consulte con su vendedor asignado.";
-  return tenant ? `Ante cualquier duda, consulte con ${tenant}.` : "Ante cualquier duda, consulte con el local.";
+/** "Ante cualquier duda, consulte con …", con el trato de la marca (`lib/registro.ts`). */
+export function textoConsulta(r: ElegirTexto, tieneVendedor: boolean, tenant: string | null): string {
+  if (tieneVendedor) {
+    return r("Ante cualquier duda, consulte con su vendedor asignado.", "Ante cualquier duda, consultá con tu vendedor asignado.");
+  }
+  if (tenant) return r(`Ante cualquier duda, consulte con ${tenant}.`, `Ante cualquier duda, consultá con ${tenant}.`);
+  return r("Ante cualquier duda, consulte con el local.", "Ante cualquier duda, consultá con el local.");
 }
 
 /** `tel:` sólo con dígitos y `+`. */

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { cuotasFichaConCarrito, cuotasHastaFicha, lineasConProducto, metaCuotasFicha } from "./ficha-cuotas-carrito";
 import { TEXTOS_CUOTAS } from "./cuotas-textos";
+import { textosDe } from "./registro";
+
+/** Los textos de siempre (usted). */
+const metaCuotasFichaUsted = (p: Parameters<typeof metaCuotasFicha>[0], nivelMayor?: boolean) =>
+  metaCuotasFicha(p, textosDe("usted"), nivelMayor);
 
 const sinNbsp = (s: string | undefined) => s?.replace(/[  ]/g, " ");
 
@@ -56,33 +61,38 @@ describe("cuotasFichaConCarrito", () => {
 });
 
 describe("metaCuotasFicha", () => {
+  it("de vos: «Te faltan…»", () => {
+    const m = metaCuotasFicha({ cuotasActuales: null, proximo: { cuotas: 6, falta: 1000, minimo: 2 }, pct: 50 }, textosDe("vos"));
+    expect(m?.texto).toMatch(/^Te faltan /);
+  });
+
   it("la línea ya dice el nivel y hay uno más alto: sólo cuánto falta, con la barra y sin 'ya tiene'", () => {
-    const m = metaCuotasFicha({ cuotasActuales: 8, proximo: { cuotas: 12, falta: 15000, minimo: 60000 }, pct: 75 }, true);
+    const m = metaCuotasFichaUsted({ cuotasActuales: 8, proximo: { cuotas: 12, falta: 15000, minimo: 60000 }, pct: 75 }, true);
     expect(m).toMatchObject({ id: "cuotas", alcanzada: false, pct: 75 });
     expect(sinNbsp(m?.texto)).toBe("Sume $ 15.000 más y pague en 12 cuotas sin interés.");
     expect(sinNbsp(m?.enfasis)).toBe("$ 15.000");
     expect(m?.textoAlcanzado).toBeUndefined();
   });
   it("la línea ya dice el nivel y no hay más: sin recuadro (no repetir ni contradecir)", () => {
-    expect(metaCuotasFicha({ cuotasActuales: 12, proximo: null, pct: 100 }, true)).toBeNull();
+    expect(metaCuotasFichaUsted({ cuotasActuales: 12, proximo: null, pct: 100 }, true)).toBeNull();
   });
   it("sin nivel mayor: cuánto falta con su carrito y este producto", () => {
     for (const actuales of [null, 6]) {
-      const m = metaCuotasFicha({ cuotasActuales: actuales, proximo: { cuotas: 8, falta: 15000, minimo: 60000 }, pct: 75 });
+      const m = metaCuotasFichaUsted({ cuotasActuales: actuales, proximo: { cuotas: 8, falta: 15000, minimo: 60000 }, pct: 75 });
       expect(sinNbsp(m?.texto)).toBe("Le faltan $ 15.000 para pagar en 8 cuotas sin interés.");
       expect(sinNbsp(m?.enfasis)).toBe("$ 15.000");
     }
   });
   it("sin progreso o sin nada que informar: null", () => {
-    expect(metaCuotasFicha(null)).toBeNull();
-    expect(metaCuotasFicha(undefined)).toBeNull();
-    expect(metaCuotasFicha({ cuotasActuales: null, proximo: null, pct: 100 })).toBeNull();
-    expect(metaCuotasFicha({ cuotasActuales: 6, proximo: null, pct: 100 })).toBeNull();
+    expect(metaCuotasFichaUsted(null)).toBeNull();
+    expect(metaCuotasFichaUsted(undefined)).toBeNull();
+    expect(metaCuotasFichaUsted({ cuotasActuales: null, proximo: null, pct: 100 })).toBeNull();
+    expect(metaCuotasFichaUsted({ cuotasActuales: 6, proximo: null, pct: 100 })).toBeNull();
   });
   it("textos en usted, sin voseo", () => {
     const textos = [
-      metaCuotasFicha({ cuotasActuales: 8, proximo: { cuotas: 12, falta: 1, minimo: 2 }, pct: 50 }, true),
-      metaCuotasFicha({ cuotasActuales: null, proximo: { cuotas: 6, falta: 1, minimo: 2 }, pct: 50 }),
+      metaCuotasFichaUsted({ cuotasActuales: 8, proximo: { cuotas: 12, falta: 1, minimo: 2 }, pct: 50 }, true),
+      metaCuotasFichaUsted({ cuotasActuales: null, proximo: { cuotas: 6, falta: 1, minimo: 2 }, pct: 50 }),
     ].map((m) => m?.texto).join(" ") + TEXTOS_CUOTAS.enComprasDesde(30000);
     expect(textos).not.toMatch(/\b(tu|tus|te|vos|sumá|pagá|tenés)\b/i);
     expect(TEXTOS_CUOTAS.enComprasDesde(30000).replace(/\u00a0/g, " ")).toBe("En compras desde $ 30.000");

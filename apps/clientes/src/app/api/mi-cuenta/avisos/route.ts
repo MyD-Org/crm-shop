@@ -1,6 +1,8 @@
 import { contarNoLeidos, listarAvisos, marcarLeidos } from "@/lib/cuenta-corriente/avisos";
 import { jsonNoStore, requerirCuentaCorriente } from "@/lib/cuenta-corriente/guard";
-import { AVISOS_CAIDOS, AVISOS_INVALIDOS, AVISOS_NO_MARCADOS } from "@/lib/cuenta-corriente/mensajes";
+import { AVISOS_INVALIDOS, mensajesCuentaCorriente } from "@/lib/cuenta-corriente/mensajes";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Avisos de vencimiento de Mi cuenta (ex campana del portal).
@@ -20,6 +22,7 @@ export async function GET() {
     return jsonNoStore({ avisos, noLeidos });
   } catch (err) {
     console.error(`mi-cuenta/avisos: lectura falló (${err instanceof Error ? err.name : "desconocido"})`);
+    const { AVISOS_CAIDOS } = mensajesCuentaCorriente(textosDe((await getMarca()).registro));
     return jsonNoStore({ error: AVISOS_CAIDOS }, { status: 502 });
   }
 }
@@ -45,6 +48,7 @@ export async function PATCH(request: Request) {
     return jsonNoStore({ ok: true, noLeidos: await contarNoLeidos(codigo) });
   } catch (err) {
     console.error(`mi-cuenta/avisos: marcar falló (${err instanceof Error ? err.name : "desconocido"})`);
+    const { AVISOS_NO_MARCADOS } = mensajesCuentaCorriente(textosDe((await getMarca()).registro));
     return jsonNoStore({ error: AVISOS_NO_MARCADOS }, { status: 502 });
   }
 }

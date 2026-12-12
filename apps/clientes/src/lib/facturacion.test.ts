@@ -12,13 +12,18 @@ import {
   dniValido,
   formatearCuit,
   telefonoValido,
-  validarFacturacion,
+  validarFacturacion as validarFacturacionConTrato,
   domicilioEnLinea,
   exigeCuit,
   formatearDoc,
   CONDICION_IVA_LABEL,
   TIPO_DOC_LABEL,
 } from "./facturacion";
+import { textosDe } from "./registro";
+
+/** Los mensajes de siempre (usted); el trato de vos se prueba aparte. */
+const validarFacturacion = (d: Parameters<typeof validarFacturacionConTrato>[0]) =>
+  validarFacturacionConTrato(d, textosDe("usted"));
 
 /**
  * Los datos de facturación terminan en un comprobante de AFIP. Un error acá no
@@ -495,5 +500,18 @@ describe("contacto-fuente-unica: exento, CUIL y provincia", () => {
     expect(validarFacturacion({ ...base, domicilioProvincia: "Narnia" }).domicilioProvincia).toBe(
       "Seleccione una provincia de la lista.",
     );
+  });
+});
+
+describe("validarFacturacion: trato de la marca", () => {
+  it("de vos, los mismos campos con los mensajes de vos", () => {
+    const vacio = {};
+    const usted = validarFacturacionConTrato(vacio, textosDe("usted"));
+    const vos = validarFacturacionConTrato(vacio, textosDe("vos"));
+    expect(Object.keys(vos)).toEqual(Object.keys(usted));
+    expect(usted.condicionIva).toBe("Elija su condición frente al IVA.");
+    expect(vos.condicionIva).toBe("Elegí tu condición frente al IVA.");
+    expect(vos.nroDoc).toBe("Ingresá tu número de documento.");
+    expect(Object.values(vos).join(" ")).not.toMatch(/\b(?:Ingrese|Seleccione|Elija|Revise|su|sus)\b/);
   });
 });

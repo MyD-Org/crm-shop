@@ -16,8 +16,9 @@ describe("CrearCuentaCta", () => {
   it("lleva a /registro con el email precargado y avisa que se asocian los pedidos", () => {
     const html = renderToStaticMarkup(createElement(CrearCuentaCta, { email: "ana@cliente.example" }));
     expect(html).toContain('href="/registro?email=ana%40cliente.example"');
-    expect(html).toContain("Cree su cuenta");
-    expect(html).toContain("se asociarán a su cuenta");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(html).toContain("Creá tu cuenta");
+    expect(html).toContain("se asocian a tu cuenta");
   });
 
   it("sin email va a /registro a secas", () => {
@@ -29,7 +30,7 @@ describe("CrearCuentaCta", () => {
     expect(fuente).not.toMatch(/<input|<form|document\.cookie|localStorage|sessionStorage/);
   });
 
-  it("los textos van en usted", () => {
+  it("las constantes (usted) no tienen voseo", () => {
     const todo = JSON.stringify({ ...TEXTOS_CREAR_CUENTA, ...TEXTOS_PAGAR });
     expect(infracciones(todo, REGISTRO)).toEqual([]);
   });

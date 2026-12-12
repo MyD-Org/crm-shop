@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button, DocumentViewer, useToast } from "@myd-org/ui";
 import { linkNext } from "@/components/catalogo/link-next";
+import { useRegistro } from "@/components/MarcaProvider";
 import { useCart } from "@/context/CartContext";
 import type { OrderItem } from "@/data/orders";
 import { hrefPedido } from "@/lib/mi-cuenta-nav";
@@ -48,6 +49,7 @@ export function PedidoAcciones({
 }) {
   const { addItems } = useCart();
   const { toast } = useToast();
+  const r = useRegistro();
   const router = useRouter();
   // Evita duplicar los ítems si se toca dos veces antes de llegar al carrito.
   // Con Cache Components la página no se desmonta al navegar (queda oculta),
@@ -112,7 +114,10 @@ export function PedidoAcciones({
           mensaje={MENSAJE_PEDIDO}
           toast={{
             title: "Enlace copiado",
-            description: "Ya puede pegarlo donde quiera compartir su pedido.",
+            description: r(
+              "Ya puede pegarlo donde quiera compartir su pedido.",
+              "Ya podés pegarlo donde quieras compartir tu pedido.",
+            ),
           }}
           aviso={paraCompartir.recortado ? AVISO_PEDIDO_RECORTADO : undefined}
         />

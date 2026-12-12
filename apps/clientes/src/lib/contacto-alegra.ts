@@ -30,6 +30,7 @@ import {
   type TipoDoc,
 } from "./facturacion";
 import { provinciaCanonica } from "./provincias";
+import type { ElegirTexto } from "./registro";
 
 export type CampoFacturacion =
   | "tipoDoc"
@@ -516,16 +517,19 @@ function mismoValor(campo: CampoFacturacion, tipeado: string, actual: DatosConta
   return comparable(tipeado) === comparable(String(actual[campo] ?? ""));
 }
 
-const MENSAJE_FALTA: Record<CampoFacturacion, string> = {
-  tipoDoc: "Seleccione el tipo de documento.",
-  nroDoc: "Ingrese su número de documento.",
-  razonSocial: "Ingrese la razón social o su nombre y apellido.",
-  condicionIva: "Elija su condición frente al IVA.",
-  domicilioCalle: "Ingrese el domicilio fiscal.",
-  domicilioCiudad: "Ingrese la ciudad.",
-  domicilioProvincia: "Seleccione una provincia de la lista.",
-  domicilioCp: "Ingrese el código postal.",
-};
+/** Mensaje de cada faltante, con el trato de la marca (`lib/registro.ts`). */
+function mensajesFalta(r: ElegirTexto): Record<CampoFacturacion, string> {
+  return {
+    tipoDoc: r("Seleccione el tipo de documento.", "Elegí el tipo de documento."),
+    nroDoc: r("Ingrese su número de documento.", "Ingresá tu número de documento."),
+    razonSocial: r("Ingrese la razón social o su nombre y apellido.", "Ingresá la razón social o tu nombre y apellido."),
+    condicionIva: r("Elija su condición frente al IVA.", "Elegí tu condición frente al IVA."),
+    domicilioCalle: r("Ingrese el domicilio fiscal.", "Ingresá el domicilio fiscal."),
+    domicilioCiudad: r("Ingrese la ciudad.", "Ingresá la ciudad."),
+    domicilioProvincia: r("Seleccione una provincia de la lista.", "Elegí una provincia de la lista."),
+    domicilioCp: r("Ingrese el código postal.", "Ingresá el código postal."),
+  };
+}
 
 /**
  * Valida lo que el comprador vinculado cargó en el modal contra lo que ya
@@ -538,11 +542,14 @@ const MENSAJE_FALTA: Record<CampoFacturacion, string> = {
  *  4. CUIT válido si se tipea; RI/monotributo/exento exigen CUIT (también
  *     cuando la condición se carga sobre un documento que ya está en Alegra).
  *  5. Provincia opcional, de la lista oficial; se guarda con su nombre.
+ * Los mensajes salen con el trato de la marca (`r`, `lib/registro.ts`).
  */
 export function validarComplemento(
   lectura: LecturaContacto,
   entrada: Record<string, unknown>,
+  r: ElegirTexto,
 ): ResultadoComplemento {
+  const MENSAJE_FALTA = mensajesFalta(r);
   const tipeado: Complemento = {};
   for (const campo of CAMPOS_FACTURACION) {
     const v = entrada[campo];
@@ -582,8 +589,12 @@ export function validarComplemento(
     const tipo = datos.tipoDoc ?? "CUIT";
     const nro = soloDigitos(complemento.nroDoc);
     const valido = tipo === "DNI" ? dniValido(nro) : cuitValido(nro);
-    if (!valido) errores.nroDoc = tipo === "DNI" ? "Ingrese un DNI válido." : "Ingrese un CUIT válido.";
-    else {
+    if (!valido) {
+      errores.nroDoc =
+        tipo === "DNI"
+          ? r("Ingrese un DNI válido.", "Ingresá un DNI válido.")
+          : r("Ingrese un CUIT válido.", "Ingresá un CUIT válido.");
+    } else {
       complemento.nroDoc = nro;
       datos.nroDoc = nro;
     }
@@ -591,7 +602,10 @@ export function validarComplemento(
     // Falta sólo el tipo: el número es el de Alegra y no se cambia.
     const valido = datos.tipoDoc === "DNI" ? dniValido(datos.nroDoc) : cuitValido(datos.nroDoc);
     if (!valido) {
-      errores.tipoDoc = `El documento de su cuenta no es un ${datos.tipoDoc} válido. Escríbanos para corregirlo.`;
+      errores.tipoDoc = r(
+        `El documento de su cuenta no es un ${datos.tipoDoc} válido. Escríbanos para corregirlo.`,
+        `El documento de tu cuenta no es un ${datos.tipoDoc} válido. Escribinos para corregirlo.`,
+      );
     }
   }
 
@@ -617,7 +631,10 @@ export function validarComplemento(
       if (complemento.tipoDoc !== undefined || complemento.nroDoc !== undefined) {
         errores.tipoDoc = `La condición ${label} exige CUIT.`;
       } else {
-        errores.condicionIva = `La condición ${label} exige CUIT y el documento de su cuenta no lo es. Si es correcta, escríbanos.`;
+        errores.condicionIva = r(
+          `La condición ${label} exige CUIT y el documento de su cuenta no lo es. Si es correcta, escríbanos.`,
+          `La condición ${label} exige CUIT y el documento de tu cuenta no lo es. Si es correcta, escribinos.`,
+        );
       }
     }
   }

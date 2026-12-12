@@ -95,7 +95,9 @@ export type RespuestaDirecciones =
   | { ok: true; direcciones: DireccionEnvio[] }
   | { ok: false; error: string; errores: Partial<Record<CampoDireccion, string>> };
 
-const ERROR_GENERICO = "No pudimos guardar los cambios. Inténtelo de nuevo.";
+// Neutros, sin trato: este módulo lo usan Mi cuenta y el modal de ubicación, y sirven igual a las
+// tiendas de vos y a las de usted (`lib/registro.ts`).
+const ERROR_GENERICO = "No pudimos guardar los cambios. Conviene reintentar en un momento.";
 
 /** Lee la respuesta de cualquier ruta de `/api/mi-cuenta/direcciones`. */
 export function interpretarRespuesta(status: number, cuerpo: unknown): RespuestaDirecciones {
@@ -110,7 +112,7 @@ export function interpretarRespuesta(status: number, cuerpo: unknown): Respuesta
   if (status === 401) {
     return {
       ok: false,
-      error: "Su sesión venció. Vuelva a iniciar sesión para guardar sus direcciones.",
+      error: "La sesión venció. Para guardar las direcciones hay que volver a iniciar sesión.",
       errores: {},
     };
   }

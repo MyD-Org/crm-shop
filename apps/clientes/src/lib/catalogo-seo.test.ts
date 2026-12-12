@@ -6,6 +6,7 @@ vi.mock("./flags-publicos", () => ({ flagsPublicos: async () => ({ soloVisibles:
 vi.mock("./zona-servidor", () => ({ dispCatalogo: async () => undefined }));
 
 import { categoriasIndexables, metadataDeCategoria, rutaDeCategoria } from "./catalogo-seo";
+import { textosDe } from "./registro";
 
 describe("SEO de las páginas de categoría", () => {
   it("sólo las categorías con productos, sin repetir", async () => {
@@ -28,8 +29,12 @@ describe("SEO de las páginas de categoría", () => {
   });
 
   it("título con el nombre (y la página si no es la primera) y una descripción propia", () => {
-    expect(metadataDeCategoria("Paneles", 1).title).toBe("Paneles");
-    expect(metadataDeCategoria("Paneles", 3).title).toBe("Paneles (página 3)");
-    expect(metadataDeCategoria("Paneles", 1).description).toContain("Paneles");
+    const usted = textosDe("usted");
+    expect(metadataDeCategoria("Paneles", 1, usted).title).toBe("Paneles");
+    expect(metadataDeCategoria("Paneles", 3, usted).title).toBe("Paneles (página 3)");
+    expect(metadataDeCategoria("Paneles", 1, usted).description).toBe(
+      "Paneles: precios, stock y medios de pago actualizados. Compre online.",
+    );
+    expect(metadataDeCategoria("Paneles", 1, textosDe("vos")).description).toMatch(/Comprá online\.$/);
   });
 });

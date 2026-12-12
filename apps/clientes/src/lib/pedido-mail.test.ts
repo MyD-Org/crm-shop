@@ -3,7 +3,9 @@ import { REGISTRO, infracciones } from "@/test/registro-usted";
 import { armarMailPedido, armarMailPedidoOperador, destinoAvisoOperador } from "./pedido-mail";
 import { avisoDelCobro } from "./pedido-avisos";
 
+// Tienda genérica (usted): los textos de siempre. La de vos, en «armarMailPedido en vos».
 const base = {
+  registro: "usted" as const,
   numero: "PED-00000042",
   contactoNombre: "Ana <b>",
   comercio: "Tienda <Demo>",
@@ -365,5 +367,39 @@ describe("cupón en los mails", () => {
     const m = armarMailPedidoOperador({ numero: "PED-1", comercio: "Tienda", contactoNombre: "Ana", contactoTelefono: "1", lineas: [{ nombre: "x", cantidad: 1 }], total: 900, cupon });
     expect(m.html).toContain("Cupón LUZ-7KQ2M (10 %)");
     expect(m.text).toContain("Cupón LUZ-7KQ2M (10 %)");
+  });
+});
+
+describe("armarMailPedido en vos (Luz Atlántica)", () => {
+  const vos = { ...base, registro: "vos" as const };
+
+  it("recibido: título, bajada y asunto neutro", () => {
+    const m = armarMailPedido({ ...vos, aviso: "recibido" });
+    expect(m.subject).toBe("Tienda <Demo> — Pedido PED-00000042 recibido");
+    expect(m.html).toContain("Recibimos tu pedido");
+    expect(m.text).toContain("Registramos tu pedido. Te avisamos por este medio cada vez que avance.");
+  });
+
+  it("cuenta corriente: «Vas a pagar con»", () => {
+    const m = armarMailPedido({ ...vos, aviso: "recibido", pago: "Efectivo o cheque", pagoCuentaCorriente: true });
+    expect(m.text).toContain("Registramos tu pedido. Vas a pagar con Efectivo o cheque. Te avisamos por este medio");
+  });
+
+  it("pago aprobado, rechazado y pendiente", () => {
+    expect(armarMailPedido({ ...vos, aviso: "pago_recibido" }).text).toContain("¡Gracias por tu compra!");
+    expect(armarMailPedido({ ...vos, aviso: "pago_recibido" }).text).toContain("Tu pago está aprobado y tu pedido quedó registrado.");
+    const mal = armarMailPedido({ ...vos, aviso: "pago_rechazado" });
+    expect(mal.text).toContain("No pudimos procesar tu pago");
+    expect(mal.text).toContain("no se te cobró. Podés reintentar el pago");
+    const pendiente = armarMailPedido({ ...vos, aviso: "pago_pendiente", pagarUrl: "https://tienda.cliente.example/pagar/x" });
+    expect(pendiente.text).toContain("Tu pedido está pendiente de pago");
+    expect(pendiente.text).toContain("Pagar tu pedido: https://tienda.cliente.example/pagar/x");
+  });
+
+  it("ningún texto de usted en los cuatro avisos", () => {
+    for (const aviso of ["recibido", "pago_recibido", "pago_rechazado", "pago_pendiente"] as const) {
+      const m = armarMailPedido({ ...vos, aviso, aConfirmar: aviso === "recibido", transferencia: { cuenta: null } });
+      expect(`${m.html}${m.text}`).not.toMatch(/\b(su|sus|usted)\b|Le avisaremos|Cree su/i);
+    }
   });
 });

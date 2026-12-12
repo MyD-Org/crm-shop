@@ -30,6 +30,8 @@ export interface DemandaProductoDto {
   alegraId: string
   /** Nombre del espejo/overlay, o el id crudo si no se encuentra. */
   nombre: string
+  /** Código del producto en el espejo (null si no se encuentra). */
+  codigo: string | null
   marca: string | null
   interesados: number
   unidades: number
@@ -50,6 +52,7 @@ export interface InteresadoDto {
 interface FilaDemanda {
   alegra_id: string
   nombre: string | null
+  codigo: string | null
   marca: string | null
   interesados: number | string
   unidades: number | string
@@ -103,7 +106,7 @@ export async function listarDemandaReingreso(
   const [filas, conteo] = await Promise.all([
     getDb().execute(sql`
       ${base}
-      SELECT g.alegra_id, coalesce(ov.nombre, cp.name) AS nombre, cp.brand AS marca,
+      SELECT g.alegra_id, coalesce(ov.nombre, cp.name) AS nombre, cp.code AS codigo, cp.brand AS marca,
              g.interesados, g.unidades, g.encargar, g.primero, g.ultimo
       FROM agrupado g
       LEFT JOIN public.catalog_products cp
@@ -120,6 +123,7 @@ export async function listarDemandaReingreso(
     items: (filas as unknown as FilaDemanda[]).map((r) => ({
       alegraId: r.alegra_id,
       nombre: r.nombre ?? r.alegra_id,
+      codigo: r.codigo,
       marca: r.marca,
       interesados: n(r.interesados),
       unidades: n(r.unidades),

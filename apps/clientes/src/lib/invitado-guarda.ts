@@ -28,7 +28,9 @@ import { CAMPO_TRAMPA, llenadoValido } from "./arrepentimiento";
 import { compraInvitadoHabilitada } from "./compra-invitado-flag";
 import { normalizarEmail } from "./email-normalizado";
 import { ipDelRequest } from "./ip-cliente";
-import { MENSAJES_INVITADO } from "./invitado-mensajes";
+import { getMarca } from "./marca";
+import { MENSAJES_INVITADO, mensajesInvitado } from "./invitado-mensajes";
+import { textosDe } from "./registro";
 import { pedidoTokenConfigurado } from "./pedido-token";
 import { contarPendientesInvitado, formatearNumero } from "./pedidos";
 import { permitirAsync } from "./rate-limit";
@@ -93,6 +95,11 @@ export interface OpcionesGuarda {
   atajo?: (contexto: { body: CuerpoInvitado; email: string }) => Promise<NextResponse | null>;
 }
 
+/** Los mensajes con el trato de la marca: se leen sólo al responder un error. */
+async function mensajes() {
+  return mensajesInvitado(textosDe((await getMarca()).registro));
+}
+
 export async function guardarCompraInvitado(req: Request, opciones: OpcionesGuarda = {}): Promise<ResultadoGuarda> {
   // 1. Flag apagado: el 401 de siempre.
   if (!(await compraInvitadoHabilitada())) {
@@ -104,7 +111,7 @@ export async function guardarCompraInvitado(req: Request, opciones: OpcionesGuar
     console.error("[/api/pedidos] compra de invitado sin configurar (falta TURNSTILE_SECRET_KEY o PEDIDO_LINK_SECRET)");
     return {
       ok: false,
-      respuesta: error(MENSAJES_INVITADO.noDisponible, 503, { motivo: "invitado_no_disponible" }),
+      respuesta: error((await mensajes()).noDisponible, 503, { motivo: "invitado_no_disponible" }),
     };
   }
 
@@ -142,13 +149,13 @@ export async function guardarCompraInvitado(req: Request, opciones: OpcionesGuar
   ) {
     return {
       ok: false,
-      respuesta: error(MENSAJES_INVITADO.demasiadosIntentos, 429, {}, { "Retry-After": "60" }),
+      respuesta: error((await mensajes()).demasiadosIntentos, 429, {}, { "Retry-After": "60" }),
     };
   }
 
   // 7. Email, escrito dos veces igual.
   const email = normalizarEmail(datos.email);
-  if (!email) return { ok: false, respuesta: error(MENSAJES_INVITADO.emailInvalido, 400, { campo: "email" }) };
+  if (!email) return { ok: false, respuesta: error((await mensajes()).emailInvalido, 400, { campo: "email" }) };
   if (normalizarEmail(datos.emailConfirmacion) !== email) {
     return { ok: false, respuesta: error(MENSAJES_INVITADO.emailsDistintos, 400, { campo: "emailConfirmacion" }) };
   }
@@ -164,7 +171,7 @@ export async function guardarCompraInvitado(req: Request, opciones: OpcionesGuar
   if (!humano.ok) {
     return {
       ok: false,
-      respuesta: error(MENSAJES_INVITADO.verificacion, 400, { motivo: "verificacion_fallida" }),
+      respuesta: error((await mensajes()).verificacion, 400, { motivo: "verificacion_fallida" }),
     };
   }
 
@@ -173,7 +180,7 @@ export async function guardarCompraInvitado(req: Request, opciones: OpcionesGuar
   if (pendientes >= MAX_PENDIENTES_POR_EMAIL) {
     return {
       ok: false,
-      respuesta: error(MENSAJES_INVITADO.pendientesTope, 409, { motivo: "pendientes_tope" }),
+      respuesta: error((await mensajes()).pendientesTope, 409, { motivo: "pendientes_tope" }),
     };
   }
 

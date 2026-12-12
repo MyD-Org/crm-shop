@@ -4,6 +4,7 @@ import { armarMailPedido, type AvisoPedidoShop } from "./pedido-mail";
 import { esPedidoDeInvitado } from "./pedido-avisos";
 
 const base = {
+  registro: "usted" as const,
   numero: "PED-00000042",
   contactoNombre: "Ana",
   comercio: "Tienda Demo",

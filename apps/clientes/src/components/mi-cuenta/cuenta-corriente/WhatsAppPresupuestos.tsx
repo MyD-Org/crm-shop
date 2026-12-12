@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, SelectionBar } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
 import type { Presupuesto } from "@/lib/cuenta-corriente/tipos";
 import { enlaceWhatsApp, mensajePresupuestos, type ContactoWhatsApp } from "@/lib/cuenta-corriente/whatsapp";
@@ -20,6 +21,7 @@ export function WhatsAppPresupuestos({
   seleccionados: Presupuesto[];
   onLimpiar: () => void;
 }) {
+  const r = useRegistro();
   const avanzar = enlaceWhatsApp(contacto.numero, mensajePresupuestos("avanzar", contacto.datos, seleccionados));
   const consultar = enlaceWhatsApp(contacto.numero, mensajePresupuestos("consultar", contacto.datos, seleccionados));
   const total = seleccionados.reduce((s, p) => s + p.total, 0);
@@ -30,7 +32,7 @@ export function WhatsAppPresupuestos({
       count={n}
       label={n === 1 ? "1 presupuesto seleccionado" : `${n} presupuestos seleccionados`}
       summary={`Total: ${fmtPrecio(total)}`}
-      emptyHint="Seleccione presupuestos para avanzar o consultarlos por WhatsApp."
+      emptyHint={r("Seleccione presupuestos para avanzar o consultarlos por WhatsApp.", "Elegí presupuestos para avanzar o consultarlos por WhatsApp.")}
       onClear={onLimpiar}
     >
       {avanzar && (

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Mi cuenta hereda la cuenta de Alegra del despliegue por `apiFetch` (change
  * `shop-contactos-alegra-mdp`): con `SHOP_CUENTA_ALEGRA=mdp` y sin sus credenciales, la página de
- * facturas responde el error genérico en usted y NO sale ningún request (nunca cae a las
+ * facturas responde el error genérico (con el trato de la marca) y NO sale ningún request (nunca cae a las
  * credenciales de la principal). Con las credenciales de la cuenta, el request lleva las suyas.
  * Sólo la identidad está mockeada: erp-cc, alegra-cc y alegra son los reales. Datos inventados.
  */
@@ -12,8 +12,12 @@ const identidad = vi.fn();
 vi.mock("@/lib/auth", () => ({ identidadActual: () => identidad() }));
 vi.mock("@/lib/acceso-facturacion", () => ({ accesoFacturacion: async () => true }));
 
-import { FACTURAS_CAIDAS } from "@/lib/cuenta-corriente/mensajes";
+import { mensajesCuentaCorriente } from "@/lib/cuenta-corriente/mensajes";
+import { textosDe } from "@/lib/registro";
 import { GET } from "./route";
+
+// La marca por defecto de los tests es la de Central: trata de vos.
+const { FACTURAS_CAIDAS } = mensajesCuentaCorriente(textosDe("vos"));
 
 const fetchMock = vi.fn();
 

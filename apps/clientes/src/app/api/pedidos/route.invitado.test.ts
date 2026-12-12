@@ -4,6 +4,14 @@ import type { ConfigEnvio } from "@/lib/envio";
 import type { PromocionCupon } from "@/lib/cupones/tipos";
 import { setFlag } from "@/test/flags";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * `POST /api/pedidos`, rama del invitado (change `compra-como-invitado`, S2a): guardas anti-abuso, datos
  * de facturación en línea, token de compra en la respuesta, CUIT/DNI que ya es de un contacto de

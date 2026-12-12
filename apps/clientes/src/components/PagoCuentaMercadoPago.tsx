@@ -5,6 +5,8 @@ import { fetchConToken } from "@/lib/invitado-token-cliente";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button } from "@myd-org/ui";
 import { IconoSalida } from "./PagoIconos";
+import { useMarca } from "@/components/MarcaProvider";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Pagar con la cuenta de Mercado Pago (sólo dinero disponible: la preferencia excluye las tarjetas): el contenido de esa
@@ -26,6 +28,7 @@ export function PagoCuentaMercadoPago({
    */
   irAlMontar?: boolean;
 }) {
+  const r = textosDe(useMarca().registro);
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,15 +41,6 @@ export function PagoCuentaMercadoPago({
     window.addEventListener("pageshow", alVolver);
     return () => window.removeEventListener("pageshow", alVolver);
   }, []);
-
-  const yaFue = useRef(false);
-  useEffect(() => {
-    if (!irAlMontar || yaFue.current) return;
-    yaFue.current = true;
-    void irAMercadoPago();
-    // Sólo al montar: `irAMercadoPago` cambia en cada render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [irAlMontar]);
 
   async function irAMercadoPago() {
     setYendo(true);
@@ -66,24 +60,37 @@ export function PagoCuentaMercadoPago({
       });
       const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !json.url) {
-        setError(json.error ?? "No pudimos abrir Mercado Pago. Inténtelo de nuevo o pague con tarjeta.");
+        setError(json.error ?? r("No pudimos abrir Mercado Pago. Inténtelo de nuevo o pague con tarjeta.", "No pudimos abrir Mercado Pago. Probá de nuevo o pagá con tarjeta."));
         setYendo(false);
         return;
       }
       // Sigue "yendo" hasta que el navegador cambie de página.
       window.location.assign(json.url);
     } catch {
-      setError("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.");
+      setError(r("No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.", "No pudimos conectarnos. Revisá tu conexión y probá de nuevo."));
       setYendo(false);
     }
   }
+
+  // Después de `irAMercadoPago`: el efecto la llama al montar (y usa el trato de la marca).
+  const yaFue = useRef(false);
+  useEffect(() => {
+    if (!irAlMontar || yaFue.current) return;
+    yaFue.current = true;
+    void irAMercadoPago();
+    // Sólo al montar: `irAMercadoPago` cambia en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [irAlMontar]);
 
   return (
     <div className="flex flex-col gap-4">
       <p className="flex items-start gap-2 text-sm text-muted">
         <IconoSalida />
         <span>
-          Lo llevamos a Mercado Pago para completar el pago. Al terminar, vuelve a esta página con su pedido.
+          {r(
+            "Lo llevamos a Mercado Pago para completar el pago. Al terminar, vuelve a esta página con su pedido.",
+            "Te llevamos a Mercado Pago para completar el pago. Al terminar, volvés a esta página con tu pedido.",
+          )}
         </span>
       </p>
       {error && <Alert tone="danger">{error}</Alert>}

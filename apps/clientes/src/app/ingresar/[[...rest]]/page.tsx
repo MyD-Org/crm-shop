@@ -3,6 +3,8 @@ import { FormularioClerkCargando } from "@/components/FormularioClerkCargando";
 import { FondoPiedra } from "@/components/piedra/FondoPiedra";
 import { EventoIngresoPantalla } from "@/components/tracking/EventoIngresoPantalla";
 import { getDecoracion } from "@/lib/home-datos";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Login del shop.
@@ -15,15 +17,16 @@ import { getDecoracion } from "@/lib/home-datos";
  * lo que Clerk espera se hace por env (NEXT_PUBLIC_CLERK_SIGN_IN_URL).
  */
 export default async function IngresarPage() {
-  const { piedra } = await getDecoracion();
+  const [{ piedra }, { registro }] = await Promise.all([getDecoracion(), getMarca()]);
+  const r = textosDe(registro);
   return (
     <FondoPiedra piedra={piedra}>
       <EventoIngresoPantalla />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 px-4 py-16">
         <div className="text-center">
-          <h1 className="text-2xl font-extrabold text-text">Ingrese a su cuenta</h1>
+          <h1 className="text-2xl font-extrabold text-text">{r("Ingrese a su cuenta", "Ingresá a tu cuenta")}</h1>
           <p className="mt-2 text-sm text-muted">
-            Para seguir sus pedidos y guardar sus favoritos.
+            {r("Para seguir sus pedidos y guardar sus favoritos.", "Para seguir tus pedidos y guardar tus favoritos.")}
           </p>
         </div>
         {/*

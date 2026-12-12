@@ -2,6 +2,14 @@ import { expect, vi } from "vitest";
 import { describirMatrizAislamiento, pedido } from "@/test/aislamiento-invitado";
 import type { DuenoPedidos } from "@/lib/pedidos";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 const { identidadActual, permitirAsync, repoLlamadas, despues, avisarPedidoSiFalta } = vi.hoisted(() => ({
   identidadActual: vi.fn(),
   permitirAsync: vi.fn(),

@@ -3,10 +3,11 @@ import { EmptyState } from "@myd-org/ui";
 import { BotonEnlace } from "@/components/mi-cuenta/BotonEnlace";
 import { BloquePiedra } from "@/components/piedra/BloquePiedra";
 import { getDecoracion } from "@/lib/home-datos";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 export const metadata: Metadata = { title: "Página no encontrada" };
 
-const TITULO = "No encontramos la página que busca";
 const DESCRIPCION = "Es posible que el enlace esté mal escrito o que el producto ya no esté disponible.";
 
 const acciones = (
@@ -23,7 +24,9 @@ const acciones = (
  * sobre un bloque de piedra con el LA apagado (se enciende al tocarlo).
  */
 export default async function NotFound() {
-  const { piedra } = await getDecoracion();
+  const [{ piedra }, marca] = await Promise.all([getDecoracion(), getMarca()]);
+  const r = textosDe(marca.registro);
+  const TITULO = r("No encontramos la página que busca", "No encontramos la página que buscás");
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 items-center px-4 py-16">
       {piedra ? (

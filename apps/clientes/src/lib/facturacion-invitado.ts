@@ -12,11 +12,13 @@
  * escribe `billing_profiles` ni nada en Alegra. El domicilio fiscal es el de la entrega (a
  * domicilio); en un retiro en el local el comprador lo carga en el mismo bloque. País: Argentina.
  *
- * Los mensajes son los de `validarFacturacion` (ya en usted) más los de este módulo.
+ * Los mensajes son los de `validarFacturacion` más los de este módulo, con el trato de la marca
+ * (`r`, `lib/registro.ts`): lo pasa quien llama (el checkout y `POST /api/pedidos`).
  */
 import type { DatosDelContacto, DatosLeidos } from "./datos-del-contacto";
 import { normalizarDoc, validarFacturacion, type CondicionIva, type TipoDoc } from "./facturacion";
 import { provinciaCanonica } from "./provincias";
+import type { ElegirTexto } from "./registro";
 
 export type ModoFacturacionInvitado = "consumidor_final" | "factura_a";
 
@@ -65,14 +67,18 @@ export function resolverFacturacionInvitado(
   entrega: EntregaParaFacturar,
   /** El nombre de contacto: sirve de nombre fiscal para el consumidor final que no lo repite. */
   nombreContacto: string,
+  r: ElegirTexto,
 ): ResultadoFacturacionInvitado {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return falla("Indique sus datos de facturación.", ["modo"]);
+    return falla(r("Indique sus datos de facturación.", "Indicá tus datos de facturación."), ["modo"]);
   }
   const f = raw as Record<string, unknown>;
   const modo = f.modo;
   if (modo !== "consumidor_final" && modo !== "factura_a") {
-    return falla("Indique si necesita factura A o es consumidor final.", ["modo"]);
+    return falla(
+      r("Indique si necesita factura A o es consumidor final.", "Indicá si necesitás factura A o sos consumidor final."),
+      ["modo"],
+    );
   }
 
   const esFacturaA = modo === "factura_a";
@@ -81,7 +87,7 @@ export function resolverFacturacionInvitado(
   let condicionIva: CondicionIva = "consumidor_final";
   if (esFacturaA) {
     if (!CONDICIONES_FACTURA_A.includes(condicionPedida as CondicionIva)) {
-      return falla("Elija su condición frente al IVA.", ["condicionIva"]);
+      return falla(r("Elija su condición frente al IVA.", "Elegí tu condición frente al IVA."), ["condicionIva"]);
     }
     condicionIva = condicionPedida as CondicionIva;
   }
@@ -110,9 +116,11 @@ export function resolverFacturacionInvitado(
     domicilioCiudad: datos.domicilioCiudad,
     domicilioProvincia: datos.domicilioProvincia,
     domicilioCp: datos.domicilioCp,
-  });
-  if (!datos.domicilioCp) errores.domicilioCp = "Ingrese el código postal.";
-  else if (!CP_ARGENTINO.test(datos.domicilioCp)) errores.domicilioCp = "Ingrese un código postal válido.";
+  }, r);
+  if (!datos.domicilioCp) errores.domicilioCp = r("Ingrese el código postal.", "Ingresá el código postal.");
+  else if (!CP_ARGENTINO.test(datos.domicilioCp)) {
+    errores.domicilioCp = r("Ingrese un código postal válido.", "Ingresá un código postal válido.");
+  }
 
   const campos = Object.keys(errores);
   if (campos.length > 0) {

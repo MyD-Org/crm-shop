@@ -3,7 +3,7 @@
  * sin env, sin DOM. Lo importa el componente del navegador (`PagoPayway.tsx`).
  *
  * Son controles de comodidad para que el comprador corrija un error de tipeo antes de tokenizar; no
- * sustituyen a Payway, que valida de nuevo. Los mensajes son en usted.
+ * sustituyen a Payway, que valida de nuevo. Los mensajes llevan el trato de la marca (`validacionesTarjeta`).
  *
  * Nada de acá se loguea ni se guarda: el número y el código de seguridad sólo viven en el estado del
  * formulario hasta que se tokeniza.
@@ -11,6 +11,7 @@
 
 import { idMedioPago, type ModalidadTarjeta } from "./payway-estados";
 import { marcaAceptadaPorPayway, textoMarcasPayway } from "./tarjetas-payway";
+import { textosDe, type ElegirTexto } from "../registro";
 
 export type { ModalidadTarjeta };
 
@@ -89,72 +90,92 @@ const LARGOS: Record<Marca, readonly number[]> = {
   diners: [14, 16],
 };
 
-const MSJ_PAN = "Revise el número de la tarjeta.";
-
-export function validarPan(pan: string, marca: Marca | null): Validacion {
-  const p = normalizarPan(pan);
-  if (!p) return error("Ingrese el número de la tarjeta.");
-  if (!/^\d{13,19}$/.test(p)) return error(MSJ_PAN);
-  if (marca && !LARGOS[marca].includes(p.length)) return error(MSJ_PAN);
-  if (!luhn(p)) return error(MSJ_PAN);
-  return OK;
-}
-
-/** Mes (1-2 dígitos) y año (2 o 4 dígitos). Vale hasta el último día del mes de vencimiento. */
-export function validarVencimiento(mes: string, anio: string, ahora: Date = new Date()): Validacion {
-  const m = soloDigitos(mes);
-  const a = soloDigitos(anio);
-  const MSJ = "Revise la fecha de vencimiento (MM/AA).";
-  if (!/^\d{1,2}$/.test(m) || !(a.length === 2 || a.length === 4)) return error(MSJ);
-  const mesN = Number(m);
-  if (mesN < 1 || mesN > 12) return error(MSJ);
-  const anioN = a.length === 2 ? 2000 + Number(a) : Number(a);
-  const actual = ahora.getFullYear() * 12 + ahora.getMonth();
-  if (anioN * 12 + (mesN - 1) < actual) return error("La tarjeta está vencida. Use otra.");
-  return OK;
-}
-
-export function validarCvv(cvv: string, marca: Marca | null): Validacion {
-  const c = String(cvv ?? "");
-  const MSJ = "Revise el código de seguridad.";
-  if (!/^\d+$/.test(c)) return error(c ? MSJ : "Ingrese el código de seguridad.");
-  if (marca === "amex") return c.length === 4 ? OK : error("American Express usa un código de 4 dígitos.");
-  if (marca) return c.length === 3 ? OK : error(MSJ);
-  return c.length === 3 || c.length === 4 ? OK : error(MSJ);
-}
-
-export function validarTitular(nombre: string): Validacion {
-  const n = String(nombre ?? "").trim();
-  if (!n) return error("Ingrese el nombre del titular, como figura en la tarjeta.");
-  if (n.length > 60) return error("El nombre del titular es demasiado largo.");
-  return OK;
-}
-
-/** Sólo DNI: es el único tipo que documenta Payway. */
-export function validarDocumento(nro: string): Validacion {
-  const d = soloDigitos(nro);
-  if (!d) return error("Ingrese el DNI del titular.");
-  if (!/^\d{7,8}$/.test(d)) return error("Revise el DNI del titular.");
-  return OK;
-}
-
 /** `payment_method_id` de Payway para esa marca y modalidad; null si no existe esa combinación. */
 export function metodoPagoIdDe(marca: string | null, modalidad: ModalidadTarjeta): number | null {
   return marca ? idMedioPago(marca, modalidad) : null;
 }
 
 /**
- * La marca tiene que estar en el convenio y admitir la modalidad. Naranja, Diners y Maestro se reconocen por
- * el prefijo pero no se cobran: se avisa antes de tokenizar (Payway las rechazaría igual).
+ * Las validaciones con los mensajes en el trato de la marca (`lib/registro.ts`): el formulario usa
+ * `validacionesTarjeta(useRegistro())`. Las funciones sueltas de abajo son la versión de usted.
  */
-export function validarMarcaDelConvenio(marca: Marca | null, modalidad: ModalidadTarjeta): Validacion {
-  if (!marca) return error("Seleccione la marca de la tarjeta.");
-  if (!marcaAceptadaPorPayway(marca)) {
-    return error(`Esa tarjeta no se acepta en esta tienda. Pague con ${textoMarcasPayway(modalidad, "o")}.`);
+export function validacionesTarjeta(r: ElegirTexto) {
+  const MSJ_PAN = r("Revise el número de la tarjeta.", "Revisá el número de la tarjeta.");
+
+  function validarPan(pan: string, marca: Marca | null): Validacion {
+    const p = normalizarPan(pan);
+    if (!p) return error(r("Ingrese el número de la tarjeta.", "Ingresá el número de la tarjeta."));
+    if (!/^\d{13,19}$/.test(p)) return error(MSJ_PAN);
+    if (marca && !LARGOS[marca].includes(p.length)) return error(MSJ_PAN);
+    if (!luhn(p)) return error(MSJ_PAN);
+    return OK;
   }
-  if (metodoPagoIdDe(marca, modalidad) === null) return error("Esa tarjeta no admite débito. Elija crédito u otra tarjeta.");
-  return OK;
+
+  /** Mes (1-2 dígitos) y año (2 o 4 dígitos). Vale hasta el último día del mes de vencimiento. */
+  function validarVencimiento(mes: string, anio: string, ahora: Date = new Date()): Validacion {
+    const m = soloDigitos(mes);
+    const a = soloDigitos(anio);
+    const MSJ = r("Revise la fecha de vencimiento (MM/AA).", "Revisá la fecha de vencimiento (MM/AA).");
+    if (!/^\d{1,2}$/.test(m) || !(a.length === 2 || a.length === 4)) return error(MSJ);
+    const mesN = Number(m);
+    if (mesN < 1 || mesN > 12) return error(MSJ);
+    const anioN = a.length === 2 ? 2000 + Number(a) : Number(a);
+    const actual = ahora.getFullYear() * 12 + ahora.getMonth();
+    if (anioN * 12 + (mesN - 1) < actual) return error(r("La tarjeta está vencida. Use otra.", "La tarjeta está vencida. Usá otra."));
+    return OK;
+  }
+
+  function validarCvv(cvv: string, marca: Marca | null): Validacion {
+    const c = String(cvv ?? "");
+    const MSJ = r("Revise el código de seguridad.", "Revisá el código de seguridad.");
+    if (!/^\d+$/.test(c)) return error(c ? MSJ : r("Ingrese el código de seguridad.", "Ingresá el código de seguridad."));
+    if (marca === "amex") return c.length === 4 ? OK : error("American Express usa un código de 4 dígitos.");
+    if (marca) return c.length === 3 ? OK : error(MSJ);
+    return c.length === 3 || c.length === 4 ? OK : error(MSJ);
+  }
+
+  function validarTitular(nombre: string): Validacion {
+    const n = String(nombre ?? "").trim();
+    if (!n) {
+      return error(
+        r("Ingrese el nombre del titular, como figura en la tarjeta.", "Ingresá el nombre del titular, como figura en la tarjeta."),
+      );
+    }
+    if (n.length > 60) return error("El nombre del titular es demasiado largo.");
+    return OK;
+  }
+
+  /** Sólo DNI: es el único tipo que documenta Payway. */
+  function validarDocumento(nro: string): Validacion {
+    const d = soloDigitos(nro);
+    if (!d) return error(r("Ingrese el DNI del titular.", "Ingresá el DNI del titular."));
+    if (!/^\d{7,8}$/.test(d)) return error(r("Revise el DNI del titular.", "Revisá el DNI del titular."));
+    return OK;
+  }
+
+  /**
+   * La marca tiene que estar en el convenio y admitir la modalidad. Naranja, Diners y Maestro se reconocen por
+   * el prefijo pero no se cobran: se avisa antes de tokenizar (Payway las rechazaría igual).
+   */
+  function validarMarcaDelConvenio(marca: Marca | null, modalidad: ModalidadTarjeta): Validacion {
+    if (!marca) return error(r("Seleccione la marca de la tarjeta.", "Elegí la marca de la tarjeta."));
+    if (!marcaAceptadaPorPayway(marca)) {
+      const marcas = textoMarcasPayway(modalidad, "o");
+      return error(
+        r(`Esa tarjeta no se acepta en esta tienda. Pague con ${marcas}.`, `Esa tarjeta no se acepta en esta tienda. Pagá con ${marcas}.`),
+      );
+    }
+    if (metodoPagoIdDe(marca, modalidad) === null) {
+      return error(r("Esa tarjeta no admite débito. Elija crédito u otra tarjeta.", "Esa tarjeta no admite débito. Elegí crédito u otra tarjeta."));
+    }
+    return OK;
+  }
+
+  return { validarPan, validarVencimiento, validarCvv, validarTitular, validarDocumento, validarMarcaDelConvenio };
 }
+
+export const { validarPan, validarVencimiento, validarCvv, validarTitular, validarDocumento, validarMarcaDelConvenio } =
+  validacionesTarjeta(textosDe("usted"));
 
 /** El débito se cobra en un pago: Payway no lo admite en cuotas. */
 export function cuotasPermitidas(modalidad: ModalidadTarjeta, cuotas: number): boolean {

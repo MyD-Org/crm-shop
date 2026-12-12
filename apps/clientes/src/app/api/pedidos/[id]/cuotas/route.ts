@@ -17,11 +17,21 @@ import { consultarPlanesMP, type PlanesMP } from "@/lib/pagos/mercadopago-planes
 import { pedidoParaCambiarMedio } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
 import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
-import { MENSAJE_PEDIDO_DE_OTRO_SITIO, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
+import { mensajePedidoDeOtroSitio, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 /** Respuesta: lo que el formulario de pago necesita para el desplegable "Cuotas". */
 /** Elegir cuotas sin interés suelta el cupón del pedido (y el canje): se avisa antes de pagar. */
-export const AVISO_CUPON_UN_PAGO = "Su cupón es válido sólo en 1 pago: en cuotas sin interés no se aplica y no se recupera.";
+export const AVISO_CUPON_UN_PAGO = "El cupón es válido sólo en 1 pago: en cuotas sin interés no se aplica y no se recupera.";
 
 export interface OpcionesCuotasPedido {
   procesador: { id: string; nombre: string };
@@ -68,7 +78,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const cliente = clienteDe(principal);
   if (!await permitirAsync(`pedido-cuotas:${quienDe(principal)}`, MAX_POR_MINUTO, 60_000)) {
     return NextResponse.json(
-      { error: "Hizo demasiados intentos. Espere un minuto e inténtelo de nuevo." },
+      { error: await rv("Hizo demasiados intentos. Espere un minuto e inténtelo de nuevo.", "Hiciste demasiados intentos. Esperá un minuto y probá de nuevo.") },
       { status: 429, headers: { "Retry-After": "60" } },
     );
   }
@@ -94,7 +104,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!pedido) return NextResponse.json(NO_ENCONTRADO, { status: 404 });
     // Guarda de sitio (D9): las cuotas se cotizan con la cuenta de precios de ESTE despliegue.
     if (!pedidoEsDeEsteSitio(pedido.sitioOrigen, { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() })) {
-      return NextResponse.json({ error: MENSAJE_PEDIDO_DE_OTRO_SITIO, motivo: "otro_sitio" }, { status: 409 });
+      return NextResponse.json({ error: mensajePedidoDeOtroSitio(textosDe((await getMarca()).registro)), motivo: "otro_sitio" }, { status: 409 });
     }
 
     const procesadorId = procesadorDeMedio(pedido.pagoMetodo);
@@ -118,7 +128,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const medio = medios.find((m) => m.slug === pedido.pagoMetodo);
     if (!medio) {
       return NextResponse.json(
-        { error: "No pudimos verificar el medio de pago. Inténtelo de nuevo en unos minutos.", motivo: "medio_no_verificado" },
+        { error: await rv("No pudimos verificar el medio de pago. Inténtelo de nuevo en unos minutos.", "No pudimos verificar el medio de pago. Probá de nuevo en unos minutos."), motivo: "medio_no_verificado" },
         { status: 502 },
       );
     }
@@ -153,7 +163,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (precioUnPago === undefined) {
       return NextResponse.json(
         {
-          error: "Algunos productos cambiaron y no se pueden calcular las cuotas. Revise su pedido.",
+          error: await rv("Algunos productos cambiaron y no se pueden calcular las cuotas. Revise su pedido.", "Algunos productos cambiaron y no se pueden calcular las cuotas. Revisá tu pedido."),
           motivo: "productos_cambiaron",
         },
         { status: 409 },
@@ -209,7 +219,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch (err) {
     console.error("[/api/pedidos/:id/cuotas] POST error:", err);
     return NextResponse.json(
-      { error: "No pudimos calcular las cuotas. Inténtelo de nuevo en un momento." },
+      { error: await rv("No pudimos calcular las cuotas. Inténtelo de nuevo en un momento.", "No pudimos calcular las cuotas. Probá de nuevo en un momento.") },
       { status: 500 },
     );
   }

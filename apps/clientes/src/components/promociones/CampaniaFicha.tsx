@@ -7,6 +7,7 @@ import { esUltimas, fechaCortaAR, frasePrecio } from "@/lib/promociones/promo";
 import { CuentaRegresiva } from "./CuentaRegresiva";
 import { UnidadesPromo } from "./piezas";
 import { useAhora } from "./reloj";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /** Días antes del fin desde los que la ficha muestra la fecha y la cuenta regresiva. */
 export const DIAS_AVISO_FIN = 7;
@@ -76,6 +77,7 @@ const redondear = (n: number) => Math.round(n * 100) / 100;
 export function CampaniaFicha({ producto }: { producto: Product }) {
   const router = useRouter();
   const ahora = useAhora();
+  const r = useRegistro();
   const c = producto.campania;
   if (!c) return null;
   // Sin stock en la tienda manda el stock: nunca "quedan N" sobre algo que no se puede comprar.
@@ -106,7 +108,7 @@ export function CampaniaFicha({ producto }: { producto: Product }) {
               </span>
               {ahorro ? (
                 <span data-ahorro="" className="rounded-full bg-success-soft px-3 py-1 text-sm font-extrabold text-success">
-                  Ahorre {fmtPrecioCorto(ahorro)}
+                  {r("Ahorre", "Ahorrá")} {fmtPrecioCorto(ahorro)}
                 </span>
               ) : null}
             </p>

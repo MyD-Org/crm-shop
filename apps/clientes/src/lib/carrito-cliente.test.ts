@@ -325,14 +325,14 @@ describe("mensajes", () => {
     expect(mensajeError(500)).toBe(COPY_CARRITO.errorGuardar);
     expect(mensajeError(0)).toBe(COPY_CARRITO.errorGuardar);
     expect(COPY_CARRITO.demasiadas).toBe(
-      "Demasiadas solicitudes. Inténtelo de nuevo en unos segundos.",
+      "Demasiadas solicitudes: en unos segundos se puede volver a intentar.",
     );
-    expect(COPY_CARRITO.noAutorizado).toBe("Inicie sesión para guardar su carrito.");
+    expect(COPY_CARRITO.noAutorizado).toBe("Para guardar el carrito hay que iniciar sesión.");
   });
 
   it("avisos", () => {
     expect(mensajeAviso("lineas")).toBe(
-      "Algunos productos no se agregaron porque su carrito alcanzó el máximo de 60 productos.",
+      "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 60 productos.",
     );
     expect(mensajeAviso("cantidad")).toBe("Se ajustó la cantidad al máximo permitido.");
   });

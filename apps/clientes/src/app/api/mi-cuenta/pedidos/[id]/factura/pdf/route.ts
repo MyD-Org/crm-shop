@@ -2,6 +2,8 @@ import { esLimiteAlegra, getDocumentPdf } from "@/lib/cuenta-corriente/alegra-cc
 import { motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
 import { identidadActual } from "@/lib/auth";
 import { getPedido } from "@/lib/pedidos";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * PDF de la factura de Alegra vinculada a UN pedido ("Vincular factura" del
@@ -26,13 +28,18 @@ function jsonNoStore(body: unknown, init: ResponseInit = {}): Response {
   return res;
 }
 
-const SIN_SESION = "Inicie sesión para ver sus pedidos.";
 const PEDIDO_NO_ENCONTRADO = "No encontramos el pedido.";
 const SIN_FACTURA = "Este pedido todavía no tiene una factura vinculada.";
-const FACTURA_CAIDA = "No pudimos obtener la factura. Inténtelo de nuevo en unos minutos.";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Con el trato de la marca (`lib/registro.ts`).
+  const r = textosDe((await getMarca()).registro);
+  const SIN_SESION = r("Inicie sesión para ver sus pedidos.", "Iniciá sesión para ver tus pedidos.");
+  const FACTURA_CAIDA = r(
+    "No pudimos obtener la factura. Inténtelo de nuevo en unos minutos.",
+    "No pudimos obtener la factura. Probá de nuevo en unos minutos.",
+  );
 
   const { clerkUserId, cliente } = await identidadActual();
   if (!clerkUserId && !cliente) {

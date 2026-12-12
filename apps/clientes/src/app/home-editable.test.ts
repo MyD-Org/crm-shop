@@ -93,10 +93,10 @@ describe("home-editable B1: whatsapp sale del contrato, no de literales", () => 
 });
 
 describe("home-editable B2: las 12 secciones de HomeClient están envueltas en SeccionEditable", () => {
-  it("HomeClient.tsx tiene 12 <SeccionEditable (con tiendaOficial, promociones y promosPago)", () => {
+  it("HomeClient.tsx tiene 17 <SeccionEditable (con tiendaOficial, promociones, promosPago y las 5 de vidriera)", () => {
     const texto = readFileSync(HOME_CLIENT, "utf8");
     const ocurrencias = texto.match(/<SeccionEditable/g) ?? [];
-    expect(ocurrencias).toHaveLength(12);
+    expect(ocurrencias).toHaveLength(17);
   });
 });
 

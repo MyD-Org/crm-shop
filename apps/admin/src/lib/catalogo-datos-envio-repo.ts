@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { catalogDatosEnvio } from "@/db/schema"
-import type { DatosEnvio, FuenteDatosEnvio } from "@/lib/catalogo-datos-envio"
+import type { DatosEnvio, FuenteDatosEnvio, OrigenPeso } from "@/lib/catalogo-datos-envio"
 
-// Lectura y carga de `catalog_datos_envio` (migración 0107). No avisa al Shop: estos datos no viajan
+// Lectura y carga de `catalog_datos_envio` (migraciones 0107 y 0116: `peso_origen`). No avisa al Shop: estos datos no viajan
 // a la tienda.
 
 const aNumero = (v: string | null) => (v === null ? null : Number(v))
@@ -18,6 +18,7 @@ export async function leerDatosEnvio(tenantId: string, alegraId: string): Promis
   if (!f) return null
   return {
     pesoKg: aNumero(f.pesoKg),
+    pesoOrigen: f.pesoOrigen as OrigenPeso | null,
     altoCm: aNumero(f.altoCm),
     anchoCm: aNumero(f.anchoCm),
     largoCm: aNumero(f.largoCm),
@@ -44,6 +45,7 @@ export async function guardarDatosEnvio(
       tenantId,
       alegraId,
       pesoKg: aTexto(datos.pesoKg),
+      pesoOrigen: datos.pesoOrigen,
       altoCm: aTexto(datos.altoCm),
       anchoCm: aTexto(datos.anchoCm),
       largoCm: aTexto(datos.largoCm),
@@ -58,6 +60,7 @@ export async function guardarDatosEnvio(
         target: [catalogDatosEnvio.tenantId, catalogDatosEnvio.alegraId],
         set: {
           pesoKg: sql`excluded.peso_kg`,
+          pesoOrigen: sql`excluded.peso_origen`,
           altoCm: sql`excluded.alto_cm`,
           anchoCm: sql`excluded.ancho_cm`,
           largoCm: sql`excluded.largo_cm`,

@@ -21,6 +21,7 @@
 import { escapeHtml } from "./escape-html";
 import type { Marca } from "./marca-base";
 import { COLORES_MAIL_DEFAULT, FUENTE_MAIL, pieTexto, RUTA_LOGO_MAIL, tarjetaMail, type ColoresMail } from "./mail-layout";
+import { textosDe, type Registro } from "./registro";
 
 export interface MailCodigoVinculacion {
   subject: string;
@@ -57,6 +58,8 @@ export function urlLogoMarca(
 
 export function armarMailCodigoVinculacion(input: {
   codigo: string;
+  /** Trato de la marca (`lib/registro.ts`): sale de la misma marca que da el logo y el nombre. */
+  registro: Registro;
   vigenciaMin: number;
   tienda: string;
   /** null = sin logo: va el nombre de la tienda en texto, como antes. */
@@ -69,15 +72,24 @@ export function armarMailCodigoVinculacion(input: {
   const e = escapeHtml;
   const c = input.colores ?? COLORES_MAIL_DEFAULT;
   const { codigo, vigenciaMin, tienda, logoUrl, sitioUrl } = input;
+  const r = textosDe(input.registro);
   const vence = `Vence en ${vigenciaMin} minutos.`;
-  const aviso = "Si no lo pidió, ignore este mensaje: nadie puede acceder a su cuenta sin este código.";
+  const aviso = r(
+    "Si no lo pidió, ignore este mensaje: nadie puede acceder a su cuenta sin este código.",
+    "Si no lo pediste, ignorá este mensaje: nadie puede entrar a tu cuenta sin este código.",
+  );
 
-  const subject = `${codigo} es su código para vincular su cuenta`;
+  const subject = r(`${codigo} es su código para vincular su cuenta`, `${codigo} es tu código para vincular tu cuenta`);
 
   const cuerpoHtml = `
       <tr><td style="padding:20px 32px 0;font-family:${FUENTE_MAIL};color:#1c2733">
-        <p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:700">Vincule su cuenta</p>
-        <p style="margin:0;font-size:15px;line-height:1.55;color:#77808a">Use este código para asociar su cuenta de cliente a su usuario de la tienda.</p>
+        <p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:700">${e(r("Vincule su cuenta", "Vinculá tu cuenta"))}</p>
+        <p style="margin:0;font-size:15px;line-height:1.55;color:#77808a">${e(
+          r(
+            "Use este código para asociar su cuenta de cliente a su usuario de la tienda.",
+            "Usá este código para asociar tu cuenta de cliente a tu usuario de la tienda.",
+          ),
+        )}</p>
       </td></tr>
       <tr><td style="padding:24px 32px 0">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${c.cajaFondo};border:1px solid ${c.cajaBorde};border-radius:10px">
@@ -89,7 +101,7 @@ export function armarMailCodigoVinculacion(input: {
       </td></tr>`;
 
   const html = tarjetaMail({
-    preheader: `Su código es ${codigo}. ${vence}`,
+    preheader: `${r("Su código es", "Tu código es")} ${codigo}. ${vence}`,
     logoUrl,
     nombreComercio: tienda,
     colores: c,
@@ -99,7 +111,10 @@ export function armarMailCodigoVinculacion(input: {
   });
 
   const text = [
-    `Su código para vincular su cuenta en la tienda de ${tienda} es ${codigo}.`,
+    r(
+      `Su código para vincular su cuenta en la tienda de ${tienda} es ${codigo}.`,
+      `Tu código para vincular tu cuenta en la tienda de ${tienda} es ${codigo}.`,
+    ),
     vence,
     ``,
     ...pieTexto(tienda, sitioUrl, [aviso]),

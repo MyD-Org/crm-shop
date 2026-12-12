@@ -53,7 +53,7 @@ describe("consultarPagoDelPedido", () => {
   it("rechazado de un pedido que ya no se puede pagar: lo dice", async () => {
     const r = await consulta(respuesta(200, { estado: "fallido", mensaje: "Su banco rechazó.", cobrable: false }));
     expect(r).toMatchObject({ fase: "rechazado", cobrable: false });
-    expect(r.fase === "rechazado" && r.mensaje).toMatch(/genere un pedido nuevo/);
+    expect(r.fase === "rechazado" && r.mensaje).toMatch(/armar un pedido nuevo/);
   });
 
   it("sin sesión o pedido inexistente: no hay nada que seguir consultando", async () => {

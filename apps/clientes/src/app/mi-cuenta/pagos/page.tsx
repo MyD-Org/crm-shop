@@ -12,6 +12,7 @@ import { motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
 import { datosTenant } from "@/lib/cuenta-corriente/tenant-cc";
 import { contactoWhatsApp } from "@/lib/cuenta-corriente/whatsapp";
 import { rutaIngreso } from "@/lib/ingreso";
+import { getMarca } from "@/lib/marca";
 import { RUTAS_MI_CUENTA, seccionDesplegada } from "@/lib/mi-cuenta-nav";
 import { comprobantesR2Config } from "@/lib/r2";
 import { shopTenantId } from "@/lib/tenant";
@@ -65,7 +66,7 @@ export default async function PagosPage() {
     return (
       <div className="flex flex-col gap-8">
         {bloqueComprobantes}
-        <AvisoSeccionCaida que="sus pagos" />
+        <AvisoSeccionCaida que="pagos" registro={(await getMarca()).registro} />
       </div>
     );
   }

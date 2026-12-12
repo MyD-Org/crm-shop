@@ -5,6 +5,14 @@ import { metodoDePrueba, puntoDePrueba } from "@/test/envio-metodo";
 import { firmarGeo } from "@/lib/geo-token";
 import { EnvioCambioError } from "@/lib/envio-snapshot";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * `POST /api/pedidos` con el envío por zona (change `envio-por-zona-con-tarifa`): el costo sale del
  * servidor con coordenadas verificadas, se congela en `crearPedido`, y la dirección sin ubicar o el

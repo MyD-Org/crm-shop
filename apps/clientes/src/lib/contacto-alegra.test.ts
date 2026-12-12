@@ -15,9 +15,16 @@ import {
   estadoFacturacionCheckout,
   leerContacto,
   mezclarConPerfil,
-  validarComplemento,
+  validarComplemento as validarComplementoConTrato,
   type ContactoFacturacion,
 } from "./contacto-alegra";
+import { textosDe } from "./registro";
+
+/** Los mensajes de siempre (usted). */
+const validarComplemento = (
+  lectura: Parameters<typeof validarComplementoConTrato>[0],
+  entrada: Parameters<typeof validarComplementoConTrato>[1],
+) => validarComplementoConTrato(lectura, entrada, textosDe("usted"));
 
 /**
  * Lógica pura del change `contacto-fuente-unica`: cómo se leen los datos de

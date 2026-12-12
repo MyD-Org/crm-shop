@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { asegurarCuotasDelPedido, consultarOpcionesCuotas } from "./checkout-cuotas-cliente";
+import { textosDe } from "./registro";
+
+const usted = textosDe("usted");
 
 const respuesta = (status: number, json: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => json }) as Response;
@@ -13,6 +16,7 @@ describe("asegurarCuotasDelPedido", () => {
       cuotas: 1,
       totalVisto: 50000,
       actual: { cuotas: null, total: 50000 },
+      r: usted,
       fetcher,
     });
     expect(r).toEqual({ ok: true, cambio: false, cuotas: null, total: 50000 });
@@ -27,6 +31,7 @@ describe("asegurarCuotasDelPedido", () => {
       cuotas: 3,
       totalVisto: 54000,
       actual: { cuotas: 1, total: 50000 },
+      r: usted,
       fetcher,
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -45,6 +50,7 @@ describe("asegurarCuotasDelPedido", () => {
       cuotas: 1,
       totalVisto: 50000,
       actual: { cuotas: 6, total: 60000 },
+      r: usted,
       fetcher,
     });
     expect(JSON.parse(fetcher.mock.calls[0][1].body).cuotas).toBe(1);
@@ -59,6 +65,7 @@ describe("asegurarCuotasDelPedido", () => {
       cuotas: 3,
       totalVisto: 54000,
       actual: { cuotas: 1, total: 50000 },
+      r: usted,
       fetcher,
     });
     expect(r).toEqual({ ok: false, error: "El precio cambió." });
@@ -72,6 +79,7 @@ describe("asegurarCuotasDelPedido", () => {
       cuotas: 1,
       totalVisto: 50000,
       actual: { cuotas: 3, total: 50000 },
+      r: usted,
       fetcher,
     });
     expect(JSON.parse(fetcher.mock.calls[0][1].body).totalVisto).toBe(50000);
@@ -85,6 +93,7 @@ describe("asegurarCuotasDelPedido", () => {
       cuotas: 3,
       totalVisto: 54000,
       actual: { cuotas: 1, total: 50000 },
+      r: usted,
       fetcher,
     });
     expect(r).toEqual({ ok: false, error: "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo." });
@@ -128,6 +137,7 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
       totalVisto: 45000,
       forma: "debito",
       actual: { cuotas: null, total: 50000, formaCobro: "credito" },
+      r: usted,
       fetcher,
     });
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ pagoMetodo: "mercadopago", cuotas: 1, forma: "debito", totalVisto: 45000 });
@@ -143,6 +153,7 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
       totalVisto: 54000,
       forma: "credito",
       actual: { cuotas: 1, total: 50000, formaCobro: "credito" },
+      r: usted,
       fetcher,
     });
     expect(JSON.parse(fetcher.mock.calls[0][1].body).forma).toBe("credito");
@@ -157,6 +168,7 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
       totalVisto: 50000,
       forma: "debito",
       actual: { cuotas: null, total: 50000, formaCobro: null },
+      r: usted,
       fetcher,
     });
     expect(fetcher).not.toHaveBeenCalled();

@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ANONIMO, PA, PC, SESION_ANA, pedido, tokenDe } from "@/test/aislamiento-invitado";
 import { setFlag } from "@/test/flags";
 
+// Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
+// prueba en los módulos de textos). Pisa la marca por defecto de `test/setup-flags.ts` (Central, vos).
+vi.mock("@/lib/marca", async () => {
+  const base = await import("@/lib/marca-base");
+  return { ...base, getMarca: vi.fn(async () => ({ ...base.MARCA_POR_DEFECTO, registro: "usted" as const })) };
+});
+
+
 /**
  * Lo que el invitado NO puede hacer aun con un token válido de su pedido (change
  * `compra-como-invitado`, S2a, A3 / S3-2 / S2-8): listar pedidos, cancelar, geocodificar. Los

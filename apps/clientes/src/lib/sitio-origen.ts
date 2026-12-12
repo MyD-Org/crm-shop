@@ -3,6 +3,7 @@
  * corre en más de un dominio y el mail del pedido tiene que linkear al sitio donde se compró.
  * Nunca sale de headers del request: sólo del entorno del despliegue.
  */
+import { textosDe, type ElegirTexto } from "./registro";
 
 const LOCAL = new Set(["localhost", "127.0.0.1"]);
 
@@ -50,6 +51,13 @@ export function pedidoEsDeEsteSitio(
   return despliegue.sitio !== null && delPedido === despliegue.sitio;
 }
 
-/** El 409 de la guarda (texto en usted: lo muestra el checkout). */
-export const MENSAJE_PEDIDO_DE_OTRO_SITIO =
-  "Este pedido se hizo en otra tienda. Cambie el medio de pago o las cuotas desde el sitio donde lo realizó.";
+/** El 409 de la guarda, con el trato de la marca (`lib/registro.ts`): lo muestra el checkout. */
+export function mensajePedidoDeOtroSitio(r: ElegirTexto): string {
+  return r(
+    "Este pedido se hizo en otra tienda. Cambie el medio de pago o las cuotas desde el sitio donde lo realizó.",
+    "Este pedido se hizo en otra tienda. Cambiá el medio de pago o las cuotas desde el sitio donde lo hiciste.",
+  );
+}
+
+/** La versión de usted, la de siempre. */
+export const MENSAJE_PEDIDO_DE_OTRO_SITIO = mensajePedidoDeOtroSitio(textosDe("usted"));

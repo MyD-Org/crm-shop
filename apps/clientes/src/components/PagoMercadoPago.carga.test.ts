@@ -13,7 +13,8 @@ vi.mock("@mercadopago/sdk-react", () => ({
 
 afterEach(() => vi.unstubAllEnvs());
 
-const SIN_KEY = "No se pudo iniciar el formulario de pago. Recargue la página o elija otro medio de pago.";
+// Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+const SIN_KEY = "No se pudo iniciar el formulario de pago. Recargá la página o elegí otro medio de pago.";
 
 function renderPago(cuotasPedido: number | null = 6, publicKey?: string) {
   return renderToStaticMarkup(createElement(PagoMercadoPago, {
@@ -93,7 +94,7 @@ describe("PagoMercadoPago.tsx: cuenta del pedido", () => {
   it("409 cuenta_rechazada / cuenta_no_valida: aplica la config de la otra cuenta (key nueva = Brick nuevo)", () => {
     const manejo = fuente.slice(fuente.indexOf("if (!res.ok) {"));
     const bloque = manejo.slice(0, 700);
-    expect(bloque).toMatch(/cambioDeCuenta\(json\)/);
+    expect(bloque).toMatch(/cambioDeCuenta\(json, rv\)/);
     expect(bloque).toMatch(/setCuentaVigente\(\{ base: publicKey, publicKey: cambio\.config\.publicKey, cuenta: cambio\.config\.cuenta \}\)/);
     expect(bloque).toMatch(/remontarBrick\(\)/);
     // La key y la cuenta del cobro salen de la config aplicada mientras la prop siga siendo la misma.

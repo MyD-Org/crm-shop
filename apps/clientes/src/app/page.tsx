@@ -6,6 +6,10 @@ import { TiendaOficialHome } from "@/components/home/TiendaOficialHome";
 import { PromocionesHome } from "@/components/home/PromocionesHome";
 import { PromosPagoHome } from "@/components/home/PromosPagoHome";
 import { CuentenosSiBusquedaIa } from "@/components/home/CuentenosQueNecesita";
+import { CombosHome } from "@/components/home/vidriera/CombosHome";
+import { OfertaSemanaHome } from "@/components/home/vidriera/OfertaSemanaHome";
+import { ReelsHome } from "@/components/home/vidriera/ReelsHome";
+import { RegalosHome } from "@/components/home/vidriera/RegalosHome";
 import { ModoEdicionProvider } from "@/components/home/ModoEdicion";
 import { getContenidoHome, getDecoracion } from "@/lib/home-datos";
 import { sinCamposOcultos, sinMarcasDeAcento, visibilidadDe } from "@/data/home-defaults";
@@ -70,6 +74,26 @@ export default async function Home() {
               cantidad={cantidad}
               enHero={visibilidadDe(contenido.visibilidad, "hero") !== "nunca"}
             />
+          </Suspense>
+        }
+        ofertaSemana={
+          <Suspense fallback={null}>
+            <OfertaSemanaHome contenido={sinCamposOcultos(contenido.ofertaSemana)} />
+          </Suspense>
+        }
+        reels={
+          <Suspense fallback={null}>
+            <ReelsHome contenido={sinCamposOcultos(contenido.reels)} />
+          </Suspense>
+        }
+        combos={
+          <Suspense fallback={null}>
+            <CombosHome contenido={sinCamposOcultos(contenido.combos)} />
+          </Suspense>
+        }
+        regalos={
+          <Suspense fallback={null}>
+            <RegalosHome contenido={sinCamposOcultos(contenido.regalos)} />
           </Suspense>
         }
         busquedaAsistida={

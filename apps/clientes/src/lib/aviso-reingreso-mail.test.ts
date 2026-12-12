@@ -8,6 +8,7 @@ const mail = armarMailAviso({
   sitioUrl: "https://tienda.example",
   tokenBaja: "tok-abc_123",
   comercio: "Tienda Ejemplo",
+  registro: "usted",
   logoUrl: null,
 });
 
@@ -37,6 +38,24 @@ describe("armarMailAviso", () => {
 
   it("codifica el token en los enlaces", () => {
     expect(enlacesBaja("https://tienda.example", "a/b c").pagina).toBe("https://tienda.example/baja-aviso/a%2Fb%20c");
+  });
+
+  it("tienda que trata de vos: bajada y pie en vos, lo neutro igual", () => {
+    const vos = armarMailAviso({
+      nombreProducto: "Lámpara Ejemplo",
+      urlProducto: "https://tienda.example/producto/1",
+      sitioUrl: "https://tienda.example",
+      tokenBaja: "tok",
+      comercio: "Tienda Ejemplo",
+      registro: "vos",
+      logoUrl: null,
+    });
+    expect(vos.subject).toBe("Ya hay disponible: Lámpara Ejemplo");
+    expect(vos.text).toContain("El producto que nos consultaste volvió a estar disponible: Lámpara Ejemplo.");
+    expect(vos.text).toContain("Recibís este mensaje porque pediste que te avisáramos");
+    expect(vos.text).toContain("Si ya no querés recibir este aviso, podés darte de baja:");
+    expect(vos.html).toContain("Te lo mandamos una sola vez.");
+    expect(`${vos.html}${vos.text}`).not.toMatch(/\b(usted|desea|pidió|consultó)\b/i);
   });
 
   it("está en usted, sin voseo ni dominios reales", () => {

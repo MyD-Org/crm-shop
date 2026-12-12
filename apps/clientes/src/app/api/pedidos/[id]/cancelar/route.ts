@@ -4,6 +4,16 @@ import { cancelarPedidoPendiente, intentoAbiertoDelPedido, lineasDelPedidoParaCa
 import { proveedorDeIntento } from "@/lib/pagos/cuentas-sucursales";
 import { resolverIntentoAbierto } from "@/lib/pagos/intento-abierto";
 import { marcarStockCambiado } from "@/lib/cache-invalidar";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 /**
  * POST /api/pedidos/:id/cancelar — cancela un pedido pendiente propio.
@@ -45,7 +55,7 @@ export async function POST(
     if (resolucion === "pagado") {
       return NextResponse.json(
         {
-          error: "Este pedido ya se pagó, así que no se puede cancelar desde aquí. Escríbanos si necesita modificarlo.",
+          error: await rv("Este pedido ya se pagó, así que no se puede cancelar desde aquí. Escríbanos si necesita modificarlo.", "Este pedido ya se pagó, así que no se puede cancelar desde acá. Escribinos si necesitás modificarlo."),
           motivo: "pagado",
         },
         { status: 409 },
@@ -61,7 +71,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          "Este pedido ya tiene un pago informado y no se puede cancelar desde la tienda. Si necesita cancelarlo, comuníquese con nosotros.",
+          await rv("Este pedido ya tiene un pago informado y no se puede cancelar desde la tienda. Si necesita cancelarlo, comuníquese con nosotros.", "Este pedido ya tiene un pago informado y no se puede cancelar desde la tienda. Si necesitás cancelarlo, escribinos."),
         motivo: "pago_informado",
       },
       { status: 409 },
@@ -85,11 +95,13 @@ export async function POST(
   return NextResponse.json({ ok: true, items: await lineasDelPedidoParaCarrito(id) });
 }
 
-function pagoEnCurso() {
+async function pagoEnCurso() {
   return NextResponse.json(
     {
-      error:
+      error: await rv(
         "Este pedido tiene un pago en proceso. Espere unos minutos a que se confirme antes de cancelarlo.",
+        "Este pedido tiene un pago en proceso. Esperá unos minutos a que se confirme antes de cancelarlo.",
+      ),
       motivo: "pago_en_curso",
     },
     { status: 409 },

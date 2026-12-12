@@ -2,7 +2,9 @@ import { esLimiteAlegra } from "@/lib/cuenta-corriente/alegra-cc";
 import { FACTURAS_PAGE_SIZE, getFacturasPage } from "@/lib/cuenta-corriente/erp-cc";
 import { paramsFacturas } from "@/lib/cuenta-corriente/filtros";
 import { jsonNoStore, requerirCuentaCorriente } from "@/lib/cuenta-corriente/guard";
-import { ALEGRA_OCUPADO, FACTURAS_CAIDAS, motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
+import { mensajesCuentaCorriente, motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Páginas de facturas para "Cargar más" y los filtros de "Facturas y saldo".
@@ -28,6 +30,7 @@ export async function GET(request: Request) {
     );
     return jsonNoStore(pagina);
   } catch (err) {
+    const { ALEGRA_OCUPADO, FACTURAS_CAIDAS } = mensajesCuentaCorriente(textosDe((await getMarca()).registro));
     if (esLimiteAlegra(err)) return jsonNoStore({ error: ALEGRA_OCUPADO }, { status: 503 });
     // Sólo el motivo técnico: nunca el cuerpo de Alegra ni datos del contacto.
     console.error(`mi-cuenta/facturas: Alegra falló (${motivoAlegra(err)})`);

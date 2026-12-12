@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { resolverPrincipal } from "@/lib/invitado-respuesta";
 import { estadoPagoDelPedido } from "@/lib/pagos/estado-pago-pedido";
 import { permitirAsync } from "@/lib/rate-limit";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
+import { mensajesRechazo } from "@/lib/pagos/tipos";
 
 /** Una consulta cada 5 s durante unos minutos más las del detalle: holgado para quien espera bien. */
 const MAX_CONSULTAS = 120;
@@ -23,8 +26,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const { principal } = r;
 
   if (!await permitirAsync(`pago-estado:${principal.clave}`, MAX_CONSULTAS, VENTANA_MS)) {
+    const { registro } = await getMarca();
     return NextResponse.json(
-      { error: "Demasiadas consultas. Espere unos minutos." },
+      { error: elegirRegistro(registro, "Demasiadas consultas. Espere unos minutos.", "Demasiadas consultas. Esperá unos minutos.") },
       { status: 429 },
     );
   }
@@ -36,6 +40,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const estado = await estadoPagoDelPedido(
     id,
     principal.dueno,
+    // Los rechazos con el trato de la marca (los muestra el checkout que espera el resultado).
+    mensajesRechazo(textosDe((await getMarca()).registro)),
     pagoMp && /^\d{1,30}$/.test(pagoMp) ? { pagoMercadoPagoId: pagoMp } : {},
   );
   if (!estado) return NextResponse.json({ error: "No encontramos ese pedido." }, { status: 404 });

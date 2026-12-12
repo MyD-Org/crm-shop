@@ -4,7 +4,8 @@ import { Field, Input, Select } from "@myd-org/ui";
 import { AvisoInvitado } from "@/components/AvisoInvitado";
 import { CAMPO_TRAMPA } from "@/lib/arrepentimiento";
 import { PROVINCIAS_AR } from "@/lib/provincias";
-import { TEXTOS_INVITADO as T } from "@/lib/invitado-textos";
+import { useRegistro } from "@/components/MarcaProvider";
+import { textosInvitado } from "@/lib/invitado-textos";
 import type { DatosInvitado } from "@/lib/invitado-form";
 
 /**
@@ -63,6 +64,7 @@ export function FormularioInvitado({
   trampa: string;
   onTrampa: (v: string) => void;
 }) {
+  const T = textosInvitado(useRegistro());
   const esFacturaA = datos.modo === "factura_a";
   return (
     <div className="space-y-5">
@@ -167,6 +169,7 @@ export function DomicilioInvitado({
   /** Con envío, el domicilio fiscal es el de la entrega: sólo falta el código postal. */
   aDomicilio: boolean;
 }) {
+  const T = textosInvitado(useRegistro());
   return (
     <div className="mt-4 space-y-4">
       {!aDomicilio && (

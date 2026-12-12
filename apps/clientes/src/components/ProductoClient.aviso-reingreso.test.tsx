@@ -8,6 +8,8 @@ import type { Product } from "@/data/products";
  * ficha); el formulario se reemplaza por una marca porque su comportamiento se prueba en la acción.
  */
 
+// «Comprar ahora» navega con el router de la app, que no existe en el test.
+vi.mock("@/components/carrito/BotonComprarAhora", () => ({ BotonComprarAhora: () => null }));
 vi.mock("@/context/CartContext", () => ({ useCart: () => ({ addItem: () => undefined }) }));
 vi.mock("@/hooks/usePreciosCuenta", () => ({ usePreciosCuenta: () => new Map() }));
 vi.mock("@/components/producto/CuotasConCarrito", () => ({

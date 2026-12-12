@@ -16,7 +16,10 @@
     { "nombre": "logo de mail jpg", "entrada": { "logoMailUrl": "https://media.example/m/mail.jpg" }, "salida": { "logoMailUrl": "https://media.example/m/mail.jpg" } },
     { "nombre": "textos de la imagen OG", "entrada": { "ogTextos": { "eyebrow": " Tienda ", "bajada": "Iluminación", "lugar": "" } }, "salida": { "ogTextos": { "eyebrow": "Tienda", "bajada": "Iluminación" } } },
     { "nombre": "ogTextos vacío se descarta", "entrada": { "ogTextos": { "eyebrow": "" } }, "salida": {} },
-    { "nombre": "email de contacto", "entrada": { "emailContacto": " Ventas@Tienda.example " }, "salida": { "emailContacto": "Ventas@Tienda.example" } }
+    { "nombre": "email de contacto", "entrada": { "emailContacto": " Ventas@Tienda.example " }, "salida": { "emailContacto": "Ventas@Tienda.example" } },
+    { "nombre": "trato de vos", "entrada": { "registro": "vos" }, "salida": { "registro": "vos" } },
+    { "nombre": "trato de usted", "entrada": { "registro": "usted" }, "salida": { "registro": "usted" } },
+    { "nombre": "trato vacío se descarta", "entrada": { "registro": "" }, "salida": {} }
   ],
   "invalidos": [
     { "nombre": "no es objeto", "entrada": "hola", "campo": "marca" },
@@ -40,7 +43,8 @@
     { "nombre": "ogTextos no es objeto", "entrada": { "ogTextos": "x" }, "campo": "ogTextos" },
     { "nombre": "eyebrow demasiado largo", "entrada": { "ogTextos": { "eyebrow": { "$repetir": ["e", 41] } } }, "campo": "ogTextos" },
     { "nombre": "email sin arroba", "entrada": { "emailContacto": "ventas.tienda.example" }, "campo": "emailContacto" },
-    { "nombre": "email con espacios", "entrada": { "emailContacto": "a b@tienda.example" }, "campo": "emailContacto" }
+    { "nombre": "email con espacios", "entrada": { "emailContacto": "a b@tienda.example" }, "campo": "emailContacto" },
+    { "nombre": "trato desconocido", "entrada": { "registro": "tú" }, "campo": "registro" }
   ],
   "sitio": {
     "validos": [

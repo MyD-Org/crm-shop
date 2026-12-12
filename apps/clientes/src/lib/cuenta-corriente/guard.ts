@@ -12,10 +12,21 @@
 import { accesoFacturacion } from "../acceso-facturacion";
 import { identidadActual, type ClienteComercial } from "../auth";
 import { duenioDe, type Duenio } from "../comprobantes/duenio";
+import { getMarca } from "../marca";
+import { textosDe, type ElegirTexto } from "../registro";
 
-export const SIN_SESION = "Inicie sesión para ver su cuenta corriente.";
-export const SIN_SESION_COMPRADOR = "Inicie sesión para continuar.";
-export const NO_DISPONIBLE = "Esta sección no está disponible para su cuenta.";
+/** Sin sesión: el trato depende de la marca (`lib/registro.ts`). */
+export function mensajesSesion(r: ElegirTexto) {
+  return {
+    SIN_SESION: r("Inicie sesión para ver su cuenta corriente.", "Iniciá sesión para ver tu cuenta corriente."),
+    SIN_SESION_COMPRADOR: r("Inicie sesión para continuar.", "Iniciá sesión para continuar."),
+  };
+}
+export const NO_DISPONIBLE = "Esta sección no está disponible para esta cuenta.";
+
+async function textosDeLaMarca(): Promise<ElegirTexto> {
+  return textosDe((await getMarca()).registro);
+}
 
 const NO_STORE = "private, no-store";
 
@@ -38,7 +49,10 @@ export type ResultadoGuard = { cliente: ClienteComercial; error?: undefined } | 
  */
 export async function requerirCuentaCorriente(): Promise<ResultadoGuard> {
   const { clerkUserId, cliente } = await identidadActual();
-  if (!clerkUserId && !cliente) return { error: jsonNoStore({ error: SIN_SESION }, { status: 401 }) };
+  if (!clerkUserId && !cliente) {
+    const { SIN_SESION } = mensajesSesion(await textosDeLaMarca());
+    return { error: jsonNoStore({ error: SIN_SESION }, { status: 401 }) };
+  }
   if (cliente?.codigocliente && (await accesoFacturacion())) return { cliente };
   return { error: jsonNoStore({ error: NO_DISPONIBLE }, { status: 404 }) };
 }
@@ -62,6 +76,9 @@ export type ResultadoCompradorGuard = { comprador: Comprador; error?: undefined 
 export async function requerirComprador(): Promise<ResultadoCompradorGuard> {
   const identidad = await identidadActual();
   const duenio = duenioDe(identidad);
-  if (!duenio) return { error: jsonNoStore({ error: SIN_SESION_COMPRADOR }, { status: 401 }) };
+  if (!duenio) {
+    const { SIN_SESION_COMPRADOR } = mensajesSesion(await textosDeLaMarca());
+    return { error: jsonNoStore({ error: SIN_SESION_COMPRADOR }, { status: 401 }) };
+  }
   return { comprador: { clerkUserId: identidad.clerkUserId, cliente: identidad.cliente, duenio } };
 }

@@ -35,6 +35,8 @@ export interface FormTiendaOnline {
   emailContacto: string
   /** Franja de los mails (`#rrggbb`); vacío = la del tema. */
   colorMail: string
+  /** Trato con los clientes; vacío = el de los textos de partida (vos en "central", usted en "generica"). */
+  registro: "" | "usted" | "vos"
   shopUrl: string
   shopInternalUrl: string
   /** ¿La empresa elige sus propios colores? Si no, el Shop usa los del tema de partida. */
@@ -123,6 +125,7 @@ export const formVacio = (): FormTiendaOnline => ({
   ogLugar: "",
   emailContacto: "",
   colorMail: "",
+  registro: "",
   shopUrl: "",
   shopInternalUrl: "",
   temaPropio: false,
@@ -148,6 +151,7 @@ export function formDesdeDatos(d: DatosTiendaOnline): FormTiendaOnline {
     ogLugar: m.ogTextos?.lugar ?? "",
     emailContacto: m.emailContacto ?? "",
     colorMail: m.colorMail ?? "",
+    registro: m.registro ?? "",
     shopUrl: d?.shopUrl ?? "",
     shopInternalUrl: d?.shopInternalUrl ?? "",
     temaPropio: Boolean(t.colores),
@@ -163,6 +167,7 @@ export function formDesdeDatos(d: DatosTiendaOnline): FormTiendaOnline {
 export function construirPayload(f: FormTiendaOnline): DatosTiendaOnline {
   const marca: ShopMarca = {}
   if (f.base !== "central") marca.base = f.base
+  if (f.registro) marca.registro = f.registro
   for (const campo of ["nombre", "titulo", "descripcion", "logoUrl", "logoMailUrl", "faviconUrl", "ogImagenUrl", "emailContacto", "colorMail"] as const) {
     const v = f[campo].trim()
     if (v) marca[campo] = v

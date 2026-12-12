@@ -2,6 +2,8 @@ import { connection, NextResponse, type NextRequest } from "next/server";
 import { armarTanda, type ParamsCatalogo } from "@/lib/catalogo-armado";
 import { comoPagina } from "@/lib/catalogo-url";
 import { PARAM_HASTA } from "@/lib/catalogo-infinito";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * GET /api/shop/catalogo/tanda?<los mismos parámetros que /catalogo>&pagina=N
@@ -31,8 +33,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(tanda, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("[/api/shop/catalogo/tanda] error:", err);
+    // Con el trato de la marca (`lib/registro.ts`).
+    const r = textosDe((await getMarca()).registro);
     return NextResponse.json(
-      { error: "No se pudieron cargar más productos. Inténtelo de nuevo." },
+      { error: r("No se pudieron cargar más productos. Inténtelo de nuevo.", "No se pudieron cargar más productos. Probá de nuevo.") },
       { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }

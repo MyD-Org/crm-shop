@@ -8,6 +8,7 @@ import { getCondiciones } from "@/lib/cuenta-corriente/erp-cc";
 import { motivoAlegra } from "@/lib/cuenta-corriente/mensajes";
 import { datosTenant } from "@/lib/cuenta-corriente/tenant-cc";
 import { rutaIngreso } from "@/lib/ingreso";
+import { getMarca } from "@/lib/marca";
 import { RUTAS_MI_CUENTA, seccionDesplegada } from "@/lib/mi-cuenta-nav";
 
 /**
@@ -24,21 +25,22 @@ export default async function CondicionesPage() {
   if (!cliente || !(await accesoFacturacion())) notFound();
 
   const codigo = cliente.codigocliente;
+  const { registro } = await getMarca();
   let contacto: Awaited<ReturnType<typeof contactoPorId>>;
   try {
     contacto = await contactoPorId(codigo);
   } catch (err) {
     console.error(`mi-cuenta/condiciones: espejo caído (${motivoAlegra(err)})`);
-    return <AvisoSeccionCaida que="sus condiciones comerciales" />;
+    return <AvisoSeccionCaida que="condiciones" registro={registro} />;
   }
   // El espejo dijo corriente pero no hay contacto que leer: aviso de caída, no un 404 engañoso.
-  if (!contacto) return <AvisoSeccionCaida que="sus condiciones comerciales" />;
+  if (!contacto) return <AvisoSeccionCaida que="condiciones" registro={registro} />;
   if (contacto.tipoCuenta !== "corriente") notFound();
 
   const [condicionesR, tenantR] = await Promise.allSettled([getCondiciones(codigo, contacto), datosTenant()]);
   if (condicionesR.status === "rejected") {
     console.error(`mi-cuenta/condiciones: condiciones caídas (${motivoAlegra(condicionesR.reason)})`);
-    return <AvisoSeccionCaida que="sus condiciones comerciales" />;
+    return <AvisoSeccionCaida que="condiciones" registro={registro} />;
   }
 
   return (
@@ -48,6 +50,7 @@ export default async function CondicionesPage() {
       cuit={contacto.identificacion}
       limiteCredito={contacto.limiteCredito}
       tenant={tenantR.status === "fulfilled" ? (tenantR.value?.nombre ?? null) : null}
+      registro={registro}
     />
   );
 }

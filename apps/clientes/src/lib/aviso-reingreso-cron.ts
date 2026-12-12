@@ -25,6 +25,7 @@ import {
 } from "./aviso-reingreso-repo";
 import { LOTE_MAX } from "./aviso-reingreso-textos";
 import { getMarca } from "./marca";
+import type { Registro } from "./registro";
 import { urlSitioMail } from "./mail-layout";
 import { leerSucursalesYZonas } from "./sucursales-repo";
 import { urlLogoMarca } from "./vinculacion-mail";
@@ -48,7 +49,7 @@ export interface DependenciasAvisos {
   sucursales: () => Promise<Parameters<typeof hayDisponible>[1]["sucursales"]>;
   enviar: (o: OpcionesEmail) => Promise<EmailEnviado>;
   sitio: () => string | null;
-  marca: () => Promise<{ nombre: string; logoUrl: string | null; colores?: ColoresMail }>;
+  marca: () => Promise<{ nombre: string; logoUrl: string | null; colores?: ColoresMail; registro: Registro }>;
 }
 
 async function dependenciasPorDefecto(): Promise<DependenciasAvisos> {
@@ -62,7 +63,7 @@ async function dependenciasPorDefecto(): Promise<DependenciasAvisos> {
     sitio: () => urlSitioMail(),
     marca: async () => {
       const m = await getMarca();
-      return { nombre: m.nombre, logoUrl: urlLogoMarca(m), colores: await getColoresMail() };
+      return { nombre: m.nombre, logoUrl: urlLogoMarca(m), colores: await getColoresMail(), registro: m.registro };
     },
   };
 }
@@ -109,6 +110,7 @@ export async function procesarAvisos(deps?: DependenciasAvisos): Promise<Resulta
         sitioUrl: sitio,
         tokenBaja: aviso.tokenBaja,
         comercio: marca.nombre,
+        registro: marca.registro,
         logoUrl: marca.logoUrl,
         colores: marca.colores,
       });

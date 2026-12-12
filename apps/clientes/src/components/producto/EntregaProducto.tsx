@@ -1,9 +1,9 @@
 import { Divider } from "@myd-org/ui";
 import { textoEnvioFicha, type ConfigEnvio } from "@/lib/envio";
-import { TEXTOS_UBICACION } from "@/lib/ubicacion";
 import { tieneHorario } from "@/lib/horario-agrupado";
 import { disponibleAntesEn, retiroDeFicha } from "@/lib/entrega-eleccion";
 import { SelectorUbicacion } from "@/components/ubicacion/SelectorUbicacion";
+import { useTextosUbicacion } from "@/components/ubicacion/useTextosUbicacion";
 import { VerLocal } from "@/components/producto/VerLocal";
 import { CambiarRetiro } from "@/components/producto/EntregaAcciones";
 import { VerLocales } from "@/components/producto/VerLocales";
@@ -146,6 +146,9 @@ export function EntregaProducto({
    */
   envioEnResumen?: boolean;
 }) {
+  // Se dibuja dentro de componentes cliente (ProductoClient, CarritoClient): el trato sale del hook.
+  // Sin "use client" a propósito: EnvioProductoUbicacion (servidor) importa `CLASE_TONO` de acá.
+  const T = useTextosUbicacion();
   const retiro = disponibilidad?.producto.retiro;
   // Primero el local elegido y, después, el que mejor sirve: lo primero que se lee es lo que importa.
   const { elegido, otros } = retiro
@@ -186,7 +189,7 @@ export function EntregaProducto({
   const enSuLocal = Boolean(localDeZona && retiro?.[localDeZona]?.estado === "disponible");
   const textoMejor =
     estadoMejor && retiro?.[mejor.slug]?.estado === "disponible" && hoyDisponibles < locales.length && !enSuLocal
-      ? TEXTOS_UBICACION.disponibleHoyEnLocales(hoyDisponibles)
+      ? T.disponibleHoyEnLocales(hoyDisponibles)
       : estadoMejor?.texto;
   const retiroResumido = mejor && estadoMejor && (
     <div className="mt-1.5 flex items-baseline justify-between gap-3" data-retiro-resumido>
@@ -201,20 +204,20 @@ export function EntregaProducto({
     const antes = disponibleAntesEn(elegido, otros, retiro);
     return (
       <ul className="space-y-4 border-t border-border pt-5" data-entrega="retiro">
-        <Fila icono={<IconoLocal />} titulo={TEXTOS_UBICACION.retiroGratisEn(elegido.nombre)} accion={verLocal(elegido)}>
+        <Fila icono={<IconoLocal />} titulo={T.retiroGratisEn(elegido.nombre)} accion={verLocal(elegido)}>
           <span className={`block font-semibold ${CLASE_TONO[estado.tono]}`} data-local-elegido>
-            {estado.tono === "no" ? TEXTOS_UBICACION.sinStockEn(elegido.nombre) : estado.texto}
+            {estado.tono === "no" ? T.sinStockEn(elegido.nombre) : estado.texto}
           </span>
           {antes && (
             <span className="mt-1 block text-xs text-muted">
-              {TEXTOS_UBICACION.disponibleEn(antes.texto, antes.local.nombre)} · <CambiarRetiro sucursal={antes.local.slug} />
+              {T.disponibleEn(antes.texto, antes.local.nombre)} · <CambiarRetiro sucursal={antes.local.slug} />
             </span>
           )}
         </Fila>
         {textoEnvio && (
           <>
             <Separador />
-            <Fila icono={<IconoEnvio />} titulo={TEXTOS_UBICACION.tambienEnvio} secundaria>
+            <Fila icono={<IconoEnvio />} titulo={T.tambienEnvio} secundaria>
               {envioDomicilio && <span className="block text-muted">{envioDomicilio.texto}</span>}
             </Fila>
           </>
@@ -227,7 +230,7 @@ export function EntregaProducto({
   if (enFicha && envioElegido && textoEnvio && retiro && locales.length > 0) {
     return (
       <ul className="space-y-4 border-t border-border pt-5" data-entrega="envio">
-        <Fila icono={<IconoEnvio />} titulo={TEXTOS_UBICACION.envioA(envioElegido)}>
+        <Fila icono={<IconoEnvio />} titulo={T.envioA(envioElegido)}>
           {envioUbicacion ? (
             <span className="block text-muted">{envioUbicacion}</span>
           ) : (
@@ -240,7 +243,7 @@ export function EntregaProducto({
           )}
         </Fila>
         <Separador />
-        <Fila icono={<IconoLocal />} titulo={TEXTOS_UBICACION.oRetirelo} secundaria>
+        <Fila icono={<IconoLocal />} titulo={T.oRetirelo} secundaria>
           {retiroResumido}
         </Fila>
       </ul>
@@ -282,7 +285,7 @@ export function EntregaProducto({
             <span className="block text-muted">{envioUbicacion}</span>
           ) : !ubicacionConocida ? (
             <SelectorUbicacion className="font-semibold text-accent underline underline-offset-2 hover:no-underline">
-              {TEXTOS_UBICACION.pedirEnvio}
+              {T.pedirEnvio}
             </SelectorUbicacion>
           ) : (
             <>

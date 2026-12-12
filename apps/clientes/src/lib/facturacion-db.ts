@@ -18,6 +18,7 @@ import {
   type Pais,
   type TipoDoc,
 } from "./facturacion";
+import { textosDe } from "./registro";
 
 export type PerfilFacturacion = typeof billingProfiles.$inferSelect;
 
@@ -217,15 +218,19 @@ export function perfilCompleto(perfil: PerfilFacturacion | null): boolean {
   if (!perfil) return false;
   return (
     Object.keys(
-      validarFacturacion({
-        pais: perfil.pais as Pais,
-        tipoDoc: (perfil.tipoDoc ?? undefined) as TipoDoc | undefined,
-        nroDoc: perfil.nroDoc ?? undefined,
-        razonSocial: perfil.razonSocial ?? undefined,
-        condicionIva: (perfil.condicionIva ?? undefined) as CondicionIva | undefined,
-        domicilioCalle: perfil.domicilioCalle ?? undefined,
-        domicilioCiudad: perfil.domicilioCiudad ?? undefined,
-      }),
+      validarFacturacion(
+        {
+          pais: perfil.pais as Pais,
+          tipoDoc: (perfil.tipoDoc ?? undefined) as TipoDoc | undefined,
+          nroDoc: perfil.nroDoc ?? undefined,
+          razonSocial: perfil.razonSocial ?? undefined,
+          condicionIva: (perfil.condicionIva ?? undefined) as CondicionIva | undefined,
+          domicilioCalle: perfil.domicilioCalle ?? undefined,
+          domicilioCiudad: perfil.domicilioCiudad ?? undefined,
+        },
+        // Sólo se cuentan los errores: el texto no se muestra.
+        textosDe("usted"),
+      ),
     ).length === 0
   );
 }

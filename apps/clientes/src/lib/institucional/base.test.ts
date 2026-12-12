@@ -3,14 +3,15 @@ import { REGISTRO, infracciones } from "@/test/registro-usted";
 import { PAGINAS_INSTITUCIONALES } from "./paginas";
 import { base } from "./base";
 
-const MARCA = { nombre: "Tienda Ejemplo" };
+/** Una tienda de usted; la de vos se prueba aparte. */
+const MARCA = { nombre: "Tienda Ejemplo", registro: "usted" as const };
 const texto = (slug: Parameters<typeof base>[0], ...resto: [Parameters<typeof base>[2]?, string?]) =>
   base(slug, MARCA, resto[0] ?? {}, resto[1] ?? "")
     .flatMap((b) => [b.titulo, ...b.parrafos])
     .join("\n");
 
 describe("texto base de las páginas institucionales", () => {
-  it.each(PAGINAS_INSTITUCIONALES.map((p) => p.slug))("%s: bloques completos, en usted, sin datos de empresa", (slug) => {
+  it.each(PAGINAS_INSTITUCIONALES.map((p) => p.slug))("%s: bloques completos, sin voseo en la tienda de usted, sin datos de empresa", (slug) => {
     const bloques = base(slug, MARCA, {}, "");
     expect(bloques.length).toBeGreaterThan(1);
     for (const b of bloques) {
@@ -24,6 +25,21 @@ describe("texto base de las páginas institucionales", () => {
     expect(t).not.toMatch(/https?:|@/);
     expect(infracciones(t, REGISTRO)).toEqual([]);
     expect(t).toMatch(/borrador sujeto a revisión/i);
+  });
+
+  it.each(PAGINAS_INSTITUCIONALES.map((p) => p.slug))("%s: en una tienda de vos, sin usted", (slug) => {
+    const t = base(slug, { ...MARCA, registro: "vos" }, {}, "")
+      .flatMap((b) => [b.titulo, ...b.parrafos])
+      .join("\n");
+    expect(t).not.toMatch(/\b(?:usted|le|les|Comuníquese|Consulte|Conserve|Indique|Recuerde|Elija|Seleccione)\b/);
+    expect(t).not.toMatch(/\d/);
+  });
+
+  it("preguntas frecuentes de vos: le habla de vos", () => {
+    const t = base("preguntas-frecuentes", { ...MARCA, registro: "vos" }, {}, "")
+      .flatMap((b) => b.parrafos)
+      .join("\n");
+    expect(t).toContain("Elegí los productos que te interesan");
   });
 
   it("usa el nombre de la marca donde corresponde", () => {

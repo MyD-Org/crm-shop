@@ -9,6 +9,7 @@ import { crmReglasVenta, crmSucursales } from "@/db/crm";
 import { orders } from "@/db/schema";
 import { shopTenantId } from "./tenant";
 import { armarContactoPedido, type ContactoPedidoVista } from "./contacto-pedido";
+import type { Registro } from "./registro";
 import { REGLAS_VENTA_DEFAULT, leerReglasVenta } from "./sucursales-repo";
 
 /**
@@ -60,9 +61,13 @@ async function horasHabiles(): Promise<number> {
   }
 }
 
-/** El bloque de contacto para una sucursal (slug o null) y un número de pedido ("PED-…"). */
+/**
+ * El bloque de contacto para una sucursal (slug o null) y un número de pedido ("PED-…"), con el trato
+ * de la marca (`registro`).
+ */
 export async function contactoDeSucursal(
   sucursal: string | null | undefined,
+  registro: Registro,
   numeroPedido?: string,
 ): Promise<ContactoPedidoVista> {
   const [horas, whatsapp, mensaje] = await Promise.all([
@@ -75,12 +80,14 @@ export async function contactoDeSucursal(
     whatsapp,
     mensajeConfirmacion: mensaje,
     numeroPedido,
+    registro,
   });
 }
 
 /** Lo mismo a partir del id de un pedido del Shop (lee `orders.sucursal`). null si el pedido no existe. */
 export async function contactoDelPedido(
   pedidoId: string,
+  registro: Registro,
   numeroPedido?: string,
 ): Promise<ContactoPedidoVista | null> {
   try {
@@ -90,7 +97,7 @@ export async function contactoDelPedido(
       .where(and(eq(orders.id, pedidoId), eq(orders.tenantId, shopTenantId())))
       .limit(1);
     if (!fila) return null;
-    return await contactoDeSucursal(fila.sucursal, numeroPedido);
+    return await contactoDeSucursal(fila.sucursal, registro, numeroPedido);
   } catch (err) {
     console.error("[contacto-pedido] no se pudo armar el contacto del pedido:", err);
     return null;

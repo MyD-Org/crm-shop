@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { hrefBusqueda } from "@/lib/busqueda-inteligente/descubrimiento";
 import { destinoEscaneo } from "@/lib/escaneo";
+import { useRegistro } from "@/components/MarcaProvider";
+import type { ElegirTexto } from "@/lib/registro";
 
 /** Ícono del botón del buscador: un código de barras entre las esquinas del visor. */
 export function EscanearIcon() {
@@ -28,7 +30,9 @@ type Estado =
   | { fase: "abriendo" }
   | { fase: "leyendo"; aviso?: string }
   | { fase: "buscando" }
-  | { fase: "error"; mensaje: string };
+  // La causa (nombre de la DOMException), no el texto: el texto se arma al pintar, con el trato de
+  // la marca, y así el efecto que abre la cámara no depende de `r`.
+  | { fase: "error"; causa: string };
 
 /** Lo que lee el detector nativo (Chrome en Android); en el resto, zxing. */
 type Detector = { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
@@ -98,13 +102,19 @@ async function arrancarLector(video: HTMLVideoElement, onLeido: (texto: string) 
   return () => controles.stop();
 }
 
-function mensajeDeError(err: unknown): string {
-  const nombre = err instanceof DOMException ? err.name : "";
+function mensajeDeError(nombre: string, r: ElegirTexto): string {
   if (nombre === "NotAllowedError" || nombre === "SecurityError")
-    return "No se pudo acceder a la cámara. Habilite el permiso de cámara para este sitio en su navegador.";
+    return r(
+      "No se pudo acceder a la cámara. Habilite el permiso de cámara para este sitio en su navegador.",
+      "No se pudo acceder a la cámara. Habilitá el permiso de cámara para este sitio en tu navegador.",
+    );
   if (nombre === "NotFoundError" || nombre === "OverconstrainedError") return "No se encontró una cámara en este dispositivo.";
-  if (nombre === "NotReadableError") return "La cámara está en uso por otra aplicación. Ciérrela e inténtelo de nuevo.";
-  return "No se pudo abrir la cámara. Inténtelo de nuevo.";
+  if (nombre === "NotReadableError")
+    return r(
+      "La cámara está en uso por otra aplicación. Ciérrela e inténtelo de nuevo.",
+      "La cámara está en uso por otra aplicación. Cerrala y probá de nuevo.",
+    );
+  return r("No se pudo abrir la cámara. Inténtelo de nuevo.", "No se pudo abrir la cámara. Probá de nuevo.");
 }
 
 /**
@@ -115,6 +125,7 @@ function mensajeDeError(err: unknown): string {
  */
 export function EscanerCodigo({ busquedaIa, onCerrar }: { busquedaIa: boolean; onCerrar: () => void }) {
   const router = useRouter();
+  const r = useRegistro();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [estado, setEstado] = useState<Estado>({ fase: "abriendo" });
   // El lector sigue mirando mientras se resuelve el código: uno solo por vez.
@@ -162,7 +173,7 @@ export function EscanerCodigo({ busquedaIa, onCerrar }: { busquedaIa: boolean; o
         setEstado({ fase: "leyendo" });
       })
       .catch((err: unknown) => {
-        if (!cancelado) setEstado({ fase: "error", mensaje: mensajeDeError(err) });
+        if (!cancelado) setEstado({ fase: "error", causa: err instanceof DOMException ? err.name : "" });
       });
 
     return () => {
@@ -186,12 +197,16 @@ export function EscanerCodigo({ busquedaIa, onCerrar }: { busquedaIa: boolean; o
 
   const texto =
     estado.fase === "error"
-      ? estado.mensaje
+      ? mensajeDeError(estado.causa, r)
       : estado.fase === "buscando"
         ? "Buscando el producto…"
         : estado.fase === "abriendo"
           ? "Abriendo la cámara…"
-          : (estado.aviso ?? "Apunte la cámara al código de barras o al QR de la etiqueta.");
+          : (estado.aviso ??
+            r(
+              "Apunte la cámara al código de barras o al QR de la etiqueta.",
+              "Apuntá la cámara al código de barras o al QR de la etiqueta.",
+            ));
 
   return createPortal(
     <div

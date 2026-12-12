@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Alert, Button, Field, Input, Textarea } from "@myd-org/ui";
 import { CAMPO_TRAMPA, LARGOS, type EstadoArrepentimiento } from "@/lib/arrepentimiento";
 import { enviarSolicitudArrepentimiento } from "@/lib/arrepentimiento-acciones";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Formulario del Botón de arrepentimiento: server action con `useActionState`
@@ -18,18 +19,23 @@ const INICIAL: EstadoArrepentimiento = { estado: "inicial" };
 
 export function FormArrepentimiento({ iniciado }: { iniciado: number }) {
   const [estado, accion, pending] = useActionState(enviarSolicitudArrepentimiento, INICIAL);
+  const r = useRegistro();
 
   if (estado.estado === "ok") {
     return (
       <Alert tone="success" title="Solicitud registrada" role="status">
         <p>
-          Su solicitud fue registrada con el código <strong className="font-semibold">{estado.codigo}</strong>. Guárdelo
-          para cualquier consulta.
+          {r("Su solicitud fue registrada con el código", "Tu solicitud quedó registrada con el código")}{" "}
+          <strong className="font-semibold">{estado.codigo}</strong>.{" "}
+          {r("Guárdelo para cualquier consulta.", "Guardalo para cualquier consulta.")}
         </p>
         <p className="mt-2">
           {estado.mailCliente
-            ? `Le enviamos una copia a ${estado.email}.`
-            : "No pudimos enviarle la copia por correo; conserve este código."}
+            ? r(`Le enviamos una copia a ${estado.email}.`, `Te mandamos una copia a ${estado.email}.`)
+            : r(
+                "No pudimos enviarle la copia por correo; conserve este código.",
+                "No pudimos mandarte la copia por correo; guardá este código.",
+              )}
         </p>
       </Alert>
     );
@@ -71,7 +77,7 @@ export function FormArrepentimiento({ iniciado }: { iniciado: number }) {
           defaultValue={valores?.telefono}
         />
       </Field>
-      <Field label="Número de pedido (opcional)" hint="Si lo tiene a mano, por ejemplo PED-00001000." error={errores.pedido}>
+      <Field label="Número de pedido (opcional)" hint={r("Si lo tiene a mano, por ejemplo PED-00001000.", "Si lo tenés a mano, por ejemplo PED-00001000.")} error={errores.pedido}>
         <Input name="pedido" maxLength={LARGOS.pedido} defaultValue={valores?.pedido} />
       </Field>
       <Field label="Motivo (opcional)" hint="No es obligatorio indicar el motivo." error={errores.motivo}>

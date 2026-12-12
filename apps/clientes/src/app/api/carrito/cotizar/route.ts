@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { identidadActual } from "@/lib/auth";
 import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
-import { cotizar, normalizarLineas, MAX_LINEAS } from "@/lib/cotizacion";
+import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS } from "@/lib/cotizacion";
 import { evaluarEnvio, type EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
@@ -24,7 +24,7 @@ import { mediosSegunComprador, mediosSegunPublico } from "@/lib/mercadopago-flag
 import { cuotasHabilitadas } from "@/lib/cuotas-flag";
 import { condicionAlcanzada, cuotasElegidas, montoPorCuota, progresoCuotas, proximoEscalon } from "@/lib/cuotas-sin-interes";
 import { baseParaCuotasCon, opcionesSinInteresCotizadas } from "@/lib/cuotas-opciones";
-import { TEXTOS_CUOTAS } from "@/lib/cuotas-textos";
+import { textosCuotas } from "@/lib/cuotas-textos";
 import { idListaDelMedio, resolverForma } from "@/lib/lista-medio";
 import type { OpcionCobro } from "@/lib/pagos/opciones-cobro";
 import { procesadorConfigurado } from "@/lib/pagos";
@@ -43,6 +43,16 @@ import { aplicadorDeCupon, nombresDeMedios, opcionCupon, type AplicadorCupon } f
 import { promoDesdePedido } from "@/lib/cupones/reglas";
 import type { CuponError } from "@/lib/cupones/tipos";
 import type { Cotizacion } from "@/lib/cotizacion";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro, textosDe } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 /**
  * Techo por usuario.
@@ -123,7 +133,7 @@ export async function POST(req: Request) {
     : await permitirAsync(`cotizar:ip:${ipDe(req) ?? "desconocida"}`, MAX_POR_MINUTO_VISITANTE, 60_000);
   if (!permitido) {
     return NextResponse.json(
-      { error: "Está recalculando muy seguido. Espere unos segundos." },
+      { error: await rv("Está recalculando muy seguido. Espere unos segundos.", "Estás recalculando muy seguido. Esperá unos segundos.") },
       { status: 429 },
     );
   }
@@ -213,7 +223,7 @@ export async function POST(req: Request) {
       // Las cuotas sin interés son de crédito.
       if (typeof body.cuotas === "number" && body.cuotas >= 2 && f.pedida && f.pedida !== "credito") {
         return NextResponse.json(
-          { error: TEXTOS_CUOTAS.cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
+          { error: textosCuotas(textosDe((await getMarca()).registro)).cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
           { status: 422 },
         );
       }
@@ -301,7 +311,7 @@ export async function POST(req: Request) {
       const elegidas = cuotasElegidas(body.cuotas, medioCobro?.condicionesCuotas, totalBase);
       if (!elegidas.ok) {
         return NextResponse.json(
-          { error: TEXTOS_CUOTAS.cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
+          { error: textosCuotas(textosDe((await getMarca()).registro)).cuotasNoDisponibles, motivo: "cuotas_no_disponibles" },
           { status: 422 },
         );
       }
@@ -517,7 +527,7 @@ export async function POST(req: Request) {
         : null;
 
     return NextResponse.json({
-      ...cotizacion,
+      ...cotizacionConTrato(cotizacion, textosDe((await getMarca()).registro)),
       ...(totalesOpciones ? { totalesOpciones } : {}),
       ...(cuponPorOpcion ? { cuponPorOpcion } : {}),
       ...(cuotasOpciones ? { cuotasOpciones } : {}),
@@ -531,7 +541,7 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[/api/carrito/cotizar] error:", err);
     return NextResponse.json(
-      { error: "No pudimos calcular el total. Inténtelo de nuevo en un momento." },
+      { error: await rv("No pudimos calcular el total. Inténtelo de nuevo en un momento.", "No pudimos calcular el total. Probá de nuevo en un momento.") },
       { status: 502 },
     );
   }

@@ -15,7 +15,11 @@ import {
   opcionesLocales,
   puedeAgregarDireccion,
 } from "./enviar-a";
-import { TEXTOS_UBICACION } from "./ubicacion";
+import { TEXTOS_UBICACION, textosUbicacion } from "./ubicacion";
+import { textosDe } from "./registro";
+
+/** Los textos de usted (los de siempre); el trato de vos se prueba aparte. */
+const T = TEXTOS_UBICACION;
 
 const dir = (over: Partial<DireccionEnvio> = {}): DireccionEnvio => ({
   id: "11111111-1111-4111-8111-111111111111",
@@ -37,6 +41,7 @@ describe("lineasEnviarA (header de dos líneas)", () => {
     const l = lineasEnviarA(
       { tipo: "envio", localidad: "Mar del Plata", provincia: "buenosaires", exacta: { calle: "Avenida Colón 2500", geoToken: "a.b" } },
       null,
+      T,
     );
     expect(l.valor).toBe("Avenida Colón 2500");
   });
@@ -50,6 +55,7 @@ describe("lineasEnviarA (header de dos líneas)", () => {
         provincia: "cordoba",
       },
       "Ana",
+      T,
     );
     expect(l).toEqual({ retiro: false, etiqueta: "Enviar a Ana", valor: "Calle Ejemplo 123" });
   });
@@ -63,26 +69,31 @@ describe("lineasEnviarA (header de dos líneas)", () => {
         provincia: "cordoba",
       },
       null,
+      T,
     );
     expect(l.etiqueta).toBe("Enviar a");
   });
 
   it("sin sesión con localidad y CP: Enviar a / {localidad} ({CP})", () => {
-    const l = lineasEnviarA({ tipo: "envio", localidad: "Ciudad Ejemplo", provincia: "cordoba", cp: "5000" }, null);
+    const l = lineasEnviarA({ tipo: "envio", localidad: "Ciudad Ejemplo", provincia: "cordoba", cp: "5000" }, null, T);
     expect(l).toEqual({ retiro: false, etiqueta: "Enviar a", valor: "Ciudad Ejemplo (5000)" });
   });
 
   it("localidad sin CP (geolocalización incompleta): sólo {localidad}", () => {
-    const l = lineasEnviarA({ tipo: "envio", localidad: "Ciudad Ejemplo", provincia: "cordoba" }, null);
+    const l = lineasEnviarA({ tipo: "envio", localidad: "Ciudad Ejemplo", provincia: "cordoba" }, null, T);
     expect(l.valor).toBe("Ciudad Ejemplo");
   });
 
   it("vacío: Enviar a / Indique su ubicación", () => {
-    expect(lineasEnviarA({ tipo: "ninguna" }, null)).toEqual({
+    expect(lineasEnviarA({ tipo: "ninguna" }, null, T)).toEqual({
       retiro: false,
       etiqueta: "Enviar a",
       valor: "Indique su ubicación",
     });
+  });
+
+  it("vacío con trato de vos: Indicá tu ubicación", () => {
+    expect(lineasEnviarA({ tipo: "ninguna" }, null, textosUbicacion(textosDe("vos"))).valor).toBe("Indicá tu ubicación");
   });
 
   it("retiro: Retirar en / {local}; local único: «el local»", () => {
@@ -90,9 +101,10 @@ describe("lineasEnviarA (header de dos líneas)", () => {
       lineasEnviarA(
         { tipo: "retiro", sucursal: { slug: "local-a", nombre: "Local A", ciudad: "Ciudad Ejemplo", provincia: "Córdoba" } },
         "Ana",
+        T,
       ),
     ).toEqual({ retiro: true, etiqueta: "Retirar en", valor: "Local A" });
-    expect(lineasEnviarA({ tipo: "retiro", sucursal: null }, null)).toEqual({
+    expect(lineasEnviarA({ tipo: "retiro", sucursal: null }, null, T)).toEqual({
       retiro: true,
       etiqueta: "Retirar en",
       valor: "el local",
@@ -132,7 +144,7 @@ describe("opciones del modal", () => {
     const onEditar = vi.fn();
     const d1 = dir();
     const d2 = dir({ id: "22222222-2222-4222-8222-222222222222", etiqueta: null, calle: "Otra Calle 45", cp: null });
-    const ops = opcionesDirecciones([d1, d2], d1.id, onEditar);
+    const ops = opcionesDirecciones([d1, d2], d1.id, onEditar, T);
     expect(ops).toHaveLength(2);
     expect(ops[0]).toMatchObject({
       value: opcionDireccion(d1.id),
@@ -156,13 +168,13 @@ describe("opciones del modal", () => {
         { slug: "local-a", nombre: "Local A", direccion: "Av. Ejemplo 1", horario: "Lun a Vie 9 a 18" },
         { slug: "local-b", nombre: "Local B", direccion: "", horario: "" },
       ],
-    });
+    }, T);
     expect(ops.map((o) => o.value)).toEqual([opcionLocal("local-a"), opcionLocal("local-b")]);
     expect(ops[0].label).toBe("Local A");
     expect(ops[0].description).toBe("Av. Ejemplo 1 · Lun a Vie 9 a 18");
     expect(ops[1].description).toBeUndefined();
 
-    const unico = opcionesLocales({ unico: true, locales: [] });
+    const unico = opcionesLocales({ unico: true, locales: [] }, T);
     expect(unico).toEqual([{ value: opcionLocal(null), label: TEXTOS_UBICACION.retirarEnElLocal }]);
   });
 
@@ -181,15 +193,15 @@ describe("opciones del modal", () => {
 
 describe("cuerpoSeleccion (sin dirección guardada)", () => {
   it("sin nada marcado: pide buscar", () => {
-    expect(cuerpoSeleccion(null)).toEqual({ ok: false, error: TEXTOS_UBICACION.elegirLocalidad });
+    expect(cuerpoSeleccion(null, T)).toEqual({ ok: false, error: TEXTOS_UBICACION.elegirLocalidad });
   });
   it("localidad: sólo el id; calle: calle y token; vigente o detectada: nada que guardar", () => {
-    expect(cuerpoSeleccion({ tipo: "localidad", id: "123" })).toEqual({ ok: true, cuerpo: { id: "123" } });
-    expect(cuerpoSeleccion({ tipo: "calle", calle: "Colón 1", geoToken: "a.b" })).toEqual({ ok: true, cuerpo: { calle: "Colón 1", geoToken: "a.b" } });
-    expect(cuerpoSeleccion({ tipo: "actual" })).toEqual({ ok: true, cuerpo: null });
-    expect(cuerpoSeleccion({ tipo: "detectada" })).toEqual({ ok: true, cuerpo: null });
+    expect(cuerpoSeleccion({ tipo: "localidad", id: "123" }, T)).toEqual({ ok: true, cuerpo: { id: "123" } });
+    expect(cuerpoSeleccion({ tipo: "calle", calle: "Colón 1", geoToken: "a.b" }, T)).toEqual({ ok: true, cuerpo: { calle: "Colón 1", geoToken: "a.b" } });
+    expect(cuerpoSeleccion({ tipo: "actual" }, T)).toEqual({ ok: true, cuerpo: null });
+    expect(cuerpoSeleccion({ tipo: "detectada" }, T)).toEqual({ ok: true, cuerpo: null });
     // Detectada con calle: se reenvía para que, con sesión, quede en sus direcciones.
-    expect(cuerpoSeleccion({ tipo: "detectada", calle: "Colón 1", geoToken: "a.b" })).toEqual({ ok: true, cuerpo: { calle: "Colón 1", geoToken: "a.b" } });
+    expect(cuerpoSeleccion({ tipo: "detectada", calle: "Colón 1", geoToken: "a.b" }, T)).toEqual({ ok: true, cuerpo: { calle: "Colón 1", geoToken: "a.b" } });
   });
 });
 describe("cargas y guardado (fetch inyectado)", () => {
@@ -233,21 +245,21 @@ describe("cargas y guardado (fetch inyectado)", () => {
 
   it("guardarEleccion: POST JSON; error del API en usted o mensaje genérico", async () => {
     const ok = vi.fn(async () => respuesta(200, { tipo: "retiro" }));
-    expect(await guardarEleccion(ok as unknown as typeof fetch, { tipo: "retiro" })).toEqual({ ok: true });
+    expect(await guardarEleccion(ok as unknown as typeof fetch, { tipo: "retiro" }, T)).toEqual({ ok: true });
     expect(ok).toHaveBeenCalledWith("/api/ubicacion", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tipo: "retiro" }),
     });
     const mal = vi.fn(async () => respuesta(404, { error: TEXTOS_UBICACION.localNoEncontrado }));
-    expect(await guardarEleccion(mal as unknown as typeof fetch, { tipo: "retiro", sucursal: "x" })).toEqual({
+    expect(await guardarEleccion(mal as unknown as typeof fetch, { tipo: "retiro", sucursal: "x" }, T)).toEqual({
       ok: false,
       error: TEXTOS_UBICACION.localNoEncontrado,
     });
     const red = vi.fn(async () => {
       throw new TypeError("red");
     });
-    expect(await guardarEleccion(red as unknown as typeof fetch, { tipo: "retiro" })).toEqual({
+    expect(await guardarEleccion(red as unknown as typeof fetch, { tipo: "retiro" }, T)).toEqual({
       ok: false,
       error: TEXTOS_UBICACION.errorGuardar,
     });

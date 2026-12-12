@@ -18,13 +18,15 @@ import {
   type FormularioDireccion,
   type RespuestaDirecciones,
 } from "@/lib/direcciones-envio-cliente";
+import { useRegistro } from "@/components/MarcaProvider";
 import { DireccionForm } from "./DireccionForm";
 import { useAlOcultar } from "@/lib/use-al-ocultar";
 
 const API = "/api/mi-cuenta/direcciones";
 const NUEVA = "nueva";
 
-async function llamar(url: string, method: string, cuerpo?: unknown): Promise<RespuestaDirecciones> {
+/** `sinConexion`: el mensaje de error de red, con el trato de la marca (lo arma el componente). */
+async function llamar(sinConexion: string, url: string, method: string, cuerpo?: unknown): Promise<RespuestaDirecciones> {
   try {
     const res = await fetch(url, {
       method,
@@ -39,7 +41,7 @@ async function llamar(url: string, method: string, cuerpo?: unknown): Promise<Re
     }
     return interpretarRespuesta(res.status, json);
   } catch {
-    return { ok: false, error: "No pudimos conectarnos. Inténtelo de nuevo.", errores: {} };
+    return { ok: false, error: sinConexion, errores: {} };
   }
 }
 
@@ -57,6 +59,9 @@ export function DireccionesEnvio({
   facturacion: DireccionPrellenada | null;
 }) {
   const [direcciones, setDirecciones] = useState(iniciales);
+  // `rv` y no `r`: abajo `r` es la respuesta de la API.
+  const rv = useRegistro();
+  const sinConexion = rv("No pudimos conectarnos. Inténtelo de nuevo.", "No pudimos conectarnos. Probá de nuevo.");
   /** null = sin formulario abierto; NUEVA = alta; un id = edición de ésa. */
   const [editando, setEditando] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -91,8 +96,8 @@ export function DireccionesEnvio({
     setErrores({});
     const r =
       editando === NUEVA
-        ? await llamar(API, "POST", form)
-        : await llamar(`${API}/${editando}`, "PUT", form);
+        ? await llamar(sinConexion, API, "POST", form)
+        : await llamar(sinConexion, `${API}/${editando}`, "PUT", form);
     setGuardando(false);
     if (r.ok) {
       setDirecciones(r.direcciones);
@@ -106,7 +111,7 @@ export function DireccionesEnvio({
   async function accion(id: string, url: string, method: string) {
     setOcupada(id);
     setErrorLista(null);
-    const r = await llamar(url, method);
+    const r = await llamar(sinConexion, url, method);
     setOcupada(null);
     if (r.ok) setDirecciones(r.direcciones);
     else setErrorLista(r.error);
@@ -141,8 +146,11 @@ export function DireccionesEnvio({
   if (direcciones.length === 0 && editando === null) {
     return (
       <EmptyState
-        title="Todavía no guardó direcciones de envío."
-        description="Guárdelas aquí y elíjalas al finalizar cada compra."
+        title={rv("Todavía no guardó direcciones de envío.", "Todavía no guardaste direcciones de envío.")}
+        description={rv(
+          "Guárdelas aquí y elíjalas al finalizar cada compra.",
+          "Guardalas acá y elegilas al finalizar cada compra.",
+        )}
         action={<Button onClick={() => abrir(NUEVA)}>Agregar dirección</Button>}
       />
     );
@@ -202,7 +210,10 @@ export function DireccionesEnvio({
           </Button>
           {lleno && (
             <p className="text-sm text-muted">
-              Alcanzó el máximo de {MAX_DIRECCIONES} direcciones. Elimine una para agregar otra.
+              {rv(
+                `Alcanzó el máximo de ${MAX_DIRECCIONES} direcciones. Elimine una para agregar otra.`,
+                `Llegaste al máximo de ${MAX_DIRECCIONES} direcciones. Eliminá una para agregar otra.`,
+              )}
             </p>
           )}
         </div>
@@ -216,8 +227,11 @@ export function DireccionesEnvio({
         title="¿Eliminar esta dirección?"
         description={
           aBorrar?.predeterminada && direcciones.length > 1
-            ? "Es su dirección predeterminada: pasará a serlo la más reciente de las que quedan."
-            : "Podrá volver a cargarla cuando quiera."
+            ? rv(
+                "Es su dirección predeterminada: pasará a serlo la más reciente de las que quedan.",
+                "Es tu dirección predeterminada: pasa a serlo la más reciente de las que quedan.",
+              )
+            : rv("Podrá volver a cargarla cuando quiera.", "Podés volver a cargarla cuando quieras.")
         }
         footer={
           <>

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { textosDe } from "./registro";
 import {
   CAPACIDADES_DESPLIEGUE,
   GRUPOS_MI_CUENTA,
   agruparSecciones,
   seccionDesplegada,
   type CapacidadesDespliegue,
-  bajadaMiCuenta,
+  bajadaMiCuenta as bajadaConTrato,
   rutaVincular,
   volverSeguro,
   RUTAS_MI_CUENTA,
@@ -305,7 +306,7 @@ describe("migasMiCuenta", () => {
       { label: "Inicio", href: "/" },
       { label: "Mi cuenta", href: "/mi-cuenta" },
       { label: "Mis datos", href: "/mi-cuenta/datos" },
-      { label: "Vincule su cuenta de cliente" },
+      { label: "Vincular cuenta de cliente" },
     ]);
   });
 
@@ -341,6 +342,10 @@ describe("registro", () => {
 });
 
 describe("bajadaMiCuenta", () => {
+  // Usted (tienda genérica) en los casos de siempre; vos (Luz Atlántica) aparte.
+  const bajadaMiCuenta = (despliegue?: Parameters<typeof bajadaConTrato>[1], esCuentaCorriente?: boolean) =>
+    bajadaConTrato(textosDe("usted"), despliegue, esCuentaCorriente);
+
   it("sin facturas ni favoritos desplegados no los promete", () => {
     const texto = bajadaMiCuenta(NADA);
     expect(texto).toBe("Siga sus pedidos y administre sus direcciones y datos.");
@@ -368,6 +373,13 @@ describe("bajadaMiCuenta", () => {
 
   it("por defecto usa lo desplegado hoy", () => {
     expect(bajadaMiCuenta()).toBe(bajadaMiCuenta(CAPACIDADES_DESPLIEGUE));
+  });
+
+  it("en vos, con todo desplegado y cuenta corriente", () => {
+    expect(bajadaConTrato(textosDe("vos"), TODO, true)).toBe(
+      "Seguí tus pedidos, consultá tus facturas y tu saldo, guardá tus favoritos y administrá tus direcciones y datos.",
+    );
+    expect(bajadaConTrato(textosDe("vos"), { ...NADA, direcciones: false })).toBe("Seguí tus pedidos y administrá tus datos.");
   });
 });
 

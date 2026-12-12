@@ -53,6 +53,7 @@ import {
   type VentaSinStock,
 } from "./venta-sin-stock";
 import { modalidadesActivas } from "./venta-sin-stock-repo";
+import type { ElegirTexto } from "./registro";
 
 /** Lo único que el cliente tiene derecho a elegir. */
 export interface LineaPedida {
@@ -117,6 +118,25 @@ export interface LineaCotizada {
   porCantidad?: { minimo: number; pct: number; faltan: number };
   /** Unitario sin IVA ANTES del cupón (sólo en las líneas que el cupón alcanzó). */
   precioSinCupon?: number;
+}
+
+/** Detalles de línea con trato (versión de usted: la que arma `cotizar`, que no conoce la marca). */
+export const DETALLE_SIN_PRECIO_CUENTA = "Este producto no tiene precio para su cuenta. Consúltenos.";
+export const DETALLE_SIN_PRECIO = "Este producto no tiene precio publicado. Consúltenos.";
+
+/** El `detalle` de una línea con el trato de la marca (`lib/registro.ts`); los neutros quedan igual. */
+export function detalleConTrato(detalle: string, r: ElegirTexto): string {
+  if (detalle === DETALLE_SIN_PRECIO_CUENTA) return r(detalle, "Este producto no tiene precio para tu cuenta. Consultanos.");
+  if (detalle === DETALLE_SIN_PRECIO) return r(detalle, "Este producto no tiene precio publicado. Consultanos.");
+  return detalle;
+}
+
+/**
+ * La cotización con los `detalle` de sus líneas en el trato de la marca. La llaman las rutas que se
+ * la devuelven al comprador (el carrito y el checkout la muestran tal cual).
+ */
+export function cotizacionConTrato<C extends { lineas: LineaCotizada[] }>(c: C, r: ElegirTexto): C {
+  return { ...c, lineas: c.lineas.map((l) => (l.detalle ? { ...l, detalle: detalleConTrato(l.detalle, r) } : l)) };
 }
 
 export interface Cotizacion {
@@ -303,11 +323,11 @@ export function cotizarItem(
   } else if (conListaPrivada && !(precioUnitario > 0)) {
     linea.problema = "sin_precio";
     linea.sinPrecio = true;
-    linea.detalle = "Este producto no tiene precio para su cuenta. Consúltenos.";
+    linea.detalle = DETALLE_SIN_PRECIO_CUENTA;
   } else if (precioUnitario <= 0) {
     // Precio 0 no es "gratis": es un ítem sin precio cargado en la lista.
     linea.problema = "sin_precio";
-    linea.detalle = "Este producto no tiene precio publicado. Consúltenos.";
+    linea.detalle = DETALLE_SIN_PRECIO;
   } else {
     if (venta) linea.aceptaSinStock = true;
     const aPedido = venta

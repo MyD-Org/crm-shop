@@ -11,6 +11,7 @@
  */
 
 import type { PagoEstado } from "@/data/orders";
+import { textosDe, type ElegirTexto } from "../registro";
 
 /** Medios que puede elegir el comprador dentro de un proveedor online. */
 export type PagoMedio = "tarjeta" | "cuenta_mp";
@@ -99,49 +100,96 @@ export type MotivoRechazo =
  *
  * `riesgo` no explica el motivo a propósito: detallar el antifraude es darle un
  * mapa a quien está probando tarjetas robadas.
+ *
+ * Con el trato de la marca (`lib/registro.ts`): la ruta pasa `textosDe(marca.registro)`.
  */
-export const MENSAJE_RECHAZO: Record<MotivoRechazo, string> = {
-  datos_invalidos:
-    "Revise el número, la fecha de vencimiento y el código de seguridad.",
-  fondos:
-    "La tarjeta no tiene fondos suficientes para este monto. Pruebe con otra o pague por transferencia.",
-  limite:
-    "El monto supera el límite de su tarjeta. Pruebe con otra, en cuotas, o por transferencia.",
-  cuotas_no_disponibles:
-    "Esa cantidad de cuotas no está disponible para su tarjeta. Elija otra opción de cuotas.",
-  cuotas_distintas:
-    "La cantidad de cuotas no coincide con la seleccionada. Vuelva a elegir su medio de pago.",
-  opcion_no_habilitada:
-    "Esa forma de pago no está disponible para este medio. Elija otra forma de pago u otro medio de pago.",
-  forma_distinta:
-    "La forma de pago elegida no coincide con la de su pedido. Vuelva a seleccionarla e inténtelo nuevamente.",
-  marca_no_permitida:
-    "Esa cantidad de cuotas sin interés no está disponible con esta tarjeta. Elija otra cantidad de cuotas u otra tarjeta.",
-  planes_no_disponibles:
-    "No pudimos confirmar las cuotas con interés. Elija 1 pago u otra cantidad de cuotas, o inténtelo de nuevo en unos minutos.",
-  desafio_vencido:
-    "Se venció el tiempo para validar el pago con su banco. Vuelva a intentarlo y complete la validación apenas se la pida.",
-  banco_rechazo:
-    "Su banco rechazó la operación. Llame al número del dorso de la tarjeta y pida que la habiliten para compras online.",
-  tarjeta_inhabilitada:
-    "Esta tarjeta está inhabilitada. Llame a su banco para activarla o use otra.",
-  requiere_autorizacion:
-    "Su banco necesita autorizar este pago. Llame al número del dorso de la tarjeta y vuelva a intentarlo.",
-  demasiados_intentos:
-    "Demasiados intentos con esta tarjeta. Espere unos minutos o use otra.",
-  riesgo:
-    "No pudimos procesar el pago. Pruebe con otro medio o escríbanos y lo resolvemos.",
-  control_seguridad:
-    "El pago no pasó el control de seguridad del procesador. Inténtelo con otra tarjeta o elija otro medio de pago.",
-  no_aprobado:
-    "Su tarjeta no aprobó el pago y no se le cobró nada. Pruebe con otra tarjeta o elija otro medio de pago.",
-  validacion_banco:
-    "Su banco no pudo validar la compra y no se le cobró nada. Inténtelo de nuevo y complete la validación que le pida el banco, o use otra tarjeta.",
-  sin_3ds:
-    "Para compras de este monto su banco tiene que validar la compra, y esta tarjeta no lo permite. No se le cobró nada. Use otra tarjeta o pague por transferencia.",
-  desconocido:
-    "El pago no se aprobó y no se le cobró nada. Inténtelo de nuevo o elija otro medio de pago.",
-};
+export function mensajesRechazo(r: ElegirTexto): Record<MotivoRechazo, string> {
+  return {
+    datos_invalidos: r(
+      "Revise el número, la fecha de vencimiento y el código de seguridad.",
+      "Revisá el número, la fecha de vencimiento y el código de seguridad.",
+    ),
+    fondos: r(
+      "La tarjeta no tiene fondos suficientes para este monto. Pruebe con otra o pague por transferencia.",
+      "La tarjeta no tiene fondos suficientes para este monto. Probá con otra o pagá por transferencia.",
+    ),
+    limite: r(
+      "El monto supera el límite de su tarjeta. Pruebe con otra, en cuotas, o por transferencia.",
+      "El monto supera el límite de tu tarjeta. Probá con otra, en cuotas, o por transferencia.",
+    ),
+    cuotas_no_disponibles: r(
+      "Esa cantidad de cuotas no está disponible para su tarjeta. Elija otra opción de cuotas.",
+      "Esa cantidad de cuotas no está disponible para tu tarjeta. Elegí otra opción de cuotas.",
+    ),
+    cuotas_distintas: r(
+      "La cantidad de cuotas no coincide con la seleccionada. Vuelva a elegir su medio de pago.",
+      "La cantidad de cuotas no coincide con la seleccionada. Volvé a elegir tu medio de pago.",
+    ),
+    opcion_no_habilitada: r(
+      "Esa forma de pago no está disponible para este medio. Elija otra forma de pago u otro medio de pago.",
+      "Esa forma de pago no está disponible para este medio. Elegí otra forma de pago u otro medio de pago.",
+    ),
+    forma_distinta: r(
+      "La forma de pago elegida no coincide con la de su pedido. Vuelva a seleccionarla e inténtelo nuevamente.",
+      "La forma de pago elegida no coincide con la de tu pedido. Volvé a elegirla y probá de nuevo.",
+    ),
+    marca_no_permitida: r(
+      "Esa cantidad de cuotas sin interés no está disponible con esta tarjeta. Elija otra cantidad de cuotas u otra tarjeta.",
+      "Esa cantidad de cuotas sin interés no está disponible con esta tarjeta. Elegí otra cantidad de cuotas u otra tarjeta.",
+    ),
+    planes_no_disponibles: r(
+      "No pudimos confirmar las cuotas con interés. Elija 1 pago u otra cantidad de cuotas, o inténtelo de nuevo en unos minutos.",
+      "No pudimos confirmar las cuotas con interés. Elegí 1 pago u otra cantidad de cuotas, o probá de nuevo en unos minutos.",
+    ),
+    desafio_vencido: r(
+      "Se venció el tiempo para validar el pago con su banco. Vuelva a intentarlo y complete la validación apenas se la pida.",
+      "Se venció el tiempo para validar el pago con tu banco. Volvé a intentarlo y completá la validación apenas te la pida.",
+    ),
+    banco_rechazo: r(
+      "Su banco rechazó la operación. Llame al número del dorso de la tarjeta y pida que la habiliten para compras online.",
+      "Tu banco rechazó la operación. Llamá al número del dorso de la tarjeta y pedí que la habiliten para compras online.",
+    ),
+    tarjeta_inhabilitada: r(
+      "Esta tarjeta está inhabilitada. Llame a su banco para activarla o use otra.",
+      "Esta tarjeta está inhabilitada. Llamá a tu banco para activarla o usá otra.",
+    ),
+    requiere_autorizacion: r(
+      "Su banco necesita autorizar este pago. Llame al número del dorso de la tarjeta y vuelva a intentarlo.",
+      "Tu banco necesita autorizar este pago. Llamá al número del dorso de la tarjeta y volvé a intentarlo.",
+    ),
+    demasiados_intentos: r(
+      "Demasiados intentos con esta tarjeta. Espere unos minutos o use otra.",
+      "Demasiados intentos con esta tarjeta. Esperá unos minutos o usá otra.",
+    ),
+    riesgo: r(
+      "No pudimos procesar el pago. Pruebe con otro medio o escríbanos y lo resolvemos.",
+      "No pudimos procesar el pago. Probá con otro medio o escribinos y lo resolvemos.",
+    ),
+    control_seguridad: r(
+      "El pago no pasó el control de seguridad del procesador. Inténtelo con otra tarjeta o elija otro medio de pago.",
+      "El pago no pasó el control de seguridad del procesador. Probá con otra tarjeta o elegí otro medio de pago.",
+    ),
+    no_aprobado: r(
+      "Su tarjeta no aprobó el pago y no se le cobró nada. Pruebe con otra tarjeta o elija otro medio de pago.",
+      "Tu tarjeta no aprobó el pago y no se te cobró nada. Probá con otra tarjeta o elegí otro medio de pago.",
+    ),
+    validacion_banco: r(
+      "Su banco no pudo validar la compra y no se le cobró nada. Inténtelo de nuevo y complete la validación que le pida el banco, o use otra tarjeta.",
+      "Tu banco no pudo validar la compra y no se te cobró nada. Probá de nuevo y completá la validación que te pida el banco, o usá otra tarjeta.",
+    ),
+    sin_3ds: r(
+      "Para compras de este monto su banco tiene que validar la compra, y esta tarjeta no lo permite. No se le cobró nada. Use otra tarjeta o pague por transferencia.",
+      "Para compras de este monto tu banco tiene que validar la compra, y esta tarjeta no lo permite. No se te cobró nada. Usá otra tarjeta o pagá por transferencia.",
+    ),
+    desconocido: r(
+      "El pago no se aprobó y no se le cobró nada. Inténtelo de nuevo o elija otro medio de pago.",
+      "El pago no se aprobó y no se te cobró nada. Probá de nuevo o elegí otro medio de pago.",
+    ),
+  };
+}
+
+/** La versión de usted, para quien todavía no recibe el registro. */
+export const MENSAJE_RECHAZO: Record<MotivoRechazo, string> = mensajesRechazo(textosDe("usted"));
 
 /**
  * ¿Tiene sentido que el cliente reintente con la MISMA tarjeta?

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MedioPago } from "./medios-pago";
-import { ahorroFrente, bajadaOpcion, listaDeOpcion, tituloEnFrase, opcionElegida, opcionesDePago, textoConfirmar, tituloOpcion } from "./opciones-pago";
+import { textosDe } from "./registro";
+import { ahorroFrente, bajadaOpcion as bajadaOpcionCon, pieDelMedioCon, listaDeOpcion, tituloEnFrase, opcionElegida, opcionesDePago, textoConfirmar, tituloOpcion } from "./opciones-pago";
 
 const medio = (o: Partial<MedioPago>): MedioPago => ({
   slug: "transferencia",
@@ -108,6 +109,20 @@ describe("ahorroFrente", () => {
   });
   it("null si la diferencia es de redondeo", () => {
     expect(ahorroFrente({ a: 100, b: 100.4 }, [{ clave: "a", slug: "a", forma: null }, { clave: "b", slug: "b", forma: null }], "a")).toBeNull();
+  });
+});
+
+const bajadaOpcion = (o: Parameters<typeof bajadaOpcionCon>[0]) => bajadaOpcionCon(o, textosDe("usted"));
+
+describe("textos con el trato de la marca", () => {
+  it("bajada de vos", () => {
+    expect(bajadaOpcionCon({ clave: "", slug: "transferencia", forma: null }, textosDe("vos"))).toBe(
+      "Te mandamos los datos de la cuenta al confirmar",
+    );
+  });
+  it("pie del medio: usted es el de siempre (lib/medios-pago), vos su par", () => {
+    expect(pieDelMedioCon(null, textosDe("usted"))).toBe("No se le cobrará nada ahora. Un asesor coordinará el pago con usted.");
+    expect(pieDelMedioCon(null, textosDe("vos"))).toBe("No se te va a cobrar nada ahora. Un asesor coordina el pago con vos.");
   });
 });
 

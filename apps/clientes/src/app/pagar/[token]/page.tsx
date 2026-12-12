@@ -6,7 +6,9 @@ import { ipDelRequest } from "@/lib/ip-cliente";
 import { acuñarTokenCompra, verificarToken } from "@/lib/pedido-token";
 import { getPedidoParaLink } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
-import { TEXTOS_PAGAR } from "@/lib/pagar-textos";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
+import { TEXTOS_PAGAR, textosPagar } from "@/lib/pagar-textos";
 
 /**
  * «Pagar su pedido»: el link firmado de los mails al invitado (change `compra-como-invitado`, S3).
@@ -25,6 +27,11 @@ import { TEXTOS_PAGAR } from "@/lib/pagar-textos";
  * `tracking/url.ts`.
  */
 const POR_MINUTO_Y_IP = 20;
+
+/** Con el trato de la marca (`lib/registro.ts`): sólo hace falta al mostrar un aviso. */
+async function textos() {
+  return textosPagar(textosDe((await getMarca()).registro));
+}
 
 function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
   return (
@@ -46,15 +53,20 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
   // Límite por IP (nunca por token): un link adivinado a ciegas no se prueba a ritmo de máquina.
   const ip = ipDelRequest(new Request("http://localhost", { headers: await headers() }));
   if (!(await permitirAsync(`pagar:ip:${ip ?? "desconocida"}`, POR_MINUTO_Y_IP, 60_000))) {
-    return <Aviso titulo={TEXTOS_PAGAR.limiteTitulo} texto={TEXTOS_PAGAR.limite} />;
+    const T = await textos();
+    return <Aviso titulo={T.limiteTitulo} texto={T.limite} />;
   }
 
   const link = verificarToken(token, "pago");
-  if (!link.ok) return <Aviso titulo={TEXTOS_PAGAR.noDisponibleTitulo} texto={TEXTOS_PAGAR.noDisponible} />;
+  if (!link.ok) {
+    const T = await textos();
+    return <Aviso titulo={T.noDisponibleTitulo} texto={T.noDisponible} />;
+  }
 
   const estado = await getPedidoParaLink(link.orderId);
   if (estado === "no_disponible") {
-    return <Aviso titulo={TEXTOS_PAGAR.noDisponibleTitulo} texto={TEXTOS_PAGAR.noDisponible} />;
+    const T = await textos();
+    return <Aviso titulo={T.noDisponibleTitulo} texto={T.noDisponible} />;
   }
   if (estado === "pagado") return <Aviso titulo={TEXTOS_PAGAR.pagadoTitulo} texto={TEXTOS_PAGAR.pagado} />;
 

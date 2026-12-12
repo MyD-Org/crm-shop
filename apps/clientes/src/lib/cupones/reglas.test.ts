@@ -82,7 +82,7 @@ describe("aplicarCupon", () => {
     const r = aplicarCupon(cot, promo({ medios: ["transferencia"] }), { ...ctx, opcion: { slug: "mercadopago", forma: "credito", cuotasSinInteres: false } });
     expect(r.total).toBe(cot.total);
     expect(r.lineas[0].precioSinCupon).toBeUndefined();
-    expect(r.cuponError).toEqual({ motivo: "opcion_no_elegible", mensaje: "Su cupón es válido sólo pagando con Transferencia." });
+    expect(r.cuponError).toEqual({ motivo: "opcion_no_elegible", mensaje: "El cupón es válido sólo pagando con Transferencia." });
   });
 
   it("envío gratis sólo a domicilio y en provincias alcanzadas (claves)", () => {
@@ -109,7 +109,7 @@ describe("aplicarCupon", () => {
 
   it("sin medio elegido (carrito): aplica y avisa la restricción de pago", () => {
     const r = aplicarCupon(cot, promo({ medios: ["transferencia"] }), { ...ctx, opcion: null });
-    expect(r.cupon).toMatchObject({ pctAplicado: true, descuento: 242, aviso: "Su cupón es válido sólo pagando con Transferencia." });
+    expect(r.cupon).toMatchObject({ pctAplicado: true, descuento: 242, aviso: "El cupón es válido sólo pagando con Transferencia." });
     expect(aplicarCupon(cot, promo(), { ...ctx, opcion: null }).cupon?.aviso).toBeNull();
   });
 

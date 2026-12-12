@@ -5,7 +5,9 @@ import { esIdProducto } from "@/lib/id-producto";
 import { getProductosPorIds } from "@/lib/catalog";
 import { catalogoSoloVisibles } from "@/lib/catalogo-flag";
 import { variantesSelector } from "@/lib/variantes-flag";
+import { getMarca } from "@/lib/marca";
 import { permitirAsync } from "@/lib/rate-limit";
+import { textosDe } from "@/lib/registro";
 import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 
 /** Altas masivas por minuto y por usuario (aparte de los 60/min de los toggles). */
@@ -19,7 +21,7 @@ function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: SIN_CACHE });
 }
 
-const SIN_PRODUCTOS = () => json({ error: "Indique los productos." }, 400);
+const SIN_PRODUCTOS = () => json({ error: "Faltan los productos." }, 400);
 
 /**
  * POST `{ alegraItemIds: string[] }` → guarda de una vez los productos de una
@@ -32,7 +34,11 @@ export async function POST(req: Request) {
   const { userId } = await auth();
   if (!userId) return json({ error: "No autorizado" }, 401);
   if (!await permitirAsync(`favoritos-lote:clerk:${userId}`, LIMITE_LOTE_POR_MIN, 60_000)) {
-    return json({ error: "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos." }, 429);
+    const r = textosDe((await getMarca()).registro);
+    return json(
+      { error: r("Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.", "Demasiadas solicitudes. Probá de nuevo en unos minutos.") },
+      429,
+    );
   }
 
   let body: unknown;

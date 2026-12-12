@@ -1,3 +1,4 @@
+import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
 import { llegadaEstimada, textoLineaLlegada, type EstimadoFicha } from "@/lib/envio-zona-textos";
 import { CartelEnvioRapido } from "@/components/envio/CartelEnvioRapido";
@@ -28,6 +29,7 @@ export function FilaEnvioZona({
     horarioEntrega?: string;
   } | null;
 }) {
+  const r = useRegistro();
   if (costo !== undefined) {
     const llegada = metodo ? llegadaEstimada(metodo.horario, new Date(), true, metodo.horarioEntrega) : null;
     const sinCargo = gratis || costo === 0;
@@ -69,8 +71,11 @@ export function FilaEnvioZona({
         {estimado.llegada.condicion && <p className="text-success">{estimado.llegada.condicion}</p>}
         <p>
           {estimado.tipo === "desde"
-            ? "No está incluido en el total: se calcula con su dirección al finalizar la compra."
-            : "Se confirma con su dirección al finalizar la compra."}
+            ? r(
+                "No está incluido en el total: se calcula con su dirección al finalizar la compra.",
+                "No está incluido en el total: se calcula con tu dirección al finalizar la compra.",
+              )
+            : r("Se confirma con su dirección al finalizar la compra.", "Se confirma con tu dirección al finalizar la compra.")}
         </p>
         {estimado.avisoFeriados && <p>{estimado.avisoFeriados}</p>}
       </div>

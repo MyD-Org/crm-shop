@@ -7,6 +7,8 @@ import { listaPrivadaDelComprador } from "@/lib/lista-cuenta-repo";
 import { ofertasQueAplican } from "@/lib/ofertas-cuenta";
 import { preciosCuentaPorIds } from "@/lib/precios-privados-repo";
 import { permitirAsync } from "@/lib/rate-limit";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 const USOS_POR_MINUTO = 60;
 
@@ -15,6 +17,12 @@ const SIN_CACHE = { "Cache-Control": "private, no-store" };
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: SIN_CACHE });
+}
+
+/** 429 con el trato de la marca (`lib/registro.ts`). */
+async function demasiadasConsultas(): Promise<string> {
+  const r = textosDe((await getMarca()).registro);
+  return r("Demasiadas consultas. Inténtelo de nuevo en un momento.", "Demasiadas consultas. Probá de nuevo en un momento.");
 }
 
 /**
@@ -30,7 +38,7 @@ export async function GET() {
 
     const { cliente } = await identidadActual();
     if (!await permitirAsync(`ofertas-cuenta:${cliente?.codigocliente ?? "sin-cliente"}`, USOS_POR_MINUTO, 60_000)) {
-      return json({ error: "Demasiadas consultas. Inténtelo de nuevo en un momento." }, 429);
+      return json({ error: await demasiadasConsultas() }, 429);
     }
 
     const campanias = await campaniasVigentes();
@@ -48,6 +56,6 @@ export async function GET() {
     return json({ conLista: true, ids: ofertasQueAplican(productos, privados) });
   } catch (err) {
     console.error(`[ofertas-cuenta] ${err instanceof Error ? err.name : "desconocido"}`);
-    return json({ error: "No se pudieron obtener sus ofertas." }, 503);
+    return json({ error: "No se pudieron obtener las ofertas." }, 503);
   }
 }

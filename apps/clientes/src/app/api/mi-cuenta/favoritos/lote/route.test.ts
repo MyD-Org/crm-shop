@@ -69,7 +69,7 @@ describe("POST /favoritos/lote", () => {
     await esperaError(
       await pedir({ alegraItemIds: ["1"] }),
       429,
-      "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.",
+      "Demasiadas solicitudes. Probá de nuevo en unos minutos.",
     );
     expect(permitir).toHaveBeenCalledWith("favoritos-lote:clerk:user_1", 5, 60_000);
     expect(agregarFavoritosLote).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe("POST /favoritos/lote", () => {
     ["más de 200", { alegraItemIds: Array.from({ length: 201 }, (_, i) => String(i + 1)) }],
     ["ninguno válido", { alegraItemIds: [1, null, "abc", "../x"] }],
   ])("400 (%s)", async (_n, body) => {
-    await esperaError(await pedir(body), 400, "Indique los productos.");
+    await esperaError(await pedir(body), 400, "Faltan los productos.");
     expect(agregarFavoritosLote).not.toHaveBeenCalled();
   });
 

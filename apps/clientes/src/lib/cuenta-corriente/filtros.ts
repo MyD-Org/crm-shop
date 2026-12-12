@@ -7,7 +7,7 @@
 import type { AlegraEstimateFilters, AlegraInvoiceFilters } from "./alegra-cc";
 import type { FacturaEstado } from "./tipos";
 
-export const RANGO_INVALIDO = "Revise el rango de fechas.";
+export const RANGO_INVALIDO = "El rango de fechas no es válido.";
 
 /**
  * Estados de la lista de facturas contra los de Alegra. Igual que el portal del

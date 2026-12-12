@@ -92,15 +92,18 @@ export const CLAVE_CACHE_V1 = "centralled.carrito.v1";
 /** Constante estable: devolver `[]` nuevo en cada snapshot es un loop infinito. */
 export const CARRITO_VACIO: CartItem[] = [];
 
-/** Textos visibles del carrito (usted). */
+/**
+ * Textos visibles del carrito. Neutros, sin trato (CLAUDE.md, «Registro por marca»): los usan la API
+ * y la sincronización del carrito, que no reciben la marca, y sirven igual a una tienda de vos o de usted.
+ */
 export const COPY_CARRITO = {
-  noAutorizado: "Inicie sesión para guardar su carrito.",
+  noAutorizado: "Para guardar el carrito hay que iniciar sesión.",
   invalido: "El carrito enviado no es válido.",
-  demasiadas: "Demasiadas solicitudes. Inténtelo de nuevo en unos segundos.",
-  lineas: "Algunos productos no se agregaron porque su carrito alcanzó el máximo de 60 productos.",
+  demasiadas: "Demasiadas solicitudes: en unos segundos se puede volver a intentar.",
+  lineas: "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 60 productos.",
   cantidad: "Se ajustó la cantidad al máximo permitido.",
-  errorGuardar: "No pudimos guardar su carrito. Inténtelo de nuevo.",
-  otroDispositivo: "Su carrito se actualizó desde otro dispositivo.",
+  errorGuardar: "No pudimos guardar el carrito. Se puede volver a intentar en un momento.",
+  otroDispositivo: "El carrito se actualizó desde otro dispositivo.",
 } as const;
 
 /**

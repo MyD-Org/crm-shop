@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Pais } from "@/lib/facturacion";
 import { Field, Input, Spinner } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Autocompletado de direcciones contra /api/geocode (Nominatim), del país que
@@ -57,7 +58,7 @@ export function DireccionAutocomplete({
   ciudad,
   provincia,
   ayuda,
-  placeholder = "Escriba la calle y el número…",
+  placeholder,
   error,
 }: {
   label?: string;
@@ -89,9 +90,11 @@ export function DireccionAutocomplete({
    * link (el hint de Field sólo acepta texto). No se muestra si hay error.
    */
   ayuda?: ReactNode;
+  /** Sin él, el de siempre con el trato de la marca. */
   placeholder?: string;
   error?: string;
 }) {
+  const r = useRegistro();
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
   const [abierto, setAbierto] = useState(false);
   // Al cambiar de país, las sugerencias del anterior ya no sirven (patrón de
@@ -214,7 +217,7 @@ export function DireccionAutocomplete({
             // lista antes de que el evento llegue y no se selecciona nada.
             onBlur={() => setTimeout(() => setAbierto(false), 150)}
             onFocus={() => sugerencias.length > 0 && setAbierto(true)}
-            placeholder={placeholder}
+            placeholder={placeholder ?? r("Escriba la calle y el número…", "Escribí la calle y el número…")}
             autoComplete="off"
             role="combobox"
             aria-expanded={abierto}

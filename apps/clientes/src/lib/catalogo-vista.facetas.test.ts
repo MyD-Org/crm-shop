@@ -98,7 +98,7 @@ describe("panelPorTipo (qué muestra el panel de características)", () => {
 
   it("sin categoría ni búsqueda: no hay grupos y se pide elegir una categoría", () => {
     expect(panelPorTipo([], base, arbol)).toEqual({ modo: "aviso", texto: AVISO_ELEGIR_CATEGORIA });
-    expect(AVISO_ELEGIR_CATEGORIA).toBe("Elija una categoría para ver más filtros");
+    expect(AVISO_ELEGIR_CATEGORIA).toBe("Al elegir una categoría aparecen más filtros");
   });
 
   it("con categoría o con búsqueda, los grupos elegidos", () => {
@@ -115,7 +115,7 @@ describe("panelPorTipo (qué muestra el panel de características)", () => {
       modo: "aviso",
       texto: AVISO_ELEGIR_CATEGORIA_ESPECIFICA,
     });
-    expect(AVISO_ELEGIR_CATEGORIA_ESPECIFICA).toBe("Elija una categoría más específica para ver más filtros");
+    expect(AVISO_ELEGIR_CATEGORIA_ESPECIFICA).toBe("Al elegir una categoría más específica aparecen más filtros");
   });
 
   it("una búsqueda sin ninguna clave elegible también invita a elegir una categoría más específica", () => {

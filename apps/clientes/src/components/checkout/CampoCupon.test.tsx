@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CuponAplicado } from "@/lib/cupones/tipos";
+import { MarcaProvider, type MarcaCliente } from "@/components/MarcaProvider";
 import { CampoCupon } from "./CampoCupon";
+
+const MARCA_USTED: MarcaCliente = { base: "generica", recursosCentral: false, nombre: "Otra", lema: "", registro: "usted" };
 
 const aplicado: CuponAplicado = {
   codigo: "LUZ-7KQ2M", codigoId: "c1", promocionId: "p1", nombre: "Bot", pct: 10, pctAplicado: true, envioGratis: false,
@@ -16,7 +19,14 @@ const html = (p: Partial<Parameters<typeof CampoCupon>[0]> = {}) =>
 describe("CampoCupon", () => {
   it("sin cupón: la pregunta, el campo y Aplicar", () => {
     const h = html();
-    expect(h).toContain("¿Tiene un código de descuento?");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(h).toContain("¿Tenés un código de descuento?");
+    const usted = renderToStaticMarkup(
+      <MarcaProvider marca={MARCA_USTED}>
+        <CampoCupon cupon={null} aplicado={null} error={null} cargando={false} onAplicar={() => {}} onQuitar={() => {}} />
+      </MarcaProvider>,
+    );
+    expect(usted).toContain("¿Tiene un código de descuento?");
     expect(h).toContain("<input");
     expect(h).toContain("Aplicar");
   });
@@ -29,7 +39,7 @@ describe("CampoCupon", () => {
   });
 
   it("con cupón aplicado sin línea (no elegible con este medio): el código y la X", () => {
-    const h = html({ cupon: "luz-7kq2m", aplicado: { ...aplicado, descuento: 0, pctAplicado: false, aviso: "Su cupón es válido sólo en 1 pago." } });
+    const h = html({ cupon: "luz-7kq2m", aplicado: { ...aplicado, descuento: 0, pctAplicado: false, aviso: "El cupón es válido sólo en 1 pago." } });
     expect(h).toContain("LUZ-7KQ2M");
     expect(h).toContain('aria-label="Quitar el cupón LUZ-7KQ2M"');
   });

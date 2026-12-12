@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, ProductCardSkeleton, cn } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Cards de un producto cuyo precio de la cuenta todavía no llegó o no existe (listas privadas, change
@@ -61,7 +62,15 @@ function TarjetaSinPrecio({
 }
 
 export function TarjetaConsulte(props: PropsTarjetaSinPrecio) {
-  return <TarjetaSinPrecio {...props} titulo="Consulte" detalle="Este producto no tiene precio para su cuenta." />;
+  // Le habla al cliente: con el trato de la marca (CLAUDE.md, «Registro por marca»).
+  const r = useRegistro();
+  return (
+    <TarjetaSinPrecio
+      {...props}
+      titulo={r("Consulte", "Consultá")}
+      detalle={r("Este producto no tiene precio para su cuenta.", "Este producto no tiene precio para tu cuenta.")}
+    />
+  );
 }
 
 /**

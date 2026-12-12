@@ -144,7 +144,7 @@ describe("POST /api/mi-cuenta/comprobantes con pedidoId", () => {
     identidad.mockResolvedValue({ clerkUserId: null, cliente: null });
     const res = await post(body());
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "Inicie sesión para continuar." });
+    expect(await res.json()).toEqual({ error: "Iniciá sesión para continuar." });
     expect(crearSubiendo).not.toHaveBeenCalled();
   });
 
@@ -168,7 +168,7 @@ describe("POST /api/mi-cuenta/comprobantes con pedidoId", () => {
   it.each([
     ["no_transferencia", { pagoMetodo: "mercadopago" }, "Este pedido no se paga por transferencia."],
     ["pagado", { pagoEstado: "pagado" }, "Este pedido ya figura como pagado."],
-    ["cancelado", { estado: "cancelado" }, "Este pedido está cancelado: no puede informar un pago."],
+    ["cancelado", { estado: "cancelado" }, "Este pedido está cancelado: ya no se puede informar un pago."],
   ])("pedido %s: 409 en usted y nada se crea", async (_n, over, mensaje) => {
     sinCuentaCorriente();
     getPedidoParaComprobante.mockResolvedValue(pedido(over));
@@ -183,7 +183,7 @@ describe("POST /api/mi-cuenta/comprobantes con pedidoId", () => {
     contarDelPedido.mockResolvedValue(5);
     const res = await post(body());
     expect(res.status).toBe(429);
-    expect((await res.json()).error).toBe("Superó el límite de comprobantes. Inténtelo más tarde.");
+    expect((await res.json()).error).toBe("Llegaste al límite de comprobantes. Probá más tarde.");
     expect(contarDelPedido).toHaveBeenCalledWith("tenant-a", PEDIDO);
     expect(crearSubiendo).not.toHaveBeenCalled();
   });
@@ -200,7 +200,7 @@ describe("POST /api/mi-cuenta/comprobantes con pedidoId", () => {
     const res = await post(body());
     expect(res.status).toBe(429);
     expect((await res.json()).error).toBe(
-      "Informó demasiados comprobantes en la última hora. Inténtelo de nuevo más tarde.",
+      "Informaste demasiados comprobantes en la última hora. Probá de nuevo más tarde.",
     );
     expect(crearSubiendo).toHaveBeenCalledTimes(10);
   });

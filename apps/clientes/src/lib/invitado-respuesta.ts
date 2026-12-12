@@ -9,7 +9,14 @@
  */
 import { NextResponse } from "next/server";
 import { principalDelPedido, type PrincipalPedido } from "./invitado-acceso";
-import { MENSAJES_INVITADO } from "./invitado-mensajes";
+import { getMarca } from "./marca";
+import { mensajesInvitado } from "./invitado-mensajes";
+import { textosDe } from "./registro";
+
+/** Los mensajes con el trato de la marca: se leen sólo al responder un error. */
+async function mensajes() {
+  return mensajesInvitado(textosDe((await getMarca()).registro));
+}
 
 export type ResolucionPrincipal = { principal: PrincipalPedido } | { respuesta: NextResponse };
 
@@ -24,7 +31,7 @@ export async function resolverPrincipal(
   if (r.motivo === "token_vencido") {
     return {
       respuesta: NextResponse.json(
-        { error: MENSAJES_INVITADO.tokenVencido, motivo: "token_vencido" },
+        { error: (await mensajes()).tokenVencido, motivo: "token_vencido" },
         { status: 401, headers },
       ),
     };
@@ -32,7 +39,7 @@ export async function resolverPrincipal(
   if (r.motivo === "limite") {
     return {
       respuesta: NextResponse.json(
-        { error: MENSAJES_INVITADO.limiteConsultas },
+        { error: (await mensajes()).limiteConsultas },
         { status: 429, headers: { ...headers, "Retry-After": "60" } },
       ),
     };
@@ -41,9 +48,9 @@ export async function resolverPrincipal(
 }
 
 /** El invitado no cancela (A3): 403 con el texto que lo manda al local. */
-export function rechazoInvitadoNoCancela(): NextResponse {
+export async function rechazoInvitadoNoCancela(): Promise<NextResponse> {
   return NextResponse.json(
-    { error: MENSAJES_INVITADO.sinCancelar, motivo: "invitado_sin_cancelar" },
+    { error: (await mensajes()).sinCancelar, motivo: "invitado_sin_cancelar" },
     { status: 403 },
   );
 }

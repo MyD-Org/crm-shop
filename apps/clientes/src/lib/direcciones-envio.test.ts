@@ -106,10 +106,10 @@ describe("validarDireccion", () => {
       ok: false,
       motivo: "campos",
       errores: {
-        calle: "Indique la calle y el número.",
-        ciudad: "Indique la localidad.",
-        provincia: "Seleccione la provincia.",
-        cp: "Indique el código postal.",
+        calle: "Falta la calle y el número.",
+        ciudad: "Falta la localidad.",
+        provincia: "Falta la provincia.",
+        cp: "Falta el código postal.",
       },
     });
   });
@@ -120,8 +120,8 @@ describe("validarDireccion", () => {
       ok: false,
       motivo: "campos",
       errores: {
-        provincia: "Seleccione la provincia.",
-        cp: "Indique un código postal válido (por ejemplo, 3370).",
+        provincia: "Falta la provincia.",
+        cp: "El código postal no es válido (por ejemplo: 3370).",
       },
     });
   });
@@ -137,12 +137,12 @@ describe("validarDireccion", () => {
     expect(r.ok).toBe(false);
     if (r.ok || r.motivo !== "campos") throw new Error("esperaba errores de campos");
     expect(Object.keys(r.errores).sort()).toEqual(["calle", "ciudad", "etiqueta", "referencias"]);
-    expect(r.errores.etiqueta).toBe(`Use hasta ${LARGOS_DIRECCION.etiqueta} caracteres.`);
+    expect(r.errores.etiqueta).toBe(`Hasta ${LARGOS_DIRECCION.etiqueta} caracteres.`);
   });
 
   it("un campo que no es string cuenta como faltante", () => {
     const r = validarDireccion({ ...valida, calle: 123 });
-    expect(r).toMatchObject({ ok: false, errores: { calle: "Indique la calle y el número." } });
+    expect(r).toMatchObject({ ok: false, errores: { calle: "Falta la calle y el número." } });
   });
 });
 

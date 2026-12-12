@@ -1,13 +1,15 @@
 import { after } from "next/server";
 import { confirmarComprobante } from "@/lib/comprobantes/confirmar";
 import { enviarAvisoComprobante } from "@/lib/comprobantes/mail";
-import { COMPROBANTES_NO_DISPONIBLE, CONFIRM_CAIDO } from "@/lib/comprobantes/mensajes";
+import { mensajesComprobantes } from "@/lib/comprobantes/mensajes";
 import * as repo from "@/lib/comprobantes/repo";
 import { jsonNoStore, requerirComprador } from "@/lib/cuenta-corriente/guard";
 import { datosTenant } from "@/lib/cuenta-corriente/tenant-cc";
+import { getMarca } from "@/lib/marca";
 import { numeroDePedido } from "@/lib/pedidos";
 import { avisarPedidoSiFalta } from "@/lib/pedido-avisos";
 import { getComprobantesR2 } from "@/lib/r2";
+import { textosDe } from "@/lib/registro";
 import { shopTenantId } from "@/lib/tenant";
 
 /**
@@ -31,6 +33,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   // cuenta corriente. Sólo alcanza SUS comprobantes (el dueño filtra cada lectura y escritura).
   const guard = await requerirComprador();
   if (guard.error) return guard.error;
+  const { COMPROBANTES_NO_DISPONIBLE, CONFIRM_CAIDO } = mensajesComprobantes(textosDe((await getMarca()).registro));
 
   const r2 = getComprobantesR2();
   if (!r2) return jsonNoStore({ error: COMPROBANTES_NO_DISPONIBLE }, { status: 503 });

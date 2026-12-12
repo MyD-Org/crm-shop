@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { AvisoEnvioZona, FilaEnvioResumen } from "./EnvioZona";
 import type { EnvioEvaluado } from "@/lib/envio";
 import type { ResultadoMetodoTienda as ResultadoMetodo } from "@/lib/envio-zona-tienda";
+import { MarcaProvider, type MarcaCliente } from "@/components/MarcaProvider";
+
+const MARCA_USTED: MarcaCliente = { base: "generica", recursosCentral: false, nombre: "Otra", lema: "", registro: "usted" };
 
 const metodo = (extra: Partial<ResultadoMetodo> = {}): ResultadoMetodo => ({
   metodoId: "m1",
@@ -46,7 +49,7 @@ describe("FilaEnvioResumen", () => {
     expect(renderToStaticMarkup(<FilaEnvioResumen envio={envio({ gratis: true, costo: 0 })} pagaEnLinea />)).toContain("Sin cargo");
   });
   it("sin pago en línea aclara que cuenta desde la confirmación del pago", () => {
-    expect(renderToStaticMarkup(<FilaEnvioResumen envio={envio()} pagaEnLinea={false} />)).toContain("a partir de la confirmación de su pago");
+    expect(renderToStaticMarkup(<FilaEnvioResumen envio={envio()} pagaEnLinea={false} />)).toContain("a partir de la confirmación del pago");
   });
 });
 
@@ -77,12 +80,19 @@ describe("AvisoEnvioZona: envío rápido", () => {
 
 describe("AvisoEnvioZona", () => {
   it("sin ubicar: pide elegir una dirección y ofrece continuar a coordinar", () => {
-    const html = renderToStaticMarkup(<AvisoEnvioZona envio={sinUbicar()} pagaEnLinea envioACoordinar={false} onCoordinar={noop} onUbicar={noop} />);
+    const aviso = <AvisoEnvioZona envio={sinUbicar()} pagaEnLinea envioACoordinar={false} onCoordinar={noop} onUbicar={noop} />;
+    const html = renderToStaticMarkup(<MarcaProvider marca={MARCA_USTED}>{aviso}</MarcaProvider>);
     expect(html).toContain("Seleccione su dirección de la lista para calcular el envío en el día.");
     expect(html).toContain("Continuar con envío a coordinar");
+    // Sin MarcaProvider rige la marca por defecto (Central), que trata de vos.
+    expect(renderToStaticMarkup(aviso)).toContain("Elegí tu dirección de la lista para calcular el envío en el día.");
   });
   it("eligió coordinar: lo informa y permite volver", () => {
-    const html = renderToStaticMarkup(<AvisoEnvioZona envio={sinUbicar()} pagaEnLinea envioACoordinar onCoordinar={noop} onUbicar={noop} />);
+    const html = renderToStaticMarkup(
+      <MarcaProvider marca={MARCA_USTED}>
+        <AvisoEnvioZona envio={sinUbicar()} pagaEnLinea envioACoordinar onCoordinar={noop} onUbicar={noop} />
+      </MarcaProvider>,
+    );
     expect(html).toContain("Elegió continuar con el envío a coordinar");
     expect(html).toContain("Elegir una dirección de la lista");
     expect(html).not.toContain("Continuar con envío a coordinar");

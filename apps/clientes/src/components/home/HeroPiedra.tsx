@@ -5,6 +5,7 @@ import { iniciarEscena, type EntornoEscena } from "./escena-piedra-controlador";
 import { COLORES, ESCENA, LUZ_INICIAL, PIEDRA, RADIO_AMBIENTE, RADIO_LINTERNA } from "./escena-piedra";
 import styles from "./HeroPiedra.module.css";
 import { CapaLA, DefinicionesPiedra, JuntasPiedra } from "@/components/piedra/escena-comun";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /** Deja el Hero del DS y su contenido intactos; sólo cambia el fondo por la escena de la piedra. */
 export function HeroPiedra({ children, enabled }: { children: ReactNode; enabled: boolean }) {
@@ -45,6 +46,7 @@ export function EscenaPiedraViva({
   const ambiente = useRef<SVGCircleElement>(null);
   const la = useRef<SVGPathElement>(null);
   const uid = useId().replaceAll(":", "");
+  const r = useRegistro();
 
   useEffect(() => {
     const hero = raiz.current, lienzo = svg.current, c1 = luz.current, c2 = ambiente.current, boton = la.current;
@@ -89,8 +91,10 @@ export function EscenaPiedraViva({
       </svg>
       {conPista ? <div className={styles.pista} aria-hidden="true">
         <i />
-        <span className={styles.pistaMouse}>Mueva el cursor sobre la piedra y toque el LA</span>
-        <span className={styles.pistaToque}>Toque el LA para encenderlo</span>
+        <span className={styles.pistaMouse}>
+          {r("Mueva el cursor sobre la piedra y toque el LA", "Mové el cursor sobre la piedra y tocá el LA")}
+        </span>
+        <span className={styles.pistaToque}>{r("Toque el LA para encenderlo", "Tocá el LA para encenderlo")}</span>
       </div> : null}
     </div>
   );

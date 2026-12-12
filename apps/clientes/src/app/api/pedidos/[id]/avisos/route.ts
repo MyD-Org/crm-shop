@@ -3,6 +3,16 @@ import { resolverPrincipal } from "@/lib/invitado-respuesta";
 import { avisarPedidoSiFalta } from "@/lib/pedido-avisos";
 import { esPedidoPropio } from "@/lib/pedidos";
 import { permitirAsync } from "@/lib/rate-limit";
+import { getMarca } from "@/lib/marca";
+import { elegirRegistro } from "@/lib/registro";
+
+/**
+ * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
+ * Se lee recién al responder (la marca está cacheada).
+ */
+async function rv(usted: string, vos: string): Promise<string> {
+  return elegirRegistro((await getMarca()).registro, usted, vos);
+}
 
 const MAX_LLAMADAS = 30;
 const VENTANA_MS = 5 * 60_000;
@@ -23,7 +33,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if ("respuesta" in r) return r.respuesta;
   const { principal } = r;
   if (!await permitirAsync(`pedido-avisos:${principal.clave}`, MAX_LLAMADAS, VENTANA_MS)) {
-    return NextResponse.json({ error: "Demasiados intentos. Espere unos minutos." }, { status: 429 });
+    return NextResponse.json({ error: await rv("Demasiados intentos. Espere unos minutos.", "Demasiados intentos. Esperá unos minutos.") }, { status: 429 });
   }
   if (!id || !(await esPedidoPropio(id, principal.dueno))) {
     return NextResponse.json({ error: "No encontramos ese pedido." }, { status: 404 });

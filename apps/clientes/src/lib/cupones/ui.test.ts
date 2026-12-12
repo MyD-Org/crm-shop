@@ -22,7 +22,7 @@ describe("textos del cupón en la tienda", () => {
   it("avisoVencimiento: sólo si faltan menos de 48 h, en hora de Argentina", () => {
     const venceEn = "2026-11-13T02:59:00.000Z"; // 12/11 23:59 en Argentina
     const ahora = (horasAntes: number) => new Date(new Date(venceEn).getTime() - horasAntes * 3_600_000);
-    expect(avisoVencimiento(venceEn, ahora(47))).toBe("Su cupón vence el 12/11 a las 23:59.");
+    expect(avisoVencimiento(venceEn, ahora(47))).toBe("El cupón vence el 12/11 a las 23:59.");
     expect(avisoVencimiento(venceEn, ahora(49))).toBeNull();
     expect(avisoVencimiento(venceEn, ahora(-1))).toBeNull();
     expect(avisoVencimiento(null, ahora(1))).toBeNull();

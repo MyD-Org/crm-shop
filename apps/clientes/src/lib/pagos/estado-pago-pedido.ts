@@ -25,7 +25,7 @@ import { proveedorPago } from "@/lib/pagos";
 import { conciliarIntento } from "./conciliar-intento";
 import { RESERVA_ABANDONADA_MS } from "./intento-abierto";
 import { candidatasDelPedido, proveedorDeIntento } from "./cuentas-sucursales";
-import { ErrorProveedor, MENSAJE_RECHAZO, esCredencialRechazada } from "./tipos";
+import { ErrorProveedor, esCredencialRechazada, type MotivoRechazo } from "./tipos";
 
 export interface EstadoPagoPedido {
   estado: PagoEstado;
@@ -45,6 +45,8 @@ export interface EstadoPagoPedido {
 export async function estadoPagoDelPedido(
   id: string,
   dueno: DuenoPedidos,
+  /** Los mensajes de rechazo con el trato de la marca (`mensajesRechazo(r)` de `./tipos`): los arma la ruta. */
+  mensajesRechazo: Record<MotivoRechazo, string>,
   /**
    * `payment_id` con el que el comprador volvió de Mercado Pago (cuenta de Mercado Pago). Ese flujo no
    * reserva intento: si el webhook todavía no llegó (o se perdió), nadie conoce ese pago. Se le
@@ -86,7 +88,7 @@ export async function estadoPagoDelPedido(
           cuenta: c.cuenta,
           cuentaPrevista: prevista,
         });
-        if (estado.estado === "fallido" && estado.motivo) mensaje = MENSAJE_RECHAZO[estado.motivo];
+        if (estado.estado === "fallido" && estado.motivo) mensaje = mensajesRechazo[estado.motivo];
         pedido = (await getPedidoParaPago(id, dueno)) ?? pedido;
         break;
       } catch (err) {
@@ -128,7 +130,7 @@ export async function estadoPagoDelPedido(
           referencia: abierto.referencia,
           creadoEn: abierto.creadoEn,
         });
-        if (estado.estado === "fallido" && estado.motivo) mensaje = MENSAJE_RECHAZO[estado.motivo];
+        if (estado.estado === "fallido" && estado.motivo) mensaje = mensajesRechazo[estado.motivo];
         // El estado del pedido lo decide el conjunto de sus intentos: se vuelve a leer.
         pedido = (await getPedidoParaPago(id, dueno)) ?? pedido;
       } catch (err) {
@@ -141,7 +143,7 @@ export async function estadoPagoDelPedido(
   return {
     estado: pedido.pagoEstado,
     enLinea,
-    ...(pedido.pagoEstado === "fallido" ? { mensaje: mensaje ?? MENSAJE_RECHAZO.desconocido } : {}),
+    ...(pedido.pagoEstado === "fallido" ? { mensaje: mensaje ?? mensajesRechazo.desconocido } : {}),
     cobrable: motivoNoCobrable(pedido) === null,
     ...(sinCobro && pedido.pagoEstado === "pendiente" ? { sinCobro: true } : {}),
   };

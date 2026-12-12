@@ -1,7 +1,8 @@
 "use client";
 
 import { forwardRef, type KeyboardEvent } from "react";
-import { TEXTOS_GUIA } from "@/lib/busqueda-inteligente/textos";
+import { textosGuia } from "@/lib/busqueda-inteligente/textos";
+import { useRegistro } from "@/components/MarcaProvider";
 import { ChispaIcon } from "@/components/catalogo/iconos";
 
 /**
@@ -24,6 +25,7 @@ export const GuiaBusqueda = forwardRef<
     onEscape: () => void;
   }
 >(function GuiaBusqueda({ id, frecuentes, onElegir, onEscape }, ref) {
+  const TEXTOS_GUIA = textosGuia(useRegistro());
   const moverFoco = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();

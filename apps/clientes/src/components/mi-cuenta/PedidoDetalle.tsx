@@ -10,7 +10,8 @@ import { CuentaTransferencia } from "@/components/CuentaTransferencia";
 import { PedidoContacto } from "@/components/PedidoContacto";
 import type { ContactoPedidoVista } from "@/lib/contacto-pedido";
 import { cuentaDelPedido } from "@/lib/pedido-cuenta-vista";
-import { TEXTO_PLAZO_COMPROBANTE, puedeSubirComprobante } from "@/lib/comprobantes/pedido";
+import { puedeSubirComprobante, textoPlazoComprobante } from "@/lib/comprobantes/pedido";
+import { textosDe, type Registro } from "@/lib/registro";
 import { ActualizarPagoPedido } from "./ActualizarPagoPedido";
 import { AvisoComprobante } from "./AvisoComprobante";
 import { BotonEnlace } from "./BotonEnlace";
@@ -33,22 +34,26 @@ function Fila({ label, valor, fuerte = false }: { label: string; valor: string; 
  * Detalle de un pedido: cabecera con una pill, seguimiento (salvo cancelado),
  * entrega, pago, productos con unitario y totales. El envío sólo aparece si
  * tuvo costo. Un pedido pendiente, sin pagar ni facturar, se puede cancelar.
+ * El trato de la marca llega por prop (`registro`, `lib/registro.ts`).
  */
 export function PedidoDetalle({
   pedido,
   medioPago,
   contacto,
+  registro,
 }: {
   pedido: Order;
   /** Medio del CRM que eligió el comprador (nombre e instrucciones). */
   medioPago?: { nombre: string; instrucciones: string | null };
   /** Pedido a confirmar por modalidad: plazo de contacto y WhatsApp de la sucursal. */
   contacto?: ContactoPedidoVista | null;
+  registro: Registro;
 }) {
+  const r = textosDe(registro);
   const pill = estadoPedidoPill(pedido);
   const pasos = seguimientoPedido(pedido);
   // "Pago pendiente" sólo se muestra en un pedido que se cobra en línea (Mercado Pago, Payway).
-  const estadoPago = pagoEstadoVista(pedido);
+  const estadoPago = pagoEstadoVista(pedido, r);
   const enLinea = esPagoEnLinea(pedido.pagoMetodoSlug ?? "");
   // Con el pago en línea pendiente se consulta al procesador, por si ya se resolvió.
   const consultarPago = enLinea && pedido.estado === "pendiente" && pedido.pagoEstado === "pendiente";
@@ -86,7 +91,10 @@ export function PedidoDetalle({
           )}
           {pedido.aConfirmar && pedido.estado === "pendiente" && (
             <p className="mt-1 text-sm text-text">
-              A confirmar: no se realizó ningún cobro. Nos comunicaremos con usted para confirmar el pedido.
+              {r(
+                "A confirmar: no se realizó ningún cobro. Nos comunicaremos con usted para confirmar el pedido.",
+                "A confirmar: no se realizó ningún cobro. Te contactamos para confirmar el pedido.",
+              )}
             </p>
           )}
           {pedido.aConfirmar && contacto && (
@@ -107,10 +115,10 @@ export function PedidoDetalle({
             <div id="comprobante" className="mt-3 scroll-mt-24">
               {/* Con el comprobante ya recibido solo queda el aviso: no se ofrece subir otro. */}
               {pedido.comprobanteInformado ? (
-                <AvisoComprobante aviso="en_revision" pedidoId={pedido.id} conEnlace={false} />
+                <AvisoComprobante aviso="en_revision" pedidoId={pedido.id} conEnlace={false} registro={registro} />
               ) : (
                 <>
-                  <p className="mb-2 text-sm text-muted">{TEXTO_PLAZO_COMPROBANTE}</p>
+                  <p className="mb-2 text-sm text-muted">{textoPlazoComprobante(r)}</p>
                   <InformarPagoPedido pedido={{ id: pedido.id, numero: pedido.numero, total: pedido.total }} />
                 </>
               )}

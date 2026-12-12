@@ -1,7 +1,8 @@
 "use client";
 
 import { Button, EmptyState } from "@myd-org/ui";
-import { TEXTOS_SIN_RESULTADOS } from "@/lib/busqueda-inteligente/textos";
+import { textosSinResultados } from "@/lib/busqueda-inteligente/textos";
+import { useRegistro } from "@/components/MarcaProvider";
 import type { ChipSugerido } from "@/lib/busqueda-inteligente/url";
 import { ChipSumar } from "./FranjaBusqueda";
 import Link from "next/link";
@@ -43,6 +44,7 @@ export function CatalogoSinResultados({
   /** Productos sin stock que coinciden (con "Solo con stock" puesto) y cómo verlos. */
   sinStock?: { total: number; ver: () => void };
 }) {
+  const TEXTOS_SIN_RESULTADOS = textosSinResultados(useRegistro());
   return (
     <EmptyState
       title={local?.titulo ?? TEXTOS_SIN_RESULTADOS.titulo(consulta)}

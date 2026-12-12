@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { Badge, Button, EmptyState, Progress, Table, type TableColumn } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
-import { FACTURAS_CAIDAS } from "@/lib/cuenta-corriente/mensajes";
+import { useRegistro } from "@/components/MarcaProvider";
+import { mensajesCuentaCorriente } from "@/lib/cuenta-corriente/mensajes";
 import type { Factura } from "@/lib/cuenta-corriente/tipos";
 import {
   LABEL_ESTADO,
@@ -48,6 +49,8 @@ export function FacturasSeccion({
   whatsapp: ContactoWhatsApp | null;
   onVer: (f: Factura) => void;
 }) {
+  // `rv` y no `r`: abajo `r` es el rango de fechas.
+  const rv = useRegistro();
   const [rango, setRango] = useState<RangoEmision>({});
   const [seleccion, setSeleccion] = useState<string[]>([]);
   // Mismo hook que Pagos y Presupuestos: "Cargar más" pide la página siguiente
@@ -57,7 +60,7 @@ export function FacturasSeccion({
     ruta: "/api/mi-cuenta/facturas",
     campo: "facturas",
     inicial: { items: primeraPagina.facturas, total: primeraPagina.total },
-    errorCarga: FACTURAS_CAIDAS,
+    errorCarga: mensajesCuentaCorriente(rv).FACTURAS_CAIDAS,
   });
   const { items, total } = pagina;
 
@@ -146,7 +149,7 @@ export function FacturasSeccion({
   const sinFiltros = estado === "todas" && !rango.start && !rango.end;
   const vacio =
     sinFiltros && primeraPagina.total === 0 && total === 0 ? (
-      <EmptyState title="Todavía no tiene facturas emitidas." />
+      <EmptyState title="Todavía no hay facturas emitidas." />
     ) : (
       "No hay facturas para este filtro."
     );

@@ -6,6 +6,7 @@ import type { CuponAplicado, CuponError } from "@/lib/cupones/tipos";
 import { avisoVencimiento } from "@/lib/cupones/ui";
 import { mensajeCupon } from "@/lib/cupones/mensajes";
 import { limpiarCupon } from "@/lib/carrito-cliente";
+import { useRegistro } from "@/components/MarcaProvider";
 import { BotonQuitarCupon, cuponTieneLinea } from "./LineaCupon";
 
 /**
@@ -30,6 +31,7 @@ export function CampoCupon({
   onAplicar: (codigo: string) => void;
   onQuitar: () => void;
 }) {
+  const r = useRegistro();
   const [texto, setTexto] = useState("");
   const [condiciones, setCondiciones] = useState(false);
   // Un código que el carrito descartaría (menos de 4 o más de 24 letras o números, otros caracteres)
@@ -49,7 +51,7 @@ export function CampoCupon({
       <div className="space-y-1">
         <div className="flex items-end gap-2">
           <div className="flex-1">
-            <Field label="¿Tiene un código de descuento?">
+            <Field label={r("¿Tiene un código de descuento?", "¿Tenés un código de descuento?")}>
               <Input
                 value={texto}
                 onChange={(e) => {

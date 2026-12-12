@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { recargarSiVersionVieja } from "@/lib/error-version-vieja";
 import { Button, EmptyState } from "@myd-org/ui";
 import { BotonEnlace } from "@/components/mi-cuenta/BotonEnlace";
+import { useRegistro } from "@/components/MarcaProvider";
 
 /**
  * Error inesperado al renderizar una página. Va dentro del layout raíz (header
@@ -18,6 +19,8 @@ export default function Error({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
+  // Va dentro del layout raíz, así que tiene el MarcaProvider: el trato de la marca.
+  const r = useRegistro();
   useEffect(() => {
     console.error(error);
     // Pestaña con el JS de un deploy anterior: recargar trae la versión nueva.
@@ -31,7 +34,10 @@ export default function Error({
         title="No pudimos cargar esta página"
         description={
           <>
-            Ocurrió un error inesperado. Inténtelo de nuevo en unos instantes.
+            {r(
+              "Ocurrió un error inesperado. Inténtelo de nuevo en unos instantes.",
+              "Ocurrió un error inesperado. Probá de nuevo en unos instantes.",
+            )}
             {error.digest ? <span className="mt-2 block text-xs">Código: {error.digest}</span> : null}
           </>
         }

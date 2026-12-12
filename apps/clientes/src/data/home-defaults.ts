@@ -11,10 +11,25 @@ import {
   MAX_REFERENCIAS,
 } from "../lib/promociones/promo";
 import type { PromocionesContent } from "../lib/promociones/tipos";
+import type { CombosContent, OfertaSemanaContent, PuertasContent, RegalosContent, ReelsContent } from "../lib/vidriera/tipos";
+import { erroresCombos, erroresOfertaSemana, erroresPuertas, erroresReels, erroresRegalos, esFechaHoraIso, type Validadores } from "../lib/vidriera/validar";
+import { erroresMetasCompra, type MetasCompraContent } from "../lib/metas-compra";
 
 const RE_UUID_CAMPANIA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type { EstrellaPromo, ItemPromo, PromocionesContent, Referencia } from "../lib/promociones/tipos";
+export type {
+  CombosContent,
+  ItemCombo,
+  ItemPuerta,
+  ItemReel,
+  LineaCombo,
+  OfertaSemanaContent,
+  PuertasContent,
+  RegalosContent,
+  ReelsContent,
+  VarianteOferta,
+} from "../lib/vidriera/tipos";
 
 /**
  * Contenido por defecto de la home, editable desde la home por un usuario
@@ -205,6 +220,14 @@ export type HomeContent = {
   whatsapp: WhatsappContent;
   busquedaAsistida: BusquedaAsistidaContent;
   visitenos: VisitenosContent;
+  /** Vidriera (`lib/vidriera/tipos.ts`): las secciones que empujan a comprar. */
+  ofertaSemana: OfertaSemanaContent;
+  reels: ReelsContent;
+  combos: CombosContent;
+  regalos: RegalosContent;
+  puertas: PuertasContent;
+  /** Metas de compra del carrito (`lib/metas-compra.ts`): «comprando desde $ X», cargadas por el comercio. */
+  metasCompra: MetasCompraContent;
   /** Dónde se ve cada sección que el admin restringió desde el editor (las
    *  que no figuran se ven siempre). Se guarda en su propia fila de
    *  home_content (`ocultas`), así no pisa el contenido de la sección. */
@@ -238,6 +261,12 @@ export const SECCIONES_HOME = [
   "promociones",
   "promosPago",
   "visitenos",
+  "ofertaSemana",
+  "reels",
+  "combos",
+  "regalos",
+  "puertas",
+  "metasCompra",
 ] as const;
 
 export type SeccionHome = (typeof SECCIONES_HOME)[number];
@@ -249,13 +278,21 @@ export type SeccionHome = (typeof SECCIONES_HOME)[number];
  */
 export const ORDEN_HOME = [
   "hero",
+  // Vidriera: la oferta de la semana y los videos, lo primero después del hero (change
+  // `home-vidriera`). En una home con orden guardado entran detrás de su predecesora
+  // (`completarOrden`): la oferta detrás del hero, los videos detrás de la oferta.
+  "ofertaSemana",
+  "reels",
   "promociones",
   "promosPago",
   "marquee",
   "busquedaAsistida",
+  "combos",
   "ambientes",
   "destacados",
+  "regalos",
   "tiendaOficial",
+  "puertas",
   "bannerDeco",
   "decoGrid",
   "servicios",
@@ -270,15 +307,61 @@ export const WHATSAPP_VISITENOS_POR_DEFECTO: NonNullable<VisitenosContent["whats
   label: "Consultar por WhatsApp",
 };
 
-/** Sin dirección ni enlace: son datos de cada sitio (repo público). */
-const DEFAULTS_VISITENOS: VisitenosContent = {
+/** Sin dirección ni enlace: son datos de cada sitio (repo público). Trato de usted: tienda genérica. */
+const VISITENOS_USTED: VisitenosContent = {
   eyebrow: "Nuestro local",
   titulo: "Visítenos en nuestro *local*",
   bajada: "Venga a conocer los productos y recibir asesoramiento en persona.",
   whatsapp: WHATSAPP_VISITENOS_POR_DEFECTO,
 };
 
+/** La de Central (Luz Atlántica): trato de vos, el de su base. */
+const DEFAULTS_VISITENOS: VisitenosContent = {
+  eyebrow: "Nuestro local",
+  titulo: "Vení a conocer nuestro *local*",
+  bajada: "Mirá los productos en persona y te asesoramos para tu proyecto.",
+  whatsapp: WHATSAPP_VISITENOS_POR_DEFECTO,
+};
+
+/** WhatsApp y búsqueda asistida de una tienda genérica: trato de usted. */
+const WHATSAPP_USTED: WhatsappContent = {
+  titulo: "¿Necesita asesoramiento?",
+  texto: "Escríbanos por WhatsApp y lo ayudamos a elegir el producto correcto.",
+  href: "https://wa.me/",
+};
+const BUSQUEDA_ASISTIDA_USTED: BusquedaAsistidaContent = {
+  eyebrow: "Búsqueda asistida",
+  titulo: "Cuéntenos qué *necesita*",
+  bajada: "Descríbalo con sus palabras y le mostramos los productos que le sirven.",
+  placeholder: "Por ejemplo: luz cálida para el living",
+  ejemplosTitulo: "Pruebe con",
+  ejemplos: [{ texto: "luz cálida para el living" }, { texto: "reflector para el patio" }, { texto: "tira led para la cocina" }],
+};
+
 const CATALOGO_ILUMINACION = "/catalogo?categoria=ILUMINACION";
+
+/**
+ * Vidriera de toda tienda (Central o genérica): vacía y OCULTA (`VIDRIERA_OCULTA`) hasta que el
+ * comercio la arma desde el editor. Nada de productos ni de ocasiones en el código: qué se ofrece,
+ * con qué textos y hasta cuándo es contenido de cada tienda, y una sección no se prende sola al
+ * desplegar. Los títulos son neutros (sin trato), un punto de partida para editar.
+ */
+const DEFAULTS_VIDRIERA: Pick<HomeContent, "ofertaSemana" | "reels" | "combos" | "regalos" | "puertas"> = {
+  ofertaSemana: { eyebrow: "Destacado de la semana", variantes: [] },
+  reels: { titulo: "Así *funciona*", bajada: "Con el + va directo al carrito.", items: [] },
+  combos: { titulo: "Combos *listos*", items: [] },
+  regalos: { titulo: "Por *presupuesto*", cortes: [30000, 80000], skus: [] },
+  puertas: { items: [] },
+};
+
+/** Visibilidad de arranque de la vidriera: todo oculto hasta que el editor lo muestre. */
+const VIDRIERA_OCULTA = {
+  ofertaSemana: "nunca",
+  reels: "nunca",
+  combos: "nunca",
+  regalos: "nunca",
+  puertas: "nunca",
+} as const satisfies MapaVisibilidad;
 
 export const DEFAULTS_HOME: HomeContent = {
   anuncio: {
@@ -377,27 +460,27 @@ export const DEFAULTS_HOME: HomeContent = {
   },
   servicios: {
     items: [
-      { titulo: "Retiro en local", texto: "Sin cargo. Coordinamos con usted día y horario." },
+      { titulo: "Retiro en local", texto: "Sin cargo. Coordinamos con vos el día y el horario." },
       { titulo: "Stock real", texto: "Disponibilidad online sincronizada con nuestro depósito." },
-      { titulo: "Pedido sin pago online", texto: "Arme su pedido y un asesor lo contacta para coordinar el pago." },
-      { titulo: "Asesoramiento personalizado", texto: "Lo ayudamos por WhatsApp a elegir el producto correcto y a armar su pedido." },
+      { titulo: "Pedido sin pago online", texto: "Armá tu pedido y un asesor te contacta para coordinar el pago." },
+      { titulo: "Asesoramiento personalizado", texto: "Te ayudamos por WhatsApp a elegir el producto correcto y a armar tu pedido." },
     ],
   },
   navBadge: { categoria: "ILUMINACION", texto: "Nuevo" },
   promosPago: {},
   whatsapp: {
-    titulo: "¿Necesita asesoramiento?",
-    texto: "Escríbanos por WhatsApp y lo ayudamos a elegir el producto correcto.",
+    titulo: "¿Necesitás asesoramiento?",
+    texto: "Escribinos por WhatsApp y te ayudamos a elegir el producto correcto.",
     // El número real vive en el contenido editable (home_content): acá sólo un
     // enlace neutro que pasa la validación, sin datos de la tienda (repo público).
     href: "https://wa.me/",
   },
   busquedaAsistida: {
     eyebrow: "Búsqueda asistida",
-    titulo: "Cuéntenos qué *necesita*",
-    bajada: "Descríbalo con sus palabras y le mostramos los productos que le sirven.",
+    titulo: "Contanos qué *necesitás*",
+    bajada: "Describilo con tus palabras y te mostramos los productos que te sirven.",
     placeholder: "Por ejemplo: luz cálida para el living",
-    ejemplosTitulo: "Pruebe con",
+    ejemplosTitulo: "Probá con",
     // Una necesidad, un ambiente y un uso.
     ejemplos: [
       { texto: "luz cálida para el living" },
@@ -406,10 +489,12 @@ export const DEFAULTS_HOME: HomeContent = {
     ],
   },
   visitenos: DEFAULTS_VISITENOS,
+  ...DEFAULTS_VIDRIERA,
+  metasCompra: { items: [] },
   // El anuncio en mobile ocupa varias filas: arranca solo en desktop hasta que
   // sea un carrusel de mensajes. El admin lo puede cambiar desde el editor.
   // "Visítenos" nace oculta en todos los sitios: el editor la muestra cuando la arma.
-  visibilidad: { anuncio: "desktop", visitenos: "nunca" },
+  visibilidad: { anuncio: "desktop", visitenos: "nunca", ...VIDRIERA_OCULTA },
   orden: [...ORDEN_HOME],
 };
 
@@ -466,11 +551,15 @@ export function defaultsHomeGenerica(marca: Pick<Marca, "nombre">): HomeContent 
     tiendaOficial: { cta: DEFAULTS_HOME.tiendaOficial.cta, skus: [] },
     promociones: DEFAULTS_HOME.promociones,
     promosPago: DEFAULTS_HOME.promosPago,
-    whatsapp: DEFAULTS_HOME.whatsapp,
-    busquedaAsistida: DEFAULTS_HOME.busquedaAsistida,
-    visitenos: DEFAULTS_HOME.visitenos,
+    whatsapp: WHATSAPP_USTED,
+    busquedaAsistida: BUSQUEDA_ASISTIDA_USTED,
+    visitenos: VISITENOS_USTED,
+    // Vidriera: vacía y oculta hasta que el editor la arme, igual que en Central.
+    ...DEFAULTS_VIDRIERA,
+    metasCompra: { items: [] },
     visibilidad: {
       hero: "nunca",
+      ...VIDRIERA_OCULTA,
       marquee: "nunca",
       ambientes: "nunca",
       bannerDeco: "nunca",
@@ -739,6 +828,28 @@ export function erroresSeccion(key: string, payload: unknown, hosts: readonly st
           !!w && typeof w === "object" && !Array.isArray(w) && esTexto(w.label) && (w.texto === undefined || (esTexto(w.texto) && w.texto.length <= MAX_VISITENOS.textoWhatsapp)) && esSoloEnOpcional(w.visibilidad);
         if (!ok) errores.push("whatsapp debe ser { label, texto?, visibilidad? }");
       }
+      break;
+    case "ofertaSemana":
+    case "reels":
+    case "combos":
+    case "regalos":
+    case "puertas": {
+      const v: Validadores = {
+        errores,
+        texto,
+        textosTitulo,
+        linkOpcional,
+        esTexto,
+        esHref,
+        esImagen: (x: unknown): x is string => esImagen(x, hosts),
+        esSoloEnOpcional,
+        hosts,
+      };
+      ({ ofertaSemana: erroresOfertaSemana, reels: erroresReels, combos: erroresCombos, regalos: erroresRegalos, puertas: erroresPuertas })[key](o, v);
+      break;
+    }
+    case "metasCompra":
+      erroresMetasCompra(o, { errores, esTexto, esHref, esFechaHoraIso });
       break;
     case "busquedaAsistida":
       texto("eyebrow", true);

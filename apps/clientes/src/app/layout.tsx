@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
-import { esAR } from "@/lib/clerk-localizacion";
+import { localizacionClerk } from "@/lib/clerk-localizacion";
 import { Nunito_Sans, Sora } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { Header } from "@/components/HeaderServer";
@@ -140,9 +140,11 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col">
         {/* ClerkProvider DENTRO de <body> y sin `dynamic`: con `dynamic` (o
             envolviendo <html>) todo el árbol pasa a depender del request. */}
-        <ClerkProvider localization={esAR} appearance={aparienciaClerk}>
+        <ClerkProvider localization={localizacionClerk(marca.registro)} appearance={aparienciaClerk}>
+          {/* La marca envuelve a los proveedores: los avisos del carrito y de favoritos (toasts)
+              también hablan con el trato de la tienda (`useRegistro`). */}
+          <MarcaProvider marca={{ base: marca.base, recursosCentral: marca.recursosCentral, nombre: marca.nombre, lema: marca.lema, logoUrl: marca.logoUrl, faviconUrl: marca.faviconUrl, registro: marca.registro }}>
           <Providers>
-           <MarcaProvider marca={{ base: marca.base, recursosCentral: marca.recursosCentral, nombre: marca.nombre, lema: marca.lema, logoUrl: marca.logoUrl, faviconUrl: marca.faviconUrl }}>
            <PromoProvider datos={datosPromo}>
             {/* Barra superior: anuncio global (contenido administrable) al medio y
                 cuentas de Instagram (`redes` del footer) a la derecha. Dónde se ve el
@@ -175,8 +177,8 @@ export default async function RootLayout({
               <TrackingServidor />
             </Suspense>
            </PromoProvider>
-           </MarcaProvider>
           </Providers>
+          </MarcaProvider>
         </ClerkProvider>
       </body>
     </html>

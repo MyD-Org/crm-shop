@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Dialog, useToast } from "@myd-org/ui";
+import { useRegistro } from "@/components/MarcaProvider";
 import { useCart } from "@/context/CartContext";
 import type { CartItem } from "@/lib/carrito-cliente";
 import { accionAlCompartir } from "@/lib/carrito-compartido";
@@ -26,6 +27,7 @@ export function CargarCompartido({ items: compartidos }: { items: CartItem[] }) 
   const ready = useHidratado() && carrito.ready;
   const { toast } = useToast();
   const router = useRouter();
+  const r = useRegistro();
   const [preguntando, setPreguntando] = useState(false);
   // Evita cargar dos veces con un doble toque antes de llegar al carrito. Con
   // Cache Components la página queda montada al navegar: se resetea al ocultar.
@@ -57,7 +59,7 @@ export function CargarCompartido({ items: compartidos }: { items: CartItem[] }) 
     if (cargando) return;
     setCargando(true);
     addItems(lista);
-    terminar("Productos agregados a su carrito");
+    terminar(r("Productos agregados a su carrito", "Productos agregados a tu carrito"));
   }
 
   function cargar() {
@@ -78,8 +80,11 @@ export function CargarCompartido({ items: compartidos }: { items: CartItem[] }) 
       <Dialog
         open={preguntando}
         onOpenChange={setPreguntando}
-        title="Ya tiene productos en su carrito"
-        description="Puede reemplazar su carrito por el compartido o sumar estos productos a los que ya tiene."
+        title={r("Ya tiene productos en su carrito", "Ya tenés productos en tu carrito")}
+        description={r(
+          "Puede reemplazar su carrito por el compartido o sumar estos productos a los que ya tiene.",
+          "Podés reemplazar tu carrito por el compartido o sumar estos productos a los que ya tenés.",
+        )}
         size="md"
         footer={
           // En el celular, apilados y con la acción principal arriba: en fila no entran.

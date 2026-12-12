@@ -5,6 +5,7 @@ import { Dialog } from "@myd-org/ui";
 import { FacturacionForm, type PerfilFacturacionUI } from "@/components/FacturacionForm";
 import type { Complemento } from "@/lib/contacto-alegra";
 import type { DatosDelContactoPublico } from "@/lib/datos-del-contacto";
+import { useRegistro } from "@/components/MarcaProvider";
 import { CompletarFacturacionForm } from "./CompletarFacturacionForm";
 
 /**
@@ -28,7 +29,7 @@ export function CompletarFacturacionDialog({
   perfil,
   nombreSugerido,
   onEnPedido,
-  descripcion = "Los necesitamos para emitirle la factura de esta compra. Se cargan una sola vez.",
+  descripcion,
 }: {
   abierto: boolean;
   onOpenChange: (abierto: boolean) => void;
@@ -37,9 +38,11 @@ export function CompletarFacturacionDialog({
   perfil: PerfilFacturacionUI | null;
   nombreSugerido?: string;
   onEnPedido?: (complemento: Complemento) => void;
+  /** Sin ella, la de siempre con el trato de la marca. */
   descripcion?: string;
 }) {
   const router = useRouter();
+  const r = useRegistro();
 
   function listo() {
     onOpenChange(false);
@@ -51,7 +54,13 @@ export function CompletarFacturacionDialog({
       open={abierto}
       onOpenChange={onOpenChange}
       title="Datos de facturación"
-      description={descripcion}
+      description={
+        descripcion ??
+        r(
+          "Los necesitamos para emitirle la factura de esta compra. Se cargan una sola vez.",
+          "Los necesitamos para emitirte la factura de esta compra. Se cargan una sola vez.",
+        )
+      }
       size="md"
     >
       {abierto &&

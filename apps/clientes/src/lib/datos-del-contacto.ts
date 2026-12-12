@@ -32,6 +32,7 @@ import { facturacionEspejo } from "./contactos-espejo";
 import { soloDigitos, validarFacturacion, type CondicionIva, type Pais, type TipoDoc } from "./facturacion";
 import { getPerfilFacturacion, perfilCompleto, type PerfilFacturacion } from "./facturacion-db";
 import { tienePerfilFacturacion } from "./mis-datos";
+import { textosDe } from "./registro";
 
 /** Datos para mostrar y congelar. `condicionIva` puede ser un valor crudo de Alegra. */
 export interface DatosLeidos {
@@ -112,7 +113,8 @@ function faltantesDePerfil(perfil: PerfilFacturacion | null): CampoFacturacion[]
     condicionIva: (perfil.condicionIva ?? undefined) as CondicionIva | undefined,
     domicilioCalle: perfil.domicilioCalle ?? undefined,
     domicilioCiudad: perfil.domicilioCiudad ?? undefined,
-  });
+    // Sólo importan los campos que fallan: el texto no se muestra.
+  }, textosDe("usted"));
   const campos = REQUERIDOS.filter((c) => c in errores);
   return campos.length > 0 ? campos : [...REQUERIDOS];
 }

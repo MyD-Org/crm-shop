@@ -79,6 +79,7 @@ async function correrAfter() {
   for (const t of tareas) await t();
 }
 
+import { getMarca, MARCA_POR_DEFECTO } from "./marca";
 import {
   confirmarVinculacion,
   fechaArgentina,
@@ -448,9 +449,21 @@ describe("confirmarVinculacion", () => {
     const r = await confirmarVinculacion(u, "123456");
     expect(r).toEqual({
       ok: false,
-      detalle: "No pudimos completar la vinculación. Inténtelo de nuevo en unos minutos.",
+      // La marca por defecto de los tests es la de Central: trata de vos (`lib/registro.ts`).
+      detalle: "No pudimos completar la vinculación. Probá de nuevo en unos minutos.",
     });
     expect(insertsEn("client_links")).toHaveLength(0);
+  });
+
+  it("Alegra caída en una tienda que trata de usted: el mensaje de usted", async () => {
+    vi.mocked(getMarca).mockResolvedValueOnce({ ...MARCA_POR_DEFECTO, registro: "usted" });
+    const u = nuevoUsuario();
+    prepararOtp(u, "123456");
+    getContacto.mockRejectedValue(new Error("Alegra 503"));
+    expect(await confirmarVinculacion(u, "123456")).toEqual({
+      ok: false,
+      detalle: "No pudimos completar la vinculación. Inténtelo de nuevo en unos minutos.",
+    });
   });
 
   it("contacto ya vinculado a otro usuario: se vincula igual", async () => {

@@ -5,6 +5,7 @@ import { Dialog } from "@myd-org/ui";
 import { enlaceWhatsapp } from "@/lib/contacto-pedido";
 import { horarioParaMostrar, hoyBuenosAires } from "@/lib/horario-agrupado";
 import type { EstadoProductoLocal, LocalDisponibilidad, TonoDisponibilidad } from "@/lib/disponibilidad-textos";
+import { useRegistro } from "@/components/MarcaProvider";
 
 const CLASE_TONO: Record<TonoDisponibilidad, string> = {
   ok: "text-success",
@@ -28,6 +29,7 @@ export function VerLocal({
   /** Mensaje precargado del WhatsApp (en la ficha: el producto que se consulta). */
   textoWhatsapp?: string;
 }) {
+  const r = useRegistro();
   const [abierto, setAbierto] = useState(false);
   // "Hoy" se calcula al abrir (en el cliente, con fecha de Buenos Aires): ni en el render del
   // servidor ni en una caché, así no hay desfasaje de hidratación ni excepciones vencidas.
@@ -95,7 +97,7 @@ export function VerLocal({
           </dl>
           {productos && productos.length > 0 && (
             <div>
-              <p className="font-semibold text-text">Su pedido en este local</p>
+              <p className="font-semibold text-text">{r("Su pedido en este local", "Tu pedido en este local")}</p>
               <ul className="mt-1.5 space-y-1">
                 {productos.map((p, i) => (
                   <li key={`${p.nombre}-${i}`} className="flex gap-2">

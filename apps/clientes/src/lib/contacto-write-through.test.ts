@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dbGrabadora, type ConsultaGrabada } from "@/db/__fixtures__/db-grabadora";
 import { leerContacto, validarComplemento, type ContactoFacturacion } from "./contacto-alegra";
+import { textosDe } from "./registro";
 
 /**
  * Write-through del contacto (Dominio 5 y 8 de `contacto-fuente-unica`): PUT a
@@ -85,7 +86,7 @@ beforeEach(() => {
 
 function completar(clerkUserId: string | null = "user_1") {
   const base = fila();
-  const r = validarComplemento(leerContacto(base), { domicilioCalle: "Nueva 1", razonSocial: "ACME SRL" });
+  const r = validarComplemento(leerContacto(base), { domicilioCalle: "Nueva 1", razonSocial: "ACME SRL" }, textosDe("usted"));
   if (!r.ok) throw new Error("debería validar");
   return completarEnAlegra({ alegraId: "42", base, datos: r.datos, complemento: r.complemento, clerkUserId });
 }

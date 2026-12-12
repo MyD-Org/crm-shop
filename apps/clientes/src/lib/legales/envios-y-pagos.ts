@@ -54,7 +54,7 @@ function parrafosMetodos(metodos: readonly MetodoEnvio[] | undefined): string[] 
     });
 }
 
-const PAGO_A_COORDINAR = `${PAGO_LABEL.a_coordinar}: una vez confirmado el pedido, el comercio se comunicará con usted para acordar el medio de pago.`;
+const PAGO_A_COORDINAR = `${PAGO_LABEL.a_coordinar}: una vez confirmado el pedido, el comercio se comunicará con el cliente para acordar el medio de pago.`;
 
 /** Nombres de los medios que aplican a la modalidad; vacío si ninguno. */
 function mediosDe(tipo: EntregaTipo, medios: readonly MedioPago[]): string {
@@ -74,11 +74,11 @@ export function bloquesEnviosYPagos(ctx: { envio: ConfigEnvio; medios: readonly 
           ? [
               ...metodos,
               `Otros destinos: ${textoRegla(ctx.envio)}`,
-              `En esos casos, una vez confirmado el pedido, el comercio se comunicará con usted para coordinar la entrega.`,
+              `En esos casos, una vez confirmado el pedido, el comercio se comunicará con el cliente para coordinar la entrega.`,
             ]
           : [
               `${ENTREGA_LABEL.envio}: ${textoRegla(ctx.envio)}`,
-              `Una vez confirmado el pedido, el comercio se comunicará con usted para coordinar la entrega.`,
+              `Una vez confirmado el pedido, el comercio se comunicará con el cliente para coordinar la entrega.`,
             ],
       }
     : {
@@ -104,7 +104,7 @@ export function bloquesEnviosYPagos(ctx: { envio: ConfigEnvio; medios: readonly 
             return lista ? `${cuando}: ${lista}.` : `${cuando}: el pago se coordina con un asesor una vez confirmado el pedido.`;
           }),
           ...(ctx.cuotas && conMp
-            ? ["Con tarjeta de crédito, las cuotas sin interés disponibles para su tarjeta se eligen al ingresarla, antes de pagar."]
+            ? ["Con tarjeta de crédito, las cuotas sin interés disponibles para cada tarjeta se eligen al ingresarla, antes de pagar."]
             : []),
         ],
       }

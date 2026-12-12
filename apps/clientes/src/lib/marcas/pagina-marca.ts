@@ -198,7 +198,11 @@ export function visibilidadBloque(p: PaginaMarca, bloque: BloqueMarca): Visibili
   return p.visibilidad[bloque] ?? (bloque === "lineas" && p.nivel === "marca" ? "nunca" : "siempre");
 }
 
-/** Textos genéricos para una página nueva: nada propio de una tienda o marca en particular. */
+/**
+ * Textos genéricos para una página nueva: nada propio de una tienda o marca en particular. Neutros,
+ * sin trato (CLAUDE.md, «Registro por marca»): sirven igual a una tienda de vos y a una de usted, y
+ * cada comercio los reescribe desde el editor.
+ */
 export function contenidoInicial(nivel: NivelMarca, nombre: string): Partial<ContenidoBloques> {
   const comun: Partial<ContenidoBloques> = {
     hero: { cta: "Ver los productos" },
@@ -212,11 +216,11 @@ export function contenidoInicial(nivel: NivelMarca, nombre: string): Partial<Con
     confianza: { items: [] },
     elegidos: { titulo: "Los más elegidos", skus: [], cantidad: 8 },
     componentes: { titulo: "Lo que va adentro", chips: [] },
-    empresa: { titulo: "Conozca la empresa", items: [] },
+    empresa: { titulo: "La empresa", items: [] },
     obras: { titulo: `Obras con ${nombre}`, fotos: [] },
     cotizacion: {
-      titulo: "¿Tiene una obra grande o un proyecto de arquitectura?",
-      bajada: "Cuéntenos qué necesita y le preparamos una cotización.",
+      titulo: "¿Una obra grande o un proyecto de arquitectura?",
+      bajada: "Cotizaciones a medida para obras y proyectos.",
       boton: "Pedir cotización de obra",
       mensaje: `Hola, quiero cotizar una obra con productos ${nombre}.`,
     },

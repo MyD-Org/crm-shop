@@ -108,7 +108,7 @@ describe("leerPromocionCupon / resolverCupon", () => {
     try {
       expect(await resolverCupon("LUZ-7KQ2M", ana)).toEqual({
         ok: false,
-        error: { motivo: "no_disponible", mensaje: "No pudimos validar el cupón. Inténtelo de nuevo en un momento." },
+        error: { motivo: "no_disponible", mensaje: "No pudimos validar el cupón en este momento." },
       });
     } finally {
       await getDb().execute(sql`alter view public.cupones_shop_x rename to cupones_shop`);

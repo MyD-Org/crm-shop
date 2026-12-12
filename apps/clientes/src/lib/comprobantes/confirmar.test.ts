@@ -333,7 +333,7 @@ describe("confirmarComprobante", () => {
       status: 415,
       code: "unsupported_type",
       // CMP-1 "archivo falso": el mensaje que ve el cliente.
-      error: "El archivo no es un comprobante válido. Suba un PDF o una imagen.",
+      error: "El archivo no es un comprobante válido. Se acepta un PDF o una imagen.",
     });
     expect(repo.rechazar).toHaveBeenCalledWith(TENANT.id, RECEIPT_ID, "unsupported_type", NOW);
     expect(r2.getObject).not.toHaveBeenCalled();

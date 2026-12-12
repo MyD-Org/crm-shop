@@ -2,7 +2,8 @@
  * Reglas puras del formulario de aviso de reingreso. Sin base ni red: las usan la server action y el
  * form del cliente, y se testean solas.
  */
-import { CANTIDAD_MAX, CANTIDAD_MIN, ERRORES, LARGOS, MAX_LLENADO_MS, MIN_LLENADO_MS } from "./aviso-reingreso-textos";
+import type { ElegirTexto } from "@/lib/registro";
+import { CANTIDAD_MAX, CANTIDAD_MIN, erroresAviso, LARGOS, MAX_LLENADO_MS, MIN_LLENADO_MS } from "./aviso-reingreso-textos";
 
 /** Mismo criterio que el resto del Shop (`arrepentimiento.ts`). */
 const EMAIL_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -55,8 +56,9 @@ export function leerCamposAviso(fd: FormData): { campos: CamposAviso; whatsappCr
   };
 }
 
-/** Errores por campo, en usted. `{}` = válido. */
-export function validarCamposAviso(c: CamposAviso, whatsappCrudo = c.whatsapp ?? ""): ErroresAviso {
+/** Errores por campo, con el trato de la marca (`r`, CLAUDE.md «Registro por marca»). `{}` = válido. */
+export function validarCamposAviso(c: CamposAviso, r: ElegirTexto, whatsappCrudo = c.whatsapp ?? ""): ErroresAviso {
+  const ERRORES = erroresAviso(r);
   const errores: ErroresAviso = {};
   if (!c.email || !EMAIL_VALIDO.test(c.email)) errores.email = ERRORES.email;
   else if (c.email.length > LARGOS.email) errores.email = ERRORES.emailLargo;

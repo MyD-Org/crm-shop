@@ -123,16 +123,16 @@ describe("POST (crear)", () => {
     expect(res.status).toBe(422);
     const json = await res.json();
     expect(json.errores).toEqual({
-      provincia: "Seleccione la provincia.",
-      cp: "Indique un código postal válido (por ejemplo, 3370).",
+      provincia: "Falta la provincia.",
+      cp: "El código postal no es válido (por ejemplo: 3370).",
     });
-    expect(json.error).toBe("Revise los datos de la dirección.");
+    expect(json.error).toBe("Revisá los datos de la dirección.");
     expect(crearDireccion).not.toHaveBeenCalled();
   });
 
   it("422 al superar el tope de 10", async () => {
     crearDireccion.mockRejectedValueOnce(new DireccionesLlenasError());
-    await esperaError(await POST(req("POST", valida)), 422, "Alcanzó el máximo de 10 direcciones guardadas.");
+    await esperaError(await POST(req("POST", valida)), 422, "Llegaste al máximo de 10 direcciones guardadas.");
   });
 
   it("otro error se propaga (500 de Next)", async () => {
@@ -206,7 +206,7 @@ describe("rate limit", () => {
 
   it("429 excedido en todos los métodos, sin tocar la base", async () => {
     permitido = false;
-    const msg = "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.";
+    const msg = "Demasiadas solicitudes. Probá de nuevo en unos minutos.";
     await esperaError(await GET(), 429, msg);
     await esperaError(await POST(req("POST", valida)), 429, msg);
     await esperaError(await PUT(req("PUT", valida), ctx()), 429, msg);

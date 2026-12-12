@@ -4,6 +4,8 @@ import { Button } from "@myd-org/ui";
 import { FavoritosCompartidosLista } from "@/components/favoritos/FavoritosCompartidosLista";
 import { parsearIdsFavoritos } from "@/lib/favoritos-compartidos";
 import { productosFavoritosCompartidos } from "@/lib/favoritos-compartidos-datos";
+import { getMarca } from "@/lib/marca";
+import { textosDe } from "@/lib/registro";
 
 /**
  * Lista de favoritos compartida por link (ver src/lib/favoritos-compartidos.ts).
@@ -19,10 +21,11 @@ type Props = { searchParams: Promise<{ i?: string | string[] }> };
 const valor = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 // Estática a propósito: con Cache Components, una metadata que lee
-// `searchParams` bloquea el render de toda la página.
+// `searchParams` bloquea el render de toda la página. Neutra (sin trato): sirve
+// a cualquier marca sin leerla (`lib/registro.ts`).
 export const metadata: Metadata = {
-  title: "Le compartieron una lista de favoritos",
-  description: "Revise los productos y agréguelos a su carrito o a sus favoritos.",
+  title: "Lista de favoritos compartida",
+  description: "Productos de una lista de favoritos compartida, para sumar al carrito o a favoritos.",
   robots: { index: false, follow: false },
 };
 
@@ -48,13 +51,18 @@ export default async function FavoritosCompartidosPage({ searchParams }: Props) 
     return <SinProductos texto="Los productos de esta lista ya no están disponibles" />;
   }
 
+  const r = textosDe((await getMarca()).registro);
   return (
     <main className="mx-auto w-full max-w-contenido flex-1 px-4 pb-16 pt-6 lg:pt-8">
       <h1 className="font-display text-[26px] font-semibold tracking-tight text-text lg:text-[32px]">
-        Le compartieron una lista de favoritos
+        {r("Le compartieron una lista de favoritos", "Te compartieron una lista de favoritos")}
       </h1>
       <p className="mb-6 mt-1 text-sm text-muted">
-        Revise los productos y agréguelos a su carrito o a sus favoritos. Los precios son los actuales de la tienda.
+        {r(
+          "Revise los productos y agréguelos a su carrito o a sus favoritos.",
+          "Revisá los productos y sumalos a tu carrito o a tus favoritos.",
+        )}{" "}
+        Los precios son los actuales de la tienda.
       </p>
       <FavoritosCompartidosLista productos={productos} noDisponibles={noDisponibles} />
     </main>

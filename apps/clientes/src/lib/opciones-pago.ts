@@ -6,10 +6,23 @@
  * formulario de pago abre directo en ella. Payway sólo aporta las tarjetas que Mercado Pago no ofrece
  * (si los dos están activos, las tarjetas se cobran con Mercado Pago). El resto de los medios
  * (transferencia, efectivo…) es una card cada uno, sin forma.
+ *
+ * Los textos con trato reciben la `r` de la marca (`lib/registro.ts`): nunca se adivina acá.
  */
 import { SLUG_TRANSFERENCIA } from "./cuentas-bancarias";
 import { listaDelPagoUnico } from "./lista-medio";
-import { procesadorDeMedio, type MedioPago } from "./medios-pago";
+import {
+  PIE_EN_LINEA_GENERICO,
+  PIE_GENERICO,
+  PIE_MERCADOPAGO,
+  esMedioCuentaCorriente,
+  pieDelMedio,
+  procesadorDeMedio,
+  textoPagaConMedio,
+  type MedioPago,
+} from "./medios-pago";
+import { PIE_TRANSFERENCIA } from "./pie-pago-transferencia";
+import type { ElegirTexto } from "./registro";
 import { opcionesAplicables, type OpcionCobro } from "./pagos/opciones-cobro";
 
 export interface OpcionPago {
@@ -78,17 +91,59 @@ export function tituloEnFrase(opcion: OpcionPago, nombreMedio: string): string {
 }
 
 /** Bajada de la card (los medios manuales que no son transferencia no llevan). */
-export function bajadaOpcion(opcion: OpcionPago): string | undefined {
-  if (opcion.forma === "cuenta_mp") return "Con dinero disponible en su cuenta";
-  if (opcion.slug === SLUG_TRANSFERENCIA) return "Le enviamos los datos de la cuenta al confirmar";
+export function bajadaOpcion(opcion: OpcionPago, r: ElegirTexto): string | undefined {
+  if (opcion.forma === "cuenta_mp") return r("Con dinero disponible en su cuenta", "Con dinero disponible en tu cuenta");
+  if (opcion.slug === SLUG_TRANSFERENCIA) {
+    return r("Le enviamos los datos de la cuenta al confirmar", "Te mandamos los datos de la cuenta al confirmar");
+  }
   return undefined;
 }
 
 /** Detalle de la transferencia elegida cuando el admin no cargó instrucciones. */
-export const DETALLE_TRANSFERENCIA = "Al confirmar le mostramos el CBU y el alias. Tiene 24 h para transferir y adjuntar el comprobante.";
+export function detalleTransferencia(r: ElegirTexto): string {
+  return r(
+    "Al confirmar le mostramos el CBU y el alias. Tiene 24 h para transferir y adjuntar el comprobante.",
+    "Al confirmar te mostramos el CBU y el alias. Tenés 24 h para transferir y adjuntar el comprobante.",
+  );
+}
 
 /** Pie bajo el botón con la card de la cuenta de Mercado Pago elegida. */
-export const PIE_CUENTA_MP = "Al confirmar, lo llevamos a Mercado Pago para completar el pago.";
+export function pieCuentaMp(r: ElegirTexto): string {
+  return r(
+    "Al confirmar, lo llevamos a Mercado Pago para completar el pago.",
+    "Al confirmar, te llevamos a Mercado Pago para completar el pago.",
+  );
+}
+
+/** Pie con Transferencia elegida: la versión de usted es `PIE_TRANSFERENCIA`. */
+export function pieTransferencia(r: ElegirTexto): string {
+  return r(PIE_TRANSFERENCIA, "No se te cobra nada ahora. Al confirmar el pedido vas a ver los datos para transferir.");
+}
+
+/** «Pagará con X.» (`textoPagaConMedio`, usted) con el trato de la marca. */
+export function textoPagaConMedioCon(nombre: string, r: ElegirTexto): string {
+  return r(textoPagaConMedio(nombre), `Vas a pagar con ${nombre}.`);
+}
+
+/**
+ * Pie del medio elegido (`pieDelMedio` de `lib/medios-pago.ts`, que es la versión de usted) con el
+ * trato de la marca. Las ramas son las mismas: sin medio, cuenta corriente, manual y en línea.
+ */
+export function pieDelMedioCon(medio: MedioPago | null, r: ElegirTexto): string {
+  const pie = pieDelMedio(medio);
+  if (!medio) return r(pie, "No se te va a cobrar nada ahora. Un asesor coordina el pago con vos.");
+  if (esMedioCuentaCorriente(medio)) return r(pie, `${textoPagaConMedioCon(medio.nombre, r)} No se te cobra nada ahora.`);
+  switch (pie) {
+    case PIE_GENERICO:
+      return r(pie, "No se te cobra nada ahora. Coordinamos el pago al confirmar el pedido.");
+    case PIE_MERCADOPAGO:
+      return r(pie, "Al confirmar el pedido, pasás a pagar con Mercado Pago.");
+    case PIE_EN_LINEA_GENERICO:
+      return r(pie, "Al confirmar el pedido, pasás a pagar en línea.");
+    default:
+      return pie;
+  }
+}
 
 /** Texto del botón de confirmar según la card elegida. */
 export function textoConfirmar(opcion: OpcionPago | null): string {

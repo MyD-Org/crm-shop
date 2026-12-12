@@ -2,6 +2,7 @@
 
 import { EmptyState } from "@myd-org/ui";
 import { BotonCompartirLista } from "@/components/BotonCompartirLista";
+import { useRegistro } from "@/components/MarcaProvider";
 import { ProductoFavCard } from "@/components/favoritos/ProductoFavCard";
 import { useFavoritos } from "@/context/FavoritosContext";
 import type { Product } from "@/data/products";
@@ -21,6 +22,7 @@ import { BotonEnlace } from "./BotonEnlace";
  */
 export function FavoritosLista({ productos }: { productos: Product[] }) {
   const { ready, esFavorito } = useFavoritos();
+  const r = useRegistro();
   const preciosCuenta = usePreciosCuenta(productos.map((p) => p.id));
   const visibles = visiblesEnLista(productos, ready, esFavorito).map((p) =>
     aplicarEstadoPrecio(p, preciosCuenta.get(p.id)),
@@ -30,7 +32,7 @@ export function FavoritosLista({ productos }: { productos: Product[] }) {
   if (visibles.length === 0) {
     return (
       <EmptyState
-        title="Todavía no guardó favoritos."
+        title={r("Todavía no guardó favoritos.", "Todavía no guardaste favoritos.")}
         action={<BotonEnlace href="/catalogo">Ir al catálogo</BotonEnlace>}
       />
     );
@@ -45,7 +47,10 @@ export function FavoritosLista({ productos }: { productos: Product[] }) {
           mensaje={MENSAJE_FAVORITOS}
           toast={{
             title: "Enlace copiado",
-            description: "Ya puede pegarlo donde quiera compartir su lista de favoritos.",
+            description: r(
+              "Ya puede pegarlo donde quiera compartir su lista de favoritos.",
+              "Ya podés pegarlo donde quieras compartir tu lista de favoritos.",
+            ),
           }}
         />
       </div>

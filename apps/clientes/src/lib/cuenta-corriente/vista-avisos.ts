@@ -3,8 +3,11 @@
  * (sin base, sin `next/*`): lo usan el servidor y la lista del cliente.
  *
  * Textos portados de `describeNotif` en apps/admin/src/components/portal/
- * PortalHeader.tsx, en usted. Destinos: nunca el portal del CRM (AVI-2).
+ * PortalHeader.tsx. Neutros donde se puede; el resto con el trato de la marca
+ * (`lib/registro.ts`), que quien llama pasa como `r`. Destinos: nunca el portal
+ * del CRM (AVI-2).
  */
+import type { ElegirTexto } from "../registro";
 import { RUTAS_MI_CUENTA } from "../mi-cuenta-nav";
 
 /**
@@ -52,7 +55,11 @@ export function hrefFacturaAviso(numero: string, alegraId: string | null): strin
  * Condiciones sólo si el cliente es cuenta corriente (la única que la ve); si
  * no, a Facturas y saldo, que todo vinculado tiene.
  */
-export function describirAviso(aviso: Pick<Aviso, "type" | "facturaId" | "facturaAlegraId">, esCuentaCorriente: boolean): DescripcionAviso {
+export function describirAviso(
+  r: ElegirTexto,
+  aviso: Pick<Aviso, "type" | "facturaId" | "facturaAlegraId">,
+  esCuentaCorriente: boolean,
+): DescripcionAviso {
   const verFactura = { href: hrefFacturaAviso(aviso.facturaId, aviso.facturaAlegraId), label: "Ver factura" };
 
   const antes = /^before_due_(\d+)$/.exec(aviso.type);
@@ -60,7 +67,7 @@ export function describirAviso(aviso: Pick<Aviso, "type" | "facturaId" | "factur
     const n = Number(antes[1]);
     const cuando = n === 0 ? "vence hoy" : n === 1 ? "vence mañana" : `vence en ${n} días`;
     return {
-      titulo: `Su factura ${aviso.facturaId} ${cuando}`,
+      titulo: `La factura ${aviso.facturaId} ${cuando}`,
       detalle: "Recordatorio de vencimiento.",
       tono: n <= 1 ? "warning" : "info",
       etiqueta: "Por vencer",
@@ -72,8 +79,8 @@ export function describirAviso(aviso: Pick<Aviso, "type" | "facturaId" | "factur
   if (despues) {
     const n = Number(despues[1]);
     return {
-      titulo: `Su factura ${aviso.facturaId} venció hace ${n} ${n === 1 ? "día" : "días"}`,
-      detalle: "Pago vencido. Regularice su cuenta.",
+      titulo: `La factura ${aviso.facturaId} venció hace ${n} ${n === 1 ? "día" : "días"}`,
+      detalle: r("Pago vencido. Regularice su cuenta.", "Pago vencido. Regularizá tu cuenta."),
       tono: "danger",
       etiqueta: "Vencida",
       destino: verFactura,
@@ -82,8 +89,11 @@ export function describirAviso(aviso: Pick<Aviso, "type" | "facturaId" | "factur
 
   if (aviso.type === "conditions_changed") {
     return {
-      titulo: "Se actualizaron sus condiciones comerciales",
-      detalle: "Revise su condición de pago, sus descuentos y su crédito.",
+      titulo: r("Se actualizaron sus condiciones comerciales", "Se actualizaron tus condiciones comerciales"),
+      detalle: r(
+        "Revise su condición de pago, sus descuentos y su crédito.",
+        "Revisá tu condición de pago, tus descuentos y tu crédito.",
+      ),
       tono: "info",
       etiqueta: "Condiciones",
       destino: esCuentaCorriente
@@ -93,10 +103,10 @@ export function describirAviso(aviso: Pick<Aviso, "type" | "facturaId" | "factur
   }
 
   // Tipo que el Shop no conoce todavía (el listado ya los filtra): sin destino.
-  return { titulo: `Aviso sobre su factura ${aviso.facturaId}`, detalle: "Aviso del sistema.", tono: "info", etiqueta: "Aviso", destino: null };
+  return { titulo: `Aviso sobre la factura ${aviso.facturaId}`, detalle: "Aviso del sistema.", tono: "info", etiqueta: "Aviso", destino: null };
 }
 
-/** "Tiene 1 aviso sin leer." / "Tiene 3 avisos sin leer." */
+/** "1 aviso sin leer." / "3 avisos sin leer." (neutro: sirve a cualquier trato). */
 export function textoNoLeidos(n: number): string {
-  return n === 1 ? "Tiene 1 aviso sin leer." : `Tiene ${n} avisos sin leer.`;
+  return n === 1 ? "1 aviso sin leer." : `${n} avisos sin leer.`;
 }

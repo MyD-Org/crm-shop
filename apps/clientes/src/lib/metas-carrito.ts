@@ -28,6 +28,26 @@ export interface MetaCarrito {
   aria: string;
   /** Enlace a las bases o al detalle (sólo las metas de compra). */
   enlace?: { label: string; href: string };
+  /** Sólo en computadora o sólo en celular (la visibilidad que eligió el comercio). Ausente = siempre. */
+  soloEn?: SoloEnMeta;
+}
+
+export type SoloEnMeta = "desktop" | "mobile";
+
+/** Clase que oculta una meta según `soloEn`, por CSS (sin JS ni salto de hidratación). */
+export function claseSoloEn(soloEn: SoloEnMeta | undefined): string {
+  if (soloEn === "desktop") return "max-md:hidden";
+  if (soloEn === "mobile") return "md:hidden";
+  return "";
+}
+
+/**
+ * Clase del recuadro que apila las metas: si TODAS se ocultan en el mismo tamaño, el recuadro también
+ * (si no, quedaría un recuadro vacío). Con una sola que se ve siempre, ninguna.
+ */
+export function claseBloqueMetas(metas: readonly MetaCarrito[]): string {
+  const primera = metas[0]?.soloEn;
+  return primera && metas.every((m) => m.soloEn === primera) ? claseSoloEn(primera) : "";
 }
 
 export function metaEnvio(

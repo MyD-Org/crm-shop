@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Progress } from "@myd-org/ui";
-import type { MetaCarrito } from "@/lib/metas-carrito";
+import { claseBloqueMetas, claseSoloEn, type MetaCarrito } from "@/lib/metas-carrito";
 import { TextoConEnfasis } from "./TextoConEnfasis";
 
 function CheckIcon() {
@@ -36,9 +36,9 @@ function LineaMeta({ visto, texto, enfasis }: { visto: boolean; texto: string; e
 export function MetasCarrito({ metas, compacta = false }: { metas: MetaCarrito[]; compacta?: boolean }) {
   if (metas.length === 0) return null;
   return (
-    <div className={`rounded-2xl bg-bg ${compacta ? "space-y-3 p-3" : "space-y-4 p-4"}`} aria-live="polite">
+    <div className={`rounded-2xl bg-bg ${compacta ? "space-y-3 p-3" : "space-y-4 p-4"} ${claseBloqueMetas(metas)}`} aria-live="polite">
       {metas.map((m) => (
-        <div key={m.id} className="space-y-2.5" data-meta={m.id}>
+        <div key={m.id} className={`space-y-2.5 ${claseSoloEn(m.soloEn)}`} data-meta={m.id}>
           {m.textoAlcanzado && (
             <LineaMeta visto texto={m.textoAlcanzado} enfasis={m.enfasisAlcanzado} />
           )}

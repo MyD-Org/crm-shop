@@ -2,7 +2,7 @@ import { origenSeguro } from "@/lib/shop-destino"
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm"
 import { intentosDelPedido, type IntentoPedidoDto } from "@/lib/pagos-intentos-repo"
 import { getDb, type Db } from "@/db"
-import { alegraContacts, alegraCuentas, campanias, catalogProducts, catalogStockSucursal, mediosPagoShop, paymentReceipts, sucursales } from "@/db/schema"
+import { alegraContacts, alegraCuentas, campanias, catalogDatosEnvio, catalogProducts, catalogStockSucursal, mediosPagoShop, paymentReceipts, sucursales } from "@/db/schema"
 import {
   shopOrderEventos,
   shopOrderPayments,
@@ -26,6 +26,9 @@ import { leerVentaSinStock, type VentaSinStockLinea } from "@/lib/pedido-venta-s
 import { fechaEntrega } from "@/lib/entrega-fecha"
 import { envioDePedido, horarioDeDetalle, type ReglaEnvio } from "@/lib/envio-snapshot"
 import { cuentaDeCobroDto, parseInfoPago, type FormaElegida, type PagoEnLineaDto } from "@/lib/pago-en-linea"
+import type { EnvioLineaDto } from "@/lib/pedido-medidas"
+
+export type { EnvioLineaDto }
 
 // Ejecutor de consultas: `getDb()` fuera de una transacción, o el `tx` que da `db.transaction`
 // dentro de una. Todas las escrituras de este archivo que insertan un evento van adentro de una
@@ -261,6 +264,12 @@ export type PedidoItemConCatalogo = PedidoItemRow & {
   catalogoCosto: string | null
   /** Nombre de la campaña de precios con la que se vendió (null = sin campaña o borrada). */
   campaniaNombre: string | null
+  /** Caja de venta del producto (`catalog_datos_envio`, mismo tenant). Todas null = sin fila. */
+  envioPesoKg: string | null
+  envioPesoOrigen: string | null
+  envioAltoCm: string | null
+  envioAnchoCm: string | null
+  envioLargoCm: string | null
 }
 
 async function itemsDe(tenantId: string, orderId: string, sucursal: string | null): Promise<PedidoItemConCatalogo[]> {
@@ -294,6 +303,11 @@ async function itemsDe(tenantId: string, orderId: string, sucursal: string | nul
       catalogoStockSucursales,
       catalogoCosto: sql<string | null>`${catalogProducts.raw}->'inventory'->>'unitCost'`,
       campaniaNombre: campanias.nombre,
+      envioPesoKg: catalogDatosEnvio.pesoKg,
+      envioPesoOrigen: catalogDatosEnvio.pesoOrigen,
+      envioAltoCm: catalogDatosEnvio.altoCm,
+      envioAnchoCm: catalogDatosEnvio.anchoCm,
+      envioLargoCm: catalogDatosEnvio.largoCm,
     })
     .from(shopOrderItems)
     .leftJoin(
@@ -309,6 +323,12 @@ async function itemsDe(tenantId: string, orderId: string, sucursal: string | nul
       ),
     )
     .leftJoin(campanias, and(eq(campanias.tenantId, tenantId), eq(campanias.id, shopOrderItems.campaniaId)))
+    // Caja de venta (medidas y peso por unidad) para el bulto del pedido. PK (tenant_id, alegra_id):
+    // un lookup por línea dentro de la misma consulta; el tenant en el ON para no cruzar empresas.
+    .leftJoin(
+      catalogDatosEnvio,
+      and(eq(catalogDatosEnvio.tenantId, tenantId), eq(catalogDatosEnvio.alegraId, shopOrderItems.alegraItemId)),
+    )
     .where(eq(shopOrderItems.orderId, orderId))
     .orderBy(asc(shopOrderItems.name), asc(shopOrderItems.id))
 }
@@ -1629,6 +1649,9 @@ export interface PedidoItemDto {
    *  costos (`incluirCosto` en `toPedidoDetalleDto`, `puedeVerCostos`): sin él la clave no existe en
    *  la respuesta. `null` = sin costo cargado en Alegra, o producto fuera del espejo. */
   costoUnitario?: number | null
+  /** Caja de venta del producto (medidas y peso por unidad, de `catalog_datos_envio`). null = sin
+   *  datos de envío cargados para el producto. */
+  envio: EnvioLineaDto | null
 }
 
 /** Datos de la cuenta que se mostraron al comprador (snapshot `pago_cuenta`). */
@@ -1817,7 +1840,34 @@ export function toPedidoDto(row: PedidoRow): PedidoListaDto {
 }
 
 /** Ítem con o sin los datos del espejo: los tests y algún caller viejo arman filas peladas. */
-type ItemParaDto = PedidoItemRow & Partial<Pick<PedidoItemConCatalogo, "catalogoStock" | "catalogoStockSucursales" | "catalogoCosto" | "campaniaNombre">>
+type ItemParaDto = PedidoItemRow &
+  Partial<
+    Pick<
+      PedidoItemConCatalogo,
+      | "catalogoStock"
+      | "catalogoStockSucursales"
+      | "catalogoCosto"
+      | "campaniaNombre"
+      | "envioPesoKg"
+      | "envioPesoOrigen"
+      | "envioAltoCm"
+      | "envioAnchoCm"
+      | "envioLargoCm"
+    >
+  >
+
+/** Caja de venta de la línea. null si no hay ni peso ni ninguna medida (sin fila, o fila sólo con
+ *  unidad mínima / caja master); `ladosCm` null si falta alguno de los tres. */
+function envioDeItem(item: ItemParaDto): EnvioLineaDto | null {
+  const pesoKg = numONull(item.envioPesoKg)
+  const lados = [numONull(item.envioAltoCm), numONull(item.envioAnchoCm), numONull(item.envioLargoCm)]
+  if (pesoKg === null && lados.every((l) => l === null)) return null
+  return {
+    pesoKg,
+    pesoEstimado: pesoKg !== null && item.envioPesoOrigen === "derivado_master",
+    ladosCm: lados.every((l) => l !== null) ? (lados as [number, number, number]) : null,
+  }
+}
 
 function toItemDto(item: ItemParaDto, incluirCosto: boolean): PedidoItemDto {
   const dto: PedidoItemDto = {
@@ -1839,6 +1889,7 @@ function toItemDto(item: ItemParaDto, incluirCosto: boolean): PedidoItemDto {
     precioNormal: numONull(item.precioNormal),
     precioSinCupon: numONull(item.precioSinCupon),
     campaniaNombre: item.campaniaNombre ?? null,
+    envio: envioDeItem(item),
   }
   // La clave se AGREGA sólo con permiso (nunca `costoUnitario: undefined`): así ni siquiera el
   // nombre del campo aparece en la respuesta que ve un operador.

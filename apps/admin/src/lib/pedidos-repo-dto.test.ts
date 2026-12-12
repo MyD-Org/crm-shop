@@ -149,3 +149,35 @@ describe("sitio de compra del pedido", () => {
     expect(toPedidoDetalleDto({ ...pedido, sitioOrigen: "https://tienda-a.example" }, []).sitioCompra).toBe("tienda-a.example")
   })
 })
+
+describe("toPedidoDetalleDto: caja de venta de la línea (catalog_datos_envio)", () => {
+  it("sin fila de datos de envío (o fila pelada) el ítem trae envio null", () => {
+    const [sinFila, pelado] = toPedidoDetalleDto(pedido, [
+      item({ envioPesoKg: null, envioPesoOrigen: null, envioAltoCm: null, envioAnchoCm: null, envioLargoCm: null }),
+      item({ id: "i2" }),
+    ]).items
+    expect(sinFila.envio).toBeNull()
+    expect(pelado.envio).toBeNull()
+  })
+
+  it("lados y peso declarado", () => {
+    const [dto] = toPedidoDetalleDto(pedido, [
+      item({ envioPesoKg: "1.200", envioPesoOrigen: "declarado", envioAltoCm: "10.00", envioAnchoCm: "20.00", envioLargoCm: "30.00" }),
+    ]).items
+    expect(dto.envio).toEqual({ pesoKg: 1.2, pesoEstimado: false, ladosCm: [10, 20, 30] })
+  })
+
+  it("peso derivado de la caja master queda marcado como estimado", () => {
+    const [dto] = toPedidoDetalleDto(pedido, [
+      item({ envioPesoKg: "0.500", envioPesoOrigen: "derivado_master", envioAltoCm: null, envioAnchoCm: null, envioLargoCm: null }),
+    ]).items
+    expect(dto.envio).toEqual({ pesoKg: 0.5, pesoEstimado: true, ladosCm: null })
+  })
+
+  it("con dos de tres lados no hay lados", () => {
+    const [dto] = toPedidoDetalleDto(pedido, [
+      item({ envioPesoKg: null, envioPesoOrigen: null, envioAltoCm: "10.00", envioAnchoCm: "20.00", envioLargoCm: null }),
+    ]).items
+    expect(dto.envio).toEqual({ pesoKg: null, pesoEstimado: false, ladosCm: null })
+  })
+})

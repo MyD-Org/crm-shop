@@ -271,3 +271,85 @@ export function diagnosticoSinSufijo(
   }
   return { exactos, porSufijo }
 }
+
+// ── Carga manual desde la ficha (PUT …/envio) ──────────────────────────────────────────────────
+
+/** Rango de la carga manual. El peso entra en numeric(10,3); los lados, en numeric(8,2). */
+export const PESO_MANUAL_MAX_KG = 1000
+export const LADO_MANUAL_MIN_CM = 0.1
+export const LADO_MANUAL_MAX_CM = 500
+export const UNIDADES_MANUAL_MAX = 100000
+
+export type DatosEnvioManual = Omit<DatosEnvio, "fuente" | "pesoOrigen" | "updatedAt">
+
+/** null = vacío (ausente, null o ""); NaN = no es un número. Acepta coma decimal. */
+function numeroManual(v: unknown): number | null {
+  if (v === undefined || v === null) return null
+  if (typeof v === "number") return Number.isFinite(v) ? v : Number.NaN
+  if (typeof v !== "string") return Number.NaN
+  const t = v.trim().replace(",", ".")
+  if (t === "") return null
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : Number.NaN
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Valida el cuerpo del PUT de la ficha: `{ pesoKg, altoCm, anchoCm, largoCm, unidadMinima,
+ * unidadesPorCaja }`, cada uno número, texto numérico (coma decimal) o vacío. Reemplaza la fila
+ * entera: lo que no viene queda en null.
+ */
+export function validarDatosEnvioManual(
+  body: unknown,
+): { ok: true; datos: DatosEnvioManual } | { ok: false; error: string; campo: string } {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return { ok: false, error: "El cuerpo del pedido no es JSON válido.", campo: "body" }
+  }
+  const b = body as Record<string, unknown>
+
+  const peso = numeroManual(b.pesoKg)
+  if (peso !== null && !(peso >= PESO_MIN_KG && peso <= PESO_MANUAL_MAX_KG)) {
+    return { ok: false, error: "Ingrese un peso entre 0,001 y 1000 kg.", campo: "pesoKg" }
+  }
+
+  const lados = [numeroManual(b.altoCm), numeroManual(b.anchoCm), numeroManual(b.largoCm)]
+  const cargados = lados.filter((l) => l !== null).length
+  if (cargados !== 0 && cargados !== 3) {
+    return { ok: false, error: "Indique las tres medidas o deje las tres vacías.", campo: "medidas" }
+  }
+  if (lados.some((l) => l !== null && !(l >= LADO_MANUAL_MIN_CM && l <= LADO_MANUAL_MAX_CM))) {
+    return { ok: false, error: "Ingrese medidas entre 0,1 y 500 cm.", campo: "medidas" }
+  }
+
+  const enteros: Record<"unidadMinima" | "unidadesPorCaja", number | null> = { unidadMinima: null, unidadesPorCaja: null }
+  for (const campo of ["unidadMinima", "unidadesPorCaja"] as const) {
+    const n = numeroManual(b[campo])
+    if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= UNIDADES_MANUAL_MAX)) {
+      return { ok: false, error: "Ingrese un número entero entre 1 y 100000.", campo }
+    }
+    enteros[campo] = n
+  }
+
+  const datos: DatosEnvioManual = {
+    pesoKg: peso === null ? null : round3(peso),
+    altoCm: lados[0] === null ? null : round2(lados[0]),
+    anchoCm: lados[1] === null ? null : round2(lados[1]),
+    largoCm: lados[2] === null ? null : round2(lados[2]),
+    unidadMinima: enteros.unidadMinima,
+    unidadesPorCaja: enteros.unidadesPorCaja,
+  }
+  if (Object.values(datos).every((v) => v === null)) {
+    return { ok: false, error: "Ingrese al menos un dato de envío.", campo: "body" }
+  }
+  return { ok: true, datos }
+}
+
+/**
+ * Origen del peso al guardar a mano: sin peso → null; el mismo peso que ya estaba → se conserva su
+ * origen (un estimado que el operador no tocó sigue siendo estimado); otro peso → 'manual'.
+ */
+export function origenPesoAlGuardar(anterior: DatosEnvio | null, pesoKg: number | null): OrigenPeso | null {
+  if (pesoKg === null) return null
+  if (anterior && anterior.pesoKg === pesoKg && anterior.pesoOrigen) return anterior.pesoOrigen
+  return "manual"
+}

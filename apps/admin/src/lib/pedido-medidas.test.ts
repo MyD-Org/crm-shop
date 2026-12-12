@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import {
   fmtPeso,
   fmtVolumen,
+  cajaAprox,
   resumirMedidas,
   textoCaja,
   textoCobertura,
@@ -72,19 +73,54 @@ describe("resumirMedidas", () => {
 })
 
 describe("fmtVolumen", () => {
-  it("menos de 1000 dm³ va en dm³ con hasta 1 decimal", () => {
-    expect(fmtVolumen(4000)).toBe("4 dm³")
-    expect(fmtVolumen(12_400)).toBe("12,4 dm³")
-    expect(fmtVolumen(999_000)).toBe("999 dm³")
+  it("en cm³ enteros con separador de miles", () => {
+    expect(fmtVolumen(4000)).toBe("4.000 cm³")
+    expect(fmtVolumen(2600)).toBe("2.600 cm³")
+    expect(fmtVolumen(999)).toBe("999 cm³")
+    expect(fmtVolumen(12_400.4)).toBe("12.400 cm³")
   })
-  it("desde 1000 dm³ va en m³ con hasta 2 decimales", () => {
-    expect(fmtVolumen(1_000_000)).toBe("1 m³")
-    expect(fmtVolumen(1_500_000)).toBe("1,5 m³")
-    expect(fmtVolumen(1_254_000)).toBe("1,25 m³")
-    expect(fmtVolumen(12_345_678)).toBe("12,35 m³")
+  it("desde 1.000.000 cm³ agrega los m³ entre paréntesis", () => {
+    expect(fmtVolumen(1_000_000)).toBe("1.000.000 cm³ (1 m³)")
+    expect(fmtVolumen(1_500_000)).toBe("1.500.000 cm³ (1,5 m³)")
+    expect(fmtVolumen(1_254_000)).toBe("1.254.000 cm³ (1,25 m³)")
   })
   it("un volumen chico no se muestra como 0", () => {
-    expect(fmtVolumen(20)).toBe("menos de 0,1 dm³")
+    expect(fmtVolumen(0.2)).toBe("menos de 1 cm³")
+  })
+})
+
+describe("cajaAprox", () => {
+  const linea = (qty: number, lados: [number, number, number] | null) => ({ qty, envio: caja(lados, 1) })
+
+  it("una sola línea, 1 unidad: sólo la caja por unidad", () => {
+    expect(cajaAprox([linea(1, [30.5, 11, 24.5])])).toEqual([{ label: "Caja por unidad", valor: "30,5 × 11 × 24,5 cm" }])
+  })
+  it("una sola línea con varias unidades: apila sobre el lado más chico", () => {
+    expect(cajaAprox([linea(2, [30.5, 11, 24.5])])).toEqual([
+      { label: "Caja por unidad", valor: "30,5 × 11 × 24,5 cm" },
+      { label: "Total aprox.", valor: "30,5 × 22 × 24,5 cm" },
+    ])
+    expect(cajaAprox([linea(3, [5, 5, 10])])[1]).toEqual({ label: "Total aprox.", valor: "15 × 5 × 10 cm" })
+  })
+  it("cantidad decimal: apila las unidades enteras necesarias", () => {
+    expect(cajaAprox([linea(1.5, [10, 2, 10])])[1]).toEqual({ label: "Total aprox.", valor: "10 × 4 × 10 cm" })
+  })
+  it("una sola línea sin medidas: nada", () => {
+    expect(cajaAprox([linea(2, null)])).toEqual([])
+    expect(cajaAprox([{ qty: 1, envio: null }])).toEqual([])
+  })
+  it("varias líneas: cubo equivalente al volumen, lado redondeado hacia arriba", () => {
+    // 2 × 1000 + 6000 = 8000 cm³ → 20 cm de lado.
+    expect(cajaAprox([linea(2, [10, 10, 10]), linea(1, [20, 30, 10])])).toEqual([
+      { label: "Total aprox.", valor: "≈ 20 × 20 × 20 cm" },
+    ])
+    // 2600 cm³ → cbrt ≈ 13,75 → 14.
+    expect(cajaAprox([linea(1, [26, 10, 10]), linea(1, null)])).toEqual([
+      { label: "Total aprox.", valor: "≈ 14 × 14 × 14 cm" },
+    ])
+  })
+  it("varias líneas sin ninguna medida: nada", () => {
+    expect(cajaAprox([linea(1, null), { qty: 2, envio: null }])).toEqual([])
   })
 })
 
@@ -148,7 +184,7 @@ describe("totales", () => {
   })
   it("completo", () => {
     const r = resumirMedidas([{ qty: 2, envio: caja([10, 10, 10], 1) }])
-    expect(textoVolumenTotal(r)).toBe("2 dm³")
+    expect(textoVolumenTotal(r)).toBe("2.000 cm³")
     expect(textoPesoTotal(r)).toBe("2 kg")
   })
   it("volumen parcial y peso completo se marcan por separado", () => {
@@ -156,7 +192,7 @@ describe("totales", () => {
       { qty: 1, envio: caja(null, 2) },
       { qty: 1, envio: caja([10, 10, 10], 1) },
     ])
-    expect(textoVolumenTotal(r)).toBe("1 dm³ (parcial)")
+    expect(textoVolumenTotal(r)).toBe("1.000 cm³ (parcial)")
     expect(textoPesoTotal(r)).toBe("3 kg")
   })
   it("pesos estimados", () => {

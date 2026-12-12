@@ -2,17 +2,17 @@ import { describe, it, expect, beforeEach, afterAll, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { NextRequest } from "next/server"
-import { sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import postgres from "postgres"
 import { getDb } from "@/db"
-import { catalogProducts } from "@/db/schema"
+import { adminUsers, catalogProducts } from "@/db/schema"
 import { guardarDatosEnvio, leerDatosEnvio } from "@/lib/catalogo-datos-envio-repo"
 import { planearCargaCoresa, type DatosEnvio } from "@/lib/catalogo-datos-envio"
 import { TEST_DATABASE_URL, assertLocalTestDb } from "./db-url"
 import { seedOperator, seedTenant, truncateAll } from "./helpers"
 
 // Datos de envío por producto (migraciones 0107 y 0116): repo (upsert, 'manual' le gana a la carga
-// automática, aislamiento por tenant, `peso_origen`), backfill y CHECK de 0116, y GET .../envio
+// automática, aislamiento por tenant, `peso_origen`), backfill y CHECK de 0116, y GET/PUT .../envio
 // con el guard real.
 
 let session: Record<string, unknown>
@@ -28,6 +28,12 @@ const A = "tenant-a"
 const B = "tenant-b"
 const req = () => new NextRequest(`http://${A}.localhost/api/admin/catalogo/productos/100/envio`, { headers: { host: `${A}.localhost` } })
 const params = (alegraId: string) => ({ params: Promise.resolve({ alegraId }) })
+const put = (body: unknown) =>
+  new NextRequest(`http://${A}.localhost/api/admin/catalogo/productos/100/envio`, {
+    method: "PUT",
+    headers: { host: `${A}.localhost`, "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  })
 
 const coresa: DatosEnvio = { pesoKg: 1.12, pesoOrigen: "declarado", altoCm: 9, anchoCm: 11, largoCm: 11.5, unidadMinima: 1, unidadesPorCaja: 60, fuente: "coresa" }
 
@@ -188,5 +194,96 @@ describe("GET /api/admin/catalogo/productos/[alegraId]/envio", () => {
   it("producto inexistente → 404", async () => {
     const r = await ruta.GET(req(), params("999"))
     expect(r.status).toBe(404)
+  })
+})
+
+describe("PUT /api/admin/catalogo/productos/[alegraId]/envio", () => {
+  const manual = { pesoKg: 1.5, altoCm: 10, anchoCm: 20, largoCm: 30, unidadMinima: 2, unidadesPorCaja: 24 }
+
+  it("guarda a mano un producto sin datos y responde lo guardado", async () => {
+    const r = await ruta.PUT(put(manual), params("100"))
+    expect(r.status).toBe(200)
+    expect((await r.json()).datosEnvio).toMatchObject({ ...manual, pesoOrigen: "manual", fuente: "manual" })
+    expect(await leerDatosEnvio(A, "100")).toMatchObject({ ...manual, pesoOrigen: "manual", fuente: "manual" })
+  })
+
+  it("sólo peso: los lados quedan null (reemplaza la fila entera)", async () => {
+    await guardarDatosEnvio(A, [{ alegraId: "100", datos: coresa }])
+    const r = await ruta.PUT(put({ pesoKg: "2" }), params("100"))
+    expect(r.status).toBe(200)
+    expect(await leerDatosEnvio(A, "100")).toMatchObject({
+      pesoKg: 2,
+      pesoOrigen: "manual",
+      altoCm: null,
+      anchoCm: null,
+      largoCm: null,
+      unidadMinima: null,
+      unidadesPorCaja: null,
+      fuente: "manual",
+    })
+  })
+
+  it("pisa una fila de Coresa; el peso sin cambios conserva su origen", async () => {
+    await guardarDatosEnvio(A, [{ alegraId: "100", datos: { ...coresa, pesoKg: 0.5, pesoOrigen: "derivado_master" } }])
+    const r = await ruta.PUT(put({ pesoKg: 0.5, altoCm: 1, anchoCm: 2, largoCm: 3 }), params("100"))
+    expect(r.status).toBe(200)
+    expect(await leerDatosEnvio(A, "100")).toMatchObject({
+      pesoKg: 0.5,
+      pesoOrigen: "derivado_master",
+      altoCm: 1,
+      fuente: "manual",
+    })
+  })
+
+  it("una fila ya manual se vuelve a editar, y la recarga de Coresa no la pisa", async () => {
+    expect((await ruta.PUT(put(manual), params("100"))).status).toBe(200)
+    expect((await ruta.PUT(put({ ...manual, pesoKg: 3 }), params("100"))).status).toBe(200)
+    expect(await leerDatosEnvio(A, "100")).toMatchObject({ pesoKg: 3, pesoOrigen: "manual", fuente: "manual" })
+
+    const plan = planearCargaCoresa([{ alegraId: "100", code: "X1-MCL" }], [{ SKU: "X1", "Peso Venta (kg)": 9 }])
+    expect(plan.cargar).toHaveLength(1)
+    expect(await guardarDatosEnvio(A, plan.cargar.map(({ alegraId, datos }) => ({ alegraId, datos })))).toBe(0)
+    expect(await leerDatosEnvio(A, "100")).toMatchObject({ pesoKg: 3, fuente: "manual" })
+  })
+
+  it("422 por cada regla, sin escribir", async () => {
+    const casos: [unknown, string][] = [
+      ["{no es json", "body"],
+      [{}, "body"],
+      [{ pesoKg: 2000 }, "pesoKg"],
+      [{ altoCm: 10, anchoCm: 20 }, "medidas"],
+      [{ altoCm: 0, anchoCm: 20, largoCm: 30 }, "medidas"],
+      [{ altoCm: 600, anchoCm: 20, largoCm: 30 }, "medidas"],
+      [{ unidadMinima: 1.5 }, "unidadMinima"],
+      [{ unidadesPorCaja: 0 }, "unidadesPorCaja"],
+    ]
+    for (const [body, campo] of casos) {
+      const r = await ruta.PUT(put(body), params("100"))
+      expect(r.status).toBe(422)
+      const j = await r.json()
+      expect(j.campo).toBe(campo)
+      expect(typeof j.error).toBe("string")
+    }
+    expect(await leerDatosEnvio(A, "100")).toBeNull()
+  })
+
+  it("producto inexistente o de otro tenant → 404", async () => {
+    await getDb().insert(catalogProducts).values({ tenantId: B, alegraId: "200", name: "OTRO", status: "active", prices: [] })
+    expect((await ruta.PUT(put(manual), params("999"))).status).toBe(404)
+    expect((await ruta.PUT(put(manual), params("200"))).status).toBe(404)
+    expect(await leerDatosEnvio(B, "200")).toBeNull()
+  })
+
+  it("usuario sin la sección catalogo → 404 y no escribe", async () => {
+    const op = await seedOperator(A, { role: "admin", email: "sin-catalogo@example.com" })
+    await getDb().update(adminUsers).set({ seccionesPermitidas: ["pedidos"] }).where(eq(adminUsers.id, op))
+    session = { mfa: "ok", userId: op, role: "admin", tenantId: A, name: "Sin", email: "sin@example.com", save: async () => {} }
+    expect((await ruta.PUT(put(manual), params("100"))).status).toBe(404)
+    expect(await leerDatosEnvio(A, "100")).toBeNull()
+  })
+
+  it("sin sesión → 401", async () => {
+    session = { save: async () => {} }
+    expect((await ruta.PUT(put(manual), params("100"))).status).toBe(401)
   })
 })

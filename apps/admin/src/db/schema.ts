@@ -1536,6 +1536,9 @@ export const catalogDatosEnvio = pgTable(
     unidadesPorCaja: integer("unidades_por_caja"),
     // 'coresa' | 'manual'
     fuente: text("fuente").notNull(),
+    // De dónde sale el peso (0116): 'declarado' | 'derivado_master' (estimado) | 'manual'.
+    // NULL ⇔ peso_kg NULL (CHECK catalog_datos_envio_peso_origen_check, sólo en SQL).
+    pesoOrigen: text("peso_origen"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ name: "catalog_datos_envio_pk", columns: [t.tenantId, t.alegraId] })],

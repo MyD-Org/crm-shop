@@ -318,3 +318,47 @@ export async function guardarSitioCuenta(
     return { sitioOrigen: normalizado }
   })
 }
+
+export const MSG_TIENDA_NO_EXISTE = "La tienda indicada no existe."
+
+export interface StockSoloPropioDto {
+  cuentaId: string
+  stockSoloPropio: boolean
+  cambiadoAt: string | null
+  cambiadoPor: string | null
+}
+
+/**
+ * Interruptor de stock propio de una tienda (change `tiendas-separadas`, S1; columna 0117). Con
+ * `true` el Shop de esa cuenta sólo usa las sucursales de su cuenta. Tiendas = la principal (sin
+ * fila: se crea en `calculo`, que no cambia ningún precio) y las secundarias activas YA configuradas
+ * (con fila); una secundaria sin fila no es tienda → 404 (no se crea su fila por esta vía). Sólo
+ * toca las columnas del interruptor y su auditoría. El aviso al Shop lo hace la ruta.
+ */
+export async function guardarStockSoloPropio(
+  tenantId: string,
+  cuentaId: string,
+  valor: boolean,
+  por: string,
+  ej: Db = getDb(),
+): Promise<StockSoloPropioDto> {
+  return ej.transaction(async (tx) => {
+    const cuenta = await cuentaDelTenant(tx, tenantId, cuentaId)
+    const set = { stockSoloPropio: valor, stockSoloPropioCambiadoAt: sql`now()`, stockSoloPropioCambiadoPor: por }
+    const clave = and(eq(preciosFuenteCuenta.tenantId, tenantId), eq(preciosFuenteCuenta.cuentaId, cuenta.id))
+    const [fila] = cuenta.principal
+      ? await tx
+          .insert(preciosFuenteCuenta)
+          .values({ tenantId, cuentaId: cuenta.id, ...set })
+          .onConflictDoUpdate({ target: [preciosFuenteCuenta.tenantId, preciosFuenteCuenta.cuentaId], set })
+          .returning()
+      : await tx.update(preciosFuenteCuenta).set(set).where(clave).returning()
+    if (!fila) throw new PreciosOnlineError(404, "tienda_no_existe", MSG_TIENDA_NO_EXISTE)
+    return {
+      cuentaId: fila.cuentaId,
+      stockSoloPropio: fila.stockSoloPropio,
+      cambiadoAt: fila.stockSoloPropioCambiadoAt ? fila.stockSoloPropioCambiadoAt.toISOString() : null,
+      cambiadoPor: fila.stockSoloPropioCambiadoPor ?? null,
+    }
+  })
+}

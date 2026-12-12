@@ -7,8 +7,16 @@
 
 export type FuenteDatosEnvio = "coresa" | "manual"
 
+/**
+ * De dónde sale el peso (columna `peso_origen`, migración 0116): 'declarado' = Peso Venta del
+ * proveedor; 'derivado_master' = peso de la caja master ÷ unidades (estimado, con regla de
+ * cordura); 'manual' = cargado en la ficha. null ⇔ sin peso.
+ */
+export type OrigenPeso = "declarado" | "derivado_master" | "manual"
+
 export interface DatosEnvio {
   pesoKg: number | null
+  pesoOrigen: OrigenPeso | null
   altoCm: number | null
   anchoCm: number | null
   largoCm: number | null
@@ -54,15 +62,76 @@ export interface FilaCoresa {
   SKU?: unknown
   "Medidas Venta (cm)"?: unknown
   "Peso Venta (kg)"?: unknown
+  "Peso Caja Master (kg)"?: unknown
   "Unidad Mínima"?: unknown
   "Caja Master"?: unknown
+  Marca?: unknown
 }
 
-/** Datos de envío de una fila de Coresa; null si la fila no trae ningún dato útil. */
+/** Un derivado por encima de esto no es el peso de una unidad de venta (p. ej. 8038 kg). */
+export const PESO_DERIVADO_MAX_KG = 30
+/**
+ * Mínimo que guarda la columna (numeric(10,3)). Un peso menor (declarado o derivado) se lleva a
+ * este valor en vez de descartarse: a un ítem chico el transporte le cobra el mínimo igual.
+ */
+export const PESO_MIN_KG = 0.001
+/** Densidad máxima creíble de una caja de venta (kg/dm³); más que eso, el master está mal. */
+export const DENSIDAD_MAX_KG_DM3 = 8
+/** Declarado y derivado que difieren más que este factor se listan en el reporte (no se corrigen). */
+export const RAZON_DIFERENCIA_AVISO = 3
+
+export type MotivoDescartePeso = "mayor_30kg" | "densidad"
+
+export interface PesoCoresa {
+  pesoKg: number | null
+  pesoOrigen: "declarado" | "derivado_master" | null
+  /** Peso master ÷ unidades, calculado aunque se descarte o haya declarado. */
+  derivado: number | null
+  descarte: MotivoDescartePeso | null
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000
+
+/**
+ * Peso por unidad de venta de una fila de Coresa:
+ * 1. "Peso Venta (kg)" > 0 → ese, 'declarado' (aunque el derivado diga otra cosa).
+ * 2. si no, "Peso Caja Master (kg)" ÷ "Caja Master" (entero > 0), redondeado a 3 decimales →
+ *    'derivado_master', salvo que sea > 30 kg o, si hay medidas de venta, más denso que
+ *    8 kg/dm³: entonces se descarta (peso null) con el motivo.
+ * Un peso (declarado o derivado) menor a 0,001 kg se guarda como 0,001.
+ */
+export function pesoDeCoresa(
+  fila: FilaCoresa,
+  medidas: { altoCm: number; anchoCm: number; largoCm: number } | null,
+): PesoCoresa {
+  const declarado = numeroPositivo(fila["Peso Venta (kg)"])
+  const master = numeroPositivo(fila["Peso Caja Master (kg)"])
+  const unidades = enteroPositivo(fila["Caja Master"])
+  const crudo = master !== null && unidades !== null ? master / unidades : null
+  // Se informa con 6 decimales si es menor a 1 g, para que el reporte no muestre 0.
+  const derivado = crudo === null ? null : crudo < PESO_MIN_KG ? Math.round(crudo * 1e6) / 1e6 : round3(crudo)
+  const alMinimo = (n: number) => Math.max(n, PESO_MIN_KG)
+  if (declarado !== null) return { pesoKg: round3(alMinimo(declarado)), pesoOrigen: "declarado", derivado, descarte: null }
+  if (derivado === null || crudo === null) return { pesoKg: null, pesoOrigen: null, derivado: null, descarte: null }
+  const peso = crudo < PESO_MIN_KG ? PESO_MIN_KG : derivado
+  let descarte: MotivoDescartePeso | null = null
+  if (peso > PESO_DERIVADO_MAX_KG) descarte = "mayor_30kg"
+  else if (medidas && peso / ((medidas.altoCm * medidas.anchoCm * medidas.largoCm) / 1000) > DENSIDAD_MAX_KG_DM3)
+    descarte = "densidad"
+  if (descarte) return { pesoKg: null, pesoOrigen: null, derivado, descarte }
+  return { pesoKg: peso, pesoOrigen: "derivado_master", derivado, descarte: null }
+}
+
+/**
+ * Datos de envío de una fila de Coresa; null si la fila no trae ningún dato útil. Medidas sólo de
+ * la caja de venta ("Medidas Venta"), nunca de la master.
+ */
 export function datosEnvioDeCoresa(fila: FilaCoresa): DatosEnvio | null {
   const medidas = parsearMedidas(fila["Medidas Venta (cm)"])
+  const peso = pesoDeCoresa(fila, medidas)
   const datos: DatosEnvio = {
-    pesoKg: numeroPositivo(fila["Peso Venta (kg)"]),
+    pesoKg: peso.pesoKg,
+    pesoOrigen: peso.pesoOrigen,
     altoCm: medidas?.altoCm ?? null,
     anchoCm: medidas?.anchoCm ?? null,
     largoCm: medidas?.largoCm ?? null,
@@ -75,7 +144,7 @@ export function datosEnvioDeCoresa(fila: FilaCoresa): DatosEnvio | null {
 }
 
 /** Sufijos de marca que se agregan al código de Coresa en Alegra (RMS-2M-NEG-MCL → RMS-2M-NEG). */
-export const SUFIJOS_MARCA_CORESA = ["-MCL", "-CHINT", "-WDM", "-UNV", "-DCK", "-INT", "-KNG", "-PWS"] as const
+export const SUFIJOS_MARCA_CORESA = ["-MCL", "-CHINT", "-WDM", "-UNV", "-DCK", "-INT", "-KNG", "-PWS", "-JDV"] as const
 
 /** Código de Alegra → SKU de Coresa (sin el sufijo de marca); null si no lleva sufijo de Coresa. */
 export function skuCoresaDeCodigo(code: string | null | undefined): string | null {
@@ -101,7 +170,10 @@ export function textosDatosEnvio(d: DatosEnvio): { etiqueta: string; valor: stri
       ? `${fmt(d.altoCm)} × ${fmt(d.anchoCm)} × ${fmt(d.largoCm)} cm`
       : "Sin dato"
   return [
-    { etiqueta: "Peso con embalaje", valor: d.pesoKg !== null ? `${fmt(d.pesoKg)} kg` : "Sin dato" },
+    {
+      etiqueta: "Peso con embalaje",
+      valor: d.pesoKg !== null ? `${fmt(d.pesoKg)} kg${d.pesoOrigen === "derivado_master" ? " (estimado)" : ""}` : "Sin dato",
+    },
     { etiqueta: "Medidas con embalaje (alto × ancho × largo)", valor: medidas },
     { etiqueta: "Unidad mínima de venta", valor: d.unidadMinima !== null ? String(d.unidadMinima) : "Sin dato" },
     { etiqueta: "Unidades por caja master", valor: d.unidadesPorCaja !== null ? String(d.unidadesPorCaja) : "Sin dato" },
@@ -117,6 +189,10 @@ export interface PlanCargaCoresa {
   sinDatos: string[]
   /** SKUs que aparecen más de una vez en el índice con datos distintos: no se cargan. */
   ambiguos: string[]
+  /** Derivados de la caja master que no pasaron la regla de cordura (el peso queda sin dato). */
+  pesosDescartados: { code: string; sku: string; derivado: number; motivo: MotivoDescartePeso }[]
+  /** Declarado y derivado que difieren más de 3x: se carga el declarado; sólo se listan. */
+  diferencias: { code: string; declarado: number; derivado: number }[]
 }
 
 /**
@@ -133,7 +209,7 @@ export function planearCargaCoresa(
     const k = normalizarSku(f.SKU)
     porSku.set(k, [...(porSku.get(k) ?? []), f])
   }
-  const plan: PlanCargaCoresa = { cargar: [], sinMatch: [], sinDatos: [], ambiguos: [] }
+  const plan: PlanCargaCoresa = { cargar: [], sinMatch: [], sinDatos: [], ambiguos: [], pesosDescartados: [], diferencias: [] }
   for (const p of productos) {
     const sku = skuCoresaDeCodigo(p.code)
     if (!sku || !p.code) continue
@@ -148,6 +224,14 @@ export function planearCargaCoresa(
       plan.ambiguos.push(p.code)
       continue
     }
+    const peso = pesoDeCoresa(candidatas[0], parsearMedidas(candidatas[0]["Medidas Venta (cm)"]))
+    if (peso.descarte && peso.derivado !== null)
+      plan.pesosDescartados.push({ code: p.code, sku, derivado: peso.derivado, motivo: peso.descarte })
+    if (peso.pesoOrigen === "declarado" && peso.pesoKg !== null && peso.derivado !== null) {
+      const razon = peso.derivado / peso.pesoKg
+      if (razon > RAZON_DIFERENCIA_AVISO || razon < 1 / RAZON_DIFERENCIA_AVISO)
+        plan.diferencias.push({ code: p.code, declarado: peso.pesoKg, derivado: peso.derivado })
+    }
     if (!datos[0]) {
       plan.sinDatos.push(p.code)
       continue
@@ -155,4 +239,35 @@ export function planearCargaCoresa(
     plan.cargar.push({ alegraId: p.alegraId, code: p.code, datos: datos[0] })
   }
   return plan
+}
+
+/**
+ * Diagnóstico para una marca sin sufijo conocido (Ronin): cuántos códigos del catálogo son iguales
+ * a un SKU del índice y, para los que son `<SKU>-<algo>`, el histograma de esos sufijos. Sirve para
+ * decidir si se agrega un sufijo a SUFIJOS_MARCA_CORESA; no cruza nada.
+ */
+export function diagnosticoSinSufijo(
+  productos: { code: string | null }[],
+  skus: string[],
+): { exactos: number; porSufijo: Record<string, number> } {
+  const set = new Set(skus.map(normalizarSku))
+  let exactos = 0
+  const porSufijo: Record<string, number> = {}
+  for (const { code } of productos) {
+    if (!code) continue
+    const c = normalizarSku(code)
+    if (set.has(c)) {
+      exactos++
+      continue
+    }
+    // El prefijo más largo que sea un SKU: los SKUs de Ronin llevan guiones adentro.
+    for (let i = c.lastIndexOf("-"); i > 0; i = c.lastIndexOf("-", i - 1)) {
+      if (set.has(c.slice(0, i))) {
+        const sufijo = c.slice(i)
+        porSufijo[sufijo] = (porSufijo[sufijo] ?? 0) + 1
+        break
+      }
+    }
+  }
+  return { exactos, porSufijo }
 }

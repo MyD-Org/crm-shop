@@ -11,8 +11,8 @@ import type { CampaniaActiva } from "./campanias/vigentes";
 import { precioDeLista, precioGeneral, type AlegraPrice } from "./alegra";
 import type { PrecioMedio, PrecioOffline } from "@/data/products";
 import { cuotasNoAlcanzadas, opcionesCuotas, type CuotasProducto, type MedioCuotas } from "./cuotas-sin-interes";
-import { formasDelMedio } from "./lista-medio";
-import type { OpcionCobro } from "./pagos/opciones-cobro";
+import { formasDePrecioDelMedio } from "./lista-medio";
+import type { FormaPrecio } from "./pagos/opciones-cobro";
 import { SLUGS_RESERVADOS, esMedioCuentaCorriente, type MedioPago } from "./medios-pago";
 import { precioFinal } from "./precio-final";
 
@@ -25,10 +25,11 @@ export interface MedioPrecio {
   /**
    * Listas por forma de pago (change `listas-por-forma-de-pago`): una entrada por cada forma que el
    * procesador del medio ofrece, en el orden crédito, débito, cuenta MP, con la lista que le toca (la
-   * propia o, si no tiene, la del medio; '' = ninguna). Ausente = el medio no tiene precios por forma.
-   * Forma parte de la clave de las cachés: no se mezclan formas.
+   * propia o, si no tiene, la del medio; '' = ninguna). Con el crédito en 1 pago a otra lista (split,
+   * change `credito-un-pago`), `credito_1pago` va tras crédito (que entonces es crédito en cuotas).
+   * Ausente = el medio no tiene precios por forma. Forma parte de la clave de las cachés: no se mezclan formas.
    */
-  listasPorForma?: { forma: OpcionCobro; idListaPrecios: string }[];
+  listasPorForma?: { forma: FormaPrecio; idListaPrecios: string }[];
 }
 
 export interface MediosPrecio {
@@ -129,12 +130,19 @@ export function seleccionarMediosPrecio(
 
 /**
  * Lista de cada forma de pago del medio, o `null` si no tiene precios por forma (ninguna fila propia
- * para una forma que su procesador ofrece). Una forma sin fila hereda la lista del medio.
+ * para una forma que su procesador ofrece). Una forma sin fila hereda la lista del medio. El crédito en
+ * 1 pago solo con split (`formasDePrecioDelMedio`), y su lista es la que resuelve `listaDelPagoUnico`.
  */
-function listasDeLasFormas(m: MedioPago): { forma: OpcionCobro; idListaPrecios: string }[] | null {
-  const formas = formasDelMedio(m);
+function listasDeLasFormas(m: MedioPago): { forma: FormaPrecio; idListaPrecios: string }[] | null {
+  const formas = formasDePrecioDelMedio(m);
   if (!formas.some((f) => m.listasPorForma?.[f])) return null;
-  return formas.map((forma) => ({ forma, idListaPrecios: m.listasPorForma?.[forma] || m.idListaPrecios || "" }));
+  return formas.map((forma) => ({
+    forma,
+    idListaPrecios:
+      (forma === "credito_1pago" ? m.listasPorForma?.credito_1pago || m.listasPorForma?.credito : m.listasPorForma?.[forma]) ||
+      m.idListaPrecios ||
+      "",
+  }));
 }
 
 /**
@@ -185,7 +193,7 @@ function medioCuotasMP(m: MedioPago, cuotasMP: number | null): MedioCuotas[] {
   ];
 }
 
-function precioDeUnaLista(prices: AlegraPrice[], iva: number | null, medio: MedioPrecio, idLista: string, forma?: OpcionCobro): PrecioMedio | null {
+function precioDeUnaLista(prices: AlegraPrice[], iva: number | null, medio: MedioPrecio, idLista: string, forma?: FormaPrecio): PrecioMedio | null {
   const general = precioGeneral(prices);
   const price = precioDeLista(prices, idLista);
   // `precioDeLista` cae al general cuando la lista no aplica: sin descuento no hay línea.

@@ -167,6 +167,36 @@ describe("MediosDePagoDetalle con débito a otro precio", () => {
   });
 });
 
+describe("MediosDePagoDetalle con crédito en 1 pago a otro precio (change credito-un-pago)", () => {
+  const props = {
+    precioContado: 121000,
+    opciones: [opcion({ cuotas: 6, total: 121000, montoCuota: 20166.67 })],
+  };
+  const html = renderToStaticMarkup(
+    createElement(MediosDePagoDetalle, { ...props, preciosForma: { debito: 110000, credito: 121000, credito1Pago: 115000 } }),
+  );
+  const t = texto(html);
+
+  it("tres bloques: débito, crédito en 1 pago y crédito en cuotas (sin 1 pago)", () => {
+    expect(html.match(/<section/g)).toHaveLength(3);
+    expect(t).toContain("Tarjeta de débito 1 pago $ 110.000,00");
+    expect(t).toContain("Crédito en 1 pago 1 pago $ 115.000,00");
+    expect(t).toContain("Crédito en cuotas 6 cuotas de $ 20.166,67");
+    expect(t).not.toContain("Tarjeta de crédito");
+    expect(t.indexOf("Crédito en 1 pago")).toBeLessThan(t.indexOf("Crédito en cuotas"));
+  });
+
+  it("sin cuotas sin interés que mostrar, no hay bloque de crédito en cuotas", () => {
+    const sin = texto(
+      renderToStaticMarkup(
+        createElement(MediosDePagoDetalle, { precioContado: 121000, opciones: [], preciosForma: { debito: 121000, credito: 121000, credito1Pago: 115000 } }),
+      ),
+    );
+    expect(sin).toContain("Crédito en 1 pago 1 pago $ 115.000,00");
+    expect(sin).not.toContain("Crédito en cuotas");
+  });
+});
+
 describe("MediosDePagoDetalle con medios sin cobro en línea", () => {
   const base = { precioContado: 121000, opciones: [opcion({ cuotas: 3, total: 100, montoCuota: 33.34 })] };
 

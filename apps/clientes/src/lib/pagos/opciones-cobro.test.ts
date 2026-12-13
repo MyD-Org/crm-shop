@@ -83,6 +83,8 @@ describe("leerFormaCobro", () => {
   it("devuelve la forma conocida; cualquier otra cosa, null", () => {
     expect(leerFormaCobro("debito")).toBe("debito");
     expect(leerFormaCobro("cuenta_mp")).toBe("cuenta_mp");
+    // Crédito en 1 pago (change `credito-un-pago`): el pedido retomado abre en su card.
+    expect(leerFormaCobro("credito_1pago")).toBe("credito_1pago");
     for (const v of ["efectivo", "", null, undefined, 3, {}]) expect(leerFormaCobro(v)).toBeNull();
   });
 });

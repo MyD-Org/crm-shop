@@ -74,4 +74,11 @@ describe("SelectorCuotas con cupón sólo en 1 pago", () => {
     expect(html({ elegida: unPago, avisoCupon: AVISO })).not.toContain(AVISO);
     expect(html({ elegida: seis, avisoCupon: AVISO })).not.toContain(AVISO);
   });
+
+  it("crédito en cuotas con split: sin elegir, con una sola opción igual se puede elegir; con texto de espera", () => {
+    const h = html({ opciones: [seis], elegida: undefined, placeholder: "Elegir cuotas" });
+    expect(h).toContain("Elegir cuotas");
+    expect(h).not.toContain(" disabled=\"\"");
+    expect(html({ opciones: [seis], elegida: seis })).toContain(" disabled=\"\"");
+  });
 });

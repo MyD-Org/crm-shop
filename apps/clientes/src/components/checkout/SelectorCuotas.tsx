@@ -23,6 +23,7 @@ export function SelectorCuotas({
   noDisponible,
   deshabilitado,
   avisoCupon,
+  placeholder,
 }: {
   opciones: readonly OpcionCuotasPedido[];
   elegida: OpcionCuotasPedido | undefined;
@@ -37,19 +38,24 @@ export function SelectorCuotas({
   deshabilitado?: boolean;
   /** Cupón del pedido "sólo en 1 pago": se muestra al elegir cuotas sin interés. */
   avisoCupon?: string | null;
+  /** Sin elección por defecto (crédito en cuotas con el 1 pago aparte): texto mientras no se elige. */
+  placeholder?: string;
 }) {
   // «Cuotas con su Visa» con el trato de la marca (`tituloCuotas` de cuotas-formulario es la de usted).
   const T = textosCuotas(useRegistro());
   const titulo = marca?.nombre ? T.formularioTituloMarca(marca.nombre) : T.formularioTitulo;
   const aviso = elegida ? avisoConInteres(elegida, procesador) : null;
   const otrasTarjetas = marca ? textoRestringidas(restringidas) : [];
+  // Con una sola opción ya elegida no hay nada que cambiar; sin elegir, se puede elegir esa.
+  const sinAlternativa = opciones.length === 0 || (opciones.length < 2 && elegida !== undefined);
   return (
     <div className="flex flex-col gap-2" data-selector-cuotas>
       <Field label={titulo} hint={aviso ?? undefined}>
         <Select
           aria-label={titulo}
           value={elegida?.clave}
-          disabled={deshabilitado || opciones.length < 2}
+          placeholder={placeholder}
+          disabled={deshabilitado || sinAlternativa}
           onValueChange={onElegir}
           options={filasSelectorCuotas(opciones)}
         />

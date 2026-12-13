@@ -1,6 +1,6 @@
 import type { AtributosEstructurados } from "@/lib/catalogo-caracteristicas";
 import type { CuotasProducto } from "@/lib/cuotas-sin-interes";
-import type { OpcionCobro } from "@/lib/pagos/opciones-cobro";
+import type { FormaPrecio } from "@/lib/pagos/opciones-cobro";
 import type { VentaSinStock } from "@/lib/venta-sin-stock";
 import type { ProductStock } from "@myd-org/ui";
 
@@ -50,7 +50,7 @@ export interface PrecioMedio {
    * Forma de pago a la que corresponde el precio (change `listas-por-forma-de-pago`). Ausente = el
    * precio del medio, igual para todas sus formas.
    */
-  forma?: OpcionCobro;
+  forma?: FormaPrecio;
 }
 
 /** Precio en 1 pago (con IVA) de un medio sin cobro en línea, para el modal "Ver medios de pago". */
@@ -122,7 +122,7 @@ export interface CampaniaProducto {
    * tacha y contra lo que se calcula el ahorro en el recuadro de la ficha, de la misma lista que el
    * precio grande y que el carrito. Ausente = sin medios de ficha.
    */
-  habitualesMedios?: { slug: string; forma?: OpcionCobro; precioFinal: number }[];
+  habitualesMedios?: { slug: string; forma?: FormaPrecio; precioFinal: number }[];
 }
 
 /**

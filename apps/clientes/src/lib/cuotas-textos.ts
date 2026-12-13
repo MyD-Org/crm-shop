@@ -27,6 +27,9 @@ export function textosCuotas(r: ElegirTexto) {
     /** Títulos de los dos bloques cuando la tarjeta de débito tiene un precio distinto. */
     tituloDebito: "Tarjeta de débito",
     tituloCredito: "Tarjeta de crédito",
+    /** Con el crédito en 1 pago a otro precio (change `credito-un-pago`): registro neutro, como las cards del checkout. */
+    tituloCredito1Pago: "Crédito en 1 pago",
+    tituloCreditoCuotas: "Crédito en cuotas",
     unPago: "1 pago",
     precioContado: "Precio contado",
     total: "Total",
@@ -118,6 +121,21 @@ export function textosCuotas(r: ElegirTexto) {
         `${cuotas} cuotas${sinInteres ? " sin interés" : ""} no están disponibles con su ${marca ?? "tarjeta"}. Quedó seleccionado 1 pago; puede elegir otra cantidad.`,
         `${cuotas} cuotas${sinInteres ? " sin interés" : ""} no están disponibles con tu ${marca ?? "tarjeta"}. Quedó seleccionado 1 pago; podés elegir otra cantidad.`,
       ),
+    /**
+     * Crédito en cuotas con el crédito en 1 pago aparte (change `credito-un-pago`): la tarjeta cargada no
+     * tiene planes de 2 o más cuotas.
+     */
+    formularioSinCuotas: r(
+      "Esta tarjeta no tiene cuotas disponibles. Puede pagar con Crédito en 1 pago.",
+      "Esta tarjeta no tiene cuotas disponibles. Podés pagar con Crédito en 1 pago.",
+    ),
+    /** Crédito en cuotas sin elección todavía: el desplegable arranca vacío. */
+    formularioElegirCuotas: "Elegir cuotas",
+    /** Crédito en cuotas antes de cargar la tarjeta: las cuotas dependen de ella. */
+    formularioCuotasConTarjeta: r(
+      "Ingrese los datos de la tarjeta para ver las cuotas disponibles.",
+      "Ingresá los datos de la tarjeta para ver las cuotas disponibles.",
+    ),
     pagar: (monto: number) => `Pagar ${fmtPrecio(monto)}`,
     /** "Pagar en 6 cuotas de $11.000"; en el celular, "Pagar 6 × $11.000". */
     pagarEnCuotas: (cuotas: number, montoCuota: number) => `Pagar en ${cuotas} cuotas de ${fmtPrecio(montoCuota)}`,

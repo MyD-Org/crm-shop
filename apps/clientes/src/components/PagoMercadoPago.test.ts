@@ -124,3 +124,26 @@ describe("PagoMercadoPago: props del Brick estables", () => {
     expect(fuente).not.toMatch(/cuotas:\s*datos\?\.installments/);
   });
 });
+
+describe("crédito en 1 pago separado del crédito en cuotas (change credito-un-pago)", () => {
+  it("la opción de 1 pago solo existe con split", () => {
+    expect(fuente).toMatch(/opcionesHabilitadas\(opcionesCobro, creditoEnCuotas\)/);
+  });
+
+  it("crédito en 1 pago: sin consulta de cuotas ni desplegable; se cobra en 1 pago", () => {
+    expect(fuente).toMatch(/useOpcionesCuotas\(pedidoId, \{ bin: opcion === "credito" \? bin : null \}, !faltaKey && opcion !== "credito_1pago"\)/);
+    expect(fuente).toMatch(/opcion === "credito" && \(/);
+    expect(fuente).toMatch(/const elegida = opcion === "credito" \? eleccion : unPago;/);
+  });
+
+  it("crédito en cuotas con split: sin 1 pago, sin elección por defecto, aviso sin cuotas y Pagar deshabilitado hasta elegir", () => {
+    expect(fuente).toContain("opcionesSoloCuotas(");
+    expect(fuente).toContain("eleccionSoloCuotas(");
+    expect(fuente).toContain("avisoSinCuotas(");
+    expect(fuente).toMatch(/disabled=\{procesando \|\| faltaElegirCuotas\}/);
+  });
+
+  it("el Brick sigue siendo de crédito para las dos opciones", () => {
+    expect(fuente).toMatch(/const tipoTarjeta: TipoTarjeta = tipoTarjetaDeOpcion\(opcion\);/);
+  });
+});

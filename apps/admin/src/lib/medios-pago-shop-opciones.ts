@@ -5,6 +5,19 @@
 export const OPCIONES_COBRO = ["credito", "debito", "cuenta_mp"] as const
 export type OpcionCobro = (typeof OPCIONES_COBRO)[number]
 
+/**
+ * Formas de PRECIO (listas por forma de pago, 0076/0118): las opciones de cobro más `credito_1pago`
+ * (crédito en 1 pago, solo Mercado Pago). `credito` es el crédito en cuotas y la base del medio. No es
+ * una opción de cobro: el tipo de tarjeta de `credito_1pago` es `credito` (ver `tipoDeForma`).
+ */
+export const FORMAS_PRECIO = ["credito", "credito_1pago", "debito", "cuenta_mp"] as const
+export type FormaPrecio = (typeof FORMAS_PRECIO)[number]
+
+/** Tipo de tarjeta (opción de cobro) de una forma de precio: `credito_1pago` cobra como `credito`. */
+export function tipoDeForma(f: FormaPrecio): OpcionCobro {
+  return f === "credito_1pago" ? "credito" : f
+}
+
 /** Opciones que cada procesador sabe cobrar, en el orden en que se muestran. */
 export const OPCIONES_POR_MEDIO: Readonly<Record<string, readonly OpcionCobro[]>> = {
   mercadopago: ["credito", "debito", "cuenta_mp"],

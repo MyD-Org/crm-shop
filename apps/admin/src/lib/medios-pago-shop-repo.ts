@@ -3,7 +3,13 @@ import { getDb } from "@/db"
 import { listaPrecioCondiciones, listasPrecioOnline, mediosPagoShop } from "@/db/schema"
 import { leerBanner, leerChips, type BannerMedio, type ChipMedio } from "@/lib/medios-pago-shop-chips"
 import { avisosDeMedio } from "@/lib/medios-pago-shop-avisos"
-import { OPCIONES_COBRO, errorDeOpcionesResultantes, type OpcionCobro } from "@/lib/medios-pago-shop-opciones"
+import {
+  FORMAS_PRECIO,
+  OPCIONES_COBRO,
+  errorDeOpcionesResultantes,
+  type FormaPrecio,
+  type OpcionCobro,
+} from "@/lib/medios-pago-shop-opciones"
 import { consultarInteresDeReferencia, type InteresMPCuenta } from "@/lib/mercadopago-planes-aviso"
 import {
   AUDIENCIA_CUENTA_CORRIENTE,
@@ -68,7 +74,8 @@ export interface MedioPagoDto {
 }
 
 export interface ListaPorFormaDto {
-  forma: OpcionCobro
+  /** Forma de precio: las opciones de cobro y `credito_1pago` (0118, solo Mercado Pago). */
+  forma: FormaPrecio
   listaId: string
   listaNombre: string
   listaActiva: boolean
@@ -200,13 +207,13 @@ async function condicionesPorForma(tenantId: string, ej: Pick<ReturnType<typeof 
   const porMedio = new Map<string, ListaPorFormaDto[]>()
   for (const f of filas) {
     // Una forma desconocida (otra versión) se ignora.
-    const forma = OPCIONES_COBRO.find((o) => o === f.forma)
+    const forma = FORMAS_PRECIO.find((o) => o === f.forma)
     if (!forma) continue
     const arr = porMedio.get(f.slug) ?? []
     arr.push({ forma, listaId: f.listaId, listaNombre: f.listaNombre, listaActiva: f.listaActiva })
     porMedio.set(f.slug, arr)
   }
-  for (const arr of porMedio.values()) arr.sort((a, b) => OPCIONES_COBRO.indexOf(a.forma) - OPCIONES_COBRO.indexOf(b.forma))
+  for (const arr of porMedio.values()) arr.sort((a, b) => FORMAS_PRECIO.indexOf(a.forma) - FORMAS_PRECIO.indexOf(b.forma))
   return porMedio
 }
 

@@ -120,6 +120,7 @@ describe("toPagoEnLineaDto", () => {
   it("expone la forma de pago elegida solo si el Shop la congeló", () => {
     expect(toPagoEnLineaDto({ ...fila, formaCobro: "debito" })?.formaElegida).toBe("debito")
     expect(toPagoEnLineaDto({ ...fila, formaCobro: "cuenta_mp" })?.formaElegida).toBe("cuenta_mp")
+    expect(toPagoEnLineaDto({ ...fila, formaCobro: "credito_1pago" })?.formaElegida).toBe("credito_1pago")
     // NULL (pedido anterior o sin precios por forma) o un valor desconocido: sin la clave.
     expect(toPagoEnLineaDto({ ...fila, formaCobro: null })).not.toHaveProperty("formaElegida")
     expect(toPagoEnLineaDto({ ...fila, formaCobro: "efectivo" })).not.toHaveProperty("formaElegida")
@@ -147,6 +148,16 @@ describe("datosCobroEnLinea", () => {
     expect(d[1].valor).toBe("Tarjeta de débito")
     expect(datosCobroEnLinea({ ...base, formaElegida: "cuenta_mp" }, 1210)[1].valor).toBe("Cuenta de Mercado Pago")
     expect(datosCobroEnLinea(base, 1210).map((x) => x.label)).not.toContain("Forma de pago elegida")
+  })
+  it("crédito en 1 pago (0118) y crédito en cuotas tienen su rótulo", () => {
+    expect(datosCobroEnLinea({ ...base, cuotas: 1, formaElegida: "credito_1pago" }, 1210)[1]).toEqual({
+      label: "Forma de pago elegida",
+      valor: "Tarjeta de crédito en 1 pago",
+    })
+    // `credito` con cuotas (2 o más) es el crédito en cuotas; en 1 pago o sin cuotas, el rótulo de siempre.
+    expect(datosCobroEnLinea({ ...base, cuotas: 6, formaElegida: "credito" }, 1210)[1].valor).toBe("Tarjeta de crédito en cuotas")
+    expect(datosCobroEnLinea({ ...base, cuotas: 1, formaElegida: "credito" }, 1210)[1].valor).toBe("Tarjeta de crédito")
+    expect(datosCobroEnLinea({ ...base, cuotas: null, formaElegida: "credito" }, 1210)[1].valor).toBe("Tarjeta de crédito")
   })
   it("Mercado Pago: medio, cuotas, fecha y número de operación; total sólo si difiere", () => {
     expect(datosCobroEnLinea(base, 1210)).toEqual([

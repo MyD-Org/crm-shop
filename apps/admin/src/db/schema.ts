@@ -1970,8 +1970,9 @@ export const listaPrecioCondiciones = pgTable(
     // Tarjetas a las que aplica esa cantidad de cuotas (0074): ids de src/lib/marcas-tarjeta.ts.
     // NULL = todas. Drift solo-SQL: CHECK (null, o con cuotas, 1..20 ids [a-z0-9]+).
     marcas: text("marcas").array(),
-    // Forma de pago a la que aplica la lista del pago único (0076): credito | debito | cuenta_mp.
-    // NULL = todas. Drift solo-SQL: CHECK (null, o con cuotas NULL y valor del conjunto).
+    // Forma de pago a la que aplica la lista del pago único (0076): credito | debito | cuenta_mp, y
+    // credito_1pago (0118, solo Mercado Pago; `credito` = crédito en cuotas). NULL = todas.
+    // Drift solo-SQL: CHECK (null, o con cuotas NULL y valor del conjunto).
     forma: text("forma"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

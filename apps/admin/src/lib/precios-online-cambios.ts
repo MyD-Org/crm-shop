@@ -5,11 +5,16 @@
 // el aplicar reciben el MISMO arreglo, así lo que se previsualizó es exactamente lo que se aplica.
 
 import { esMarcaValida, ordenarMarcas } from "./marcas-tarjeta"
-import { OPCIONES_COBRO, type OpcionCobro } from "./medios-pago-shop-opciones"
+import { FORMAS_PRECIO, type FormaPrecio } from "./medios-pago-shop-opciones"
 
-/** Formas de pago de las condiciones por forma (0076): las mismas opciones de cobro del medio. */
-export const FORMAS_CONDICION = OPCIONES_COBRO
-export type FormaCondicion = OpcionCobro
+/**
+ * Formas de pago de las condiciones por forma: las opciones de cobro del medio (0076) más
+ * `credito_1pago` (0118, solo Mercado Pago).
+ */
+export const FORMAS_CONDICION = FORMAS_PRECIO
+export type FormaCondicion = FormaPrecio
+
+export const MSG_CREDITO_1PAGO_SOLO_MP = "La forma Tarjeta de crédito en 1 pago solo aplica a Mercado Pago."
 
 const SLUG_MEDIO_RE = /^[a-z0-9-]{2,30}$/
 // Cuenta de Alegra (slug de la cuenta) y id de la lista de Alegra: ids/slug simples, sin espacios.
@@ -75,7 +80,7 @@ export type CambioPrecios =
       marcas?: string[] | null
       /**
        * Forma de pago (0076, sólo pago único de Mercado Pago o Payway): ausente o null = todas las
-       * formas. Payway sólo admite credito y debito.
+       * formas. Payway sólo admite credito y debito; `credito_1pago` (0118) es sólo de Mercado Pago.
        */
       forma?: FormaCondicion | null
     }
@@ -366,6 +371,9 @@ function validarUno(raw: unknown, i: number): { ok: true; cambio: CambioPrecios 
         }
         if (raw.medioSlug === "payway" && raw.forma === "cuenta_mp") {
           return invalido(`${campo}.forma`, "Payway no admite la forma Cuenta de Mercado Pago.")
+        }
+        if (raw.forma === "credito_1pago" && raw.medioSlug !== "mercadopago") {
+          return invalido(`${campo}.forma`, MSG_CREDITO_1PAGO_SOLO_MP)
         }
         forma = raw.forma as FormaCondicion
       }

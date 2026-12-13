@@ -1,5 +1,5 @@
 import type { MedioPagoConAvisos } from "@/lib/medios-pago-shop-repo"
-import { OPCIONES_COBRO, type OpcionCobro } from "@/lib/medios-pago-shop-opciones"
+import { FORMAS_PRECIO, OPCIONES_COBRO, type FormaPrecio, type OpcionCobro } from "@/lib/medios-pago-shop-opciones"
 import { ordenarMarcas } from "@/lib/marcas-tarjeta"
 import { MSG_MARCAS_VACIAS } from "@/lib/precios-online-cambios"
 
@@ -147,11 +147,14 @@ function clave(marcas: readonly string[] | null | undefined): string {
 /** Valor del selector de una forma que usa la lista del medio (hereda la fila de todas las formas). */
 export const LISTA_IGUAL_QUE_EL_MEDIO = "__igual__"
 
-/** Lista elegida por forma: el id de la lista o `LISTA_IGUAL_QUE_EL_MEDIO`. Una forma ausente = sin lista propia. */
-export type ListasPorFormaForm = Partial<Record<OpcionCobro, string>>
+/**
+ * Lista elegida por forma: el id de la lista o `LISTA_IGUAL_QUE_EL_MEDIO`. Una forma ausente = sin lista propia.
+ * `credito_1pago` (0118): ausente o `LISTA_IGUAL_QUE_EL_MEDIO` = igual que crédito en cuotas.
+ */
+export type ListasPorFormaForm = Partial<Record<FormaPrecio, string>>
 
 /** Estado inicial del editor a partir de lo guardado en el medio. */
-export function listasPorFormaDesdeDto(guardadas: readonly { forma: OpcionCobro; listaId: string }[]): ListasPorFormaForm {
+export function listasPorFormaDesdeDto(guardadas: readonly { forma: FormaPrecio; listaId: string }[]): ListasPorFormaForm {
   return Object.fromEntries(guardadas.map((g) => [g.forma, g.listaId]))
 }
 
@@ -166,9 +169,9 @@ export function cambiosDeListasPorForma(
   deseadas: ListasPorFormaForm,
 ) {
   const propia = (v: string | undefined) => (v && v !== LISTA_IGUAL_QUE_EL_MEDIO ? v : null)
-  const altas: { op: "setCondicion"; medioSlug: string; cuotas: null; forma: OpcionCobro; listaId: string | null }[] = []
+  const altas: { op: "setCondicion"; medioSlug: string; cuotas: null; forma: FormaPrecio; listaId: string | null }[] = []
   const bajas: typeof altas = []
-  for (const forma of OPCIONES_COBRO) {
+  for (const forma of FORMAS_PRECIO) {
     const antes = propia(actuales[forma])
     const despues = propia(deseadas[forma])
     if (antes === despues) continue
@@ -207,6 +210,12 @@ export function mapearListasDeFormas(args: {
   const delMedio = baseForma ? efectiva(baseForma) : LISTA_POR_DEFECTO
   const listasPorForma: ListasPorFormaForm = {}
   for (const o of candidatas) if (efectiva(o) !== delMedio) listasPorForma[o] = efectiva(o)
+  // Crédito en 1 pago (0118): hereda la de crédito en cuotas; sólo lleva fila si su lista difiere de ésa.
+  const unPago = listaDeForma.credito_1pago
+  if (candidatas.includes("credito") && unPago && unPago !== LISTA_IGUAL_QUE_EL_MEDIO) {
+    const e = unPago === LISTA_POR_DEFECTO ? (referenciaId ?? LISTA_POR_DEFECTO) : unPago
+    if (e !== efectiva("credito")) listasPorForma.credito_1pago = e
+  }
   return { listaOnlineId: delMedio === referenciaId ? LISTA_POR_DEFECTO : delMedio, listasPorForma }
 }
 

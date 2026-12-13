@@ -258,6 +258,23 @@ describe("validarCambios: setCondicion por forma de pago (0076)", () => {
     })
     expect(validarCambios(cond({ forma: "efectivo" }))).toMatchObject({ ok: false, campo: "cambios[0].forma" })
   })
+  it("acepta credito_1pago (0118) solo en Mercado Pago y solo en el pago único", () => {
+    expect(validarCambios(cond({ forma: "credito_1pago" }))).toMatchObject({
+      ok: true,
+      cambios: [{ op: "setCondicion", medioSlug: "mercadopago", cuotas: null, forma: "credito_1pago" }],
+    })
+    expect(validarCambios(cond({ forma: "credito_1pago", listaId: null }))).toMatchObject({ ok: true })
+    expect(validarCambios(cond({ medioSlug: "payway", forma: "credito_1pago" }))).toEqual({
+      ok: false,
+      campo: "cambios[0].forma",
+      error: "La forma Tarjeta de crédito en 1 pago solo aplica a Mercado Pago.",
+    })
+    expect(validarCambios(cond({ cuotas: 3, forma: "credito_1pago" }))).toEqual({
+      ok: false,
+      campo: "cambios[0].forma",
+      error: "La forma de pago solo se elige para el pago único.",
+    })
+  })
   it("sin forma (o null) el cambio queda idéntico al de siempre", () => {
     expect(validarCambios(cond({ forma: null }))).toMatchObject({
       ok: true,

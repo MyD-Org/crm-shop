@@ -66,7 +66,13 @@ export function PreciosOnlinePanel({ categorias }: Props) {
   const [estadoInicial, setEstadoInicial] = useState<{ estado: EstadoGrilla | ""; n: number }>({ estado: "", n: 0 })
   const alCambio = () => setVersion((v) => v + 1)
 
-  const sinPendientes = alertas && alertas.sinCosto + alertas.sinPrecio + alertas.nuevosSinRevisar + alertas.retenidos === 0
+  // Con todas las tiendas en los precios de Alegra los retenidos no se pueden resolver (el servidor
+  // responde calculo_sin_uso) ni afectan ningún precio: no se muestran ni la solapa ni el aviso.
+  const conRetenidos = !resumenFuente?.calculoBloqueado
+  const retenidos = conRetenidos ? (alertas?.retenidos ?? 0) : 0
+  const subVisible: Sub = sub === "retenidos" && !conRetenidos ? "productos" : sub
+
+  const sinPendientes = alertas && alertas.sinCosto + alertas.sinPrecio + alertas.nuevosSinRevisar + retenidos === 0
 
   const irAGrilla = (estado: EstadoGrilla) => {
     setEstadoInicial((p) => ({ estado, n: p.n + 1 }))
@@ -89,7 +95,7 @@ export function PreciosOnlinePanel({ categorias }: Props) {
               <Alerta etiqueta={TEXTOS.alertas.sinCosto} n={alertas.sinCosto} tono="danger" onClick={() => irAGrilla("sin-costo")} />
               <Alerta etiqueta={TEXTOS.alertas.sinPrecio} n={alertas.sinPrecio} tono="warning" onClick={() => irAGrilla("sin-precio")} />
               <Alerta etiqueta={TEXTOS.alertas.nuevos} n={alertas.nuevosSinRevisar} tono="info" onClick={() => irAGrilla("nuevo")} />
-              <Alerta etiqueta={TEXTOS.alertas.retenidos} n={alertas.retenidos} tono="warning" onClick={() => setSub("retenidos")} />
+              <Alerta etiqueta={TEXTOS.alertas.retenidos} n={retenidos} tono="warning" onClick={() => setSub("retenidos")} />
             </>
           )}
         </section>
@@ -97,22 +103,22 @@ export function PreciosOnlinePanel({ categorias }: Props) {
 
       <Tabs
         variant="underline"
-        value={sub}
+        value={subVisible}
         onValueChange={(v) => setSub(v as Sub)}
         items={[
           { value: "productos", label: "Productos" },
           { value: "listas", label: "Listas" },
-          { value: "retenidos", label: alertas?.retenidos ? `Retenidos (${alertas.retenidos})` : "Retenidos" },
+          ...(conRetenidos ? [{ value: "retenidos", label: retenidos ? `Retenidos (${retenidos})` : "Retenidos" }] : []),
           { value: "historial", label: "Historial" },
         ]}
       />
 
-      {sub === "productos" && (
+      {subVisible === "productos" && (
         <GrillaPrecios key={`${estadoInicial.n}-${version}`} categorias={categorias} listas={listas} estadoInicial={estadoInicial.estado} onCambio={alCambio} />
       )}
-      {sub === "listas" && <ListasPrecioPanel categorias={categorias} onCambio={alCambio} />}
-      {sub === "retenidos" && <RetenidosPanel onCambio={alCambio} />}
-      {sub === "historial" && <HistorialPanel onCambio={alCambio} />}
+      {subVisible === "listas" && <ListasPrecioPanel categorias={categorias} onCambio={alCambio} />}
+      {subVisible === "retenidos" && <RetenidosPanel onCambio={alCambio} />}
+      {subVisible === "historial" && <HistorialPanel onCambio={alCambio} />}
     </div>
   )
 }

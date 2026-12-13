@@ -89,9 +89,12 @@ export function opcionDelCobro(datos: {
   return id.startsWith("deb") || id === "maestro" ? "debito" : "credito";
 }
 
-/** Lectura tolerante de una forma que llega de una respuesta del servidor: la conocida o `null`. */
-export function leerFormaCobro(v: unknown): OpcionCobro | null {
-  return typeof v === "string" && (OPCIONES_COBRO as readonly string[]).includes(v) ? (v as OpcionCobro) : null;
+/**
+ * Lectura tolerante de la forma congelada que llega de una respuesta del servidor (`/medio`, el pedido
+ * retomado): la forma de PRECIO conocida (incluye `credito_1pago`) o `null`.
+ */
+export function leerFormaCobro(v: unknown): FormaPrecio | null {
+  return leerFormaPrecio(v);
 }
 
 /** ¿El medio acepta esa opción? */

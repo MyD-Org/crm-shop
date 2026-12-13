@@ -9,7 +9,7 @@ import { useRegistro } from "@/components/MarcaProvider";
 import type { ElegirTexto } from "@/lib/registro";
 
 function Icono({ opcion }: { opcion: OpcionPago }) {
-  if (opcion.forma === "credito") return <IconoTarjeta />;
+  if (opcion.forma === "credito" || opcion.forma === "credito_1pago") return <IconoTarjeta />;
   if (opcion.forma === "debito") return <IconoTarjetaDebito />;
   if (opcion.slug === SLUG_TRANSFERENCIA) return <IconoBanco />;
   return <IconoBilletera />;
@@ -40,6 +40,9 @@ function detalleDe(opcion: OpcionPago, medio: MedioPago, r: ElegirTexto): string
       "Al confirmar, ingresa los datos de la tarjeta y elige las cuotas.",
       "Al confirmar, ingresás los datos de la tarjeta y elegís las cuotas.",
     );
+  }
+  if (opcion.forma === "credito_1pago") {
+    return r("Al confirmar, ingresa los datos de la tarjeta de crédito.", "Al confirmar, ingresás los datos de la tarjeta de crédito.");
   }
   if (opcion.forma === "debito") {
     return r("Al confirmar, ingresa los datos de la tarjeta de débito.", "Al confirmar, ingresás los datos de la tarjeta de débito.");
@@ -82,8 +85,15 @@ export function CardOpcionPago({
   const r = useRegistro();
   const detalle = detalleDe(opcion, medio, r);
   // Las etiquetas del admin son del medio y van en todas sus cards, salvo las de cuotas ("Hasta 6
-  // cuotas sin interés"), que sólo valen con crédito.
+  // cuotas sin interés"), que sólo valen con crédito (en cuotas: con el 1 pago aparte, no en su card).
   const chips = (medio.chips ?? []).filter((c) => opcion.forma === null || opcion.forma === "credito" || !/cuota/i.test(c.texto));
+  // Bajo el total: el crédito en cuotas (con split) se paga en cuotas; débito y los demás créditos, en 1 pago.
+  const modalidad =
+    opcion.forma === "credito" && opcion.split
+      ? "en cuotas"
+      : opcion.forma === "credito" || opcion.forma === "credito_1pago" || opcion.forma === "debito"
+        ? "en 1 pago"
+        : null;
   return (
     <button
       type="button"
@@ -129,7 +139,7 @@ export function CardOpcionPago({
               {fmtPrecio(total)}
             </span>
           )}
-          {(opcion.forma === "credito" || opcion.forma === "debito") && <span className="text-[11px] text-muted sm:text-xs">en 1 pago</span>}
+          {modalidad && <span className="text-[11px] text-muted sm:text-xs">{modalidad}</span>}
         </span>
       </span>
       {textoAhorro && (

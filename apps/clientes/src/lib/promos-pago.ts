@@ -24,6 +24,7 @@ export type PromoPago =
 /** Nombre de la forma de pago en "pagando con …" (como en "$X con débito"). */
 const ROTULO_FORMA: Record<NonNullable<PrecioMedio["forma"]>, string> = {
   credito: "tarjeta de crédito",
+  credito_1pago: "tarjeta de crédito en 1 pago",
   debito: "tarjeta de débito",
   cuenta_mp: "dinero en cuenta de Mercado Pago",
 };

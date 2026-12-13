@@ -20,7 +20,7 @@ import { useCotizacion } from "@/hooks/useCotizacion";
 import { AvisoEnvioZona, FilaEnvioResumen } from "@/components/checkout/EnvioZona";
 import { textoPrecioEstimado, textosEnvioZona } from "@/lib/envio-zona-textos";
 import { camposPedidoEnvioZona, destinoParaCotizar, precargaDeUbicacion, type UbicacionElegida } from "@/lib/envio-zona-checkout";
-import { formaInicialDelMedio, pagoParaCotizar } from "@/lib/lista-medio";
+import { formaInicialDelMedio, hayCreditoEnUnPago, pagoParaCotizar } from "@/lib/lista-medio";
 import {
   ahorroFrente,
   bajadaOpcion,
@@ -37,7 +37,7 @@ import {
 } from "@/lib/opciones-pago";
 import { useMarca } from "@/components/MarcaProvider";
 import { textosDe } from "@/lib/registro";
-import { leerFormaCobro, type OpcionCobro } from "@/lib/pagos/opciones-cobro";
+import { leerFormaCobro, tipoDeForma, type FormaPrecio } from "@/lib/pagos/opciones-cobro";
 import { contenidoDistinto, COPY_CARRITO, type CartItem } from "@/lib/carrito-cliente";
 import { PagoMercadoPago } from "@/components/PagoMercadoPago";
 import { PagoPayway } from "@/components/PagoPayway";
@@ -390,7 +390,7 @@ type PedidoRescatado = {
   total: number;
   cuotas: number | null;
   pagoMetodo?: string;
-  formaCobro?: OpcionCobro | null;
+  formaCobro?: FormaPrecio | null;
   lineas?: { id: string; qty: number }[];
   /** Ya hay un cobro enviado al procesador y sin resolver: se retoma en "Estamos confirmando su pago". */
   pagoEnCurso?: boolean;
@@ -704,9 +704,9 @@ export function CheckoutClient({
     /** Medio de pago del pedido (slug). */
     pagoMetodo?: string;
     /** Forma de pago congelada (precios por forma); null = el medio no tiene precios por forma. */
-    formaCobro?: OpcionCobro | null;
+    formaCobro?: FormaPrecio | null;
     /** Forma de la card elegida en el paso Pago: el formulario abre directo en ella. Ausente = pedido retomado. */
-    formaElegida?: OpcionCobro | null;
+    formaElegida?: FormaPrecio | null;
     /** Mercado Pago: public key de la cuenta que cobra el pedido y esa cuenta (los manda el servidor). */
     mpPublicKey?: string;
     mpCuenta?: string;
@@ -936,6 +936,15 @@ export function CheckoutClient({
   /** Formas de pago (crédito, débito, cuenta de Mercado Pago) que el admin habilitó para el medio del procesador. */
   const opcionesCobroDe = (procesador: string | null | undefined) =>
     mediosPago.find((m) => procesador && procesadorDeMedio(m.slug) === procesador)?.opcionesCobro;
+  /**
+   * El medio del pedido separa el crédito en 1 pago del crédito en cuotas (split, change `credito-un-pago`).
+   * Un pedido congelado en `credito_1pago` lo implica (el servidor solo lo congela con split).
+   */
+  const creditoEnCuotasDe = (p: { pagoMetodo?: string; formaCobro?: FormaPrecio | null; formaElegida?: FormaPrecio | null }) => {
+    if (p.formaCobro === "credito_1pago" || p.formaElegida === "credito_1pago") return true;
+    const medio = mediosPago.find((m) => m.slug === (p.pagoMetodo ?? SLUG_MERCADOPAGO));
+    return medio ? hayCreditoEnUnPago(medio) : false;
+  };
   // Una card por forma de pagar (Mercado Pago se abre en cuenta, crédito y débito). Cuenta corriente: sin elección.
   const opcionesPago = esCuentaCorriente ? [] : opcionesDePago(mediosParaElegir);
   const opcionSel = opcionElegida(opcionesPago, opcionClave);
@@ -1031,7 +1040,7 @@ export function CheckoutClient({
   /** Lo elegido en el formulario de pago (para el resumen); null fuera de él. */
   const [eleccionCuotas, setEleccionCuotas] = useState<EleccionCuotas | null>(null);
   /** El formulario pasó el pedido a otras cuotas antes de cobrar: total y cuotas nuevos. */
-  const alActualizarPedido = useCallback((p: { cuotas: number | null; total: number; formaCobro?: OpcionCobro | null }) => {
+  const alActualizarPedido = useCallback((p: { cuotas: number | null; total: number; formaCobro?: FormaPrecio | null }) => {
     setConfirmado((c) => (c ? { ...c, cuotas: p.cuotas, total: p.total, ...(p.formaCobro !== undefined ? { formaCobro: p.formaCobro } : {}) } : c));
   }, []);
 
@@ -1652,6 +1661,7 @@ export function CheckoutClient({
               onConfirmacionAgotada={alAgotarConfirmacion}
               tarjetas={tarjetasMercadoPago}
               formaFija={confirmado.formaElegida}
+              creditoEnCuotas={creditoEnCuotasDe(confirmado)}
               irDirecto={!pagoEnConfirmacion}
               onPagado={alPagar}
               onPendiente={alQuedarPendiente}
@@ -2537,8 +2547,10 @@ export function CheckoutClient({
                           titulo={tituloOpcion(o, m.nombre)}
                           bajada={bajadaOpcion(o, r)}
                           logos={
-                            o.forma === "credito" || o.forma === "debito"
-                              ? (o.slug === SLUG_PAYWAY ? tarjetasDelConvenioPayway : tarjetasMercadoPago)?.[o.forma]?.map((t) => ({ name: t.nombre, src: t.logo }))
+                            o.forma && o.forma !== "cuenta_mp"
+                              ? (o.slug === SLUG_PAYWAY ? tarjetasDelConvenioPayway : tarjetasMercadoPago)?.[
+                                  tipoDeForma(o.forma) as "credito" | "debito"
+                                ]?.map((t) => ({ name: t.nombre, src: t.logo }))
                               : undefined
                           }
                         />

@@ -1,16 +1,18 @@
 /**
  * Cards del paso Pago del checkout: una por forma de pagar, no una por medio. Lógica PURA.
  *
- * Mercado Pago se abre en hasta tres cards ("Mercado Pago" = dinero en cuenta, "Tarjeta de crédito",
- * "Tarjeta de débito"), cada una con su total; así el comprador elige la forma antes de confirmar y el
- * formulario de pago abre directo en ella. Payway sólo aporta las tarjetas que Mercado Pago no ofrece
+ * Mercado Pago se abre en hasta tres cards ("Tarjeta de débito", "Tarjeta de crédito", "Mercado Pago" =
+ * dinero en cuenta), cada una con su total; así el comprador elige la forma antes de confirmar y el
+ * formulario de pago abre directo en ella. Con el crédito en 1 pago a otra lista (split, change
+ * `credito-un-pago`) son cuatro: "Tarjeta de débito", "Crédito en 1 pago", "Crédito en cuotas" y
+ * "Dinero en Mercado Pago". Payway sólo aporta las tarjetas que Mercado Pago no ofrece
  * (si los dos están activos, las tarjetas se cobran con Mercado Pago). El resto de los medios
  * (transferencia, efectivo…) es una card cada uno, sin forma.
  *
  * Los textos con trato reciben la `r` de la marca (`lib/registro.ts`): nunca se adivina acá.
  */
 import { SLUG_TRANSFERENCIA } from "./cuentas-bancarias";
-import { listaDelPagoUnico } from "./lista-medio";
+import { formasDePrecioDelMedio, hayCreditoEnUnPago, listaDelPagoUnico } from "./lista-medio";
 import {
   PIE_EN_LINEA_GENERICO,
   PIE_GENERICO,
@@ -23,26 +25,38 @@ import {
 } from "./medios-pago";
 import { PIE_TRANSFERENCIA } from "./pie-pago-transferencia";
 import type { ElegirTexto } from "./registro";
-import { opcionesAplicables, type OpcionCobro } from "./pagos/opciones-cobro";
+import { opcionesAplicables, tipoDeForma, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 
 export interface OpcionPago {
   /** Identifica la card: `slug` o `slug:forma`. */
   clave: string;
   slug: string;
-  /** Forma de pago de la card; `null` = medio sin formas (transferencia, efectivo…). */
-  forma: OpcionCobro | null;
+  /** Forma de PRECIO de la card; `null` = medio sin formas (transferencia, efectivo…). */
+  forma: FormaPrecio | null;
+  /**
+   * La card es de un medio con el crédito en 1 pago separado del crédito en cuotas (split, change
+   * `credito-un-pago`): cambian los títulos. Ausente = sin split.
+   */
+  split?: true;
 }
 
-/** Orden de las cards de un medio de cobro en línea. */
-const ORDEN_FORMAS: readonly OpcionCobro[] = ["cuenta_mp", "credito", "debito"];
+/** Orden de las cards de un medio de cobro en línea (con o sin split). */
+const ORDEN_FORMAS: readonly FormaPrecio[] = ["debito", "credito_1pago", "credito", "cuenta_mp"];
 
-export function claveOpcion(slug: string, forma: OpcionCobro | null): string {
+export function claveOpcion(slug: string, forma: FormaPrecio | null): string {
   return forma ? `${slug}:${forma}` : slug;
 }
 
+type MedioDeOpciones = Pick<MedioPago, "slug" | "opcionesCobro" | "idListaPrecios" | "listasPorForma">;
+
+/** Formas de precio del medio: Mercado Pago suma el crédito en 1 pago si hay split. */
+function formasDeCards(procesador: string, m: MedioDeOpciones): FormaPrecio[] {
+  return procesador === "mercadopago" ? formasDePrecioDelMedio(m) : opcionesAplicables(procesador, m.opcionesCobro);
+}
+
 /** Cards a mostrar, en el orden de los medios (que ya vienen filtrados por modalidad y ordenados). */
-export function opcionesDePago(medios: readonly Pick<MedioPago, "slug" | "opcionesCobro">[]): OpcionPago[] {
-  // Formas que ya cubre Mercado Pago: Payway no las repite.
+export function opcionesDePago(medios: readonly MedioDeOpciones[]): OpcionPago[] {
+  // Tipos de tarjeta que ya cubre Mercado Pago: Payway no los repite.
   const cubiertas = new Set<OpcionCobro>();
   for (const m of medios) {
     if (procesadorDeMedio(m.slug) === "mercadopago") opcionesAplicables("mercadopago", m.opcionesCobro).forEach((f) => cubiertas.add(f));
@@ -50,12 +64,16 @@ export function opcionesDePago(medios: readonly Pick<MedioPago, "slug" | "opcion
   return medios.flatMap((m): OpcionPago[] => {
     const procesador = procesadorDeMedio(m.slug);
     if (!procesador) return [{ clave: claveOpcion(m.slug, null), slug: m.slug, forma: null }];
-    const formas = opcionesAplicables(procesador, m.opcionesCobro);
-    return ORDEN_FORMAS.filter((f) => formas.includes(f) && (procesador === "mercadopago" || !cubiertas.has(f))).map((f) => ({
-      clave: claveOpcion(m.slug, f),
-      slug: m.slug,
-      forma: f,
-    }));
+    const formas = formasDeCards(procesador, m);
+    const split = procesador === "mercadopago" && hayCreditoEnUnPago(m);
+    return ORDEN_FORMAS.filter((f) => formas.includes(f) && (procesador === "mercadopago" || !cubiertas.has(tipoDeForma(f)))).map(
+      (f) => ({
+        clave: claveOpcion(m.slug, f),
+        slug: m.slug,
+        forma: f,
+        ...(split ? { split: true as const } : {}),
+      }),
+    );
   });
 }
 
@@ -76,10 +94,11 @@ export function listaDeOpcion(
   return (medio ? listaDelPagoUnico(medio, opcion.forma) : undefined) ?? "";
 }
 
-/** Título de la card. */
+/** Título de la card (registro neutro). Con split, las cuatro formas de Mercado Pago se nombran distinto. */
 export function tituloOpcion(opcion: OpcionPago, nombreMedio: string): string {
-  if (opcion.forma === "cuenta_mp") return "Mercado Pago";
-  if (opcion.forma === "credito") return "Tarjeta de crédito";
+  if (opcion.forma === "cuenta_mp") return opcion.split ? "Dinero en Mercado Pago" : "Mercado Pago";
+  if (opcion.forma === "credito_1pago") return "Crédito en 1 pago";
+  if (opcion.forma === "credito") return opcion.split ? "Crédito en cuotas" : "Tarjeta de crédito";
   if (opcion.forma === "debito") return "Tarjeta de débito";
   return nombreMedio;
 }
@@ -87,7 +106,7 @@ export function tituloOpcion(opcion: OpcionPago, nombreMedio: string): string {
 /** Título dentro de una frase ("Total con transferencia", "frente a tarjeta de crédito"): Mercado Pago queda igual. */
 export function tituloEnFrase(opcion: OpcionPago, nombreMedio: string): string {
   const t = tituloOpcion(opcion, nombreMedio);
-  return opcion.forma === "cuenta_mp" ? t : t.charAt(0).toLowerCase() + t.slice(1);
+  return opcion.forma === "cuenta_mp" && !opcion.split ? t : t.charAt(0).toLowerCase() + t.slice(1);
 }
 
 /** Bajada de la card (los medios manuales que no son transferencia no llevan). */
@@ -148,7 +167,7 @@ export function pieDelMedioCon(medio: MedioPago | null, r: ElegirTexto): string 
 /** Texto del botón de confirmar según la card elegida. */
 export function textoConfirmar(opcion: OpcionPago | null): string {
   if (opcion?.forma === "cuenta_mp") return "Ir a Mercado Pago";
-  if (opcion?.forma === "credito") return "Continuar con crédito";
+  if (opcion?.forma === "credito" || opcion?.forma === "credito_1pago") return "Continuar con crédito";
   if (opcion?.forma === "debito") return "Continuar con débito";
   return "Confirmar pedido";
 }

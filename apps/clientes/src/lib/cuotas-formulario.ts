@@ -6,9 +6,10 @@
  */
 import type { CuotasRestringidas, OpcionCuotasPedido } from "./cuotas-pedido";
 import { montoPorCuota } from "./cuotas-sin-interes";
-import { TEXTOS_CUOTAS } from "./cuotas-textos";
+import { TEXTOS_CUOTAS, textosCuotas } from "./cuotas-textos";
 import { nombreDeMarca } from "./pagos/marcas";
-import type { OpcionCobro } from "./pagos/opciones-cobro";
+import type { FormaPrecio } from "./pagos/opciones-cobro";
+import type { ElegirTexto } from "./registro";
 
 export type { OpcionCuotasPedido };
 
@@ -162,8 +163,8 @@ export function resumenCuotas(o: OpcionCuotasPedido, precioUnPago: number): Resu
 export function hayQueRecongelar(
   pedidoCuotas: number,
   cuotasDelPedido: number | null,
-  forma?: OpcionCobro | null,
-  formaDelPedido?: OpcionCobro | null,
+  forma?: FormaPrecio | null,
+  formaDelPedido?: FormaPrecio | null,
 ): boolean {
   if (formaDelPedido != null && forma != null && forma !== formaDelPedido) return true;
   return pedidoCuotas !== (cuotasDelPedido ?? 1);
@@ -187,3 +188,25 @@ export function opcionesDeRespaldo(actual: { cuotas: number | null; total: numbe
   ];
 }
 
+
+/**
+ * Crédito en cuotas con el crédito en 1 pago aparte (split, change `credito-un-pago`): solo opciones de 2
+ * o más cuotas (el 1 pago tiene su propia card y su propia lista).
+ */
+export function opcionesSoloCuotas(opciones: readonly OpcionCuotasPedido[]): OpcionCuotasPedido[] {
+  return opciones.filter((o) => o.tipo !== "un_pago" && o.cuotas >= 2);
+}
+
+/** Con split no hay elección por defecto: la elegida (o la del pedido retomado) si se ofrece; si no, ninguna. */
+export function eleccionSoloCuotas(opciones: readonly OpcionCuotasPedido[], clave: string | null): OpcionCuotasPedido | undefined {
+  return clave ? opciones.find((o) => o.clave === clave) : undefined;
+}
+
+/** Con split y la tarjeta cargada sin planes de 2 o más cuotas: el aviso para pagar con Crédito en 1 pago. */
+export function avisoSinCuotas(
+  opciones: readonly OpcionCuotasPedido[],
+  marca: { id: string | null; nombre?: string } | null,
+  r: ElegirTexto,
+): string | null {
+  return marca && opciones.length === 0 ? textosCuotas(r).formularioSinCuotas : null;
+}

@@ -10,7 +10,8 @@
  * Se valida con la MISMA regla del resto del Shop (`validarFacturacion`: dígito verificador del CUIT,
  * DNI, provincia canónica) y se congela en `orders.facturacion_*` con `congelarFacturacion`. NO se
  * escribe `billing_profiles` ni nada en Alegra. El domicilio fiscal es el de la entrega (a
- * domicilio); en un retiro en el local el comprador lo carga en el mismo bloque. País: Argentina.
+ * domicilio); en un retiro en el local el comprador lo carga en el mismo bloque: obligatorio con
+ * factura A, opcional para el consumidor final (calle, ciudad y CP). País: Argentina.
  *
  * Los mensajes son los de `validarFacturacion` más los de este módulo, con el trato de la marca
  * (`r`, `lib/registro.ts`): lo pasa quien llama (el checkout y `POST /api/pedidos`).
@@ -106,6 +107,8 @@ export function resolverFacturacionInvitado(
     domicilioCp: texto(f.domicilioCp, 10).toUpperCase(),
   };
 
+  // Consumidor final que retira: el domicilio (y su CP) es opcional; si lo carga, se valida igual.
+  const domicilioOpcional = !aDomicilio && !esFacturaA;
   const errores = validarFacturacion({
     pais: "AR",
     tipoDoc,
@@ -116,9 +119,10 @@ export function resolverFacturacionInvitado(
     domicilioCiudad: datos.domicilioCiudad,
     domicilioProvincia: datos.domicilioProvincia,
     domicilioCp: datos.domicilioCp,
-  }, r);
-  if (!datos.domicilioCp) errores.domicilioCp = r("Ingrese el código postal.", "Ingresá el código postal.");
-  else if (!CP_ARGENTINO.test(datos.domicilioCp)) {
+  }, r, { domicilioOpcional });
+  if (!datos.domicilioCp) {
+    if (!domicilioOpcional) errores.domicilioCp = r("Ingrese el código postal.", "Ingresá el código postal.");
+  } else if (!CP_ARGENTINO.test(datos.domicilioCp)) {
     errores.domicilioCp = r("Ingrese un código postal válido.", "Ingresá un código postal válido.");
   }
 

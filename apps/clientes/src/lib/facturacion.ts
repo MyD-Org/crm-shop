@@ -324,6 +324,12 @@ export function formatearCuit(raw: string): string {
 export function validarFacturacion(
   datos: Partial<DatosFacturacion>,
   r: ElegirTexto,
+  /**
+   * `domicilioOpcional`: no exige calle ni ciudad. Lo usa el consumidor final que retira en el
+   * local (invitado): ARCA sólo pide identificar al consumidor final por encima de un monto alto,
+   * y en un retiro no hay dirección de entrega de la que tomarlo.
+   */
+  opciones: { domicilioOpcional?: boolean } = {},
 ): Record<string, string> {
   const errores: Record<string, string> = {};
 
@@ -397,19 +403,20 @@ export function validarFacturacion(
           );
   }
 
-  // Domicilio obligatorio para TODOS, no solo para quien discrimina IVA.
+  // Domicilio obligatorio salvo `domicilioOpcional` (consumidor final que retira en el local).
   //
-  // La regla de AFIP para factura B es por MONTO, no por condición fiscal: por
+  // La regla de ARCA para factura B es por MONTO, no por condición fiscal: por
   // debajo de cierto importe se puede emitir a "Consumidor Final" sin
-  // identificar a nadie, pero por encima hay que consignar nombre, documento y
-  // domicilio. Con un mínimo de $100.000 para envío gratis, superar ese umbral
-  // acá es lo normal. Pedirlo siempre evita tener que salir a buscar el dato
-  // justo cuando hay que emitir el comprobante.
-  if (!datos.domicilioCalle?.trim()) {
-    errores.domicilioCalle = r("Ingrese el domicilio fiscal.", "Ingresá el domicilio fiscal.");
-  }
-  if (!datos.domicilioCiudad?.trim()) {
-    errores.domicilioCiudad = r("Ingrese la ciudad.", "Ingresá la ciudad.");
+  // identificar a nadie; por encima hay que consignar nombre, documento y
+  // domicilio. Con envío el domicilio sale de la entrega, y el perfil con
+  // cuenta se usa también para envíos y para el alta en Alegra: ahí se sigue pidiendo.
+  if (!opciones.domicilioOpcional) {
+    if (!datos.domicilioCalle?.trim()) {
+      errores.domicilioCalle = r("Ingrese el domicilio fiscal.", "Ingresá el domicilio fiscal.");
+    }
+    if (!datos.domicilioCiudad?.trim()) {
+      errores.domicilioCiudad = r("Ingrese la ciudad.", "Ingresá la ciudad.");
+    }
   }
   // La provincia es opcional, pero en Argentina tiene que ser una de la lista
   // (se elige de un desplegable; "CABA" y otros alias valen, ver provincias.ts).

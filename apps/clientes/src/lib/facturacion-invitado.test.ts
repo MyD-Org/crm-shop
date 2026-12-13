@@ -87,9 +87,31 @@ describe("resolverFacturacionInvitado", () => {
     if (!r.ok) expect(r.campos).toEqual(["domicilioCp"]);
   });
 
+  it("retiro como consumidor final: el domicilio y el CP son opcionales", () => {
+    const sin = resolverFacturacionInvitado({ modo: "consumidor_final", nroDoc: "30.123.456" }, RETIRO, "Ana");
+    expect(sin.ok).toBe(true);
+    if (!sin.ok) return;
+    expect(sin.datos).toMatchObject({ domicilioCalle: "", domicilioCiudad: "", domicilioCp: "" });
+    // Se congela sin domicilio, no con comas sueltas.
+    expect(congelarFacturacion(sin.datos)?.domicilio ?? "").not.toMatch(/,/);
+    // Si lo carga, se valida igual.
+    const cpMal = resolverFacturacionInvitado({ ...consumidor, domicilioCp: "12" }, RETIRO, "Ana");
+    expect(!cpMal.ok && cpMal.campos).toEqual(["domicilioCp"]);
+  });
+
+  it("retiro con factura A: el domicilio fiscal sigue siendo obligatorio", () => {
+    const r = resolverFacturacionInvitado(facturaA, RETIRO, "Ana");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.campos).toEqual(["domicilioCalle", "domicilioCiudad"]);
+    const sinCp = resolverFacturacionInvitado(
+      { ...facturaA, domicilioCp: "", domicilioCalle: "Av. Siempreviva 742", domicilioCiudad: "Mar del Plata" },
+      RETIRO,
+      "Ana",
+    );
+    expect(!sinCp.ok && sinCp.campos).toEqual(["domicilioCp"]);
+  });
+
   it("retiro: el domicilio fiscal viene en el mismo bloque, con provincia canónica", () => {
-    const sin = resolverFacturacionInvitado(consumidor, RETIRO, "Ana");
-    expect(sin.ok).toBe(false);
     const r = resolverFacturacionInvitado(
       { ...consumidor, domicilioCalle: "Av. Siempreviva 742", domicilioCiudad: "Mar del Plata", domicilioProvincia: "buenos aires" },
       RETIRO,

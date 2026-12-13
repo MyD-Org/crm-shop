@@ -6,9 +6,10 @@ import Image from "next/image";
 import { partesNombre } from "@/lib/marca-base";
 import { useMarca } from "./MarcaProvider";
 import { VideoFacade } from "./producto/VideoFacade";
-import { claveItem, debeMontarIframe, etiquetaVisor, reproduccionInicial, type ItemGaleria } from "./galeria-items";
+import { claveItem, modoVideo, etiquetaVisor, reproduccionInicial, type ItemGaleria } from "./galeria-items";
 import { debeCerrarVisor, progresoCierre } from "@/lib/gestos";
 import { useGesto } from "@/lib/use-gesto";
+import { useMenosMovimiento } from "@/hooks/useMenosMovimiento";
 
 /**
  * Visor de fotos y videos a pantalla completa de la ficha (como el de Mercado Libre):
@@ -63,6 +64,8 @@ export function VisorFotos({
   const [reproduciendoId, setReproduciendoId] = useState<string | null>(() =>
     reproduccionInicial(items, inicial, reproducirInicial),
   );
+  // El video del slide activo arranca solo y mudo, salvo que el cliente pida menos movimiento.
+  const arrancaSolo = !useMenosMovimiento();
   const varias = items.length > 1;
   const itemActivo = items[activa];
   // Deslizar hacia abajo para cerrar: cuánto bajó el dedo y si lo está arrastrando ahora.
@@ -214,7 +217,8 @@ export function VisorFotos({
                 >
                   <VideoFacade
                     video={item}
-                    reproduciendo={debeMontarIframe(item, i, activa, reproduciendoId)}
+                    reproduciendo={modoVideo(item, i, activa, reproduciendoId, arrancaSolo) !== "poster"}
+                    mudo={modoVideo(item, i, activa, reproduciendoId, arrancaSolo) === "mudo"}
                     onReproducir={() => setReproduciendoId(item.id)}
                     titulo={nombre}
                   />

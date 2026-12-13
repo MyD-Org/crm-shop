@@ -76,8 +76,11 @@ describe("facturación del invitado", () => {
       domicilioCp: "3300",
     });
     expect(erroresFacturacionInvitado(d, retiro, usted)).toBeNull();
-    // Sin domicilio no se factura.
-    expect(erroresFacturacionInvitado({ ...base }, retiro, usted)).not.toBeNull();
+    // Consumidor final que retira: sin domicilio ni CP se factura igual.
+    expect(erroresFacturacionInvitado({ ...base, cp: "" }, retiro, usted)).toBeNull();
+    // Con factura A, sin domicilio no se factura.
+    const facturaA = { ...base, modo: "factura_a" as const, nroDoc: CUIT, razonSocial: "Empresa SA", condicionIva: "monotributo" };
+    expect(erroresFacturacionInvitado(facturaA, retiro, usted)?.campo).toBe("domicilioCalle");
   });
 
   it("código postal vacío o inválido", () => {

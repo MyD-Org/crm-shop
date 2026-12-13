@@ -27,6 +27,11 @@ export function textosInvitado(r: ElegirTexto) {
     condicionIvaPlaceholder: "Seleccionar condición",
     tituloDomicilio: "Domicilio de facturación",
     domicilioIntro: "Va en la factura. Para el retiro en el local lo necesitamos igual.",
+    tituloDomicilioOpcional: "Domicilio de facturación (opcional)",
+    domicilioIntroOpcional: r(
+      "Como consumidor final que retira en el local no es obligatorio. Si lo indica, va en la factura.",
+      "Como consumidor final que retira en el local no es obligatorio. Si lo indicás, va en la factura.",
+    ),
     codigoPostal: "Código postal",
     codigoPostalEntrega: "Código postal de la entrega",
     calle: "Calle y número",

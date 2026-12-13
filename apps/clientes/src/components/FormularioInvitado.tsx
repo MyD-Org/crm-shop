@@ -170,12 +170,16 @@ export function DomicilioInvitado({
   aDomicilio: boolean;
 }) {
   const T = textosInvitado(useRegistro());
+  // Consumidor final que retira: el domicilio (y su CP) es opcional (ver `resolverFacturacionInvitado`).
+  const opcional = !aDomicilio && datos.modo === "consumidor_final";
   return (
     <div className="mt-4 space-y-4">
       {!aDomicilio && (
         <div>
-          <h3 className="text-base font-semibold text-text">{T.tituloDomicilio}</h3>
-          <p className="mb-3 text-sm text-muted">{T.domicilioIntro}</p>
+          <h3 className="text-base font-semibold text-text">
+            {opcional ? T.tituloDomicilioOpcional : T.tituloDomicilio}
+          </h3>
+          <p className="mb-3 text-sm text-muted">{opcional ? T.domicilioIntroOpcional : T.domicilioIntro}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field label={T.calle} error={errores.domicilioCalle}>
@@ -197,7 +201,7 @@ export function DomicilioInvitado({
         </div>
       )}
       <div className="max-w-[12rem]">
-        <Field label={aDomicilio ? T.codigoPostalEntrega : T.codigoPostal} error={errores.domicilioCp}>
+        <Field label={aDomicilio ? T.codigoPostalEntrega : opcional ? `${T.codigoPostal} (opcional)` : T.codigoPostal} error={errores.domicilioCp}>
           <Input
             autoComplete="postal-code"
             maxLength={10}

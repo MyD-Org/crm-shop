@@ -176,6 +176,11 @@ export const PAGO_REVISION_INFO: Record<PagoRevision, { label: string; detalle: 
     detalle:
       "El cliente pagó con una forma distinta a la elegida, o con otra cantidad de cuotas que la elegida, y el precio no corresponde. El pedido quedó pendiente. Revise el pago en el procesador de cobro y devuélvalo o ajuste el pedido antes de facturar.",
   },
+  sin_stock: {
+    label: "Pagado sin stock",
+    detalle:
+      "Se aprobó el pago de un pedido que ya no tenía el stock reservado y no alcanza. Revise el stock: confirme el pedido si puede cumplirlo o devuelva el pago en el procesador de cobro.",
+  },
 }
 
 const FORMA_ELEGIDA_LABEL: Record<FormaElegida, string> = {

@@ -6,7 +6,8 @@
  * Cuando eso cambie, el único lugar a tocar es `crearPedido`.
  */
 
-import { liberarCanjeEnTx, reservarCanjeEnTx, type QuienCupon } from "./cupones/repo";
+import { canjeSigueVigenteEnTx, liberarCanjeEnTx, reservarCanjeEnTx, type QuienCupon } from "./cupones/repo";
+import { bloquearItems, faltantesDelPedidoEnTx, pedidoReservandoEnTx, revalidarCobroEnTx } from "./pedido-stock";
 import { cuponPedidoDesde } from "./cupones/reglas";
 import { cuponParaResumen } from "./cupones/ui";
 import type { CuponPedido, PromocionCupon } from "./cupones/tipos";
@@ -593,32 +594,6 @@ async function snapshotsVentaSinStock(
 function aTraerDe(asignacion: Asignacion | null, id: string): string | null {
   const origen = asignacion?.lineas?.find((l) => l.id === id)?.origen;
   return origen && origen !== asignacion?.sucursal ? origen : null;
-}
-
-/**
- * Serializa, por ítem, los checkouts que compiten por el mismo stock.
- *
- * `pg_advisory_xact_lock` y no uno de sesión: la conexión pasa por el pooler de
- * Neon en modo transacción, donde un lock de sesión puede quedar en otra
- * conexión. El de transacción se suelta solo con el commit o el rollback. En
- * READ COMMITTED, la relectura que sigue ve lo que commiteó el checkout que tuvo
- * el lock antes: su pedido ya está reservando.
- *
- * Un solo statement con las claves ORDENADAS: dos carritos con los mismos ítems
- * en distinto orden piden los locks en el mismo orden y no se bloquean entre sí.
- * Se ordena por la clave (y no por el id) para que una colisión del hash tampoco
- * invierta el orden. Postgres evalúa las funciones volátiles de la salida
- * después del `order by`, así que los locks se toman en ese orden.
- */
-async function bloquearItems(tx: Pick<ReturnType<typeof getDb>, "execute">, ids: string[]) {
-  if (ids.length === 0) return;
-  const lista = sql.join(
-    ids.map((id) => sql`${id}`),
-    sql`, `,
-  );
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(k) from (select distinct hashtextextended('shop-stock:' || ${shopTenantId()} || ':' || t.id, 0) as k from unnest(array[${lista}]::text[]) as t(id)) as claves order by k`,
-  );
 }
 
 /**
@@ -1493,7 +1468,13 @@ export function estadoDelPedido(estados: PagoEstado[]): PagoEstado | null {
 }
 
 /** Motivo por el que un operador tiene que revisar el pago. Ver `orders.pago_revision`. */
-export type PagoRevision = "cobro_duplicado" | "pagado_cancelado" | RevisionDeCuotas | "forma_distinta";
+export type PagoRevision =
+  | "cobro_duplicado"
+  | "pagado_cancelado"
+  | RevisionDeCuotas
+  | "forma_distinta"
+  /** Pago aprobado de un pedido que ya no reservaba y el stock no alcanza (change `pedidos-abandonados`). */
+  | "sin_stock";
 
 /**
  * ¿Hay que revisar este pago? Se recalcula en cada evento, así que una
@@ -1635,6 +1616,7 @@ async function registrarCobroTx(
         envioDetalle: orders.envioDetalle,
         compraInvitado: orders.compraInvitado,
         pagoMetodo: orders.pagoMetodo,
+        pagoRevision: orders.pagoRevision,
       })
       .from(orders)
       .where(and(eq(orders.id, pedidoId), esDeEsteTenant()))
@@ -1793,6 +1775,29 @@ async function registrarCobroTx(
       console.error(`[pagos] ${revisionCuotas} pedido=${pedidoId}`);
     }
 
+    // Pago tardío (change `pedidos-abandonados`): el pedido pendiente pasa a pagado y ya no reservaba
+    // (abandonado: sus unidades pudieron irse a otro pedido). Se acredita igual (la plata entró), pero si
+    // el stock no alcanza queda marcado `sin_stock` para que un operador decida. Si reservaba, el helper
+    // devuelve [] sin mirar nada. En un savepoint: un error al leer el stock nunca tira el cobro.
+    let revisionSinStock: "sin_stock" | null = null;
+    if (actual !== "pagado" && nuevo === "pagado" && fila.pedidoEstado === "pendiente") {
+      try {
+        const faltan = await tx.transaction((sp) => faltantesDelPedidoEnTx(sp, pedidoId));
+        if (faltan.length > 0) {
+          revisionSinStock = "sin_stock";
+          console.error(`[pagos] sin_stock: pago aprobado sin stock pedido=${pedidoId} ids=${faltan.join(",")}`);
+        }
+      } catch (err) {
+        console.error(
+          `[pagos] no se pudo revalidar el stock del pago pedido=${pedidoId}:`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    } else if (fila.pagoRevision === "sin_stock" && nuevo === "pagado") {
+      // Pegajosa: un evento posterior del mismo cobro no la borra; la limpia el CRM al confirmar.
+      revisionSinStock = "sin_stock";
+    }
+
     // Medio del cobro + cuenta con la que se cobró (contrato con el CRM, ver `PagoInfoOrden`).
     const pagoInfo = decisivo ? pagoInfoDelCobro(decisivo, nuevo === "pagado") : null;
 
@@ -1811,7 +1816,7 @@ async function registrarCobroTx(
             }
           : {}),
         ...(nuevo !== actual ? { pagoEstado: nuevo } : {}),
-        pagoRevision: revision ?? revisionMonto ?? revisionForma ?? revisionCuotas,
+        pagoRevision: revision ?? revisionMonto ?? revisionForma ?? revisionCuotas ?? revisionSinStock,
         pagoActualizadoEn: new Date(),
         updatedAt: new Date(),
       })
@@ -1913,7 +1918,14 @@ export async function reservarIntento(
   medio: string,
   intencion: IntencionCobro | undefined,
   cuentas: CuentasIntento,
-): Promise<{ intentoId: string } | { abierto: IntentoAbierto } | { noCobrable: true } | null> {
+): Promise<
+  | { intentoId: string }
+  | { abierto: IntentoAbierto }
+  | { noCobrable: true }
+  | { sinStock: string[]; motivo?: "unidades_campania" }
+  | { cuponNoVigente: true }
+  | null
+> {
   return getDb().transaction(async (tx) => {
     const [pedido] = await tx
       .select({ id: orders.id, estado: orders.estado })
@@ -1946,6 +1958,11 @@ export async function reservarIntento(
       .limit(1);
     if (abierto) return { abierto };
 
+    // Pedido que dejó de reservar (pago en línea abandonado): antes de abrir el cobro se revalidan, con
+    // lock, el stock, las unidades de campaña y el cupón. Si reserva, no hay nada que revalidar.
+    const revalidacion = await revalidarCobroEnTx(tx, pedidoId);
+    if (revalidacion) return revalidacion;
+
     const [creado] = await tx
       .insert(pagoIntentos)
       .values({
@@ -1964,7 +1981,44 @@ export async function reservarIntento(
           : {}),
       })
       .returning({ id: pagoIntentos.id });
+    await tx
+      .update(orders)
+      .set({ pagoIniciadoEn: sql`now()` })
+      .where(and(eq(orders.id, pedidoId), esDeEsteTenant()));
     return { intentoId: creado.id };
+  });
+}
+
+/** Resultado de `iniciarPagoPreferencia`. */
+export type InicioPreferencia =
+  | "ok"
+  | "no_cobrable"
+  | { sinStock: string[]; motivo?: "unidades_campania" }
+  | "cupon_no_vigente";
+
+/**
+ * Antes de crear la preferencia de Checkout Pro (change `pedidos-abandonados`): con el lock de la fila
+ * del pedido, revalida stock, unidades de campaña y cupón si el pedido ya no reservaba, y marca
+ * `pago_iniciado_en = now()` (el comprador se va a Mercado Pago: la gracia vuelve a contar). NO abre
+ * un intento: el webhook lo crea al llegar el pago (`intentoDelCobro`). Idempotente: volver a tocar
+ * el timestamp sólo extiende la gracia.
+ */
+export async function iniciarPagoPreferencia(pedidoId: string): Promise<InicioPreferencia> {
+  return getDb().transaction(async (tx): Promise<InicioPreferencia> => {
+    const [pedido] = await tx
+      .select({ id: orders.id, estado: orders.estado })
+      .from(orders)
+      .where(and(eq(orders.id, pedidoId), esDeEsteTenant()))
+      .limit(1)
+      .for("update");
+    if (!pedido || pedido.estado !== "pendiente") return "no_cobrable";
+    const revalidacion = await revalidarCobroEnTx(tx, pedidoId);
+    if (revalidacion) return "cuponNoVigente" in revalidacion ? "cupon_no_vigente" : revalidacion;
+    await tx
+      .update(orders)
+      .set({ pagoIniciadoEn: sql`now()` })
+      .where(and(eq(orders.id, pedidoId), esDeEsteTenant()));
+    return "ok";
   });
 }
 
@@ -2514,7 +2568,11 @@ export type ResultadoCambioMedio =
         /** El pago ya fue cobrado y está en revisión (`pago_revision`): no se recotiza un pedido con plata cobrada. */
         | "pago_en_revision"
         /** Las líneas del pedido ya no coinciden con las cotizadas. */
-        | "lineas_distintas";
+        | "lineas_distintas"
+        /** Pasa a un medio lento y el pedido, que ya no reservaba, no tiene stock suficiente. */
+        | "sin_stock"
+        /** Pasa a un medio lento y el cupón del pedido, que ya no reservaba, lo usó otro pedido. */
+        | "cupon_no_vigente";
     };
 
 /**
@@ -2598,9 +2656,21 @@ export async function cambiarMedioPedido(
     // descuento sin su canje: el checkout recotiza.
     if (nuevo.cupon && pedido.cupon?.codigoId !== nuevo.cupon.codigoId) return { ok: false, motivo: "lineas_distintas" };
 
+    // Pasa a un medio lento (vuelve a reservar con `reserva_dias`) y ya no reservaba (pago en línea
+    // abandonado): se revalida el stock con lock antes de apartarlo otra vez. Orden de locks: ítems →
+    // campaña → cupón. Destino en línea: sin revalidar (se revalida al iniciar el cobro).
+    const revalidar = !esPagoEnLinea(nuevo.pagoMetodo) && !(await pedidoReservandoEnTx(tx, id));
+    if (revalidar && (await faltantesDelPedidoEnTx(tx, id)).length > 0) return { ok: false, motivo: "sin_stock" };
+
     // Límite de unidades de campaña: mismo control que al crear (lock por regla y relectura), sin
     // contar las unidades de este mismo pedido. Una cotización vieja no le suma una unidad que no queda.
     await validarUnidadesEnTx(tx, cot.lineas, id);
+
+    // El cupón que conserva: otro pedido pudo haberlo usado mientras éste no reservaba.
+    const conservaCupon = nuevo.cupon === undefined ? pedido.cupon != null : nuevo.cupon !== null;
+    if (revalidar && conservaCupon && !(await canjeSigueVigenteEnTx(tx, id))) {
+      return { ok: false, motivo: "cupon_no_vigente" };
+    }
 
     // Reserva: el vencimiento depende del medio (24 h en línea; `reserva_dias` sin cobro en línea).
     let reglasReserva: Pick<ReglasVentaTenant, "reservaDias"> | null = null;

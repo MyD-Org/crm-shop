@@ -317,6 +317,13 @@ describe("PAGO_REVISION_INFO forma_distinta", () => {
     expect(i.detalle).toContain("cantidad de cuotas")
   })
 
+  it("sin_stock (pago tardío sin stock, change pedidos-abandonados): etiqueta y detalle en usted", () => {
+    const i = PAGO_REVISION_INFO.sin_stock
+    expect(i.label).toBe("Pagado sin stock")
+    expect(i.detalle).toContain("Revise el stock")
+    expect(i.detalle).toContain("confirme el pedido")
+  })
+
   it("ningún texto de revisión tutea ni vosea", () => {
     for (const { label, detalle } of Object.values(PAGO_REVISION_INFO)) {
       expect(`${label} ${detalle}`).not.toMatch(/\b(tu|tus|vos|probá|Ojo|revisá|devolvelo)\b/i)

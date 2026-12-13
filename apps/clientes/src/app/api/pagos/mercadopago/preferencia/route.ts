@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { HEADER_TOKEN_PEDIDO } from "@/lib/invitado-acceso";
 import { clienteDe, resolverPrincipal } from "@/lib/invitado-respuesta";
-import { VENTANA_PAGO_MS, getPedidoParaPago, motivoNoCobrable, registrarCuentaRechazada } from "@/lib/pedidos";
+import {
+  VENTANA_PAGO_MS,
+  getPedidoParaPago,
+  iniciarPagoPreferencia,
+  motivoNoCobrable,
+  registrarCuentaRechazada,
+} from "@/lib/pedidos";
 import { procesadorDeMedio } from "@/lib/medios-pago";
 import { permitirAsync } from "@/lib/rate-limit";
 import { crearPreferencia } from "@/lib/pagos/mercadopago";
@@ -12,6 +18,7 @@ import { armarPreferencia } from "@/lib/pagos/mercadopago-preferencia";
 import { getMarca } from "@/lib/marca";
 import { rechazoPorOpcionDeCobro } from "@/lib/pagos/opcion-cobro-guard";
 import { elegirRegistro, textosDe } from "@/lib/registro";
+import { textosRevalidacion } from "@/lib/revalidacion-textos";
 
 /**
  * Trato de la marca (`lib/registro.ts`) en los mensajes que ve el comprador: `await rv(usted, vos)`.
@@ -98,6 +105,24 @@ export async function POST(req: Request) {
   const usables = candidatas.filter((c) => c.configurada && !c.rechazada).map((c) => c.cuenta);
   if (usables.length === 0) return sinCuenta();
   const marca = await getMarca();
+  /**
+   * El comprador se va a Mercado Pago: con el lock del pedido se revalidan stock, unidades de campaña y
+   * cupón si el pedido ya no reservaba (pago abandonado que se retoma), y se marca `pago_iniciado_en`.
+   * Si no alcanza, no se crea la preferencia.
+   */
+  const inicio = await iniciarPagoPreferencia(pedido.id);
+  if (inicio === "no_cobrable") {
+    return NextResponse.json(
+      { error: "Este pedido ya no se puede pagar en línea.", motivo: "pedido_no_cobrable" },
+      { status: 409 },
+    );
+  }
+  if (inicio !== "ok") {
+    const t = textosRevalidacion(textosDe(marca.registro));
+    return inicio === "cupon_no_vigente"
+      ? NextResponse.json({ error: t.cuponNoVigente, motivo: "cupon_no_vigente" }, { status: 409 })
+      : NextResponse.json({ error: t.sinStock, motivo: "sin_stock", ids: inicio.sinStock }, { status: 409 });
+  }
   for (const cuenta of usables) {
     try {
       const url = await crearPreferencia(

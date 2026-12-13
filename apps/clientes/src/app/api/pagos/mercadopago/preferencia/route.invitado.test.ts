@@ -43,6 +43,7 @@ vi.mock("@/lib/pedidos", async (original) => {
         : null;
     },
     registrarCuentaRechazada: vi.fn(),
+    iniciarPagoPreferencia: async () => "ok",
   };
 });
 

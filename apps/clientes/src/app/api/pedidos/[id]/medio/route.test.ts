@@ -283,6 +283,27 @@ describe("POST /api/pedidos/:id/medio", () => {
     expect((await llamar({ pagoMetodo: "transferencia" })).status).toBe(409);
   });
 
+  it("a un medio lento con el pedido que ya no reservaba y sin stock: 409 sin_stock en usted, sin avisos", async () => {
+    cambiarMedioPedido.mockResolvedValue({ ok: false, motivo: "sin_stock" });
+    const r = await llamar({ pagoMetodo: "transferencia" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: "Uno o más productos de su pedido ya no tienen stock suficiente. Vuelva al carrito para revisarlo.",
+      motivo: "sin_stock",
+    });
+    expect(despues).toHaveLength(0);
+  });
+
+  it("a un medio lento con el cupón del pedido usado por otro: 409 cupon_no_vigente en usted", async () => {
+    cambiarMedioPedido.mockResolvedValue({ ok: false, motivo: "cupon_no_vigente" });
+    const r = await llamar({ pagoMetodo: "transferencia" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: "El cupón de su pedido ya no está disponible. Vuelva al carrito para revisarlo.",
+      motivo: "cupon_no_vigente",
+    });
+  });
+
   it("pedido ajeno o que no está pendiente: 404 genérico", async () => {
     pedidoParaCambiarMedio.mockResolvedValue(null);
     expect((await llamar({ pagoMetodo: "transferencia" })).status).toBe(404);

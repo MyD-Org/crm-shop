@@ -44,6 +44,7 @@ import { marcaDeMercadoPago, marcaDePayway } from "@/lib/pagos/marcas";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
 import { getMarca } from "@/lib/marca";
 import { textosDe, type ElegirTexto } from "@/lib/registro";
+import { textosRevalidacion } from "@/lib/revalidacion-textos";
 import { descripcionPedido } from "@/lib/marca-base";
 
 /** Intentos de cobro por usuario. Alto para no molestar a quien reintenta bien. */
@@ -107,6 +108,7 @@ function textosCobro(r: ElegirTexto) {
       "Ya hay un pago en proceso para este pedido. Esperá unos minutos a que se confirme antes de volver a intentar.",
     ),
     rechazo: mensajesRechazo(r),
+    revalidacion: textosRevalidacion(r),
   };
 }
 
@@ -514,6 +516,20 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
         error: (await textos()).pagoEnProceso,
         motivo: "pago_en_curso",
       },
+      { status: 409 },
+    );
+  }
+  // El pedido ya no reservaba (pago abandonado) y al retomarlo el stock o el cupón no alcanzan: no se
+  // abre intento ni se llama al procesador. El checkout ofrece «Volver al carrito».
+  if ("sinStock" in reserva) {
+    return NextResponse.json(
+      { error: (await textos()).revalidacion.sinStock, motivo: "sin_stock", ids: reserva.sinStock },
+      { status: 409 },
+    );
+  }
+  if ("cuponNoVigente" in reserva) {
+    return NextResponse.json(
+      { error: (await textos()).revalidacion.cuponNoVigente, motivo: "cupon_no_vigente" },
       { status: 409 },
     );
   }

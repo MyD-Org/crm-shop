@@ -220,3 +220,67 @@ export async function cuponDelPedido(pedidoId: string, clerkUserId: string): Pro
     .limit(1);
   return f?.cupon ?? null;
 }
+
+/**
+ * Al retomar el cobro de un pedido que ya no reservaba (change `pedidos-abandonados`): ¿su canje sigue
+ * valiendo? Mientras el pedido no reservaba, el canje no contaba como vivo y otro comprador pudo usar
+ * el código. Toma los mismos advisory locks que `reservarCanjeEnTx` (después de los de stock y
+ * campaña) y vuelve a mirar, con el propio pedido excluido:
+ *
+ * - usado: código único con otro canje vivo; promoción genérica con otro canje vivo de la misma
+ *   persona (cuenta o email);
+ * - agotado: canjes vivos de la promoción (sin éste) ≥ límite.
+ *
+ * NO vuelve a mirar «sólo primera compra»: la persona no cambió desde que se creó el pedido. Sin canje
+ * (pedido sin cupón) da true. Sólo se llama si el pedido no está reservando.
+ */
+export async function canjeSigueVigenteEnTx(tx: Tx, pedidoId: string): Promise<boolean> {
+  const tenant = shopTenantId();
+  const [k] = (await tx.execute(sql`
+    select k.codigo_id::text as codigo, k.promocion_id::text as promo, k.clerk_user_id as clerk, k.email as email,
+           c.tipo as tipo, c.limite_canjes as limite
+    from shop.cupon_canjes k
+    left join public.cupones_shop c on c.codigo_id = k.codigo_id and c.tenant_id = k.tenant_id
+    where k.tenant_id = ${tenant} and k.order_id = ${pedidoId}::uuid
+    limit 1
+  `)) as unknown as {
+    codigo: string;
+    promo: string;
+    clerk: string | null;
+    email: string | null;
+    tipo: string | null;
+    limite: number | null;
+  }[];
+  if (!k) return true;
+
+  const email = k.email?.trim().toLowerCase() || null;
+  const claves = [
+    `shop-cupon-codigo:${tenant}:${k.codigo}`,
+    `shop-cupon-promo:${tenant}:${k.promo}`,
+    ...(k.clerk ? [`shop-cupon-usuario:${tenant}:${k.clerk}`] : []),
+    ...(!k.clerk && email ? [`shop-cupon-email:${tenant}:${email}`] : []),
+  ];
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(k) from (select distinct hashtextextended(c, 0) as k
+        from unnest(array[${sql.join(claves.map((c) => sql`${c}`), sql`, `)}]::text[]) as t(c)) as claves order by k`,
+  );
+
+  const quien: QuienCupon = { clerkUserId: k.clerk, email, listaPrivada: false };
+  const usado =
+    k.tipo === "generica"
+      ? sql`select 1 from shop.cupon_canjes k join shop.orders o on o.id = k.order_id
+            where k.tenant_id = ${tenant} and k.promocion_id = ${k.promo}::uuid and ${deLaPersona("k", quien)}
+              and ${pedidoVivoSql("o")} ${excluir(pedidoId)}`
+      : sql`select 1 from shop.cupon_canjes k join shop.orders o on o.id = k.order_id
+            where k.tenant_id = ${tenant} and k.codigo_id = ${k.codigo}::uuid and ${pedidoVivoSql("o")} ${excluir(pedidoId)}`;
+  if (await existe(tx, usado)) return false;
+
+  if (k.limite != null) {
+    const [r] = (await tx.execute(sql`
+      select count(*)::int as n from shop.cupon_canjes k join shop.orders o on o.id = k.order_id
+      where k.tenant_id = ${tenant} and k.promocion_id = ${k.promo}::uuid and ${pedidoVivoSql("o")} ${excluir(pedidoId)}
+    `)) as unknown as { n: number }[];
+    if (Number(r?.n ?? 0) >= Number(k.limite)) return false;
+  }
+  return true;
+}

@@ -110,9 +110,9 @@ export function MediosDePagoDetalle({
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 text-right text-xs text-muted">
-                  {TEXTOS_CUOTAS.total}
-                  <span className="block text-sm font-semibold text-text">{fmtPrecio(o.total)}</span>
+                <span className="shrink-0 text-right text-sm font-semibold text-text">
+                  <span className="sr-only">{TEXTOS_CUOTAS.total} </span>
+                  {fmtPrecio(o.total)}
                 </span>
               </li>
             ))}

@@ -58,6 +58,11 @@ describe("MediosDePagoDetalle (modal de la ficha)", () => {
   );
   const t = texto(html);
 
+  it("las filas de cuotas muestran solo el monto: «Total» queda para lectores de pantalla", () => {
+    expect(html).not.toMatch(/text-xs text-muted">Total/);
+    expect(html).toContain('<span class="sr-only">Total </span>');
+  });
+
   it("un solo bloque \"Tarjeta de crédito o débito\", sin nombrar al procesador, y 1 pago a precio contado", () => {
     expect(t).toContain("Tarjeta de crédito o débito");
     expect(t).not.toMatch(/Mercado Pago|Payway/);

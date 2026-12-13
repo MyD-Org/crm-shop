@@ -1,5 +1,12 @@
 import type { MedioPagoConAvisos } from "@/lib/medios-pago-shop-repo"
-import { FORMAS_PRECIO, OPCIONES_COBRO, type FormaPrecio, type OpcionCobro } from "@/lib/medios-pago-shop-opciones"
+import {
+  FORMAS_PRECIO,
+  OPCIONES_COBRO,
+  opcionesAplicables,
+  opcionesDelMedio,
+  type FormaPrecio,
+  type OpcionCobro,
+} from "@/lib/medios-pago-shop-opciones"
 import { ordenarMarcas } from "@/lib/marcas-tarjeta"
 import { MSG_MARCAS_VACIAS } from "@/lib/precios-online-cambios"
 
@@ -156,6 +163,37 @@ export type ListasPorFormaForm = Partial<Record<FormaPrecio, string>>
 /** Estado inicial del editor a partir de lo guardado en el medio. */
 export function listasPorFormaDesdeDto(guardadas: readonly { forma: FormaPrecio; listaId: string }[]): ListasPorFormaForm {
   return Object.fromEntries(guardadas.map((g) => [g.forma, g.listaId]))
+}
+
+/**
+ * Estado del editor de listas por forma (Mercado Pago y Payway con cobro en línea): cada forma arranca
+ * con su lista propia o, si no tiene, con la del medio (o la de referencia). En Mercado Pago también
+ * el crédito en 1 pago: su fila guardada o `LISTA_IGUAL_QUE_EL_MEDIO` (igual que crédito en cuotas).
+ * Cargarlo siempre evita que guardar el medio borre una fila de 1 pago existente.
+ */
+export function listasPorFormaDelEditor(m: MedioPagoConAvisos, refId: string | null): ListasPorFormaForm {
+  const propia = (f: FormaPrecio) => m.listasPorForma?.find((x) => x.forma === f)?.listaId
+  const listas: ListasPorFormaForm = Object.fromEntries(
+    opcionesDelMedio(m.slug).map((o) => [o, propia(o) ?? m.listaOnlineId ?? refId ?? LISTA_POR_DEFECTO]),
+  )
+  if (m.slug === "mercadopago") listas.credito_1pago = propia("credito_1pago") ?? LISTA_IGUAL_QUE_EL_MEDIO
+  return listas
+}
+
+/**
+ * Listas que el editor deja en uso, para saber si hay un precio distinto del de referencia: las de las
+ * formas ofrecidas y, en Mercado Pago con crédito ofrecido, la de 1 pago si no es "igual que cuotas".
+ */
+export function listasEfectivasDelEditor(
+  slug: string,
+  opcionesCobro: readonly OpcionCobro[],
+  listas: ListasPorFormaForm,
+): string[] {
+  return opcionesAplicables(slug, opcionesCobro).flatMap((o) => {
+    const unPago = listas.credito_1pago
+    const conUnPago = slug === "mercadopago" && o === "credito" && unPago && unPago !== LISTA_IGUAL_QUE_EL_MEDIO
+    return conUnPago ? [listas.credito ?? LISTA_POR_DEFECTO, unPago] : [listas[o] ?? LISTA_POR_DEFECTO]
+  })
 }
 
 /**

@@ -10,6 +10,8 @@ import {
   LISTA_POR_DEFECTO,
   LISTA_IGUAL_QUE_EL_MEDIO,
   listasPorFormaDesdeDto,
+  listasPorFormaDelEditor,
+  listasEfectivasDelEditor,
   cuerpoDeOpciones,
   cuerpoDePrecios,
   validarFilasCuotas,
@@ -370,5 +372,73 @@ describe("pestanaDeError", () => {
     expect(pestanaDeError({ listaOnlineId: "x", cuotas: "y" })).toBe("precios")
     expect(pestanaDeError({ cuotas: "y" })).toBe("cuotas")
     expect(pestanaDeError({ general: "z" })).toBeNull()
+  })
+})
+
+describe("listasPorFormaDelEditor (crédito en 1 pago, 0118)", () => {
+  const mpCon = (listasPorForma: MedioPagoConAvisos["listasPorForma"]) =>
+    medio("mercadopago", { cobroOnline: true, listaOnlineId: "L1", listasPorForma })
+
+  it("Mercado Pago: cada forma con su lista o la del medio; 1 pago igual que cuotas si no tiene fila", () => {
+    expect(listasPorFormaDelEditor(mpCon([{ forma: "debito", listaId: "L2", listaNombre: "L2", listaActiva: true }]), "REF")).toEqual({
+      credito: "L1",
+      credito_1pago: LISTA_IGUAL_QUE_EL_MEDIO,
+      debito: "L2",
+      cuenta_mp: "L1",
+    })
+  })
+
+  it("Mercado Pago: la fila de 1 pago guardada se carga en el editor", () => {
+    expect(listasPorFormaDelEditor(mpCon([{ forma: "credito_1pago", listaId: "L3", listaNombre: "L3", listaActiva: true }]), "REF").credito_1pago).toBe("L3")
+  })
+
+  it("Payway no tiene crédito en 1 pago", () => {
+    const pw = medio("payway", { cobroOnline: true, listaOnlineId: null, opcionesCobro: ["credito", "debito"] })
+    expect(listasPorFormaDelEditor(pw, "REF")).toEqual({ credito: "REF", debito: "REF" })
+  })
+
+  it("guardar Mercado Pago sin tocar nada no borra la fila de crédito en 1 pago", () => {
+    const m = mpCon([{ forma: "credito_1pago", listaId: "L3", listaNombre: "L3", listaActiva: true }])
+    const mapeo = mapearListasDeFormas({
+      formas: ["credito", "debito", "cuenta_mp"],
+      ofrecidas: ["credito", "debito", "cuenta_mp"],
+      listaDeForma: listasPorFormaDelEditor(m, "REF"),
+      referenciaId: "REF",
+    })
+    expect(mapeo.listaOnlineId).toBe("L1")
+    expect(cambiosDeListasPorForma("mercadopago", listasPorFormaDesdeDto(m.listasPorForma), mapeo.listasPorForma)).toEqual([])
+  })
+
+  it("1 pago igual que cuotas (o la misma lista) borra la fila propia", () => {
+    const m = mpCon([{ forma: "credito_1pago", listaId: "L3", listaNombre: "L3", listaActiva: true }])
+    for (const v of [LISTA_IGUAL_QUE_EL_MEDIO, "L1"]) {
+      const mapeo = mapearListasDeFormas({
+        formas: ["credito", "debito", "cuenta_mp"],
+        ofrecidas: ["credito", "debito", "cuenta_mp"],
+        listaDeForma: { ...listasPorFormaDelEditor(m, "REF"), credito_1pago: v },
+        referenciaId: "REF",
+      })
+      expect(cambiosDeListasPorForma("mercadopago", listasPorFormaDesdeDto(m.listasPorForma), mapeo.listasPorForma)).toEqual([
+        { op: "setCondicion", medioSlug: "mercadopago", cuotas: null, forma: "credito_1pago", listaId: null },
+      ])
+    }
+  })
+})
+
+describe("listasEfectivasDelEditor", () => {
+  it("las formas ofrecidas; el crédito en 1 pago solo si tiene lista propia y el crédito se ofrece", () => {
+    const listas = { credito: "L1", credito_1pago: "L3", debito: "L2", cuenta_mp: "L1" }
+    expect(listasEfectivasDelEditor("mercadopago", ["credito", "debito", "cuenta_mp"], listas)).toEqual(["L1", "L3", "L2", "L1"])
+    expect(listasEfectivasDelEditor("mercadopago", ["debito"], listas)).toEqual(["L2"])
+    expect(
+      listasEfectivasDelEditor("mercadopago", ["credito"], { ...listas, credito_1pago: LISTA_IGUAL_QUE_EL_MEDIO }),
+    ).toEqual(["L1"])
+  })
+
+  it("Payway ignora el crédito en 1 pago", () => {
+    expect(listasEfectivasDelEditor("payway", ["credito", "debito"], { credito: "L1", credito_1pago: "L3", debito: "L2" })).toEqual([
+      "L1",
+      "L2",
+    ])
   })
 })

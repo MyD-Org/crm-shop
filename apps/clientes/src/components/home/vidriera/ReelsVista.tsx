@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { clasesVisibilidad, type ReelsContent, type SoloEn } from "@/data/home-defaults";
 import type { Product } from "@/data/products";
@@ -31,24 +31,56 @@ export function ReelsVista({ contenido, reels }: { contenido: ReelsContent; reel
   // página montada y al volver no tiene que reaparecer abierto con el scroll bloqueado.
   useAlOcultar(() => setAbierto(null));
   const historias = contenido.historias !== false;
+  // Se reproduce un solo video a la vez: el primero, el que tiene el mouse encima o, en el celular,
+  // el que queda primero al deslizar la repisa.
+  const [activo, setActivo] = useState(0);
+  const repisa = useRef<HTMLUListElement>(null);
+  const [bordes, setBordes] = useState({ inicio: true, fin: true });
+
+  useEffect(() => {
+    const ul = repisa.current;
+    if (!ul) return;
+    let frame = 0;
+    const medir = () => {
+      frame = 0;
+      setBordes({ inicio: ul.scrollLeft <= 4, fin: ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4 });
+      if (window.matchMedia("(hover: hover)").matches) return;
+      const izquierda = ul.getBoundingClientRect().left;
+      let mejor = 0;
+      let distancia = Infinity;
+      [...ul.children].forEach((li, i) => {
+        const caja = li.getBoundingClientRect();
+        if (caja.width === 0) return;
+        const d = Math.abs(caja.left - izquierda - parseFloat(getComputedStyle(ul).paddingLeft));
+        if (d < distancia) [mejor, distancia] = [i, d];
+      });
+      setActivo(mejor);
+    };
+    const alMover = () => {
+      if (!frame) frame = requestAnimationFrame(medir);
+    };
+    medir();
+    ul.addEventListener("scroll", alMover, { passive: true });
+    window.addEventListener("resize", alMover);
+    return () => {
+      cancelAnimationFrame(frame);
+      ul.removeEventListener("scroll", alMover);
+      window.removeEventListener("resize", alMover);
+    };
+  }, []);
+
+  function deslizar(sentido: 1 | -1) {
+    const ul = repisa.current;
+    if (ul) ul.scrollBy({ left: sentido * ul.clientWidth * 0.8, behavior: "smooth" });
+  }
 
   return (
     <section className="pt-[clamp(40px,5vw,72px)]">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <TituloSeccion textos={contenido} />
-        </div>
-        {contenido.perfil ? (
-          <a
-            href={contenido.perfil.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mb-8 hidden shrink-0 border-b-[1.5px] border-text pb-[3px] text-[13px] font-extrabold text-text transition-colors hover:border-accent hover:text-accent md:inline"
-          >
-            {contenido.perfil.label}
-          </a>
-        ) : null}
-      </div>
+      {contenido.perfil ? (
+        <EncabezadoPerfil perfil={contenido.perfil} />
+      ) : (
+        <TituloSeccion textos={contenido} />
+      )}
 
       {historias ? (
         <ul className="-mx-[clamp(18px,4vw,48px)] -mt-3 mb-5 flex gap-4 overflow-x-auto px-[clamp(18px,4vw,48px)] pb-1 [scrollbar-width:none] md:hidden" aria-label="Historias">
@@ -69,36 +101,90 @@ export function ReelsVista({ contenido, reels }: { contenido: ReelsContent; reel
         </ul>
       ) : null}
 
-      <ul className="-mx-[clamp(18px,4vw,48px)] flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-[clamp(18px,4vw,48px)] px-[clamp(18px,4vw,48px)] pb-2 [scrollbar-width:thin] md:gap-4">
-        {reels.map((r, i) => (
-          <li key={r.video} className={`w-[min(62vw,232px)] shrink-0 snap-start md:w-[236px] ${clasesVisibilidad(r.visibilidad)}`}>
-            <TarjetaReel reel={r} onAbrir={() => setAbierto(i)} />
-          </li>
-        ))}
-      </ul>
-
-      {contenido.perfil ? (
-        <a
-          href={contenido.perfil.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 inline-block border-b-[1.5px] border-text pb-[3px] text-[13px] font-extrabold text-text md:hidden"
+      <div className="relative">
+        <ul
+          ref={repisa}
+          className="-mx-[clamp(18px,4vw,48px)] flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-[clamp(18px,4vw,48px)] px-[clamp(18px,4vw,48px)] pb-2 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden"
         >
-          {contenido.perfil.label}
-        </a>
-      ) : null}
+          {reels.map((r, i) => (
+            <li
+              key={r.video}
+              onMouseEnter={() => setActivo(i)}
+              className={`w-[min(62vw,232px)] shrink-0 snap-start md:w-[236px] ${clasesVisibilidad(r.visibilidad)}`}
+            >
+              <TarjetaReel reel={r} activo={i === activo} onAbrir={() => setAbierto(i)} />
+            </li>
+          ))}
+        </ul>
+        {!bordes.inicio ? <Flecha sentido={-1} onClick={() => deslizar(-1)} /> : null}
+        {!bordes.fin ? <Flecha sentido={1} onClick={() => deslizar(1)} /> : null}
+      </div>
 
       {abierto !== null ? <VisorHistorias reels={reels} inicio={abierto} onCerrar={() => setAbierto(null)} /> : null}
     </section>
   );
 }
 
-function TarjetaReel({ reel, onAbrir }: { reel: ReelVista; onAbrir: () => void }) {
+/** «@usuario» del enlace al perfil (instagram.com/luzatlantica.mdp → @luzatlantica.mdp). */
+export function usuarioDelPerfil(perfil: { label: string; href: string }): string {
+  try {
+    const usuario = new URL(perfil.href).pathname.split("/").filter(Boolean)[0];
+    if (usuario) return `@${usuario}`;
+  } catch {}
+  return perfil.label;
+}
+
+/**
+ * Cabecera de la repisa como la de un perfil de Instagram: el ícono en el anillo de las historias,
+ * el usuario y «Seguir». Reemplaza al título grande de las demás secciones.
+ */
+function EncabezadoPerfil({ perfil }: { perfil: { label: string; href: string } }) {
+  return (
+    <div className="mb-6 flex items-center gap-3">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-[2.5px] border-encendido bg-surface text-text">
+        <svg aria-hidden viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+          <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
+        </svg>
+      </span>
+      <h2 className="min-w-0 flex-1 truncate font-display text-[clamp(18px,1.8vw,22px)] font-bold text-text">{usuarioDelPerfil(perfil)}</h2>
+      <a
+        href={perfil.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="shrink-0 rounded-full bg-text px-5 py-2 text-[13px] font-extrabold text-surface transition-colors hover:bg-accent"
+      >
+        Seguir
+      </a>
+    </div>
+  );
+}
+
+/** Flechas de la repisa en desktop (en el celular se desliza con el dedo). */
+function Flecha({ sentido, onClick }: { sentido: 1 | -1; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={sentido === 1 ? "Ver más videos" : "Ver videos anteriores"}
+      className={`absolute top-[38%] z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-text shadow-[0_6px_18px_-6px_rgba(15,30,46,0.45)] transition-colors hover:bg-text hover:text-surface md:flex ${
+        sentido === 1 ? "-right-2" : "-left-2"
+      }`}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={sentido === 1 ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"} />
+      </svg>
+    </button>
+  );
+}
+
+function TarjetaReel({ reel, activo, onAbrir }: { reel: ReelVista; activo: boolean; onAbrir: () => void }) {
   const p = reel.producto;
   const titulo = p ? nombreCorto(p) : (reel.etiqueta ?? "Video");
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-[22px] bg-surface shadow-[0_6px_18px_-10px_rgba(15,30,46,0.35)]">
-      <VideoVertical src={reel.video} poster={reel.poster} titulo={titulo} onClick={onAbrir} className="aspect-[9/14]" />
+      <VideoVertical src={reel.video} poster={reel.poster} titulo={titulo} onClick={onAbrir} activo={activo} className="aspect-[9/14]" />
       {p ? <ChipProducto producto={p} /> : (
         <button type="button" onClick={onAbrir} className="px-3 py-3 text-left text-sm font-bold text-text">
           {titulo}

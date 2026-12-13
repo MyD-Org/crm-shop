@@ -18,6 +18,7 @@ export function VideoVertical({
   className,
   conSonido = true,
   onClick,
+  activo = true,
 }: {
   src: string;
   poster?: string;
@@ -28,6 +29,11 @@ export function VideoVertical({
   conSonido?: boolean;
   /** Tocar el video (fuera del botón de sonido): abre el visor, por ejemplo. */
   onClick?: () => void;
+  /**
+   * En una repisa de varios videos, si este es el que se reproduce (el primero, o el que tiene el
+   * mouse encima). `false`: queda pausado aunque esté a la vista. Sin la prop, se reproduce a la vista.
+   */
+  activo?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [cerca, setCerca] = useState(false);
@@ -54,9 +60,9 @@ export function VideoVertical({
   useEffect(() => {
     const video = ref.current;
     if (!video || !cerca || quieto) return;
-    if (enVista) video.play().catch(() => setPausado(true));
+    if (enVista && activo) video.play().catch(() => setPausado(true));
     else video.pause();
-  }, [cerca, enVista, quieto]);
+  }, [cerca, enVista, quieto, activo]);
 
   function alternarSonido() {
     const video = ref.current;

@@ -7,8 +7,9 @@ import type { ProductImage, VideoProducto } from "@/data/products";
 import { LightbulbIcon } from "@/components/catalogo/iconos";
 import { VisorFotos, Chevron, etiquetaFlecha } from "@/components/VisorFotos";
 import { VideoFacade, IconoPlay } from "@/components/producto/VideoFacade";
-import { armarItems, claveItem, debeMontarIframe } from "@/components/galeria-items";
+import { armarItems, claveItem, modoVideo } from "@/components/galeria-items";
 import { useRegistro } from "@/components/MarcaProvider";
+import { useMenosMovimiento } from "@/hooks/useMenosMovimiento";
 
 /**
  * Galería de la ficha con las fotos del overlay del CRM (portada = [0]), ya
@@ -64,6 +65,8 @@ export function GaleriaProducto({
   // Video que suena en el carrusel (sólo mientras su slide es el activo).
   const [reproduciendoId, setReproduciendoId] = useState<string | null>(null);
   const pistaRef = useRef<HTMLDivElement>(null);
+  // El video del slide activo arranca solo y mudo, salvo que el cliente pida menos movimiento.
+  const arrancaSolo = !useMenosMovimiento();
 
   // Al salir de la ficha Next la oculta (<Activity>) sin desmontarla: al volver tiene que verse el
   // poster con el play, no un video a mitad de camino ni el visor abierto. (El audio lo corta
@@ -136,7 +139,8 @@ export function GaleriaProducto({
                 >
                   <VideoFacade
                     video={f}
-                    reproduciendo={debeMontarIframe(f, i, activa, reproduciendoId)}
+                    reproduciendo={modoVideo(f, i, activa, reproduciendoId, arrancaSolo) !== "poster"}
+                    mudo={modoVideo(f, i, activa, reproduciendoId, arrancaSolo) === "mudo"}
                     onReproducir={() => setReproduciendoId(f.id)}
                     titulo={nombre}
                   />

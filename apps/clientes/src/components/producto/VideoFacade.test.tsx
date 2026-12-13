@@ -34,6 +34,13 @@ describe("VideoFacade", () => {
     expect(html).not.toContain('aria-label="Reproducir video"');
   });
 
+  it("mudo: el reproductor arranca sin sonido", () => {
+    const html = renderToStaticMarkup(
+      <VideoFacade video={video} reproduciendo mudo onReproducir={() => {}} titulo="Lámpara" />,
+    );
+    expect(html).toContain(`${video.embed}?autoplay=1&amp;rel=0&amp;playsinline=1&amp;mute=1`);
+  });
+
   it("la caja entra entera en el slide con la proporción del poster (16:9 hasta que carga)", () => {
     const html = renderToStaticMarkup(
       <VideoFacade video={video} reproduciendo={false} onReproducir={() => {}} titulo="Lámpara" />,

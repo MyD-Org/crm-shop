@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Switch, Table, Tabs, Textarea, useToast } from "@myd-org/ui"
 import type { MedioPagoConAvisos } from "@/lib/medios-pago-shop-repo"
 import {
+  LISTA_IGUAL_QUE_EL_MEDIO,
   LISTA_POR_DEFECTO,
   aplicarMedioGuardado,
   cambiosDeCuotas,
@@ -13,6 +14,8 @@ import {
   pestanaDeError,
   type PestanaMedio,
   listasPorFormaDesdeDto,
+  listasPorFormaDelEditor,
+  listasEfectivasDelEditor,
   type ListasPorFormaForm,
   cuerpoDeOpciones,
   cuerpoDePrecios,
@@ -28,11 +31,14 @@ import { EditorBannerMedio } from "@/components/admin/EditorBannerMedio"
 import { AvisoFuenteTiendas } from "@/components/admin/catalogo/AvisoFuenteTiendas"
 import {
   OPCIONES_COBRO,
+  ROTULO_FORMA,
   ROTULO_OPCION,
   errorDeOpcionesResultantes,
+  filasDeFormas,
   lineaEnLaTienda,
   opcionesAplicables,
   opcionesDelMedio,
+  type FormaPrecio,
   type OpcionCobro,
 } from "@/lib/medios-pago-shop-opciones"
 import { esMedioDelSistema, esSlugCobro, validarMedioPagoCambios, validarMedioPagoNuevo } from "@/lib/medios-pago-shop-validacion"
@@ -55,7 +61,10 @@ type Form = {
   listaOnlineId: string
   /** Cuotas sin interés (medio con cobro en línea): cantidad y lista de cada condición. */
   cuotasFilas: FilaCuotasForm[]
-  /** Lista por forma de pago (sólo Mercado Pago y Payway): id de lista o "igual que el medio". */
+  /**
+   * Lista por forma de pago (sólo Mercado Pago y Payway): id de lista o "igual que el medio". En Mercado
+   * Pago incluye `credito_1pago` ("igual que el medio" = igual que crédito en cuotas).
+   */
   listasPorForma: ListasPorFormaForm
   destacarEnCatalogo: boolean
   mostrarEnFicha: boolean
@@ -106,13 +115,7 @@ const desdeDto = (m: MedioPagoDto, refId: string | null): Form => ({
     montoMinimo: c.montoMinimo === null ? "" : String(Number(c.montoMinimo)),
     marcas: c.marcas,
   })),
-  // Cada forma arranca con su lista propia o, si no tiene, con la del medio (o la de referencia).
-  listasPorForma: Object.fromEntries(
-    opcionesDelMedio(m.slug).map((o) => [
-      o,
-      m.listasPorForma?.find((x) => x.forma === o)?.listaId ?? m.listaOnlineId ?? refId ?? LISTA_POR_DEFECTO,
-    ]),
-  ),
+  listasPorForma: listasPorFormaDelEditor(m, refId),
   destacarEnCatalogo: m.destacarEnCatalogo,
   mostrarEnFicha: m.mostrarEnFicha,
   soloCuentaCorriente: m.audiencia === "cuenta_corriente",
@@ -210,7 +213,7 @@ export function MediosPagoShopCard() {
   // Sin precio distinto del de referencia no hay nada que destacar ni mostrar en la ficha.
   const listasEfectivas = form
     ? porForma && form.editandoSlug
-      ? opcionesAplicables(form.editandoSlug, form.opcionesCobro).map((o) => form.listasPorForma[o] ?? LISTA_POR_DEFECTO)
+      ? listasEfectivasDelEditor(form.editandoSlug, form.opcionesCobro, form.listasPorForma)
       : [form.listaOnlineId]
     : []
   const puedeMostrarPrecio = Boolean(form && !form.soloCuentaCorriente && hayPrecioDistinto(listasEfectivas, referenciaId))
@@ -652,26 +655,60 @@ export function MediosPagoShopCard() {
                         Tilde las que ofrece y elija la lista de precios de cada una. Un medio activo necesita al menos una.
                       </p>
                     </div>
-                    {opcionesDelMedio(form.editandoSlug).map((o) => {
+                    {filasDeFormas(form.editandoSlug).map(({ opcion: o, formas }) => {
                       const ofrecida = form.opcionesCobro.includes(o)
-                      const valor = form.listasPorForma[o] ?? LISTA_POR_DEFECTO
-                      return (
-                        <div key={o} className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:items-center">
-                          <CheckboxLabel
-                            id={`medio-opcion-${o}`}
-                            checked={ofrecida}
-                            onChange={(v) =>
-                              cambiar({ opcionesCobro: v ? [...form.opcionesCobro, o] : form.opcionesCobro.filter((x) => x !== o) })
-                            }
-                            label={ROTULO_OPCION[o]}
-                          />
+                      const casilla = (
+                        <CheckboxLabel
+                          id={`medio-opcion-${o}`}
+                          checked={ofrecida}
+                          onChange={(v) =>
+                            cambiar({ opcionesCobro: v ? [...form.opcionesCobro, o] : form.opcionesCobro.filter((x) => x !== o) })
+                          }
+                          label={ROTULO_OPCION[o]}
+                        />
+                      )
+                      const selector = (f: FormaPrecio, rotulo: string) => {
+                        const valor = form.listasPorForma[f] ?? (f === "credito_1pago" ? LISTA_IGUAL_QUE_EL_MEDIO : LISTA_POR_DEFECTO)
+                        const opciones =
+                          f === "credito_1pago"
+                            ? [
+                                { value: LISTA_IGUAL_QUE_EL_MEDIO, label: "Igual que crédito en cuotas" },
+                                ...opcionesDeLista(valor === LISTA_IGUAL_QUE_EL_MEDIO ? LISTA_POR_DEFECTO : valor),
+                              ]
+                            : opcionesDeLista(valor)
+                        return (
                           <Select
-                            aria-label={`Lista de precios con ${ROTULO_OPCION[o]}`}
+                            aria-label={`Lista de precios con ${rotulo}`}
                             value={valor}
                             disabled={!ofrecida}
-                            onValueChange={(v) => cambiar({ listasPorForma: { ...form.listasPorForma, [o]: v } })}
-                            options={opcionesDeLista(valor)}
+                            onValueChange={(v) => cambiar({ listasPorForma: { ...form.listasPorForma, [f]: v } })}
+                            options={opciones}
                           />
+                        )
+                      }
+                      if (formas.length === 1) {
+                        return (
+                          <div key={o} className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:items-center">
+                            {casilla}
+                            {selector(o, ROTULO_OPCION[o])}
+                          </div>
+                        )
+                      }
+                      // Mercado Pago: el crédito elige una lista en 1 pago y otra en cuotas; la casilla habilita las dos.
+                      return (
+                        <div key={o} className="flex flex-col gap-2">
+                          {casilla}
+                          {formas.map((f) => (
+                            <div key={f} className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:items-center pl-6">
+                              <span className="text-sm" style={{ color: ofrecida ? "var(--ink)" : "var(--ink-soft)" }}>
+                                {ROTULO_FORMA[f]}
+                              </span>
+                              {selector(f, ROTULO_FORMA[f])}
+                            </div>
+                          ))}
+                          <p className="text-xs pl-6" style={{ color: "var(--ink-soft)" }}>
+                            La lista de crédito en cuotas también se usa para las cuotas sin interés que se muestran en el catálogo.
+                          </p>
                         </div>
                       )
                     })}

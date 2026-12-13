@@ -4,6 +4,8 @@ import {
   MSG_SIN_OPCIONES,
   errorDeOpcionesResultantes,
   lineaEnLaTienda,
+  filasDeFormas,
+  ROTULO_FORMA,
   opcionesAplicables,
   validarOpciones,
   type OpcionCobro,
@@ -57,8 +59,20 @@ describe("lineaEnLaTienda", () => {
   const transferencia = { slug: "transferencia", nombre: "Transferencia", activo: true }
 
   it("Mercado Pago se abre en una card por forma", () => {
-    expect(lineaEnLaTienda(mp, [mp])).toBe("En la tienda: Mercado Pago · Tarjeta de crédito · Tarjeta de débito")
-    expect(lineaEnLaTienda({ ...mp, opcionesCobro: ["credito", "cuenta_mp"] }, [])).toBe("En la tienda: Mercado Pago · Tarjeta de crédito")
+    expect(lineaEnLaTienda(mp, [mp])).toBe("En la tienda: Tarjeta de débito · Tarjeta de crédito · Mercado Pago")
+    expect(lineaEnLaTienda({ ...mp, opcionesCobro: ["credito", "cuenta_mp"] }, [])).toBe("En la tienda: Tarjeta de crédito · Mercado Pago")
+  })
+
+  it("Mercado Pago con lista propia de crédito en 1 pago separa el crédito en dos cards", () => {
+    const conSplit = { ...mp, listaOnlineId: "L1", listasPorForma: [{ forma: "credito_1pago" as const, listaId: "L3" }] }
+    expect(lineaEnLaTienda(conSplit, [])).toBe(
+      "En la tienda: Tarjeta de débito · Crédito en 1 pago · Crédito en cuotas · Dinero en Mercado Pago",
+    )
+    // Misma lista que el crédito en cuotas: no hay split.
+    const igual = { ...mp, listaOnlineId: "L1", listasPorForma: [{ forma: "credito_1pago" as const, listaId: "L1" }] }
+    expect(lineaEnLaTienda(igual, [])).toBe("En la tienda: Tarjeta de débito · Tarjeta de crédito · Mercado Pago")
+    // Sin crédito ofrecido, la fila de 1 pago no cuenta.
+    expect(lineaEnLaTienda({ ...conSplit, opcionesCobro: ["debito", "cuenta_mp"] }, [])).toBe("En la tienda: Tarjeta de débito · Mercado Pago")
   })
 
   it("Payway no se muestra si Mercado Pago cobra las tarjetas", () => {
@@ -68,11 +82,37 @@ describe("lineaEnLaTienda", () => {
   it("Payway aporta lo que Mercado Pago no ofrece, o todo si está apagado", () => {
     const mpSinDebito = { ...mp, opcionesCobro: ["credito", "cuenta_mp"] as OpcionCobro[] }
     expect(lineaEnLaTienda(payway, [payway, mpSinDebito])).toBe("En la tienda: Tarjeta de débito")
-    expect(lineaEnLaTienda(payway, [payway, { ...mp, activo: false }])).toBe("En la tienda: Tarjeta de crédito · Tarjeta de débito")
+    expect(lineaEnLaTienda(payway, [payway, { ...mp, activo: false }])).toBe("En la tienda: Tarjeta de débito · Tarjeta de crédito")
   })
 
   it("los demás medios, con su nombre; inactivo, nada", () => {
     expect(lineaEnLaTienda(transferencia, [])).toBe("En la tienda: Transferencia")
     expect(lineaEnLaTienda({ ...transferencia, activo: false }, [])).toBeNull()
+  })
+})
+
+describe("filasDeFormas", () => {
+  it("Mercado Pago: el crédito tiene dos listas, primero 1 pago y después cuotas", () => {
+    expect(filasDeFormas("mercadopago")).toEqual([
+      { opcion: "credito", formas: ["credito_1pago", "credito"] },
+      { opcion: "debito", formas: ["debito"] },
+      { opcion: "cuenta_mp", formas: ["cuenta_mp"] },
+    ])
+  })
+
+  it("Payway: una lista por forma, sin crédito en 1 pago", () => {
+    expect(filasDeFormas("payway")).toEqual([
+      { opcion: "credito", formas: ["credito"] },
+      { opcion: "debito", formas: ["debito"] },
+    ])
+  })
+
+  it("rótulos de las formas de precio", () => {
+    expect(ROTULO_FORMA).toEqual({
+      credito: "Tarjeta de crédito en cuotas",
+      credito_1pago: "Tarjeta de crédito en 1 pago",
+      debito: "Tarjeta de débito",
+      cuenta_mp: "Cuenta de Mercado Pago",
+    })
   })
 })

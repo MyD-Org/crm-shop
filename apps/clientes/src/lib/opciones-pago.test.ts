@@ -23,13 +23,38 @@ const mp = medio({ slug: "mercadopago", nombre: "Mercado Pago", cobroOnline: tru
 const payway = medio({ slug: "payway", nombre: "Payway", cobroOnline: true });
 
 describe("opcionesDePago", () => {
-  it("abre Mercado Pago en cuenta, crédito y débito, en ese orden", () => {
+  it("abre Mercado Pago en débito, crédito y cuenta, en ese orden", () => {
     expect(opcionesDePago([transferencia, mp]).map((o) => o.clave)).toEqual([
       "transferencia",
-      "mercadopago:cuenta_mp",
-      "mercadopago:credito",
       "mercadopago:debito",
+      "mercadopago:credito",
+      "mercadopago:cuenta_mp",
     ]);
+  });
+
+  it("con crédito en 1 pago a otra lista (split): débito, 1 pago, cuotas y cuenta, marcadas", () => {
+    const conSplit = medio({ ...mp, idListaPrecios: "L", listasPorForma: { credito_1pago: "U" } });
+    const opciones = opcionesDePago([transferencia, conSplit]);
+    expect(opciones.map((o) => o.clave)).toEqual([
+      "transferencia",
+      "mercadopago:debito",
+      "mercadopago:credito_1pago",
+      "mercadopago:credito",
+      "mercadopago:cuenta_mp",
+    ]);
+    expect(opciones.filter((o) => o.split).map((o) => o.forma)).toEqual(["debito", "credito_1pago", "credito", "cuenta_mp"]);
+  });
+
+  it("sin split (la lista de 1 pago es la misma que la de crédito): una sola card de crédito, sin marca", () => {
+    const igual = medio({ ...mp, idListaPrecios: "L", listasPorForma: { credito: "C", credito_1pago: "C" } });
+    const opciones = opcionesDePago([igual]);
+    expect(opciones.map((o) => o.forma)).toEqual(["debito", "credito", "cuenta_mp"]);
+    expect(opciones.some((o) => "split" in o)).toBe(false);
+  });
+
+  it("split sin crédito habilitado: no hay card de 1 pago", () => {
+    const sinCredito = medio({ ...mp, opcionesCobro: ["debito", "cuenta_mp"], listasPorForma: { credito_1pago: "U" } });
+    expect(opcionesDePago([sinCredito]).map((o) => o.forma)).toEqual(["debito", "cuenta_mp"]);
   });
 
   it("respeta las formas que habilitó el admin", () => {
@@ -39,23 +64,33 @@ describe("opcionesDePago", () => {
 
   it("con Mercado Pago y Payway, las tarjetas van por Mercado Pago", () => {
     expect(opcionesDePago([payway, mp]).map((o) => o.clave)).toEqual([
-      "mercadopago:cuenta_mp",
-      "mercadopago:credito",
       "mercadopago:debito",
+      "mercadopago:credito",
+      "mercadopago:cuenta_mp",
     ]);
   });
 
   it("Payway aporta la tarjeta que Mercado Pago no ofrece", () => {
     const mpSinDebito = medio({ ...mp, opcionesCobro: ["cuenta_mp", "credito"] });
     expect(opcionesDePago([mpSinDebito, payway]).map((o) => o.clave)).toEqual([
-      "mercadopago:cuenta_mp",
       "mercadopago:credito",
+      "mercadopago:cuenta_mp",
+      "payway:debito",
+    ]);
+  });
+
+  it("con split de Mercado Pago, Payway tampoco repite el crédito", () => {
+    const mpSplitSinDebito = medio({ ...mp, opcionesCobro: ["cuenta_mp", "credito"], listasPorForma: { credito_1pago: "U" } });
+    expect(opcionesDePago([mpSplitSinDebito, payway]).map((o) => o.clave)).toEqual([
+      "mercadopago:credito_1pago",
+      "mercadopago:credito",
+      "mercadopago:cuenta_mp",
       "payway:debito",
     ]);
   });
 
   it("sólo Payway: crédito y débito", () => {
-    expect(opcionesDePago([payway]).map((o) => o.clave)).toEqual(["payway:credito", "payway:debito"]);
+    expect(opcionesDePago([payway]).map((o) => o.clave)).toEqual(["payway:debito", "payway:credito"]);
   });
 });
 
@@ -77,6 +112,13 @@ describe("listaDeOpcion", () => {
     expect(listaDeOpcion([conFormas], { clave: "", slug: "mercadopago", forma: "credito" })).toBe("L");
     expect(listaDeOpcion([transferencia], { clave: "", slug: "transferencia", forma: null })).toBe("");
   });
+  it("crédito en 1 pago: su lista; sin la propia, la de crédito", () => {
+    const split = medio({ ...mp, idListaPrecios: "L", listasPorForma: { credito: "C", credito_1pago: "U" } });
+    expect(listaDeOpcion([split], { clave: "", slug: "mercadopago", forma: "credito_1pago" })).toBe("U");
+    expect(listaDeOpcion([split], { clave: "", slug: "mercadopago", forma: "credito" })).toBe("C");
+    const sinPropia = medio({ ...mp, idListaPrecios: "L", listasPorForma: { credito: "C" } });
+    expect(listaDeOpcion([sinPropia], { clave: "", slug: "mercadopago", forma: "credito_1pago" })).toBe("C");
+  });
 });
 
 describe("textos", () => {
@@ -86,6 +128,17 @@ describe("textos", () => {
     expect(textoConfirmar({ clave: "", slug: "mercadopago", forma: "cuenta_mp" })).toBe("Ir a Mercado Pago");
     expect(textoConfirmar({ clave: "", slug: "payway", forma: "debito" })).toBe("Continuar con débito");
     expect(textoConfirmar(null)).toBe("Confirmar pedido");
+  });
+  it("sin split, los títulos de siempre", () => {
+    expect(tituloOpcion({ clave: "", slug: "mercadopago", forma: "credito" }, "Mercado Pago")).toBe("Tarjeta de crédito");
+    expect(tituloOpcion({ clave: "", slug: "mercadopago", forma: "debito" }, "Mercado Pago")).toBe("Tarjeta de débito");
+  });
+  it("con split: Crédito en 1 pago, Crédito en cuotas y Dinero en Mercado Pago", () => {
+    expect(tituloOpcion({ clave: "", slug: "mercadopago", forma: "credito_1pago", split: true }, "Mercado Pago")).toBe("Crédito en 1 pago");
+    expect(tituloOpcion({ clave: "", slug: "mercadopago", forma: "credito", split: true }, "Mercado Pago")).toBe("Crédito en cuotas");
+    expect(tituloOpcion({ clave: "", slug: "mercadopago", forma: "debito", split: true }, "Mercado Pago")).toBe("Tarjeta de débito");
+    expect(tituloOpcion({ clave: "", slug: "mercadopago", forma: "cuenta_mp", split: true }, "Mercado Pago")).toBe("Dinero en Mercado Pago");
+    expect(textoConfirmar({ clave: "", slug: "mercadopago", forma: "credito_1pago", split: true })).toBe("Continuar con crédito");
   });
 });
 
@@ -131,6 +184,8 @@ describe("tituloEnFrase y bajadaOpcion", () => {
     expect(tituloEnFrase({ clave: "", slug: "transferencia", forma: null }, "Transferencia")).toBe("transferencia");
     expect(tituloEnFrase({ clave: "", slug: "mercadopago", forma: "credito" }, "Mercado Pago")).toBe("tarjeta de crédito");
     expect(tituloEnFrase({ clave: "", slug: "mercadopago", forma: "cuenta_mp" }, "Mercado Pago")).toBe("Mercado Pago");
+    expect(tituloEnFrase({ clave: "", slug: "mercadopago", forma: "cuenta_mp", split: true }, "Mercado Pago")).toBe("dinero en Mercado Pago");
+    expect(tituloEnFrase({ clave: "", slug: "mercadopago", forma: "credito_1pago", split: true }, "Mercado Pago")).toBe("crédito en 1 pago");
   });
   it("bajada de la cuenta de Mercado Pago y de la transferencia", () => {
     expect(bajadaOpcion({ clave: "", slug: "transferencia", forma: null })).toBe("Le enviamos los datos de la cuenta al confirmar");

@@ -11,6 +11,9 @@ import {
   filasSelectorCuotas,
   hayQueRecongelar,
   opcionesDeRespaldo,
+  opcionesSoloCuotas,
+  eleccionSoloCuotas,
+  avisoSinCuotas,
   resumenCuotas,
   textoBotonPagar,
   textoRestringidas,
@@ -228,5 +231,36 @@ describe("Payway", () => {
       opcion: unPago,
       conSelector: false,
     });
+  });
+});
+
+describe("crédito en cuotas con split (change credito-un-pago)", () => {
+  it("solo opciones de 2 o más cuotas: sin 1 pago", () => {
+    expect(opcionesSoloCuotas([unPago, tres, seis])).toEqual([tres, seis]);
+    expect(opcionesSoloCuotas([unPago])).toEqual([]);
+  });
+
+  it("sin elección por defecto: solo la elegida (o la del pedido) si se ofrece", () => {
+    expect(eleccionSoloCuotas([tres, seis], null)).toBeUndefined();
+    expect(eleccionSoloCuotas([tres, seis], "con_interes-6")).toBe(seis);
+    expect(eleccionSoloCuotas([tres, seis], "un_pago-1")).toBeUndefined();
+    expect(eleccionSoloCuotas([seis], "sin_interes-3")).toBeUndefined();
+  });
+
+  it("tarjeta cargada sin cuotas: aviso para pagar con Crédito en 1 pago; sin tarjeta o con opciones, nada", () => {
+    const usted = (a: string) => a;
+    expect(avisoSinCuotas([], { id: "visa", nombre: "Visa" }, usted)).toBe(
+      "Esta tarjeta no tiene cuotas disponibles. Puede pagar con Crédito en 1 pago.",
+    );
+    expect(avisoSinCuotas([], { id: "visa" }, (_u, v) => v)).toBe(
+      "Esta tarjeta no tiene cuotas disponibles. Podés pagar con Crédito en 1 pago.",
+    );
+    expect(avisoSinCuotas([], null, usted)).toBeNull();
+    expect(avisoSinCuotas([tres], { id: "visa" }, usted)).toBeNull();
+  });
+
+  it("hayQueRecongelar: pasar de crédito en cuotas a 1 pago recotiza", () => {
+    expect(hayQueRecongelar(1, null, "credito_1pago", "credito")).toBe(true);
+    expect(hayQueRecongelar(1, null, "credito_1pago", "credito_1pago")).toBe(false);
   });
 });

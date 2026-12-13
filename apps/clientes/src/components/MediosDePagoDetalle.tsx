@@ -30,7 +30,9 @@ export function MediosDePagoDetalle({
   conCarrito?: Pick<OpcionCuotas, "cuotas" | "total" | "montoCuota"> | null;
   /**
    * Solo si la tarjeta de débito tiene un precio distinto al de crédito en 1 pago: el modal se divide
-   * en un bloque de débito (1 pago) y otro de crédito (1 pago y cuotas). Ausente = un solo bloque.
+   * en un bloque de débito (1 pago) y otro de crédito (1 pago y cuotas). Ausente = un solo bloque. Con
+   * `credito1Pago` (change `credito-un-pago`), el crédito se divide a su vez en "Crédito en 1 pago" (1
+   * pago) y "Crédito en cuotas" (solo las cuotas; sin filas, sin bloque).
    */
   preciosForma?: PreciosFormaModal | null;
   /** Medios sin cobro en línea: un bloque por medio (título = nombre) con una fila "1 pago". */
@@ -46,6 +48,8 @@ export function MediosDePagoDetalle({
       ].sort((a, b) => a.cuotas - b.cuotas)
     : opciones;
   const atenuadas = conCarrito ? noAlcanzadas.filter((n) => n.cuotas !== conCarrito.cuotas) : noAlcanzadas;
+  // Crédito en 1 pago a otro precio: el 1 pago de crédito tiene su bloque y el de crédito queda en cuotas.
+  const enCuotasAparte = preciosForma?.credito1Pago !== undefined;
   // Con débito y crédito separados el título del bloque ya dice la forma: la fila no lleva subtítulo.
   const filaUnPago = (precio: number, subtitulo?: string) => (
     <li className="flex items-center justify-between gap-4 px-3 py-2.5">
@@ -68,40 +72,58 @@ export function MediosDePagoDetalle({
           </ul>
         </section>
       )}
-      <section aria-labelledby="medio-cuotas">
-        <h3 id="medio-cuotas" className="mb-2 text-sm font-bold text-text">
-          {preciosForma ? TEXTOS_CUOTAS.tituloCredito : TEXTOS_CUOTAS.tituloTarjeta}
-        </h3>
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-          {preciosForma
-            ? filaUnPago(preciosForma.credito)
-            : filaUnPago(precioContado, TEXTOS_CUOTAS.precioContado)}
-          {filas.map((o) => (
-            <li key={o.cuotas} className="flex items-start justify-between gap-4 px-3 py-2.5">
-              <span className="text-sm text-text">
-                {TEXTOS_CUOTAS.filaCuotas(o.cuotas, o.montoCuota)}
-                <span className="ml-2 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
-                  {TEXTOS_CUOTAS.sinInteres}
-                </span>
-                {o.minimo !== undefined && (
-                  <span className="block text-xs text-muted" data-testid="fila-con-carrito">
-                    {TEXTOS_CUOTAS.enComprasDesde(o.minimo)}
+      {preciosForma?.credito1Pago !== undefined && (
+        <section aria-labelledby="medio-credito-1pago">
+          <h3 id="medio-credito-1pago" className="mb-2 text-sm font-bold text-text">
+            {TEXTOS_CUOTAS.tituloCredito1Pago}
+          </h3>
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+            {filaUnPago(preciosForma.credito1Pago)}
+          </ul>
+        </section>
+      )}
+      {(!enCuotasAparte || filas.length > 0 || atenuadas.length > 0) && (
+        <section aria-labelledby="medio-cuotas">
+          <h3 id="medio-cuotas" className="mb-2 text-sm font-bold text-text">
+            {enCuotasAparte
+              ? TEXTOS_CUOTAS.tituloCreditoCuotas
+              : preciosForma
+                ? TEXTOS_CUOTAS.tituloCredito
+                : TEXTOS_CUOTAS.tituloTarjeta}
+          </h3>
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+            {enCuotasAparte
+              ? null
+              : preciosForma
+                ? filaUnPago(preciosForma.credito)
+                : filaUnPago(precioContado, TEXTOS_CUOTAS.precioContado)}
+            {filas.map((o) => (
+              <li key={o.cuotas} className="flex items-start justify-between gap-4 px-3 py-2.5">
+                <span className="text-sm text-text">
+                  {TEXTOS_CUOTAS.filaCuotas(o.cuotas, o.montoCuota)}
+                  <span className="ml-2 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
+                    {TEXTOS_CUOTAS.sinInteres}
                   </span>
-                )}
-              </span>
-              <span className="shrink-0 text-right text-xs text-muted">
-                {TEXTOS_CUOTAS.total}
-                <span className="block text-sm font-semibold text-text">{fmtPrecio(o.total)}</span>
-              </span>
-            </li>
-          ))}
-          {atenuadas.map((n) => (
-            <li key={`min-${n.cuotas}`} data-no-alcanzada className="px-3 py-2.5 text-xs text-muted">
-              {TEXTOS_CUOTAS.filaNoAlcanzada(n.cuotas, n.minimo)}
-            </li>
-          ))}
-        </ul>
-      </section>
+                  {o.minimo !== undefined && (
+                    <span className="block text-xs text-muted" data-testid="fila-con-carrito">
+                      {TEXTOS_CUOTAS.enComprasDesde(o.minimo)}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-right text-xs text-muted">
+                  {TEXTOS_CUOTAS.total}
+                  <span className="block text-sm font-semibold text-text">{fmtPrecio(o.total)}</span>
+                </span>
+              </li>
+            ))}
+            {atenuadas.map((n) => (
+              <li key={`min-${n.cuotas}`} data-no-alcanzada className="px-3 py-2.5 text-xs text-muted">
+                {TEXTOS_CUOTAS.filaNoAlcanzada(n.cuotas, n.minimo)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {mediosOffline.map((m) => (
         <section key={m.slug} aria-labelledby={`medio-offline-${m.slug}`}>
           <h3 id={`medio-offline-${m.slug}`} className="mb-2 text-sm font-bold text-text">

@@ -14,7 +14,7 @@ import type { OpcionesCuotasPedido } from "@/app/api/pedidos/[id]/cuotas/route";
 import { avisoCuotasNoDisponibles, hayQueRecongelar } from "./cuotas-formulario";
 import type { TextosCuotas } from "./cuotas-textos";
 import type { OpcionCuotasPedido } from "./cuotas-pedido";
-import { leerFormaCobro, type OpcionCobro } from "./pagos/opciones-cobro";
+import { leerFormaCobro, type FormaPrecio } from "./pagos/opciones-cobro";
 import { fetchConToken } from "./invitado-token-cliente";
 import type { ElegirTexto } from "./registro";
 
@@ -51,7 +51,7 @@ export async function consultarOpcionesCuotas(
 }
 
 export type ResultadoAsegurar =
-  | { ok: true; cambio: boolean; cuotas: number | null; total: number; formaCobro?: OpcionCobro | null }
+  | { ok: true; cambio: boolean; cuotas: number | null; total: number; formaCobro?: FormaPrecio | null }
   | { ok: false; error: string };
 
 
@@ -65,12 +65,12 @@ export async function asegurarCuotasDelPedido(a: {
    * servidor recotiza otro, no cambia nada (409). Obligatorio: nunca se recotiza a ciegas.
    */
   totalVisto: number;
-  actual: { cuotas: number | null; total: number; formaCobro?: OpcionCobro | null };
+  actual: { cuotas: number | null; total: number; formaCobro?: FormaPrecio | null };
   /**
    * Forma de pago que se va a cobrar (solo con un pedido que ya tiene forma congelada). Siempre viaja
    * en el POST: sin ella el servidor volvería a la forma por defecto del medio.
    */
-  forma?: OpcionCobro | null;
+  forma?: FormaPrecio | null;
   /** El trato de la marca (`useRegistro()`), para los errores que se arman acá. */
   r: ElegirTexto;
   fetcher?: Fetcher;

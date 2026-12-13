@@ -6,6 +6,7 @@ import {
   modalidadesPaywayHabilitadas,
   opcionDeFormaMercadoPago,
   opcionesMercadoPagoHabilitadas,
+  tipoTarjetaDeOpcion,
 } from "./pago-opciones";
 
 describe("opcionesMercadoPagoHabilitadas (formas de pago del admin, migración 0073 del CRM)", () => {
@@ -19,6 +20,25 @@ describe("opcionesMercadoPagoHabilitadas (formas de pago del admin, migración 0
 
   it("sin cuenta de Mercado Pago: no aparece y las tarjetas sí", () => {
     expect(opcionesMercadoPagoHabilitadas(["credito", "debito"])).toEqual(["credito", "debito"]);
+  });
+});
+
+describe("crédito en 1 pago (change credito-un-pago)", () => {
+  it("sólo con split y crédito habilitado aparece la opción de 1 pago", () => {
+    expect(opcionesMercadoPagoHabilitadas(undefined, true)).toEqual(["credito", "credito_1pago", "debito", "cuenta"]);
+    expect(opcionesMercadoPagoHabilitadas(["debito", "cuenta_mp"], true)).toEqual(["debito", "cuenta"]);
+    expect(opcionesMercadoPagoHabilitadas(undefined, false)).toEqual(["credito", "debito", "cuenta"]);
+  });
+
+  it("su forma es credito_1pago y un pedido con esa forma abre en ella", () => {
+    expect(formaDeOpcionMercadoPago("credito_1pago")).toBe("credito_1pago");
+    expect(opcionDeFormaMercadoPago("credito_1pago", ["credito", "credito_1pago", "debito"])).toBe("credito_1pago");
+  });
+
+  it("el tipo de tarjeta del formulario: crédito en 1 pago es crédito", () => {
+    expect(tipoTarjetaDeOpcion("credito_1pago")).toBe("credito");
+    expect(tipoTarjetaDeOpcion("credito")).toBe("credito");
+    expect(tipoTarjetaDeOpcion("debito")).toBe("debito");
   });
 });
 
@@ -71,6 +91,12 @@ describe("los formularios y el checkout usan las formas habilitadas", () => {
     // El cobro siempre declara la forma que se paga: sin ella el servidor volvería a la de por defecto.
     expect(mp).toMatch(/forma: formaDeOpcionMercadoPago\(opcion\)/);
     expect(pw).toMatch(/forma: modalidad,/);
+  });
+
+  it("el checkout le dice a Mercado Pago si el crédito en 1 pago va aparte (split)", () => {
+    const checkout = leer("./CheckoutClient.tsx");
+    expect(checkout).toContain("creditoEnCuotas={creditoEnCuotasDe(confirmado)}");
+    expect(checkout).toContain('p.formaCobro === "credito_1pago"');
   });
 
   it("el checkout pasa la forma congelada del pedido a los dos formularios", () => {

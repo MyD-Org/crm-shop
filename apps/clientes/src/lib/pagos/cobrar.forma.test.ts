@@ -29,7 +29,13 @@ const orden: string[] = [];
 
 // Formas de pago del medio (migración 0073 del CRM). Por defecto, sin dato = todas las del procesador.
 const medios = vi.hoisted(() => ({
-  lista: null as null | { slug: string; opcionesCobro?: string[]; condicionesCuotas?: { cuotas: number; marcas?: string[] | null }[] }[],
+  lista: null as null | {
+    slug: string;
+    opcionesCobro?: string[];
+    condicionesCuotas?: { cuotas: number; marcas?: string[] | null }[];
+    idListaPrecios?: string | null;
+    listasPorForma?: Record<string, string>;
+  }[],
 }));
 vi.mock("@/lib/medios-pago-repo", () => ({
   leerMediosPagoTolerante: async () => medios.lista ?? [{ slug: "mercadopago" }, { slug: "payway" }],
@@ -234,5 +240,70 @@ describe("cobrarPedido - pedido con pago en revisión", () => {
     expect(r.status).toBe(409);
     expect((await r.json()).motivo).toBe("pedido_no_cobrable");
     sinCobro();
+  });
+});
+
+describe("cobrarPedido - crédito en 1 pago (change credito-un-pago)", () => {
+  const conSplit = () => {
+    medios.lista = [
+      {
+        slug: "mercadopago",
+        idListaPrecios: "A",
+        listasPorForma: { credito_1pago: "U" },
+        condicionesCuotas: [{ cuotas: 3, marcas: null }],
+      },
+    ];
+  };
+
+  it("credito_1pago con tarjeta de crédito en 1 cuota: cobra el total congelado", async () => {
+    conSplit();
+    getPedidoParaPago.mockResolvedValue(pedido("mercadopago", { formaCobro: "credito_1pago" }));
+    const r = await pagarCon(mp, { metodoPagoId: "visa", tipoTarjeta: "credit_card", cuotas: 1 });
+    expect(r.status).toBe(200);
+    expect(crearPago).toHaveBeenCalledWith(expect.objectContaining({ monto: 100, cuotas: 1 }));
+  });
+
+  it("credito_1pago con débito: 409 forma_distinta (como hoy)", async () => {
+    conSplit();
+    getPedidoParaPago.mockResolvedValue(pedido("mercadopago", { formaCobro: "credito_1pago" }));
+    const r = await pagarCon(mp, { metodoPagoId: "debvisa", tipoTarjeta: "debit_card" });
+    expect(r.status).toBe(409);
+    expect((await r.json()).motivo).toBe("forma_distinta");
+    sinCobro();
+  });
+
+  it("credito_1pago y el navegador manda 6 cuotas: 409 cuotas_distintas sin consultar ni llamar a MP", async () => {
+    conSplit();
+    getPedidoParaPago.mockResolvedValue(pedido("mercadopago", { formaCobro: "credito_1pago" }));
+    const r = await pagarCon(mp, { metodoPagoId: "visa", tipoTarjeta: "credit_card", cuotas: 6, bin: "450799" });
+    expect(r.status).toBe(409);
+    const j = await r.json();
+    expect(j.motivo).toBe("cuotas_distintas");
+    expect(j.error).toMatch(/Vuelva a elegir su medio de pago/);
+    sinCobro();
+  });
+
+  it("crédito en cuotas con split y 1 cuota: 409 cuotas_distintas sin llamar a MP", async () => {
+    conSplit();
+    getPedidoParaPago.mockResolvedValue(pedido("mercadopago", { formaCobro: "credito" }));
+    const r = await pagarCon(mp, { metodoPagoId: "visa", tipoTarjeta: "credit_card", cuotas: 1 });
+    expect(r.status).toBe(409);
+    expect((await r.json()).motivo).toBe("cuotas_distintas");
+    sinCobro();
+  });
+
+  it("crédito en cuotas con split y las cuotas sin interés congeladas: cobra", async () => {
+    conSplit();
+    getPedidoParaPago.mockResolvedValue(pedido("mercadopago", { formaCobro: "credito", cuotas: 3 }));
+    const r = await pagarCon(mp, { metodoPagoId: "visa", tipoTarjeta: "credit_card", cuotas: 3 });
+    expect(r.status).toBe(200);
+    expect(crearPago).toHaveBeenCalledWith(expect.objectContaining({ cuotas: 3 }));
+  });
+
+  it("sin split, crédito en 1 cuota cobra como siempre", async () => {
+    medios.lista = [{ slug: "mercadopago", idListaPrecios: "A", listasPorForma: { debito: "B" } }];
+    getPedidoParaPago.mockResolvedValue(pedido("mercadopago", { formaCobro: "credito" }));
+    const r = await pagarCon(mp, { metodoPagoId: "visa", tipoTarjeta: "credit_card", cuotas: 1 });
+    expect(r.status).toBe(200);
   });
 });

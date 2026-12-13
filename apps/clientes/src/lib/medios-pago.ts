@@ -10,7 +10,7 @@
  */
 import type { CondicionCuotas } from "./cuotas-sin-interes";
 import type { BannerAhorro, ChipMedio } from "./medios-pago-chips";
-import { opcionesAplicables, type OpcionCobro } from "./pagos/opciones-cobro";
+import { opcionesAplicables, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 import { PAGO_LABEL, type EntregaTipo, type PagoMetodo } from "./envio";
 
 export interface MedioPago {
@@ -37,9 +37,9 @@ export interface MedioPago {
   /**
    * Lista del pago único según la forma de pago (migración 0076 del CRM): forma -> uuid de la lista
    * online. Ausente = sin precios por forma (rige `idListaPrecios` para todas). Una forma sin entrada
-   * hereda `idListaPrecios`.
+   * hereda `idListaPrecios`; `credito_1pago` sin entrada hereda la de `credito` (change `credito-un-pago`).
    */
-  listasPorForma?: Partial<Record<OpcionCobro, string>>;
+  listasPorForma?: Partial<Record<FormaPrecio, string>>;
   /** El catálogo muestra "$X con <Medio>" bajo el precio (a lo sumo un medio por tenant). */
   destacarEnCatalogo: boolean;
   /** La ficha del producto muestra una línea "$X con <Medio>" (cualquier cantidad de medios). */

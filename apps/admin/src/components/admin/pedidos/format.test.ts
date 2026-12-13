@@ -313,6 +313,8 @@ describe("PAGO_REVISION_INFO forma_distinta", () => {
     expect(i.label).toBe("Forma de pago distinta")
     expect(i.detalle).toContain("El pedido quedó pendiente")
     expect(i.detalle).toContain("Revise el pago")
+    // Desde la 0118 también cubre el desajuste de cuotas (crédito en 1 pago vs. en cuotas).
+    expect(i.detalle).toContain("cantidad de cuotas")
   })
 
   it("ningún texto de revisión tutea ni vosea", () => {

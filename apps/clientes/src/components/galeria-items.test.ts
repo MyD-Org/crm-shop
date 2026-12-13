@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armarItems, debeMontarIframe, etiquetaVisor, reproduccionInicial } from "./galeria-items";
+import { armarItems, modoVideo, etiquetaVisor, reproduccionInicial } from "./galeria-items";
 
 const fotos = [
   { url: "https://medios.cliente.example/a.jpg", w: 800 },
@@ -35,13 +35,18 @@ describe("reproduccionInicial", () => {
   });
 });
 
-describe("debeMontarIframe", () => {
+describe("modoVideo", () => {
   const items = armarItems(fotos, videos);
-  it("sólo en el slide activo y con el video en reproducción", () => {
-    expect(debeMontarIframe(items[2], 2, 2, "dQw4w9WgXcQ")).toBe(true);
-    expect(debeMontarIframe(items[2], 2, 1, "dQw4w9WgXcQ")).toBe(false); // otro slide activo
-    expect(debeMontarIframe(items[2], 2, 2, null)).toBe(false); // sin play
-    expect(debeMontarIframe(items[0], 0, 0, "dQw4w9WgXcQ")).toBe(false); // foto
+  it("el video del slide activo arranca solo y mudo", () => {
+    expect(modoVideo(items[2], 2, 2, null, true)).toBe("mudo");
+    expect(modoVideo(items[2], 2, 1, null, true)).toBe("poster"); // otro slide activo
+    expect(modoVideo(items[0], 0, 0, null, true)).toBe("poster"); // foto
+  });
+  it("con play tocado suena; con menos movimiento espera el play", () => {
+    expect(modoVideo(items[2], 2, 2, "dQw4w9WgXcQ", true)).toBe("sonido");
+    expect(modoVideo(items[2], 2, 2, null, false)).toBe("poster");
+    expect(modoVideo(items[2], 2, 2, "dQw4w9WgXcQ", false)).toBe("sonido");
+    expect(modoVideo(items[2], 2, 1, "dQw4w9WgXcQ", true)).toBe("poster");
   });
 });
 

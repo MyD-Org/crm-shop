@@ -144,6 +144,22 @@ describe("asegurarCuotasDelPedido con forma de pago", () => {
     expect(r).toEqual({ ok: true, cambio: true, cuotas: 1, total: 45000, formaCobro: "debito" });
   });
 
+  it("crédito en 1 pago (split): viaja credito_1pago y se lee la forma congelada (antes quedaba null)", async () => {
+    const fetcher = vi.fn().mockResolvedValue(respuesta(200, { cuotas: 1, total: 47000, formaCobro: "credito_1pago" }));
+    const r = await asegurarCuotasDelPedido({
+      pedidoId: "p1",
+      pagoMetodo: "mercadopago",
+      cuotas: 1,
+      totalVisto: 47000,
+      forma: "credito_1pago",
+      actual: { cuotas: null, total: 50000, formaCobro: "credito" },
+      r: usted,
+      fetcher,
+    });
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).forma).toBe("credito_1pago");
+    expect(r).toEqual({ ok: true, cambio: true, cuotas: 1, total: 47000, formaCobro: "credito_1pago" });
+  });
+
   it("al recongelar cuotas de un pedido con forma, la forma viaja siempre (el servidor no vuelve a la de por defecto)", async () => {
     const fetcher = vi.fn().mockResolvedValue(respuesta(200, { cuotas: 3, total: 54000, formaCobro: "credito" }));
     await asegurarCuotasDelPedido({

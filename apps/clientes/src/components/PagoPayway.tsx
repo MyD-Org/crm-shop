@@ -38,7 +38,7 @@ import {
 } from "@/lib/cuotas-formulario";
 import { SelectorCuotas } from "@/components/checkout/SelectorCuotas";
 import { useOpcionesCuotas } from "@/components/checkout/useOpcionesCuotas";
-import type { OpcionCobro } from "@/lib/pagos/opciones-cobro";
+import type { FormaPrecio, OpcionCobro } from "@/lib/pagos/opciones-cobro";
 import { IconoCandado, IconoTarjeta, IconoTarjetaDebito, OpcionElegida } from "@/components/PagoIconos";
 
 /**
@@ -81,9 +81,9 @@ interface Props {
   /** Lo elegido en el desplegable, para el resumen lateral (null al salir del formulario). Estable. */
   onEleccionCuotas?: (e: EleccionCuotas | null) => void;
   /** Forma de pago congelada en el pedido (crédito o débito); null = el medio no tiene precios por forma. */
-  formaCobroPedido?: OpcionCobro | null;
+  formaCobroPedido?: FormaPrecio | null;
   /** El pedido pasó a otras cuotas, otra modalidad (y otro total) antes de cobrar. */
-  onPedidoActualizado?: (p: { cuotas: number | null; total: number; formaCobro?: OpcionCobro | null }) => void;
+  onPedidoActualizado?: (p: { cuotas: number | null; total: number; formaCobro?: FormaPrecio | null }) => void;
   /**
    * Formas de pago habilitadas para el medio en el admin (migración 0073 del CRM). Sin valor, crédito
    * y débito. Las deshabilitadas no se muestran; el servidor igual las rechaza.
@@ -104,7 +104,7 @@ interface Props {
   /** "Estamos confirmando" se agotó sin resultado: el checkout vuelve a ofrecer otras salidas. */
   onConfirmacionAgotada?: () => void;
   /** Modalidad elegida en el paso Pago del checkout: abre directo en ella. Sin valor, las dos opciones. */
-  formaFija?: OpcionCobro | null;
+  formaFija?: FormaPrecio | null;
 }
 
 type Errores = Partial<Record<"pan" | "venc" | "cvv" | "titular" | "doc" | "marca", string>>;

@@ -4,8 +4,18 @@
 // `pago_info` es un jsonb que escribe el Shop (`InfoPago` en apps/clientes/src/lib/pagos/tipos.ts):
 // se lee campo por campo y lo que no tenga la forma esperada se descarta.
 
-/** Forma de pago con la que el Shop congeló el total del pedido (`orders.forma_cobro`). */
-export type FormaElegida = "credito" | "debito" | "cuenta_mp"
+/**
+ * Forma de pago con la que el Shop congeló el total del pedido (`orders.forma_cobro`). `credito_1pago`
+ * (0118 del CRM / 0051 del Shop): crédito en 1 pago de Mercado Pago; `credito` es entonces en cuotas.
+ */
+export type FormaElegida = "credito" | "credito_1pago" | "debito" | "cuenta_mp"
+
+const FORMAS_ELEGIDAS: readonly FormaElegida[] = ["credito", "credito_1pago", "debito", "cuenta_mp"]
+
+/** Lectura tolerante de `forma_cobro`: algo desconocido es "sin forma". */
+export function leerFormaElegida(v: string | null | undefined): FormaElegida | null {
+  return FORMAS_ELEGIDAS.find((f) => f === v) ?? null
+}
 
 export type TipoMedioPago = "credito" | "debito" | "prepaga" | "dinero_en_cuenta"
 

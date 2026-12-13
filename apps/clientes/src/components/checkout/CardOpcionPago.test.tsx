@@ -27,3 +27,44 @@ describe("CardOpcionPago con cupón", () => {
     expect(html()).not.toContain("cupón");
   });
 });
+
+describe("CardOpcionPago con el crédito en 1 pago aparte (change credito-un-pago)", () => {
+  const mp = {
+    slug: "mercadopago",
+    nombre: "Mercado Pago",
+    instrucciones: "",
+    chips: [{ texto: "Hasta 6 cuotas sin interés" }, { texto: "Envío gratis" }],
+  } as unknown as MedioPago;
+  const card = (forma: "credito" | "credito_1pago" | "debito", split: boolean, selected = false) =>
+    renderToStaticMarkup(
+      <CardOpcionPago
+        opcion={{ clave: `mercadopago:${forma}`, slug: "mercadopago", forma, ...(split ? { split: true as const } : {}) }}
+        medio={mp}
+        titulo="T"
+        selected={selected}
+        onClick={() => {}}
+        total={1000}
+        textoAhorro={null}
+      />,
+    );
+
+  it("crédito en 1 pago: «en 1 pago», sin chips de cuotas y sin elegir cuotas al confirmar", () => {
+    const h = card("credito_1pago", true, true);
+    expect(h).toContain("en 1 pago");
+    expect(h).not.toContain("Hasta 6 cuotas");
+    expect(h).toContain("Envío gratis");
+    expect(h).not.toContain("cuotas.");
+  });
+
+  it("crédito en cuotas: «en cuotas» y con los chips de cuotas", () => {
+    const h = card("credito", true);
+    expect(h).toContain("en cuotas");
+    expect(h).not.toContain("en 1 pago");
+    expect(h).toContain("Hasta 6 cuotas");
+  });
+
+  it("sin split, crédito sigue «en 1 pago»", () => {
+    expect(card("credito", false)).toContain("en 1 pago");
+    expect(card("debito", true)).toContain("en 1 pago");
+  });
+});

@@ -39,14 +39,27 @@ export function reproduccionInicial(items: ItemGaleria[], inicial: number, repro
   return reproducir && item?.tipo === "video" ? item.id : null;
 }
 
-/** El iframe sólo se monta en el slide activo y sólo para el video que se mandó a reproducir. */
-export function debeMontarIframe(
+/**
+ * Cómo se muestra un video de la galería:
+ * - `poster`: miniatura y botón de play, sin iframe (no es el slide activo, o el cliente pidió
+ *   menos movimiento y todavía no tocó play).
+ * - `mudo`: es el slide activo y arranca solo, sin sonido (los navegadores no dejan arrancar con
+ *   sonido sin un gesto del cliente). El sonido se activa desde los controles de YouTube.
+ * - `sonido`: el cliente tocó play (o el visor se abrió reproduciendo).
+ * El iframe se monta sólo en el slide activo.
+ */
+export type ModoVideo = "poster" | "mudo" | "sonido";
+
+export function modoVideo(
   item: ItemGaleria,
   indice: number,
   activa: number,
   reproduciendoId: string | null,
-): boolean {
-  return item.tipo === "video" && indice === activa && reproduciendoId === item.id;
+  arrancaSolo: boolean,
+): ModoVideo {
+  if (item.tipo !== "video" || indice !== activa) return "poster";
+  if (reproduciendoId === item.id) return "sonido";
+  return arrancaSolo ? "mudo" : "poster";
 }
 
 /** Etiqueta del diálogo del visor: conserva "Fotos de …" si no hay videos. */

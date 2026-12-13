@@ -6,14 +6,18 @@ import type { VideoProducto } from "@/data/products";
 /** Proporción mientras no se conoce la del poster (la de un video horizontal). */
 const ASPECTO_INICIAL = 16 / 9;
 
-/** URL del reproductor: sin cookies, con autoplay, sin relacionados y en línea en iOS. */
-export const urlReproductor = (embed: string) => `${embed}?autoplay=1&rel=0&playsinline=1`;
+/**
+ * URL del reproductor: sin cookies, con autoplay, sin relacionados y en línea en iOS. `mudo` agrega
+ * `mute=1`: sin eso el navegador no deja arrancar solo.
+ */
+export const urlReproductor = (embed: string, mudo = false) =>
+  `${embed}?autoplay=1&rel=0&playsinline=1${mudo ? "&mute=1" : ""}`;
 
 /**
  * Video de YouTube de la ficha, controlado desde afuera. Mientras `reproduciendo` es false sólo
  * hay una miniatura (`<img>` común del poster) y un botón de play: ni iframe ni JS de YouTube.
  * Con `reproduciendo` se monta el reproductor (youtube-nocookie, autoplay, sin relacionados)
- * encima del poster.
+ * encima del poster; con `mudo`, arranca sin sonido.
  *
  * El poster es la miniatura en la proporción ORIGINAL del video (`oar2`): vertical para un Short,
  * horizontal para el resto. Su tamaño natural da la proporción de la caja, que entra entera en el
@@ -30,18 +34,20 @@ export const urlReproductor = (embed: string) => `${embed}?autoplay=1&rel=0&play
 export function VideoFacade({
   video,
   reproduciendo,
+  mudo = false,
   onReproducir,
   titulo,
 }: {
   video: Pick<VideoProducto, "id" | "embed" | "poster" | "posterRespaldo">;
   reproduciendo: boolean;
+  mudo?: boolean;
   onReproducir: () => void;
   titulo: string;
 }) {
   const [aspecto, setAspecto] = useState(ASPECTO_INICIAL);
   const [poster, setPoster] = useState(video.poster);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const src = urlReproductor(video.embed);
+  const src = urlReproductor(video.embed, mudo);
 
   useLayoutEffect(() => {
     const iframe = iframeRef.current;

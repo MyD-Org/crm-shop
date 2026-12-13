@@ -5,6 +5,19 @@
 export const OPCIONES_COBRO = ["credito", "debito", "cuenta_mp"] as const
 export type OpcionCobro = (typeof OPCIONES_COBRO)[number]
 
+/**
+ * Formas de PRECIO (listas por forma de pago, 0076/0118): las opciones de cobro más `credito_1pago`
+ * (crédito en 1 pago, solo Mercado Pago). `credito` es el crédito en cuotas y la base del medio. No es
+ * una opción de cobro: el tipo de tarjeta de `credito_1pago` es `credito` (ver `tipoDeForma`).
+ */
+export const FORMAS_PRECIO = ["credito", "credito_1pago", "debito", "cuenta_mp"] as const
+export type FormaPrecio = (typeof FORMAS_PRECIO)[number]
+
+/** Tipo de tarjeta (opción de cobro) de una forma de precio: `credito_1pago` cobra como `credito`. */
+export function tipoDeForma(f: FormaPrecio): OpcionCobro {
+  return f === "credito_1pago" ? "credito" : f
+}
+
 /** Opciones que cada procesador sabe cobrar, en el orden en que se muestran. */
 export const OPCIONES_POR_MEDIO: Readonly<Record<string, readonly OpcionCobro[]>> = {
   mercadopago: ["credito", "debito", "cuenta_mp"],
@@ -15,6 +28,28 @@ export const ROTULO_OPCION: Readonly<Record<OpcionCobro, string>> = {
   credito: "Tarjeta de crédito",
   debito: "Tarjeta de débito",
   cuenta_mp: "Cuenta de Mercado Pago",
+}
+
+/**
+ * Rótulo de cada forma de PRECIO en el editor de listas de Mercado Pago, donde el crédito se abre en
+ * "en 1 pago" y "en cuotas". Fuera de ese caso (Payway) cada forma usa `ROTULO_OPCION`.
+ */
+export const ROTULO_FORMA: Readonly<Record<FormaPrecio, string>> = {
+  credito: "Tarjeta de crédito en cuotas",
+  credito_1pago: "Tarjeta de crédito en 1 pago",
+  debito: "Tarjeta de débito",
+  cuenta_mp: "Cuenta de Mercado Pago",
+}
+
+/**
+ * Filas del editor de listas por forma: una por opción de cobro (lo que se tilda), con la o las formas
+ * de precio que eligen lista. En Mercado Pago el crédito elige dos: 1 pago (primero) y cuotas.
+ */
+export function filasDeFormas(slug: string): { opcion: OpcionCobro; formas: FormaPrecio[] }[] {
+  return opcionesDelMedio(slug).map((opcion) => ({
+    opcion,
+    formas: slug === "mercadopago" && opcion === "credito" ? ["credito_1pago", "credito"] : [opcion],
+  }))
 }
 
 export const MSG_OPCIONES_INVALIDAS = "Las formas de pago indicadas no son válidas."
@@ -54,28 +89,55 @@ export function errorDeOpcionesResultantes(m: {
   return opcionesAplicables(m.slug, m.opcionesCobro).length === 0 ? MSG_SIN_OPCIONES : null
 }
 
-/** Título de cada card del checkout (en el orden en que el Shop las muestra). */
-const CARD_DE_OPCION: ReadonlyArray<[OpcionCobro, string]> = [
-  ["cuenta_mp", "Mercado Pago"],
-  ["credito", "Tarjeta de crédito"],
-  ["debito", "Tarjeta de débito"],
-]
+/** Cards del checkout en el orden en que el Shop las muestra (débito, crédito en 1 pago, crédito, Mercado Pago). */
+const ORDEN_CARDS: readonly FormaPrecio[] = ["debito", "credito_1pago", "credito", "cuenta_mp"]
+
+/** Título de la card; `split` = Mercado Pago con lista propia de crédito en 1 pago (espeja `tituloOpcion` del Shop). */
+function tituloCard(forma: FormaPrecio, split: boolean): string {
+  if (forma === "cuenta_mp") return split ? "Dinero en Mercado Pago" : "Mercado Pago"
+  if (forma === "credito_1pago") return "Crédito en 1 pago"
+  if (forma === "credito") return split ? "Crédito en cuotas" : "Tarjeta de crédito"
+  return "Tarjeta de débito"
+}
+
+type MedioDeLinea = {
+  slug: string
+  activo: boolean
+  opcionesCobro?: readonly OpcionCobro[]
+  listaOnlineId?: string | null
+  listasPorForma?: readonly { forma: FormaPrecio; listaId: string }[]
+}
+
+/**
+ * Mercado Pago con crédito ofrecido y una lista de crédito en 1 pago distinta de la de crédito en cuotas
+ * (espeja `hayCreditoEnUnPago` del Shop).
+ */
+function hayCreditoEnUnPago(medio: MedioDeLinea, formas: readonly OpcionCobro[]): boolean {
+  if (medio.slug !== "mercadopago" || !formas.includes("credito")) return false
+  const lista = (f: FormaPrecio) => medio.listasPorForma?.find((x) => x.forma === f)?.listaId
+  const unPago = lista("credito_1pago")
+  return unPago !== undefined && unPago !== (lista("credito") ?? medio.listaOnlineId ?? null)
+}
 
 /**
  * Qué ve el comprador en el paso Pago por este medio. Espeja `opcionesDePago` del Shop
- * (`apps/clientes/src/lib/opciones-pago.ts`): Mercado Pago se abre en una card por forma y Payway solo
- * aporta las tarjetas que un Mercado Pago activo no ofrece. Un medio inactivo no se ve: null.
+ * (`apps/clientes/src/lib/opciones-pago.ts`): Mercado Pago se abre en una card por forma (el crédito en
+ * dos si tiene lista propia en 1 pago) y Payway solo aporta las tarjetas que un Mercado Pago activo no
+ * ofrece. Un medio inactivo no se ve: null.
  */
 export function lineaEnLaTienda(
-  medio: { slug: string; nombre: string; activo: boolean; opcionesCobro?: readonly OpcionCobro[] },
-  medios: readonly { slug: string; activo: boolean; opcionesCobro?: readonly OpcionCobro[] }[],
+  medio: MedioDeLinea & { nombre: string },
+  medios: readonly MedioDeLinea[],
 ): string | null {
   if (!medio.activo) return null
   if (!OPCIONES_POR_MEDIO[medio.slug]) return `En la tienda: ${medio.nombre}`
   const formas = opcionesAplicables(medio.slug, medio.opcionesCobro ?? OPCIONES_COBRO)
   const mp = medio.slug === "payway" ? medios.find((m) => m.slug === "mercadopago" && m.activo) : undefined
   const cubiertas = mp ? opcionesAplicables("mercadopago", mp.opcionesCobro ?? OPCIONES_COBRO) : []
-  const cards = CARD_DE_OPCION.filter(([o]) => formas.includes(o) && !cubiertas.includes(o)).map(([, t]) => t)
+  const split = hayCreditoEnUnPago(medio, formas)
+  const cards = ORDEN_CARDS.filter((f) =>
+    f === "credito_1pago" ? split : formas.includes(f as OpcionCobro) && !cubiertas.includes(f as OpcionCobro),
+  ).map((f) => tituloCard(f, split))
   if (cards.length === 0) return "No se muestra en la tienda: las tarjetas las cobra Mercado Pago."
   return `En la tienda: ${cards.join(" · ")}`
 }

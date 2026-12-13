@@ -455,7 +455,8 @@ export const orders = shop.table(
     cuotas: integer("cuotas"),
     /**
      * Forma de pago con la que se cotizó y congeló el total (migración 0036, change
-     * `listas-por-forma-de-pago`): `credito`, `debito` o `cuenta_mp`. SOLO se guarda cuando el medio
+     * `listas-por-forma-de-pago`): `credito`, `debito` o `cuenta_mp`; `credito_1pago` (migración 0051,
+     * change `credito-un-pago`) = crédito en 1 pago con lista propia. SOLO se guarda cuando el medio
      * tiene precios distintos por forma (`hayPreciosPorForma`); null = pedido anterior o medio sin
      * precios por forma, y entonces el cobro no valida la forma.
      */
@@ -634,7 +635,7 @@ export const orders = shop.table(
     ),
     check(
       "orders_forma_cobro_check",
-      sql`${t.formaCobro} is null or ${t.formaCobro} in ('credito','debito','cuenta_mp')`,
+      sql`${t.formaCobro} is null or ${t.formaCobro} in ('credito','credito_1pago','debito','cuenta_mp')`,
     ),
     check(
       "orders_sitio_origen_check",

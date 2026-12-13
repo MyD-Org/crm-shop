@@ -160,3 +160,24 @@ describe("POST /api/carrito/cotizar con forma de pago (listas por forma)", () =>
     expect(opciones(1).idListaMedio).toBeUndefined();
   });
 });
+
+describe("POST /api/carrito/cotizar con crédito en 1 pago (change credito-un-pago)", () => {
+  it("con split: credito_1pago cotiza con su lista; crédito, con la del medio", async () => {
+    medios = [medio({ slug: "mercadopago", cobroOnline: true, idListaPrecios: "9", listasPorForma: { credito_1pago: "5" } })];
+    expect((await pedir({ pagoMetodo: "mercadopago", forma: "credito_1pago" })).status).toBe(200);
+    await pedir({ pagoMetodo: "mercadopago", forma: "credito" });
+    expect(opciones(0).idListaMedio).toBe("5");
+    expect(opciones(1).idListaMedio).toBe("9");
+  });
+
+  it("sin split: credito_1pago se cotiza como crédito", async () => {
+    medios = [medio({ slug: "mercadopago", cobroOnline: true, idListaPrecios: "9", listasPorForma: { debito: "7" } })];
+    expect((await pedir({ pagoMetodo: "mercadopago", forma: "credito_1pago" })).status).toBe(200);
+    expect(opciones().idListaMedio).toBe("9");
+  });
+
+  it("Payway: credito_1pago es 400", async () => {
+    medios = [medio({ slug: "payway", cobroOnline: true, idListaPrecios: "9", listasPorForma: { credito_1pago: "5" } })];
+    expect((await pedir({ pagoMetodo: "payway", forma: "credito_1pago" })).status).toBe(400);
+  });
+});

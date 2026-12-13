@@ -6,7 +6,7 @@
  */
 import type { Cotizacion } from "../cotizacion";
 import { medioConFormas } from "../lista-medio";
-import type { OpcionCobro } from "../pagos/opciones-cobro";
+import { tipoDeForma, type FormaPrecio } from "../pagos/opciones-cobro";
 import { aplicarCupon } from "./reglas";
 import type { ContextoCupon, CuponParaCotizar, OpcionCupon } from "./tipos";
 
@@ -40,9 +40,13 @@ export function aplicadorDeCupon(a: {
     });
 }
 
-/** La opción de pago para el cupón: cuotas >= 2 son sin interés (las con interés usan el precio en 1 pago). */
-export function opcionCupon(slug: string, forma: OpcionCobro | null, cuotas: number | null | undefined): OpcionCupon {
-  return { slug, forma, cuotasSinInteres: (cuotas ?? 1) > 1, conFormas: medioConFormas(slug) };
+/**
+ * La opción de pago para el cupón: cuotas >= 2 son sin interés (las con interés usan el precio en 1 pago).
+ * El cupón limita por TIPO de tarjeta: uno de crédito vale para crédito en 1 pago y en cuotas
+ * (change `credito-un-pago`).
+ */
+export function opcionCupon(slug: string, forma: FormaPrecio | null, cuotas: number | null | undefined): OpcionCupon {
+  return { slug, forma: forma && tipoDeForma(forma), cuotasSinInteres: (cuotas ?? 1) > 1, conFormas: medioConFormas(slug) };
 }
 
 /** slug → nombre visible de los medios del CRM (texto de "válido sólo pagando con …"). */

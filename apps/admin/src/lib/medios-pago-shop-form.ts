@@ -1,5 +1,12 @@
 import type { MedioPagoConAvisos } from "@/lib/medios-pago-shop-repo"
-import { OPCIONES_COBRO, type OpcionCobro } from "@/lib/medios-pago-shop-opciones"
+import {
+  FORMAS_PRECIO,
+  OPCIONES_COBRO,
+  opcionesAplicables,
+  opcionesDelMedio,
+  type FormaPrecio,
+  type OpcionCobro,
+} from "@/lib/medios-pago-shop-opciones"
 import { ordenarMarcas } from "@/lib/marcas-tarjeta"
 import { MSG_MARCAS_VACIAS } from "@/lib/precios-online-cambios"
 
@@ -147,12 +154,46 @@ function clave(marcas: readonly string[] | null | undefined): string {
 /** Valor del selector de una forma que usa la lista del medio (hereda la fila de todas las formas). */
 export const LISTA_IGUAL_QUE_EL_MEDIO = "__igual__"
 
-/** Lista elegida por forma: el id de la lista o `LISTA_IGUAL_QUE_EL_MEDIO`. Una forma ausente = sin lista propia. */
-export type ListasPorFormaForm = Partial<Record<OpcionCobro, string>>
+/**
+ * Lista elegida por forma: el id de la lista o `LISTA_IGUAL_QUE_EL_MEDIO`. Una forma ausente = sin lista propia.
+ * `credito_1pago` (0118): ausente o `LISTA_IGUAL_QUE_EL_MEDIO` = igual que crédito en cuotas.
+ */
+export type ListasPorFormaForm = Partial<Record<FormaPrecio, string>>
 
 /** Estado inicial del editor a partir de lo guardado en el medio. */
-export function listasPorFormaDesdeDto(guardadas: readonly { forma: OpcionCobro; listaId: string }[]): ListasPorFormaForm {
+export function listasPorFormaDesdeDto(guardadas: readonly { forma: FormaPrecio; listaId: string }[]): ListasPorFormaForm {
   return Object.fromEntries(guardadas.map((g) => [g.forma, g.listaId]))
+}
+
+/**
+ * Estado del editor de listas por forma (Mercado Pago y Payway con cobro en línea): cada forma arranca
+ * con su lista propia o, si no tiene, con la del medio (o la de referencia). En Mercado Pago también
+ * el crédito en 1 pago: su fila guardada o `LISTA_IGUAL_QUE_EL_MEDIO` (igual que crédito en cuotas).
+ * Cargarlo siempre evita que guardar el medio borre una fila de 1 pago existente.
+ */
+export function listasPorFormaDelEditor(m: MedioPagoConAvisos, refId: string | null): ListasPorFormaForm {
+  const propia = (f: FormaPrecio) => m.listasPorForma?.find((x) => x.forma === f)?.listaId
+  const listas: ListasPorFormaForm = Object.fromEntries(
+    opcionesDelMedio(m.slug).map((o) => [o, propia(o) ?? m.listaOnlineId ?? refId ?? LISTA_POR_DEFECTO]),
+  )
+  if (m.slug === "mercadopago") listas.credito_1pago = propia("credito_1pago") ?? LISTA_IGUAL_QUE_EL_MEDIO
+  return listas
+}
+
+/**
+ * Listas que el editor deja en uso, para saber si hay un precio distinto del de referencia: las de las
+ * formas ofrecidas y, en Mercado Pago con crédito ofrecido, la de 1 pago si no es "igual que cuotas".
+ */
+export function listasEfectivasDelEditor(
+  slug: string,
+  opcionesCobro: readonly OpcionCobro[],
+  listas: ListasPorFormaForm,
+): string[] {
+  return opcionesAplicables(slug, opcionesCobro).flatMap((o) => {
+    const unPago = listas.credito_1pago
+    const conUnPago = slug === "mercadopago" && o === "credito" && unPago && unPago !== LISTA_IGUAL_QUE_EL_MEDIO
+    return conUnPago ? [listas.credito ?? LISTA_POR_DEFECTO, unPago] : [listas[o] ?? LISTA_POR_DEFECTO]
+  })
 }
 
 /**
@@ -166,9 +207,9 @@ export function cambiosDeListasPorForma(
   deseadas: ListasPorFormaForm,
 ) {
   const propia = (v: string | undefined) => (v && v !== LISTA_IGUAL_QUE_EL_MEDIO ? v : null)
-  const altas: { op: "setCondicion"; medioSlug: string; cuotas: null; forma: OpcionCobro; listaId: string | null }[] = []
+  const altas: { op: "setCondicion"; medioSlug: string; cuotas: null; forma: FormaPrecio; listaId: string | null }[] = []
   const bajas: typeof altas = []
-  for (const forma of OPCIONES_COBRO) {
+  for (const forma of FORMAS_PRECIO) {
     const antes = propia(actuales[forma])
     const despues = propia(deseadas[forma])
     if (antes === despues) continue
@@ -207,6 +248,12 @@ export function mapearListasDeFormas(args: {
   const delMedio = baseForma ? efectiva(baseForma) : LISTA_POR_DEFECTO
   const listasPorForma: ListasPorFormaForm = {}
   for (const o of candidatas) if (efectiva(o) !== delMedio) listasPorForma[o] = efectiva(o)
+  // Crédito en 1 pago (0118): hereda la de crédito en cuotas; sólo lleva fila si su lista difiere de ésa.
+  const unPago = listaDeForma.credito_1pago
+  if (candidatas.includes("credito") && unPago && unPago !== LISTA_IGUAL_QUE_EL_MEDIO) {
+    const e = unPago === LISTA_POR_DEFECTO ? (referenciaId ?? LISTA_POR_DEFECTO) : unPago
+    if (e !== efectiva("credito")) listasPorForma.credito_1pago = e
+  }
   return { listaOnlineId: delMedio === referenciaId ? LISTA_POR_DEFECTO : delMedio, listasPorForma }
 }
 

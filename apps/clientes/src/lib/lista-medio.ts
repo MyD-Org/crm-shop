@@ -10,20 +10,24 @@
 import type { EntregaTipo } from "./envio";
 import { idListaDeCuotas } from "./cuotas-sin-interes";
 import { mediosParaModalidad, procesadorDeMedio, type MedioPago, type OpcionesMedios } from "./medios-pago";
-import { opcionesAplicables, OPCIONES_COBRO, type OpcionCobro } from "./pagos/opciones-cobro";
+import { FORMAS_PRECIO, opcionesAplicables, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 
 /** Procesadores cuyos medios admiten listas distintas por forma de pago (migración 0076 del CRM). */
 const PROCESADORES_CON_FORMAS: readonly string[] = ["mercadopago", "payway"];
 
 /**
  * Lista del pago único según la forma de pago. Precedencia: la de la forma > la del medio (forma
- * NULL) > ninguna (rige la lista general). Sin forma NUNCA se toma una lista por forma.
+ * NULL) > ninguna (rige la lista general). Sin forma NUNCA se toma una lista por forma. Crédito en 1
+ * pago (change `credito-un-pago`) sin fila propia hereda la de crédito (en cuotas) antes que la del medio.
  */
 export function listaDelPagoUnico(
   medio: Pick<MedioPago, "idListaPrecios" | "listasPorForma">,
-  forma?: OpcionCobro | null,
+  forma?: FormaPrecio | null,
 ): string | undefined {
-  return (forma ? medio.listasPorForma?.[forma] : undefined) || medio.idListaPrecios || undefined;
+  const porForma = medio.listasPorForma;
+  const deLaForma =
+    forma === "credito_1pago" ? porForma?.credito_1pago || porForma?.credito : forma ? porForma?.[forma] : undefined;
+  return deLaForma || medio.idListaPrecios || undefined;
 }
 
 /** Formas de pago que el medio ofrece, o [] si su procesador no admite precios por forma. */
@@ -34,14 +38,36 @@ export function formasDelMedio(medio: Pick<MedioPago, "slug" | "opcionesCobro">)
 }
 
 /**
+ * ¿El medio separa el crédito en 1 pago del crédito en cuotas ("split", change `credito-un-pago`)? Solo
+ * Mercado Pago con crédito ofrecido y una lista efectiva de 1 pago distinta de la de crédito. Payway:
+ * siempre false (fuera de alcance).
+ */
+export function hayCreditoEnUnPago(
+  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
+): boolean {
+  if (procesadorDeMedio(medio.slug) !== "mercadopago") return false;
+  if (!formasDelMedio(medio).includes("credito")) return false;
+  return (listaDelPagoUnico(medio, "credito_1pago") ?? "") !== (listaDelPagoUnico(medio, "credito") ?? "");
+}
+
+/** Formas de PRECIO del medio: las de cobro y, con split, `credito_1pago` inmediatamente después de crédito. */
+export function formasDePrecioDelMedio(
+  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
+): FormaPrecio[] {
+  const formas = formasDelMedio(medio);
+  if (!hayCreditoEnUnPago(medio)) return formas;
+  return formas.flatMap((f): FormaPrecio[] => (f === "credito" ? ["credito", "credito_1pago"] : [f]));
+}
+
+/**
  * ¿El medio tiene precios DISTINTOS según la forma de pago? Compara por id de lista (no por total:
  * es conservador). Su único uso es decidir si `orders.forma_cobro` se guarda no nulo al congelar el
- * pedido; el resto de las validaciones se apoyan en esa columna.
+ * pedido; el resto de las validaciones se apoyan en esa columna. Con split siempre es true.
  */
 export function hayPreciosPorForma(
   medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
 ): boolean {
-  const formas = formasDelMedio(medio);
+  const formas = formasDePrecioDelMedio(medio);
   if (formas.length < 2) return false;
   return new Set(formas.map((f) => listaDelPagoUnico(medio, f) ?? "")).size > 1;
 }
@@ -71,20 +97,28 @@ export function medioConFormas(slug: string): boolean {
  * medio ofrece (crédito, débito, cuenta MP); sin ellos, `null` (el pedido no valida la forma).
  * Un medio que no es de Mercado Pago ni de Payway ignora la forma. `pedida` es la forma pedida ya validada
  * (aunque no se congele), para rechazar cuotas con una forma que no es crédito.
+ *
+ * Crédito en 1 pago (change `credito-un-pago`): solo Mercado Pago con crédito ofrecido (si no, se
+ * rechaza). Sin split se NORMALIZA a `credito` (misma lista): una UI vieja o cacheada no falla.
  */
 export function resolverForma(
   medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
   pedida: unknown,
-): { ok: true; forma: OpcionCobro | null; pedida: OpcionCobro | null } | { ok: false } {
+): { ok: true; forma: FormaPrecio | null; pedida: FormaPrecio | null } | { ok: false } {
   const procesador = procesadorDeMedio(medio.slug);
   if (!procesador || !PROCESADORES_CON_FORMAS.includes(procesador)) return { ok: true, forma: null, pedida: null };
   const formas = opcionesAplicables(procesador, medio.opcionesCobro);
   const hayPedida = pedida !== undefined && pedida !== null && pedida !== "";
-  let forma: OpcionCobro | null = null;
+  let forma: FormaPrecio | null = null;
   if (hayPedida) {
-    if (typeof pedida !== "string" || !(OPCIONES_COBRO as readonly string[]).includes(pedida)) return { ok: false };
-    if (!formas.includes(pedida as OpcionCobro)) return { ok: false };
-    forma = pedida as OpcionCobro;
+    if (typeof pedida !== "string" || !(FORMAS_PRECIO as readonly string[]).includes(pedida)) return { ok: false };
+    if (pedida === "credito_1pago") {
+      if (procesador !== "mercadopago" || !formas.includes("credito")) return { ok: false };
+      forma = hayCreditoEnUnPago(medio) ? "credito_1pago" : "credito";
+    } else {
+      if (!formas.includes(pedida as OpcionCobro)) return { ok: false };
+      forma = pedida as OpcionCobro;
+    }
   }
   if (!hayPreciosPorForma(medio)) return { ok: true, forma, pedida: forma };
   return { ok: true, forma: forma ?? formas[0] ?? null, pedida: forma };
@@ -105,7 +139,7 @@ export function idListaDelMedio(
    * Forma de pago (change `listas-por-forma-de-pago`): toma la lista de esa forma del pago único. Sin
    * forma rige solo la del medio. Las cuotas (N >= 2) son crédito y la ignoran.
    */
-  forma?: OpcionCobro | null,
+  forma?: FormaPrecio | null,
 ): string | undefined {
   if (!slug) return undefined;
   const medio = mediosParaModalidad(medios, entrega, opts).find((m) => m.slug === slug);
@@ -127,8 +161,8 @@ export function pagoParaCotizar(
   medioSel: Pick<MedioPago, "idListaPrecios" | "listasPorForma"> | null,
   opts?: OpcionesMedios,
   /** Forma de pago de la pestaña o modalidad activa (change `listas-por-forma-de-pago`). */
-  forma?: OpcionCobro | null,
-): { listaKey: string; pagoMetodo: string | undefined; formaKey?: OpcionCobro } {
+  forma?: FormaPrecio | null,
+): { listaKey: string; pagoMetodo: string | undefined; formaKey?: FormaPrecio } {
   const listaKey = (medioSel ? listaDelPagoUnico(medioSel, forma) : undefined) ?? "";
   if (!listaKey) return { listaKey: "", pagoMetodo: undefined };
   // La forma solo viaja si su lista difiere de la del medio: así cambiar de pestaña sin precio propio

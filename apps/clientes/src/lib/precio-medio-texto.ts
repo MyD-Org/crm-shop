@@ -1,11 +1,12 @@
 /** Texto "$X con <Medio>": lo comparten la card del catálogo, la ficha y la card del chat. */
 import type { PrecioMedio } from "@/data/products";
 import { fmtPrecio } from "@/lib/format";
-import type { OpcionCobro } from "@/lib/pagos/opciones-cobro";
+import type { FormaPrecio } from "@/lib/pagos/opciones-cobro";
 
 /** Cómo se nombra cada forma de pago en "$X con <forma>". */
-const ROTULO_FORMA: Record<OpcionCobro, string> = {
+const ROTULO_FORMA: Record<FormaPrecio, string> = {
   credito: "crédito",
+  credito_1pago: "crédito en 1 pago",
   debito: "débito",
   cuenta_mp: "dinero en cuenta de Mercado Pago",
 };

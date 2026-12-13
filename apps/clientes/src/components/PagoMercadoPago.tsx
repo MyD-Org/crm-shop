@@ -4,7 +4,7 @@ import { fetchConToken } from "@/lib/invitado-token-cliente";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardPayment, StatusScreen, initMercadoPago } from "@mercadopago/sdk-react";
-import { Button, PaymentLogos, Spinner, type RadioOption } from "@myd-org/ui";
+import { Alert, Button, PaymentLogos, Spinner, type RadioOption } from "@myd-org/ui";
 import { PagoEnConfirmacion } from "@/components/PagoEnConfirmacion";
 import { fmtPrecio } from "@/lib/format";
 import { customizacionBrick, type CustomizacionSdk, type TipoTarjeta } from "./pago-brick";
@@ -12,18 +12,22 @@ import {
   formaDeOpcionMercadoPago,
   opcionDeFormaMercadoPago,
   opcionesMercadoPagoHabilitadas as opcionesHabilitadas,
+  tipoTarjetaDeOpcion,
   type OpcionMercadoPago,
 } from "./pago-opciones";
-import type { OpcionCobro } from "@/lib/pagos/opciones-cobro";
+import type { FormaPrecio, OpcionCobro } from "@/lib/pagos/opciones-cobro";
 import { AvisoProcesador } from "./AvisoProcesador";
 import { IconoBilletera, IconoCandado, IconoTarjeta, IconoTarjetaDebito, OpcionElegida } from "./PagoIconos";
 import { PagoCuentaMercadoPago } from "./PagoCuentaMercadoPago";
 import type { TarjetasAceptadas } from "@/lib/pagos/tarjetas-aceptadas";
 import { asegurarCuotasDelPedido, avisoCuotasNoDisponiblesCon } from "@/lib/checkout-cuotas-cliente";
 import {
+  avisoSinCuotas,
   claveDelPedido,
+  eleccionSoloCuotas,
   eleccionVigente,
   opcionesDeRespaldo,
+  opcionesSoloCuotas,
   textoBotonPagar,
   type EleccionCuotas,
 } from "@/lib/cuotas-formulario";
@@ -97,10 +101,18 @@ interface Props {
   cuenta?: string;
   /** Lo elegido en el desplegable, para el resumen lateral (null al salir del formulario). Estable. */
   onEleccionCuotas?: (e: EleccionCuotas | null) => void;
-  /** Forma de pago congelada en el pedido (crédito, débito, cuenta MP); null = el medio no tiene precios por forma. */
-  formaCobroPedido?: OpcionCobro | null;
+  /**
+   * Forma de pago congelada en el pedido (crédito, crédito en 1 pago, débito, cuenta MP); null = el medio
+   * no tiene precios por forma.
+   */
+  formaCobroPedido?: FormaPrecio | null;
   /** El pedido pasó a otras cuotas, otra forma de pago (y otro total) antes de cobrar. */
-  onPedidoActualizado?: (p: { cuotas: number | null; total: number; formaCobro?: OpcionCobro | null }) => void;
+  onPedidoActualizado?: (p: { cuotas: number | null; total: number; formaCobro?: FormaPrecio | null }) => void;
+  /**
+   * El medio separa el crédito en 1 pago del crédito en cuotas (split, change `credito-un-pago`): suma la
+   * opción "Crédito en 1 pago" (sin desplegable, 1 pago) y "Crédito en cuotas" ofrece solo 2 o más cuotas.
+   */
+  creditoEnCuotas?: boolean;
   /**
    * Formas de pago habilitadas para el medio en el admin (migración 0073 del CRM). Sin valor, todas.
    * Las deshabilitadas no se muestran; el servidor igual las rechaza.
@@ -129,7 +141,7 @@ interface Props {
    * Forma elegida en el paso Pago del checkout: abre directo en ella, sin "¿Cómo quiere pagar?". Sin
    * valor (pedido retomado), las opciones de siempre.
    */
-  formaFija?: OpcionCobro | null;
+  formaFija?: FormaPrecio | null;
   /** Con la cuenta de Mercado Pago fija: lleva al comprador a Mercado Pago sin esperar el clic. */
   irDirecto?: boolean;
 }
@@ -168,12 +180,13 @@ export function PagoMercadoPago({
   tarjetas,
   formaFija = null,
   irDirecto = false,
+  creditoEnCuotas = false,
 }: Props) {
   // Trato de la marca (`lib/registro.ts`). `rv` y no `r`: `r` es el resultado de asegurar las cuotas.
   // Memoizado: lo usan callbacks estables (`onSubmit`) y `useRegistro()` cambia en cada render.
   const { registro } = useMarca();
   const rv = useMemo(() => textosDe(registro), [registro]);
-  const habilitadas = opcionesHabilitadas(opcionesCobro);
+  const habilitadas = opcionesHabilitadas(opcionesCobro, creditoEnCuotas);
   // La forma la eligió el comprador en el paso Pago (la card) y el pedido la congela: el formulario abre
   // directo en ella, sin volver a preguntar. Para cambiarla está "Cambiar medio de pago". Un pedido viejo
   // sin forma abre en la primera habilitada (el débito y la cuenta pasan el pedido a 1 pago al cobrar).
@@ -216,12 +229,16 @@ export function PagoMercadoPago({
     setIntento((n) => n + 1);
     setBin(null);
   }
-  const cuotas = useOpcionesCuotas(pedidoId, { bin: opcion === "credito" ? bin : null }, !faltaKey);
+  // Crédito en 1 pago no tiene cuotas (el servidor respondería 400): no se consultan.
+  const cuotas = useOpcionesCuotas(pedidoId, { bin: opcion === "credito" ? bin : null }, !faltaKey && opcion !== "credito_1pago");
   const datosCuotas = cuotas.datos;
-  const opcionesCuotas = useMemo(
-    () => (datosCuotas && datosCuotas.opciones.length > 0 ? datosCuotas.opciones : opcionesDeRespaldo({ cuotas: cuotasPedido, total: monto })),
-    [datosCuotas, cuotasPedido, monto],
-  );
+  // Crédito en cuotas con el 1 pago aparte (split): solo 2 o más cuotas y sin elección por defecto.
+  const soloCuotas = opcion === "credito" && (creditoEnCuotas || datosCuotas?.soloCuotas === true);
+  const opcionesCuotas = useMemo(() => {
+    const todas =
+      datosCuotas && datosCuotas.opciones.length > 0 ? datosCuotas.opciones : opcionesDeRespaldo({ cuotas: cuotasPedido, total: monto });
+    return soloCuotas ? opcionesSoloCuotas(todas) : todas;
+  }, [datosCuotas, cuotasPedido, monto, soloCuotas]);
   const precioUnPago = datosCuotas?.precioUnPago ?? monto;
   const unPago = useMemo(
     () => opcionesCuotas.find((o) => o.tipo === "un_pago") ?? opcionesDeRespaldo({ cuotas: null, total: precioUnPago })[0],
@@ -230,11 +247,19 @@ export function PagoMercadoPago({
   const [claveCuotas, setClaveCuotas] = useState<string | null>(null);
   // Si la elegida deja de ofrecerse (otra tarjeta), vuelve a 1 pago. Débito y cuenta: siempre 1 pago.
   // Sin elegir todavía, arranca en lo que el pedido ya tiene congelado (un pedido retomado en N cuotas).
+  // Con split, hasta que el comprador elija no hay elección (`undefined`): "Pagar" queda deshabilitado.
   const eleccion =
-    opcion === "credito" ? (eleccionVigente(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido)) ?? unPago) : unPago;
-  // La elegida no está con la tarjeta cargada: se avisa que quedó 1 pago.
+    opcion !== "credito"
+      ? unPago
+      : soloCuotas
+        ? eleccionSoloCuotas(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido))
+        : (eleccionVigente(opcionesCuotas, claveCuotas ?? claveDelPedido(cuotasPedido)) ?? unPago);
+  const faltaElegirCuotas = soloCuotas && !eleccion;
+  // Con split y la tarjeta cargada sin planes de 2 o más cuotas: a pagar con Crédito en 1 pago.
+  const sinCuotas = soloCuotas ? avisoSinCuotas(opcionesCuotas, datosCuotas?.marca ?? null, rv) : null;
+  // La elegida no está con la tarjeta cargada: se avisa que quedó 1 pago (con split no hay 1 pago).
   const noDisponible =
-    opcion === "credito" ? avisoCuotasNoDisponiblesCon(
+    opcion === "credito" && !soloCuotas ? avisoCuotasNoDisponiblesCon(
           opcionesCuotas,
           claveCuotas ?? claveDelPedido(cuotasPedido),
           datosCuotas?.marca ?? null,
@@ -242,7 +267,7 @@ export function PagoMercadoPago({
         ) : null;
 
   useEffect(() => {
-    onEleccionCuotas?.({ opcion: eleccion, precioUnPago });
+    onEleccionCuotas?.(eleccion ? { opcion: eleccion, precioUnPago } : null);
   }, [eleccion, precioUnPago, onEleccionCuotas]);
   // Al salir del formulario (otro medio, pagado), el resumen vuelve al total del pedido.
   useEffect(() => () => onEleccionCuotas?.(null), [onEleccionCuotas]);
@@ -299,7 +324,7 @@ export function PagoMercadoPago({
    * La tarjeta elegida (ver `pago-brick.ts`): la identidad sólo cambia si cambia la tarjeta, nunca con
    * las cuotas (test de regresión #21).
    */
-  const tipoTarjeta: TipoTarjeta = opcion === "debito" ? "debito" : "credito";
+  const tipoTarjeta: TipoTarjeta = tipoTarjetaDeOpcion(opcion);
   const customization = useMemo(() => customizacionBrick(tipoTarjeta) as CustomizacionSdk, [tipoTarjeta]);
 
   /** El BIN de la tarjeta (6 u 8 dígitos): recarga las cuotas. Estable, como el resto de las props del Brick. */
@@ -313,6 +338,10 @@ export function PagoMercadoPago({
    * adentro y no se dispara en background.
    */
   async function enviar(formData: unknown, tipoTarjeta?: string) {
+    // Las cuotas son las de nuestro desplegable (el Brick va en un pago). Débito, cuenta y crédito en 1
+    // pago: siempre 1. Con split, sin cuotas elegidas no se cobra (el botón ya está deshabilitado).
+    const elegida = opcion === "credito" ? eleccion : unPago;
+    if (!elegida) return;
     setEstado({ fase: "procesando" });
 
     const datos = formData as {
@@ -323,8 +352,6 @@ export function PagoMercadoPago({
     // Id de dispositivo del script de seguridad de Mercado Pago, si ya lo generó (opcional).
     const deviceId = deviceIdMP();
 
-    // Las cuotas son las de nuestro desplegable (el Brick va en un pago). Débito: siempre 1.
-    const elegida = opcion === "credito" ? eleccion : unPago;
     const errorCuotas = await asegurarCuotas(elegida.pedidoCuotas, elegida.total);
     if (errorCuotas) {
       // Sin remontar el Brick: la tarjeta cargada sigue ahí para volver a intentar.
@@ -532,7 +559,7 @@ export function PagoMercadoPago({
       <div className="rounded-xl border border-success/30 bg-success/5 p-5 text-center">
         <p className="text-sm font-bold text-text">Pago acreditado</p>
         <p className="mt-1 text-sm text-muted">
-          Cobramos {fmtPrecio(eleccion.total)} para el pedido {numero}.
+          Cobramos {fmtPrecio((eleccion ?? unPago).total)} para el pedido {numero}.
         </p>
       </div>
     );
@@ -602,7 +629,7 @@ export function PagoMercadoPago({
     return <AvisoPagoRechazado mensaje={estado.mensaje} />;
   }
 
-  const textoBoton = textoBotonPagar(eleccion);
+  const textoBoton = textoBotonPagar(eleccion ?? unPago);
   const formularioTarjeta = (
     <div className="relative min-h-48" aria-busy={estado.fase === "cargando"}>
       {estado.fase === "cargando" && (
@@ -631,22 +658,31 @@ export function PagoMercadoPago({
       </div>
       {estado.fase !== "cargando" && opcion === "credito" && (
         <div className="mt-4">
-          <SelectorCuotas
-            opciones={opcionesCuotas}
-            elegida={eleccion}
-            onElegir={setClaveCuotas}
-            marca={datosCuotas?.marca ?? null}
-            restringidas={datosCuotas?.restringidas ?? []}
-            procesador={PROCESADOR}
-            noDisponible={noDisponible}
-            deshabilitado={procesando}
-            avisoCupon={datosCuotas?.avisoCupon ?? null}
-          />
+          {soloCuotas && opcionesCuotas.length === 0 ? (
+            sinCuotas ? (
+              <Alert tone="warning">{sinCuotas}</Alert>
+            ) : (
+              <p className="text-sm text-muted">{textosCuotas(rv).formularioCuotasConTarjeta}</p>
+            )
+          ) : (
+            <SelectorCuotas
+              opciones={opcionesCuotas}
+              elegida={eleccion}
+              onElegir={setClaveCuotas}
+              marca={datosCuotas?.marca ?? null}
+              restringidas={datosCuotas?.restringidas ?? []}
+              procesador={PROCESADOR}
+              noDisponible={noDisponible}
+              deshabilitado={procesando}
+              avisoCupon={datosCuotas?.avisoCupon ?? null}
+              {...(soloCuotas ? { placeholder: textosCuotas(rv).formularioElegirCuotas } : {})}
+            />
+          )}
         </div>
       )}
       {estado.fase !== "cargando" && (
         <div className="mt-4 flex flex-col">
-          <Button size="lg" onClick={pagarConTarjeta} loading={procesando} disabled={procesando}>
+          <Button size="lg" onClick={pagarConTarjeta} loading={procesando} disabled={procesando || faltaElegirCuotas}>
             <IconoCandado />
             {procesando ? (
               rv("Procesando su pago…", "Procesando tu pago…")
@@ -669,8 +705,18 @@ export function PagoMercadoPago({
 
   const todas: RadioOption[] = [
     {
+      value: "credito_1pago",
+      label: "Crédito en 1 pago",
+      ...(logosCredito.length > 0
+        ? { media: <PaymentLogos aria-label="Tarjetas de crédito aceptadas" logos={logosCredito} /> }
+        : { description: "Visa, Mastercard, American Express y más" }),
+      icon: <IconoTarjeta />,
+      content: formularioTarjeta,
+      disabled: procesando && opcion !== "credito_1pago",
+    },
+    {
       value: "credito",
-      label: "Tarjeta de crédito",
+      label: creditoEnCuotas ? "Crédito en cuotas" : "Tarjeta de crédito",
       ...(logosCredito.length > 0
         ? { media: <PaymentLogos aria-label="Tarjetas de crédito aceptadas" logos={logosCredito} /> }
         : { description: "Visa, Mastercard, American Express y más" }),

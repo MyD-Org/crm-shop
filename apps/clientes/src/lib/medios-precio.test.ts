@@ -440,6 +440,53 @@ describe("listas por forma de pago (change listas-por-forma-de-pago)", () => {
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(c));
   });
 
+  describe("crédito en 1 pago (change credito-un-pago)", () => {
+    it("con split: la forma credito_1pago entra tras crédito, con su lista", () => {
+      const sel = seleccionarMediosPrecio([mp({ idListaPrecios: "L1", listasPorForma: { credito_1pago: "L5" } })], false);
+      expect(sel.destacado?.listasPorForma).toEqual([
+        { forma: "credito", idListaPrecios: "L1" },
+        { forma: "credito_1pago", idListaPrecios: "L5" },
+        { forma: "debito", idListaPrecios: "L1" },
+        { forma: "cuenta_mp", idListaPrecios: "L1" },
+      ]);
+    });
+
+    it("sin split (misma lista que crédito) la fila de 1 pago no cambia nada", () => {
+      const igual = seleccionarMediosPrecio([mp({ idListaPrecios: "L1", listasPorForma: { credito: "L5", credito_1pago: "L5" } })], false);
+      expect(igual.destacado?.listasPorForma?.map((f) => f.forma)).toEqual(["credito", "debito", "cuenta_mp"]);
+    });
+
+    it("Payway ignora credito_1pago", () => {
+      const sel = seleccionarMediosPrecio([pw({ idListaPrecios: "L1", listasPorForma: { credito_1pago: "L5" } })], false);
+      expect(sel.destacado?.listasPorForma).toBeUndefined();
+    });
+
+    it("modal: con split suma la línea de crédito en 1 pago y la separa del crédito en cuotas", () => {
+      const sel = seleccionarMediosPrecio(
+        [mp({ idListaPrecios: "L1", listasPorForma: { credito_1pago: "L5" }, mostrarEnFicha: false, destacarEnCatalogo: false })],
+        false,
+      );
+      const r = armarPreciosMedios(precios, 21, sel);
+      expect(r.preciosFormaModal?.map((x) => [x.forma, x.price])).toEqual([
+        ["credito", 90000],
+        ["credito_1pago", 80000],
+        ["debito", 90000],
+        ["cuenta_mp", 90000],
+      ]);
+      expect(preciosFormaDelModal(r.preciosFormaModal, 108900)).toEqual({ debito: 108900, credito: 108900, credito1Pago: 96800 });
+    });
+
+    it("las cuotas sin interés de MP siguen usando la lista de crédito (en cuotas)", () => {
+      const r = seleccionarMediosPrecio(
+        [mp({ condicionesCuotas: [], idListaPrecios: "LU", listasPorForma: { credito: "LC", credito_1pago: "L5" } })],
+        false,
+        true,
+        6,
+      );
+      expect(r.cuotas?.[0]).toMatchObject({ idListaPagoUnico: "LC", condiciones: [{ cuotas: 6, idListaPrecios: "LC" }] });
+    });
+  });
+
   it("con el flag precio-especial-cuenta encendido no se exhibe nada, tampoco por forma", () => {
     expect(seleccionarMediosPrecio([mp({ listasPorForma: { debito: "L5" } })], true)).toEqual({ destacado: null, ficha: [] });
   });

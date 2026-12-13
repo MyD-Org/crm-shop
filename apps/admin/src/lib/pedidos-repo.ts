@@ -25,7 +25,7 @@ import { VENTANA_PAGO_MS, motivosNoCancelable, type EntregaTipo, type EstadoPedi
 import { leerVentaSinStock, type VentaSinStockLinea } from "@/lib/pedido-venta-sin-stock"
 import { fechaEntrega } from "@/lib/entrega-fecha"
 import { envioDePedido, horarioDeDetalle, type ReglaEnvio } from "@/lib/envio-snapshot"
-import { cuentaDeCobroDto, parseInfoPago, type FormaElegida, type PagoEnLineaDto } from "@/lib/pago-en-linea"
+import { cuentaDeCobroDto, leerFormaElegida, parseInfoPago, type PagoEnLineaDto } from "@/lib/pago-en-linea"
 import type { EnvioLineaDto } from "@/lib/pedido-medidas"
 
 export type { EnvioLineaDto }
@@ -1663,10 +1663,6 @@ export interface CuentaPagoDto {
   cuit: string
 }
 
-/** Lectura tolerante de `forma_cobro`: algo desconocido es "sin forma". */
-function formaElegida(v: string | null | undefined): FormaElegida | null {
-  return v === "credito" || v === "debito" || v === "cuenta_mp" ? v : null
-}
 
 /** Datos del cobro en línea, o null en un pago offline (sin proveedor). */
 export function toPagoEnLineaDto(
@@ -1683,7 +1679,7 @@ export function toPagoEnLineaDto(
     totalPagado: row.pagoTotalPagado == null ? null : num(row.pagoTotalPagado),
     info,
     cuenta: cuentaDeCobroDto(info),
-    ...(formaElegida(row.formaCobro) ? { formaElegida: formaElegida(row.formaCobro)! } : {}),
+    ...(leerFormaElegida(row.formaCobro) ? { formaElegida: leerFormaElegida(row.formaCobro)! } : {}),
   }
 }
 

@@ -785,6 +785,13 @@
       "when": 1795366000000,
       "tag": "0117_tiendas_stock_solo_propio",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795367000000,
+      "tag": "0118_lista_condiciones_credito_1pago",
+      "breakpoints": true
     }
   ]
 }

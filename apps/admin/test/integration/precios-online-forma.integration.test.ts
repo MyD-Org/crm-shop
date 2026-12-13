@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest"
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import type { CambioPrecios } from "@/lib/precios-online-cambios"
+import type { CambioPrecios, FormaCondicion } from "@/lib/precios-online-cambios"
 import { crearMedioPago, listarMediosPago } from "@/lib/medios-pago-shop-repo"
 import {
   PreciosOnlineError,
@@ -57,7 +57,7 @@ async function aplicar(cambios: CambioPrecios[], tenant = T) {
   const p = await previsualizar(tenant, cambios)
   return aplicarCambios(tenant, ANA, { cambios, baseVersion: p.baseVersion, huella: p.huella })
 }
-const set = (medioSlug: string, listaId: string | null, forma?: "credito" | "debito" | "cuenta_mp" | null): CambioPrecios => ({
+const set = (medioSlug: string, listaId: string | null, forma?: FormaCondicion | null): CambioPrecios => ({
   op: "setCondicion",
   medioSlug,
   cuotas: null,
@@ -200,5 +200,77 @@ describe("historial y revert con la forma en la clave", () => {
       { medio: "mercadopago", forma: null, lista: listaA },
       { medio: "mercadopago", forma: "debito", lista: listaB },
     ])
+  })
+})
+
+describe("credito_1pago (0118): crédito en 1 pago de Mercado Pago", () => {
+  it("alta, cambio y baja junto a la fila de crédito (en cuotas); historial con su clave", async () => {
+    await aplicar([set("mercadopago", listaA, "credito")])
+    await aplicar([set("mercadopago", listaB, "credito_1pago")])
+    expect(await filas()).toEqual([
+      { medio: "mercadopago", forma: "credito", lista: listaA },
+      { medio: "mercadopago", forma: "credito_1pago", lista: listaB },
+    ])
+    await aplicar([set("mercadopago", listaC, "credito_1pago")])
+    expect((await filas()).find((f) => f.forma === "credito_1pago")?.lista).toBe(listaC)
+    expect((await historial()).map((h) => h.objeto)).toContain("condicion:mercadopago:0:credito_1pago")
+    await aplicar([set("mercadopago", null, "credito_1pago")])
+    expect(await filas()).toEqual([{ medio: "mercadopago", forma: "credito", lista: listaA }])
+  })
+
+  it("el DTO del medio la trae entre crédito y débito", async () => {
+    await aplicar([set("mercadopago", listaB, "debito"), set("mercadopago", listaC, "credito_1pago")])
+    const mp = (await listarMediosPago(T)).find((m) => m.slug === "mercadopago")
+    expect(mp?.listasPorForma.map((l) => l.forma)).toEqual(["credito_1pago", "debito"])
+  })
+
+  it("revertir el alta la borra", async () => {
+    await aplicar([set("mercadopago", listaB, "credito_1pago")])
+    const alta = (await historial())[0]
+    const previa = await previsualizarReversion(T, alta.id)
+    await aplicarReversion(T, ANA, alta.id, { baseVersion: previa.resultado.baseVersion, huella: previa.resultado.huella })
+    expect(await filas()).toEqual([])
+  })
+
+  it("sin crédito habilitado => 422 forma_no_habilitada; quitarla igual se permite", async () => {
+    await aplicar([set("mercadopago", listaB, "credito_1pago")])
+    await opciones("mercadopago", ["debito", "cuenta_mp"])
+    expect(await error(aplicar([set("mercadopago", listaC, "credito_1pago")]))).toMatchObject({
+      status: 422,
+      code: "forma_no_habilitada",
+    })
+    await aplicar([set("mercadopago", null, "credito_1pago")])
+    expect(await filas()).toEqual([])
+  })
+
+  it("en Payway se rechaza y no escribe", async () => {
+    expect(await error(aplicar([set("payway", listaB, "credito_1pago")]))).toBeDefined()
+    expect(await filas()).toEqual([])
+  })
+
+  it("en el repo, Payway con credito_1pago es 422 aunque se saltee la validación", async () => {
+    // Directo al repo (sin validarCambios): previsualizar también aplica la regla del procesador.
+    expect(await error(previsualizar(T, [set("payway", listaB, "credito_1pago")]))).toMatchObject({
+      status: 422,
+      code: "forma_invalida",
+      message: "La forma Tarjeta de crédito en 1 pago solo aplica a Mercado Pago.",
+    })
+  })
+})
+
+describe("CHECK lista_precio_condiciones_forma_chk (0118)", () => {
+  const insertar = (forma: string, cuotas: number | null) =>
+    getDb().execute(
+      sql`insert into lista_precio_condiciones (tenant_id, lista_id, medio_slug, cuotas, forma)
+          values (${T}, ${listaB}, 'mercadopago', ${cuotas}, ${forma})`,
+    )
+  it("admite credito_1pago en el pago único", async () => {
+    await insertar("credito_1pago", null)
+    expect(await filas()).toEqual([{ medio: "mercadopago", forma: "credito_1pago", lista: listaB }])
+  })
+  it("rechaza credito_1pago con cuotas y valores fuera del conjunto", async () => {
+    await expect(insertar("credito_1pago", 3)).rejects.toThrow()
+    await expect(insertar("credito_2pagos", null)).rejects.toThrow()
+    expect(await filas()).toEqual([])
   })
 })

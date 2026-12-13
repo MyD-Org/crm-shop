@@ -1,6 +1,4 @@
 import { flag } from "@vercel/flags/next"
-import { flag as flagVercel } from "flags/next"
-import { vercelAdapter } from "@flags-sdk/vercel"
 
 // ── Feature flags ──────────────────────────────────────────────────────────
 // Proveedor actual: Vercel Flags
@@ -35,29 +33,15 @@ export const botUsagePanelEnabled = flag<boolean>({
   decide: () => process.env.BOT_USAGE_PANEL_ENABLED === "true",
 })
 
-// Correo compartido (Resend Inboxes) en el admin. Vive en Vercel Flags (key `correo`): se
-// prende y apaga desde el dashboard o con `vercel flags enable correo --environment <env>`, sin
-// redeploy. Falla hacia apagado. Nadie lo llama directo: ver lib/correo-flag.ts.
-export const correoFlag = flagVercel<boolean>({
-  key: "correo",
-  description: "Correo compartido en el admin: webhook de recepción, menú, páginas y rutas de Correo",
-  defaultValue: false,
-  adapter: vercelAdapter,
-})
+// Correo y Compras: fijos en el código (antes en Vercel Flags, que se consultaba en cada request
+// del admin, incluido el contador de 30 s). Cambiar uno pide un deploy. Mantienen la forma de antes
+// (función async); nadie los llama directo: ver lib/correo-flag.ts y lib/compras-flag.ts.
 
-// Compras en tránsito (change `compras-en-transito`). Dos flags en Vercel Flags, apagados por
-// default; se crean con `vercel flags create <key>` y se prenden primero en Preview/staging.
-// Nadie los llama directo: ver lib/compras-flag.ts.
-export const comprasEnTransitoFlag = flagVercel<boolean>({
-  key: "compras-en-transito",
-  description: "Compras en tránsito: menú, páginas y APIs del módulo Compras del admin",
-  defaultValue: false,
-  adapter: vercelAdapter,
-})
+/** Correo compartido en el admin (webhook de recepción, menú, páginas y rutas). Sólo en producción. */
+export const correoFlag = async (): Promise<boolean> => process.env.VERCEL_ENV === "production"
 
-export const comprasRecepcionFlag = flagVercel<boolean>({
-  key: "compras-recepcion",
-  description: "Compras: Recibir, Cerrar con faltante y Editar (sólo con compras-en-transito prendido)",
-  defaultValue: false,
-  adapter: vercelAdapter,
-})
+/** Compras en tránsito: menú, páginas y APIs del módulo Compras del admin. */
+export const comprasEnTransitoFlag = async (): Promise<boolean> => true
+
+/** Compras: Recibir, Cerrar con faltante y Editar. */
+export const comprasRecepcionFlag = async (): Promise<boolean> => true

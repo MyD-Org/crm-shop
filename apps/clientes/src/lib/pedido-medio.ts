@@ -7,7 +7,7 @@ import { cotizar, ignorarProblemasDeStock, type Cotizacion, type LineaPedida } f
 import { cuotasElegidas } from "./cuotas-sin-interes";
 import { cuotasHabilitadas } from "./cuotas-flag";
 import { idListaDelMedio, resolverForma } from "./lista-medio";
-import type { OpcionCobro } from "./pagos/opciones-cobro";
+import type { FormaPrecio } from "./pagos/opciones-cobro";
 import { SLUG_A_COORDINAR, mediosParaModalidad, type MedioPago, type OpcionesMedios } from "./medios-pago";
 import type { EntregaTipo } from "./envio";
 import type { ContextoDisponibilidad } from "./disponibilidad-contexto";
@@ -38,7 +38,7 @@ export type ResultadoMedio =
       cuotasPedido: number | null;
       idListaMedio: string | undefined;
       /** Forma de pago congelada; null = el medio no tiene precios distintos por forma (o no aplica). */
-      formaCobro: OpcionCobro | null;
+      formaCobro: FormaPrecio | null;
       opcionesCotizar: OpcionesCotizarMedio;
       cotizacion: Cotizacion;
       /** `a_confirmar` si alguna línea va a pedido con una modalidad a confirmar. */
@@ -62,7 +62,7 @@ export async function cotizarConMedio(a: {
   entregaTipo: EntregaTipo;
   pagoMetodo: string;
   cuotasPedidas: unknown;
-  /** Forma de pago pedida (`credito`, `debito`, `cuenta_mp`); solo cuenta con un medio de Mercado Pago o Payway. */
+  /** Forma de pago pedida (`credito`, `credito_1pago`, `debito`, `cuenta_mp`); solo cuenta con un medio de Mercado Pago o Payway. */
   formaPedida?: unknown;
   mediosCrm: readonly MedioPago[];
   opcionesMedios: OpcionesMedios;
@@ -117,8 +117,8 @@ export async function cotizarConMedio(a: {
     (m) => m.slug === pagoMetodo,
   );
   // Forma de pago: solo con un medio de cobro en línea y sin lista privada (el precio no depende del medio).
-  let formaCobro: OpcionCobro | null = null;
-  let formaPedida: OpcionCobro | null = null;
+  let formaCobro: FormaPrecio | null = null;
+  let formaPedida: FormaPrecio | null = null;
   if (conMedio && medioDelPedido?.cobroOnline) {
     const f = resolverForma(medioDelPedido, a.formaPedida);
     if (!f.ok) return { ok: false, motivo: "forma_no_disponible" };

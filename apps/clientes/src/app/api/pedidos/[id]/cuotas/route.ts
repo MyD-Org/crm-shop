@@ -7,7 +7,7 @@ import { cuotasHabilitadas } from "@/lib/cuotas-flag";
 import { opcionesCuotasDePedido } from "@/lib/cuotas-opciones";
 import { combinarOpcionesCuotas, type CuotasRestringidas, type OpcionCuotasPedido } from "@/lib/cuotas-pedido";
 import { listaPrivadaDelComprador } from "@/lib/lista-cuenta-repo";
-import { idListaDelMedio } from "@/lib/lista-medio";
+import { hayCreditoEnUnPago, idListaDelMedio } from "@/lib/lista-medio";
 import { esCompradorCuentaCorriente, procesadorDeMedio } from "@/lib/medios-pago";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
 import { credencialesMercadoPago } from "@/lib/pagos/credenciales";
@@ -48,6 +48,12 @@ export interface OpcionesCuotasPedido {
   restringidas: CuotasRestringidas[];
   /** false = no hay cuotas con interés (Mercado Pago no respondió, o el procesador no las ofrece). */
   conInteres: { disponible: boolean };
+  /**
+   * Crédito en cuotas con el medio separado (change `credito-un-pago`): sin la opción de 1 pago (ese es
+   * "Crédito en 1 pago", con su lista). `precioUnPago` sigue siendo la base de los planes: el total a la
+   * lista de crédito en cuotas. Ausente = como siempre.
+   */
+  soloCuotas?: true;
 }
 
 /** Se llama al montar el formulario y en cada cambio de BIN (con debounce): techo holgado. */
@@ -115,7 +121,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       );
     }
 
-    // Las cuotas sin interés son de crédito: con una forma congelada que no lo es, no hay cuotas.
+    // Las cuotas sin interés son de crédito: con una forma congelada que no lo es, no hay cuotas. Crédito en
+    // 1 pago (`credito_1pago`) tampoco: se cobra en 1 cuota.
     if (pedido.formaCobro && pedido.formaCobro !== "credito") {
       return NextResponse.json(
         { error: "Las cuotas solo están disponibles pagando con tarjeta de crédito.", motivo: "forma_sin_cuotas" },
@@ -132,6 +139,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         { status: 502 },
       );
     }
+
+    // Crédito en cuotas con el medio separado: el 1 pago es otra card (otra lista); acá solo 2 o más cuotas.
+    const soloCuotas = pedido.formaCobro === "credito" && hayCreditoEnUnPago(medio);
 
     // Lista privada o cuenta corriente: el precio no depende del medio ni hay cuotas sin interés.
     const idListaPrivada = cliente ? await listaPrivadaDelComprador() : null;
@@ -188,7 +198,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const tarjetaCargada = Boolean(bin || marcaElegida);
     const marcaId =
       procesadorId === "mercadopago" && bin ? (marcaDeMercadoPago(planes?.metodoPagoId) ?? marcaElegida ?? null) : (marcaElegida ?? null);
-    const { opciones, restringidas } = combinarOpcionesCuotas({
+    const { opciones: combinadas, restringidas } = combinarOpcionesCuotas({
       sinInteres: cotizadas,
       condiciones: conSinInteres ? (medio.condicionesCuotas ?? []) : [],
       marca: marcaId,
@@ -196,6 +206,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       planes,
       planesDeLaTarjeta: Boolean(bin),
     });
+    const opciones = soloCuotas ? combinadas.filter((o) => o.tipo !== "un_pago" && o.cuotas >= 2) : combinadas;
 
     const publicKey = cuentaMp?.ok ? credencialesMercadoPago(cuentaMp.cuenta).publicKey : null;
     const respuesta: OpcionesCuotasPedido = {
@@ -213,6 +224,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       opciones,
       restringidas,
       conInteres: { disponible: mpDisponible },
+      ...(soloCuotas ? { soloCuotas: true as const } : {}),
       ...(pedido.cupon && pedido.cupon.descuento > 0 && !pedido.cupon.permiteCuotas ? { avisoCupon: AVISO_CUPON_UN_PAGO } : {}),
     };
     return NextResponse.json(respuesta);

@@ -11,6 +11,25 @@ import { esDebito } from "./payway-estados";
 export const OPCIONES_COBRO = ["credito", "debito", "cuenta_mp"] as const;
 export type OpcionCobro = (typeof OPCIONES_COBRO)[number];
 
+/**
+ * Forma de PRECIO (change `credito-un-pago`): la opción de cobro más `credito_1pago`, el crédito en 1 pago
+ * con lista propia (solo Mercado Pago). `credito` pasa a ser "crédito en cuotas" y sigue siendo la base
+ * del medio. Lo que resuelve listas y lo que se congela en `orders.forma_cobro` usa `FormaPrecio`; lo que
+ * compara el TIPO de tarjeta (cobro, cupones, red post-cobro) usa `tipoDeForma`.
+ */
+export const FORMAS_PRECIO = ["credito", "credito_1pago", "debito", "cuenta_mp"] as const;
+export type FormaPrecio = (typeof FORMAS_PRECIO)[number];
+
+/** Tipo de tarjeta (opción de cobro) de una forma de precio: crédito en 1 pago es crédito. */
+export function tipoDeForma(f: FormaPrecio): OpcionCobro {
+  return f === "credito_1pago" ? "credito" : f;
+}
+
+/** Lectura tolerante de una forma de precio (columna `orders.forma_cobro`, body de las rutas). */
+export function leerFormaPrecio(v: unknown): FormaPrecio | null {
+  return typeof v === "string" && (FORMAS_PRECIO as readonly string[]).includes(v) ? (v as FormaPrecio) : null;
+}
+
 /** Opciones que cada procesador sabe cobrar (id del registro de `pagos/index.ts`). */
 const OPCIONES_DEL_PROCESADOR: Readonly<Record<string, readonly OpcionCobro[]>> = {
   mercadopago: ["credito", "debito", "cuenta_mp"],

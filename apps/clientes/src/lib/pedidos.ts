@@ -43,8 +43,10 @@ import {
 } from "./pagos/cuotas-validacion";
 import type { MotivoRevisionPedido } from "./motivo-revision";
 import type { InfoPago, PagoInfoOrden } from "./pagos/tipos";
-import type { OpcionCobro } from "./pagos/opciones-cobro";
+import { leerFormaPrecio, type FormaPrecio } from "./pagos/opciones-cobro";
 import { motivoFormaDistinta } from "./pagos/forma-cobro";
+import { hayCreditoEnUnPago } from "./lista-medio";
+import { leerMediosPagoTolerante } from "./medios-pago-repo";
 import {
   etiquetaEntrega,
   PAGO_LABEL,
@@ -91,8 +93,8 @@ export function formatearNumero(numero: number): string {
 }
 
 /** La columna `forma_cobro` es texto con CHECK: lectura tolerante (algo desconocido = sin forma). */
-function leerForma(v: string | null | undefined): OpcionCobro | null {
-  return v === "credito" || v === "debito" || v === "cuenta_mp" ? v : null;
+function leerForma(v: string | null | undefined): FormaPrecio | null {
+  return leerFormaPrecio(v);
 }
 
 /** `numeric` de Postgres vuelve como string: convertir siempre por acá. */
@@ -140,7 +142,7 @@ export interface DatosPedido {
    * Forma de pago con la que se cotizó y congeló el total (change `listas-por-forma-de-pago`). Solo
    * no nula si el medio tiene precios distintos por forma; null/ausente = el cobro no valida la forma.
    */
-  formaCobro?: OpcionCobro | null;
+  formaCobro?: FormaPrecio | null;
   notas?: string;
   /** Copia congelada del perfil de facturación al momento de comprar. */
   facturacion?: {
@@ -258,7 +260,7 @@ export async function crearPedido(
   repetido: boolean;
   cuotas: number | null;
   /** Forma de pago congelada (null = el pedido no valida la forma). */
-  formaCobro: OpcionCobro | null;
+  formaCobro: FormaPrecio | null;
   /** Cuenta congelada de la transferencia; null = sin cuenta aplicable u otro medio de pago. */
   cuentaPago: CuentaPagoSnapshot | null;
 }> {
@@ -1065,7 +1067,7 @@ export interface PedidoParaPago {
    * Forma de pago congelada (change `listas-por-forma-de-pago`). null = pedido anterior o sin precios
    * por forma: no se valida. Opcional en el tipo por los dobles de prueba.
    */
-  formaCobro?: OpcionCobro | null;
+  formaCobro?: FormaPrecio | null;
   /** Marca de revisión del pago (`monto_distinto`, `forma_distinta`...): un pedido con marca no se recotiza ni se cobra de nuevo. */
   pagoRevision?: string | null;
   /** Estado del pedido (no del pago): sólo se cobra uno `pendiente`. */
@@ -1711,9 +1713,26 @@ async function registrarCobroTx(
      * `forma_cobro` (pedido viejo o sin precios por forma) nunca se acusa. Se calcula sobre las columnas
      * guardadas, así que es idempotente y vale igual para cobro directo, webhook y reconciliación.
      */
+    /*
+     * Crédito en 1 pago (change `credito-un-pago`): las cuotas reales también deciden la forma.
+     * `credito_1pago` cobrado en 2 o más cuotas es otra forma. `credito` (en cuotas) cobrado en 1 lo es
+     * sólo si el medio separa el crédito en 1 pago (split): eso se lee de los medios del CRM únicamente en
+     * ese caso raro (un intento pedido en 2 o más cuotas que el procesador cobró en 1), con su propia
+     * conexión y tolerante. Sin split queda como siempre: acredita y lo marca `revisionDeCuotas`.
+     */
+    const pedidoEnCuotasCobradoEnUno = (i: (typeof intentos)[number]) =>
+      i.estado === "pagado" && i.cuotas === 1 && (i.cuotasSolicitadas ?? 0) >= 2;
+    let creditoEnCuotas = false;
+    if (fila.formaCobro === "credito" && intentos.some(pedidoEnCuotasCobradoEnUno)) {
+      const medio = (await leerMediosPagoTolerante()).find((m) => m.slug === fila.pagoMetodo);
+      creditoEnCuotas = medio ? hayCreditoEnUnPago(medio) : false;
+    }
     const formaMal = (i: (typeof intentos)[number]) =>
       i.estado === "pagado" &&
-      motivoFormaDistinta(fila.formaCobro, (i.info as InfoPago | null | undefined)?.tipo) !== null;
+      motivoFormaDistinta(fila.formaCobro, (i.info as InfoPago | null | undefined)?.tipo, {
+        cuotas: i.cuotas,
+        creditoEnCuotas: creditoEnCuotas && pedidoEnCuotasCobradoEnUno(i),
+      }) !== null;
     const noAcredita = (i: (typeof intentos)[number]) => montoMal(i) || formaMal(i);
     const estadoEfectivo = (i: (typeof intentos)[number]): PagoEstado =>
       noAcredita(i) ? "pendiente" : (i.estado as PagoEstado);
@@ -2142,7 +2161,7 @@ export async function pedidoPendienteMasReciente(
   cuotas: number | null;
   pagoMetodo: string;
   /** Forma de pago congelada (crédito, débito, cuenta MP); null = sin precios por forma o pedido anterior. */
-  formaCobro: OpcionCobro | null;
+  formaCobro: FormaPrecio | null;
   /** Lo que compra el pedido, para compararlo con el carrito (que sigue lleno hasta el cobro). */
   lineas: { id: string; qty: number }[];
   /** Hay un cobro ya enviado al procesador y sin resolver: el checkout retoma "Estamos confirmando su pago". */
@@ -2395,7 +2414,7 @@ export async function pedidoParaCambiarMedio(
   /** Cuotas y total congelados hoy (el formulario de pago los compara con la opción elegida). */
   cuotas: number | null;
   /** Forma de pago congelada hoy (null = sin precios por forma o pedido anterior). */
-  formaCobro: OpcionCobro | null;
+  formaCobro: FormaPrecio | null;
   /** Marca de revisión del pago, si tiene. */
   pagoRevision: string | null;
   total: number;
@@ -2480,7 +2499,7 @@ export type ResultadoCambioMedio =
       id: string;
       numero: string;
       cuotas: number | null;
-      formaCobro: OpcionCobro | null;
+      formaCobro: FormaPrecio | null;
       total: number;
       cuentaPago: CuentaPagoSnapshot | null;
     }
@@ -2513,7 +2532,7 @@ export async function cambiarMedioPedido(
     pagoMetodo: string;
     cuotas: number | null;
     /** Forma de pago con la que se cotizó (null = el medio no tiene precios por forma). */
-    formaCobro?: OpcionCobro | null;
+    formaCobro?: FormaPrecio | null;
     /** Lista efectivamente usada para cotizar (privada del comprador, o la del medio). */
     idPriceList: string | null;
     cotizacion: Cotizacion;

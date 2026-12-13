@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  FORMAS_PRECIO,
   leerFormaCobro,
+  leerFormaPrecio,
+  tipoDeForma,
   leerOpcionesCobro,
   opcionDelCobro,
   opcionHabilitada,
@@ -81,5 +84,26 @@ describe("leerFormaCobro", () => {
     expect(leerFormaCobro("debito")).toBe("debito");
     expect(leerFormaCobro("cuenta_mp")).toBe("cuenta_mp");
     for (const v of ["efectivo", "", null, undefined, 3, {}]) expect(leerFormaCobro(v)).toBeNull();
+  });
+});
+
+describe("formas de precio (change credito-un-pago)", () => {
+  it("FORMAS_PRECIO suma credito_1pago a las opciones de cobro", () => {
+    expect(FORMAS_PRECIO).toEqual(["credito", "credito_1pago", "debito", "cuenta_mp"]);
+  });
+
+  it("tipoDeForma: crédito en 1 pago es una tarjeta de crédito; el resto, la misma", () => {
+    expect(tipoDeForma("credito_1pago")).toBe("credito");
+    expect(tipoDeForma("credito")).toBe("credito");
+    expect(tipoDeForma("debito")).toBe("debito");
+    expect(tipoDeForma("cuenta_mp")).toBe("cuenta_mp");
+  });
+
+  it("leerFormaPrecio: la conocida o null", () => {
+    expect(leerFormaPrecio("credito_1pago")).toBe("credito_1pago");
+    expect(leerFormaPrecio("debito")).toBe("debito");
+    expect(leerFormaPrecio("efectivo")).toBeNull();
+    expect(leerFormaPrecio(null)).toBeNull();
+    expect(leerFormaPrecio(3)).toBeNull();
   });
 });

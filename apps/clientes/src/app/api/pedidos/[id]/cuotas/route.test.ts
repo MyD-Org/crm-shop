@@ -156,6 +156,37 @@ describe("POST /api/pedidos/[id]/cuotas", () => {
     expect(json.precioUnPago).toBe(TOTALES.l3);
   });
 
+  it("forma congelada credito_1pago: 400 forma_sin_cuotas, sin cotizar ni consultar a Mercado Pago", async () => {
+    medios = [{ ...medioMP, listasPorForma: { credito_1pago: "l3" } }];
+    pedidoParaCambiarMedio.mockResolvedValue(pedido({ formaCobro: "credito_1pago" }));
+    const r = await llamar();
+    expect(r.status).toBe(400);
+    const j = await r.json();
+    expect(j.motivo).toBe("forma_sin_cuotas");
+    expect(cotizar).not.toHaveBeenCalled();
+    expect(consultarPlanesMP).not.toHaveBeenCalled();
+  });
+
+  it("crédito en cuotas con split: sin la opción de 1 pago, base de la lista de crédito y soloCuotas", async () => {
+    // La lista de 1 pago (l3, 52.000) difiere de la de crédito (la del medio, l1): hay split.
+    medios = [{ ...medioMP, listasPorForma: { credito_1pago: "l3" } }];
+    pedidoParaCambiarMedio.mockResolvedValue(pedido({ formaCobro: "credito" }));
+    consultarPlanesMP.mockResolvedValue(planes(1, 6));
+    const json = await (await llamar({ bin: "450799" })).json();
+    expect(json.soloCuotas).toBe(true);
+    expect(json.precioUnPago).toBe(TOTALES.l1);
+    expect(json.opciones.some((o: { tipo: string }) => o.tipo === "un_pago")).toBe(false);
+    expect(json.opciones.every((o: { cuotas: number }) => o.cuotas >= 2)).toBe(true);
+    expect(consultarPlanesMP.mock.calls[0][0]).toMatchObject({ amount: TOTALES.l1 });
+  });
+
+  it("crédito sin split: igual que siempre (con 1 pago y sin soloCuotas)", async () => {
+    pedidoParaCambiarMedio.mockResolvedValue(pedido({ formaCobro: "credito" }));
+    const json = await (await llamar()).json();
+    expect(json).not.toHaveProperty("soloCuotas");
+    expect(json.opciones[0].tipo).toBe("un_pago");
+  });
+
   it("forma NULL (pedido viejo o sin precios por forma): como siempre, con la lista del medio", async () => {
     medios = [{ ...medioMP, listasPorForma: { credito: "l3" } }];
     pedidoParaCambiarMedio.mockResolvedValue(pedido({ formaCobro: null }));

@@ -126,7 +126,7 @@ interface BodyPedido {
   cupon?: unknown;
   /** Cuotas sin interés elegidas (flag `cuotas-cobro`); ausente = un pago. Sólo cobro en línea. */
   cuotas?: unknown;
-  /** Forma de pago (`credito`, `debito`, `cuenta_mp`): solo cuenta con un medio de Mercado Pago o Payway con precios por forma. */
+  /** Forma de pago (`credito`, `credito_1pago`, `debito`, `cuenta_mp`): solo cuenta con un medio de Mercado Pago o Payway con precios por forma. */
   forma?: unknown;
   /**
    * Venta sin stock: el flujo con el que el checkout armó el pedido ("a_confirmar" = salteó Pago y

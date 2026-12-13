@@ -39,7 +39,7 @@ const ESPERA_WEBHOOK_MS = 5 * 60_000;
  * (expira o queda en un estado terminal), así que insistir con la consulta no
  * cambia el resultado y sí gasta cuota de API.
  */
-const VENTANA_MS = 3 * 24 * 60 * 60_000;
+export const VENTANA_MS = 3 * 24 * 60 * 60_000;
 
 /**
  * Un intento dado por "no llegó" (el procesador no lo conocía a los 10 minutos) se sigue consultando

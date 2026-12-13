@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PedidoParaPago } from "@/lib/pedidos";
 
 const crearPreferencia = vi.fn();
+type InicioPreferencia = Awaited<ReturnType<typeof import("@/lib/pedidos").iniciarPagoPreferencia>>;
+const iniciarPagoPreferencia = vi.fn<(id: string) => Promise<InicioPreferencia>>(async () => "ok");
 const registrarCuentaRechazada = vi.fn<(...a: unknown[]) => Promise<boolean>>(async () => true);
 let pedido: PedidoParaPago | null;
 let sesion = true;
@@ -20,6 +22,7 @@ vi.mock("@/lib/pedidos", async (original) => ({
   motivoNoCobrable: (await original<typeof import("@/lib/pedidos")>()).motivoNoCobrable,
   VENTANA_PAGO_MS: (await original<typeof import("@/lib/pedidos")>()).VENTANA_PAGO_MS,
   getPedidoParaPago: async () => pedido,
+  iniciarPagoPreferencia: (id: string) => iniciarPagoPreferencia(id),
 }));
 // Sucursales del CRM: igz (predeterminada) y mdp.
 vi.mock("@/lib/tenant", () => ({ shopTenantId: () => "tenant-ejemplo" }));
@@ -63,6 +66,7 @@ beforeEach(() => {
   vi.stubEnv("MP_ACCESS_TOKEN_IGZ", "TEST-token-igz");
   vi.stubEnv("MP_PUBLIC_KEY_IGZ", "TEST-publica-igz");
   crearPreferencia.mockReset().mockResolvedValue("https://mp.example/checkout/pref-123");
+  iniciarPagoPreferencia.mockReset().mockResolvedValue("ok");
   pedido = {
     id: "p1", numero: "000001", total: 120000, pagoEstado: "pendiente", pagoMetodo: "mercadopago",
     clienteEmail: "ana@cliente.example", facturacionTipoDoc: null, facturacionNroDoc: null,
@@ -87,6 +91,40 @@ describe("POST /api/pagos/mercadopago/preferencia", () => {
     expect(pref.payment_methods.excluded_payment_types).toContainEqual({ id: "credit_card" });
     expect(pref.payment_methods.excluded_payment_types).toContainEqual({ id: "debit_card" });
     expect(pref.back_urls.success).toBe("https://tienda.example/checkout?pedido=p1&pago=mp");
+  });
+
+  it("antes de crear la preferencia inicia el pago del pedido (revalida y marca pago_iniciado_en)", async () => {
+    expect((await pedir()).status).toBe(200);
+    expect(iniciarPagoPreferencia).toHaveBeenCalledWith("p1");
+    expect(iniciarPagoPreferencia.mock.invocationCallOrder[0]).toBeLessThan(crearPreferencia.mock.invocationCallOrder[0]);
+  });
+
+  it("pedido que dejó de reservar y ya no tiene stock: 409 sin_stock y no se crea la preferencia", async () => {
+    iniciarPagoPreferencia.mockResolvedValue({ sinStock: ["42"] });
+    const res = await pedir();
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body).toMatchObject({ motivo: "sin_stock", ids: ["42"] });
+    expect(body.error).toMatch(/ya no tienen stock suficiente/);
+    expect(crearPreferencia).not.toHaveBeenCalled();
+  });
+
+  it("el cupón del pedido lo usó otro: 409 cupon_no_vigente y no se crea la preferencia", async () => {
+    iniciarPagoPreferencia.mockResolvedValue("cupon_no_vigente");
+    const res = await pedir();
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.motivo).toBe("cupon_no_vigente");
+    expect(body.error).toMatch(/cupón de (su|tu) pedido ya no está disponible/);
+    expect(crearPreferencia).not.toHaveBeenCalled();
+  });
+
+  it("el pedido se canceló entre medio: 409 pedido_no_cobrable", async () => {
+    iniciarPagoPreferencia.mockResolvedValue("no_cobrable");
+    const res = await pedir();
+    expect(res.status).toBe(409);
+    expect((await res.json()).motivo).toBe("pedido_no_cobrable");
+    expect(crearPreferencia).not.toHaveBeenCalled();
   });
 
   it("el monto no se toma del body", async () => {

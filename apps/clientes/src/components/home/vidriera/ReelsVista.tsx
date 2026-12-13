@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { clasesVisibilidad, type ReelsContent, type SoloEn } from "@/data/home-defaults";
 import type { Product } from "@/data/products";
 import { TituloSeccion } from "@/components/home/TituloSeccion";
@@ -14,9 +15,11 @@ export type ReelVista = {
   video: string;
   poster?: string;
   etiqueta?: string;
+  /** A dónde lleva (por ejemplo, el catálogo filtrado). Con producto, como enlace secundario. */
+  enlace?: { label: string; href: string };
   visibilidad?: SoloEn;
-  /** null = sin producto que se pueda vender: el video va solo. */
-  producto: Product | null;
+  /** Los productos del video que se pueden vender, en orden. Vacío: el video va solo. */
+  productos: Product[];
 };
 
 
@@ -89,12 +92,12 @@ export function ReelsVista({ contenido, reels }: { contenido: ReelsContent; reel
               <button type="button" onClick={() => setAbierto(i)} className="flex w-[72px] flex-col items-center gap-1.5">
                 <span className="block h-[68px] w-[68px] rounded-full border-[2.5px] border-encendido p-[3px]">
                   <span className="relative block h-full w-full overflow-hidden rounded-full bg-elevated">
-                    {r.poster || r.producto?.images?.[0]?.url ? (
-                      <Image src={(r.poster ?? r.producto?.images?.[0]?.url)!} alt="" fill sizes="68px" className="object-cover" />
+                    {r.poster || r.productos[0]?.images?.[0]?.url ? (
+                      <Image src={(r.poster ?? r.productos[0]?.images?.[0]?.url)!} alt="" fill sizes="68px" className="object-cover" />
                     ) : null}
                   </span>
                 </span>
-                <span className="line-clamp-1 text-xs font-bold text-text">{r.etiqueta ?? (r.producto ? nombreCorto(r.producto) : "Video")}</span>
+                <span className="line-clamp-1 text-xs font-bold text-text">{r.etiqueta ?? (r.productos[0] ? nombreCorto(r.productos[0]) : "Video")}</span>
               </button>
             </li>
           ))}
@@ -180,16 +183,42 @@ function Flecha({ sentido, onClick }: { sentido: 1 | -1; onClick: () => void }) 
 }
 
 function TarjetaReel({ reel, activo, onAbrir }: { reel: ReelVista; activo: boolean; onAbrir: () => void }) {
-  const p = reel.producto;
+  const [p, ...resto] = reel.productos;
   const titulo = p ? nombreCorto(p) : (reel.etiqueta ?? "Video");
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-[22px] bg-surface shadow-[0_6px_18px_-10px_rgba(15,30,46,0.35)]">
-      <VideoVertical src={reel.video} poster={reel.poster} titulo={titulo} onClick={onAbrir} activo={activo} className="aspect-[9/14]" />
-      {p ? <ChipProducto producto={p} /> : (
+      <div className="relative">
+        <VideoVertical src={reel.video} poster={reel.poster} titulo={titulo} onClick={onAbrir} activo={activo} className="aspect-[9/14]" />
+        {resto.length > 0 ? (
+          <button
+            type="button"
+            onClick={onAbrir}
+            className="absolute left-3 top-3 rounded-full bg-black/60 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-sm"
+          >
+            {reel.productos.length} productos
+          </button>
+        ) : null}
+      </div>
+      {p ? (
+        <ChipProducto producto={p} />
+      ) : !reel.enlace ? (
         <button type="button" onClick={onAbrir} className="px-3 py-3 text-left text-sm font-bold text-text">
           {titulo}
         </button>
-      )}
+      ) : null}
+      {reel.enlace ? (
+        <Link
+          href={reel.enlace.href}
+          className={`flex items-center justify-between gap-2 px-4 text-[13px] font-extrabold text-text transition-colors hover:text-accent ${p ? "-mt-1 pb-3" : "min-h-[68px] py-3"}`}
+        >
+          <span className="min-w-0 truncate">{reel.enlace.label}</span>
+          <span aria-hidden>→</span>
+        </Link>
+      ) : resto.length > 0 ? (
+        <button type="button" onClick={onAbrir} className="-mt-1 px-4 pb-3 text-left text-[13px] font-extrabold text-text hover:text-accent">
+          Ver los {reel.productos.length} productos →
+        </button>
+      ) : null}
     </article>
   );
 }

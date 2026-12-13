@@ -161,9 +161,24 @@ describe("vidriera: videos con producto", () => {
 
   it("muestra el video con su producto vendible y el video sin producto", () => {
     const r = videosConProducto([{ video: "/a.mp4", sku: "CON-STOCK" }, { video: "/b.mp4" }], mapa);
-    expect(r.map((v) => [v.video, v.producto?.id ?? null])).toEqual([
-      ["/a.mp4", "1"],
-      ["/b.mp4", null],
+    expect(r.map((v) => [v.video, v.productos.map((p) => p.id)])).toEqual([
+      ["/a.mp4", ["1"]],
+      ["/b.mp4", []],
+    ]);
+  });
+
+  it("con varios productos muestra los vendibles en orden y saca el video solo si no queda ninguno", () => {
+    const r = videosConProducto(
+      [
+        { video: "/varios.mp4", skus: ["SIN-STOCK", "A-PEDIDO", "CON-STOCK", "CON-STOCK"] },
+        { video: "/ninguno.mp4", skus: ["SIN-STOCK", "NO-EXISTE"] },
+        { video: "/manda-skus.mp4", sku: "SIN-STOCK", skus: ["CON-STOCK"] },
+      ],
+      mapa,
+    );
+    expect(r.map((v) => [v.video, v.productos.map((p) => p.id)])).toEqual([
+      ["/varios.mp4", ["3", "1"]],
+      ["/manda-skus.mp4", ["1"]],
     ]);
   });
 

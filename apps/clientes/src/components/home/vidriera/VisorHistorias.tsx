@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { BotonComprarAhora } from "@/components/carrito/BotonComprarAhora";
 import { lineaCarrito } from "@/lib/vidriera/vidriera";
@@ -91,7 +92,8 @@ export function VisorHistorias({ reels, inicio, onCerrar }: { reels: ReelVista[]
   }
 
   if (typeof document === "undefined") return null;
-  const p = reel.producto;
+  const productos = reel.productos;
+  const p = productos[0];
   const titulo = p ? nombreCorto(p) : (reel.etiqueta ?? "Video");
 
   return createPortal(
@@ -159,14 +161,47 @@ export function VisorHistorias({ reels, inicio, onCerrar }: { reels: ReelVista[]
           />
         </div>
 
-        {p ? (
+        {productos.length === 1 ? (
           <div className="z-20 m-3 flex flex-col gap-2 rounded-2xl bg-black/70 p-1 ring-1 ring-white/10 backdrop-blur-md">
             <ChipProducto producto={p} oscuro />
             <BotonComprarAhora producto={lineaCarrito(p)} className="mx-2.5 mb-2.5 min-h-11" />
+            {reel.enlace ? <EnlaceVisor enlace={reel.enlace} onCerrar={onCerrar} /> : null}
           </div>
+        ) : productos.length > 1 ? (
+          <div className="z-20 my-3 flex flex-col gap-2">
+            {/* Productos del video: se deslizan, como las etiquetas de productos de Instagram. */}
+            <ul className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Productos del video">
+              {productos.map((prod) => (
+                <li key={prod.id} className="w-[82%] shrink-0 snap-center rounded-2xl bg-black/70 ring-1 ring-white/10 backdrop-blur-md">
+                  <ChipProducto producto={prod} oscuro />
+                </li>
+              ))}
+            </ul>
+            {reel.enlace ? <EnlaceVisor enlace={reel.enlace} onCerrar={onCerrar} /> : null}
+          </div>
+        ) : reel.enlace ? (
+          <Link
+            href={reel.enlace.href}
+            onClick={onCerrar}
+            className="z-20 m-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-encendido px-6 text-base font-extrabold text-primary transition-colors hover:bg-[#ffc56e]"
+          >
+            {reel.enlace.label}
+            <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </Link>
         ) : null}
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Enlace al catálogo filtrado debajo de los productos del visor («Ver todos los protectores»). */
+function EnlaceVisor({ enlace, onCerrar }: { enlace: { label: string; href: string }; onCerrar: () => void }) {
+  return (
+    <Link href={enlace.href} onClick={onCerrar} className="mb-2 text-center text-sm font-bold text-white underline underline-offset-4 hover:text-encendido">
+      {enlace.label} →
+    </Link>
   );
 }

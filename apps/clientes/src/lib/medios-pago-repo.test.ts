@@ -399,6 +399,27 @@ describe("listas por forma de pago (migración 0076 del CRM)", () => {
     aviso.mockRestore();
   });
 
+  it("credito_1pago (change credito-un-pago): se lee para Mercado Pago; en Payway se ignora", async () => {
+    const PW = ["payway", "Payway", "", true, true, true, true, 1, false, false, "publico"];
+    const L_UNO = "00000000-0000-4000-8000-0000000000d4";
+    const g = dbGrabadora((c) =>
+      c.sql.includes('"forma"')
+        ? [
+            ["id-mp-1p", "mercadopago", L_UNO, "credito_1pago"],
+            ["id-pw-1p", "payway", L_UNO, "credito_1pago"],
+            ["id-pw-deb", "payway", L_DEBITO, "debito"],
+          ]
+        : c.sql.includes("lista_precio_condiciones")
+          ? condiciones
+          : c.sql.includes("opciones_cobro")
+            ? []
+            : [MP, PW],
+    );
+    const [mp, pw] = await leerMediosPago(g.db as never);
+    expect(mp.listasPorForma).toEqual({ credito_1pago: L_UNO });
+    expect(pw.listasPorForma).toEqual({ debito: L_DEBITO });
+  });
+
   it("sin filas por forma, el medio no trae listasPorForma", async () => {
     const g = conFormas(() => []);
     const [mp] = await leerMediosPago(g.db as never);

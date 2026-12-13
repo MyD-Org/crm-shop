@@ -16,9 +16,9 @@ import { getDb } from "@/db";
 import { crmListaPrecioCondiciones, crmMediosPagoShop } from "@/db/crm";
 import { shopTenantId } from "./tenant";
 import type { CondicionCuotas } from "./cuotas-sin-interes";
-import type { AudienciaMedio, MedioPago } from "./medios-pago";
+import { procesadorDeMedio, type AudienciaMedio, type MedioPago } from "./medios-pago";
 import { leerBannerMedio, leerChipsMedio } from "./medios-pago-chips";
-import { OPCIONES_COBRO, leerOpcionesCobro, type OpcionCobro } from "./pagos/opciones-cobro";
+import { FORMAS_PRECIO, leerOpcionesCobro, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 import { leerMarcas } from "./pagos/marcas";
 
 /** Lo mínimo que hace falta de una conexión o transacción de drizzle. */
@@ -129,7 +129,7 @@ interface CondicionesDelMedio {
   /** Condiciones de N >= 2 cuotas sin interés, ascendentes. */
   condicionesCuotas: CondicionCuotas[];
   /** Listas del pago único por forma de pago (migración 0076); vacío = ninguna. */
-  listasPorForma: Partial<Record<OpcionCobro, string>>;
+  listasPorForma: Partial<Record<FormaPrecio, string>>;
 }
 
 /**
@@ -177,8 +177,11 @@ async function condicionesDeLosMedios(db: Ejecutor): Promise<Map<string, Condici
       porMedio.set(f.medioSlug, m);
     }
     for (const c of conForma) {
-      const forma = OPCIONES_COBRO.find((o) => o === c.forma);
+      const forma = FORMAS_PRECIO.find((o) => o === c.forma);
       if (!forma) continue; // forma desconocida: se ignora
+      // Crédito en 1 pago (change `credito-un-pago`, migración 0118 del CRM): solo Mercado Pago. Una fila
+      // de otro procesador (Payway) se ignora: fuera de alcance, sin regresión.
+      if (forma === "credito_1pago" && procesadorDeMedio(c.medioSlug) !== "mercadopago") continue;
       const m = porMedio.get(c.medioSlug) ?? vacio();
       m.listasPorForma[forma] = c.listaId;
       porMedio.set(c.medioSlug, m);

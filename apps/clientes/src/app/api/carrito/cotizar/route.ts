@@ -26,7 +26,7 @@ import { condicionAlcanzada, cuotasElegidas, montoPorCuota, progresoCuotas, prox
 import { baseParaCuotasCon, opcionesSinInteresCotizadas } from "@/lib/cuotas-opciones";
 import { textosCuotas } from "@/lib/cuotas-textos";
 import { idListaDelMedio, resolverForma } from "@/lib/lista-medio";
-import type { OpcionCobro } from "@/lib/pagos/opciones-cobro";
+import type { FormaPrecio } from "@/lib/pagos/opciones-cobro";
 import { procesadorConfigurado } from "@/lib/pagos";
 import { esCompradorCuentaCorriente, mediosParaModalidad } from "@/lib/medios-pago";
 import { listaPrivadaDelComprador } from "@/lib/lista-cuenta-repo";
@@ -208,8 +208,8 @@ export async function POST(req: Request) {
     const conCuotas = Boolean(conMedio && medioCobro?.cobroOnline && (await cuotasHabilitadas()));
     // Forma de pago de la pestaña o modalidad activa (change `listas-por-forma-de-pago`): solo con un
     // medio de cobro en línea. Sin forma, o sin precios distintos por forma, rige la lista del medio.
-    let forma: OpcionCobro | null = null;
-    let formaPedida: OpcionCobro | null = null;
+    let forma: FormaPrecio | null = null;
+    let formaPedida: FormaPrecio | null = null;
     if (conMedio && medioCobro?.cobroOnline) {
       const f = resolverForma(medioCobro, body.forma);
       if (!f.ok) {
@@ -294,7 +294,7 @@ export async function POST(req: Request) {
     // tiene o un producto no tiene precio en ella), a la de referencia. null = no se pudo calcular:
     // nunca se promete con base 0.
     const cotizarConLista = (idListaMedio: string | undefined) => cotizar(lineas, { ...opcionesCotizar, idListaMedio });
-    const baseDelMedio = (medios: typeof mediosCrm, slug: string, formaBase?: OpcionCobro | null): Promise<number | null> =>
+    const baseDelMedio = (medios: typeof mediosCrm, slug: string, formaBase?: FormaPrecio | null): Promise<number | null> =>
       baseParaCuotasCon(cotizarConLista, idListaDelMedio(medios, entregaTipo, slug, undefined, 1, formaBase), "/api/carrito/cotizar");
     // `totalBase` valida el mínimo (0 si no se pudo: sólo las cantidades sin mínimo); `baseValida`
     // habilita barra y "sume": sólo con una base real.

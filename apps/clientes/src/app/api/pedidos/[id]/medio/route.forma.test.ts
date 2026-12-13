@@ -54,6 +54,7 @@ vi.mock("@/lib/pedidos", () => ({
   intentoAbiertoDelPedido: (...a: unknown[]) => intentoAbiertoDelPedido(...a),
   lineasDelPedidoParaCarrito: async () => [],
 }));
+const formas = vi.hoisted(() => ({ listas: { debito: "B" } as Record<string, string> }));
 vi.mock("@/lib/medios-pago-repo", () => ({
   leerMediosPagoTolerante: async () =>
     ["mercadopago", "payway", "transferencia"].map((slug, orden) => ({
@@ -67,7 +68,7 @@ vi.mock("@/lib/medios-pago-repo", () => ({
       audiencia: "publico",
       cobroOnline: slug !== "transferencia",
       idListaPrecios: "A",
-      listasPorForma: { debito: "B" },
+      listasPorForma: formas.listas,
       condicionesCuotas: [],
     })),
 }));
@@ -86,6 +87,7 @@ const abierto: IntentoAbierto = { id: "i1", proveedor: "mercadopago", referencia
 beforeEach(() => {
   for (const f of [pedidoParaCambiarMedio, cambiarMedioPedido, intentoAbiertoDelPedido, resolverIntentoAbierto, cotizar]) f.mockReset();
   permitido = true;
+  formas.listas = { debito: "B" };
   identidadActual.mockResolvedValue({ clerkUserId: "user_1", cliente: null });
   pedidoParaCambiarMedio.mockResolvedValue({
     entregaTipo: "retiro",
@@ -184,5 +186,35 @@ describe("POST /api/pedidos/:id/medio con forma", () => {
     const r = await llamar({ pagoMetodo: "mercadopago", forma: "debito" });
     expect(r.status).toBe(429);
     expect((await r.json()).error).toMatch(/Espere/);
+  });
+});
+
+describe("POST /api/pedidos/:id/medio con crédito en 1 pago (change credito-un-pago)", () => {
+  it("con split: congela credito_1pago con su lista", async () => {
+    formas.listas = { debito: "B", credito_1pago: "U" };
+    const r = await llamar({ pagoMetodo: "mercadopago", forma: "credito_1pago" });
+    expect(r.status).toBe(200);
+    expect(cotizar.mock.calls[0][1]).toMatchObject({ idListaMedio: "U" });
+    expect(cambiarMedioPedido.mock.calls[0][2]).toMatchObject({ formaCobro: "credito_1pago", idPriceList: "U" });
+  });
+
+  it("sin split: credito_1pago se normaliza a crédito", async () => {
+    const r = await llamar({ pagoMetodo: "mercadopago", forma: "credito_1pago" });
+    expect(r.status).toBe(200);
+    expect(cambiarMedioPedido.mock.calls[0][2]).toMatchObject({ formaCobro: "credito", idPriceList: "A" });
+  });
+
+  it("credito_1pago con cuotas: 422 cuotas_no_disponibles", async () => {
+    formas.listas = { credito_1pago: "U" };
+    const r = await llamar({ pagoMetodo: "mercadopago", forma: "credito_1pago", cuotas: 3 });
+    expect(r.status).toBe(422);
+    expect(cambiarMedioPedido).not.toHaveBeenCalled();
+  });
+
+  it("Payway: credito_1pago es 400 sin tocar el pedido", async () => {
+    formas.listas = { credito_1pago: "U" };
+    const r = await llamar({ pagoMetodo: "payway", forma: "credito_1pago" });
+    expect(r.status).toBe(400);
+    expect(cambiarMedioPedido).not.toHaveBeenCalled();
   });
 });

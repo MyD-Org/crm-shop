@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { MedioPago } from "./medios-pago";
-import { formaInicialDelMedio, hayPreciosPorForma, idListaDelMedio, listaDelPagoUnico, pagoParaCotizar, resolverForma } from "./lista-medio";
+import {
+  formaInicialDelMedio,
+  formasDePrecioDelMedio,
+  hayCreditoEnUnPago,
+  hayPreciosPorForma,
+  idListaDelMedio,
+  listaDelPagoUnico,
+  pagoParaCotizar,
+  resolverForma,
+} from "./lista-medio";
 
 const medio = (o: Partial<MedioPago>): MedioPago => ({
   slug: "transferencia",
@@ -261,5 +270,81 @@ describe("formaInicialDelMedio (la forma con la que nace el pedido)", () => {
     expect(formaInicialDelMedio(soloDebito)).toBe("debito");
     expect(resolverForma(soloDebito, undefined)).toMatchObject({ ok: true, forma: "debito" });
     expect(formaInicialDelMedio(payway({ listasPorForma: { debito: "B" } }))).toBe("credito");
+  });
+});
+
+describe("crédito en 1 pago (change credito-un-pago)", () => {
+  const split = mp({ listasPorForma: { credito: "C", credito_1pago: "U" } });
+
+  it("listaDelPagoUnico: credito_1pago usa su fila; sin fila cae a la de crédito, luego a la del medio", () => {
+    expect(listaDelPagoUnico(split, "credito_1pago")).toBe("U");
+    expect(listaDelPagoUnico(split, "credito")).toBe("C");
+    expect(listaDelPagoUnico(mp({ listasPorForma: { credito: "C" } }), "credito_1pago")).toBe("C");
+    expect(listaDelPagoUnico(mp(), "credito_1pago")).toBe("A");
+    expect(listaDelPagoUnico(mp({ idListaPrecios: null }), "credito_1pago")).toBeUndefined();
+  });
+
+  it("hayCreditoEnUnPago: solo MP con crédito ofrecido y lista de 1 pago distinta de la de cuotas", () => {
+    expect(hayCreditoEnUnPago(split)).toBe(true);
+    expect(hayCreditoEnUnPago(mp({ listasPorForma: { credito_1pago: "U" } }))).toBe(true);
+    expect(hayCreditoEnUnPago(mp())).toBe(false);
+    expect(hayCreditoEnUnPago(mp({ listasPorForma: { credito: "C", credito_1pago: "C" } }))).toBe(false);
+    expect(hayCreditoEnUnPago(mp({ listasPorForma: { credito_1pago: "A" } }))).toBe(false);
+    expect(hayCreditoEnUnPago(mp({ opcionesCobro: ["debito"], listasPorForma: { credito_1pago: "U" } }))).toBe(false);
+    // Payway: fuera de alcance, nunca hay split.
+    expect(hayCreditoEnUnPago(payway({ listasPorForma: { credito_1pago: "U" } }))).toBe(false);
+    expect(hayCreditoEnUnPago(medio({ listasPorForma: { credito_1pago: "U" } }))).toBe(false);
+  });
+
+  it("formasDePrecioDelMedio: con split, credito_1pago va después de crédito; sin split, las de siempre", () => {
+    expect(formasDePrecioDelMedio(split)).toEqual(["credito", "credito_1pago", "debito", "cuenta_mp"]);
+    expect(formasDePrecioDelMedio(mp())).toEqual(["credito", "debito", "cuenta_mp"]);
+    expect(formasDePrecioDelMedio(payway({ listasPorForma: { credito_1pago: "U" } }))).toEqual(["credito", "debito"]);
+  });
+
+  it("hayPreciosPorForma: el split solo alcanza para congelar la forma", () => {
+    expect(hayPreciosPorForma(mp({ listasPorForma: { credito_1pago: "U" } }))).toBe(true);
+    expect(hayPreciosPorForma(mp({ listasPorForma: { credito_1pago: "A" } }))).toBe(false);
+    expect(hayPreciosPorForma(payway({ listasPorForma: { credito_1pago: "U" } }))).toBe(false);
+  });
+
+  it("resolverForma: con split congela credito_1pago", () => {
+    expect(resolverForma(split, "credito_1pago")).toEqual({ ok: true, forma: "credito_1pago", pedida: "credito_1pago" });
+    expect(resolverForma(split, "credito")).toEqual({ ok: true, forma: "credito", pedida: "credito" });
+    // Sin forma pedida nace en crédito, como siempre.
+    expect(resolverForma(split, undefined)).toEqual({ ok: true, forma: "credito", pedida: null });
+  });
+
+  it("resolverForma: sin split normaliza credito_1pago a crédito (UI vieja no falla)", () => {
+    expect(resolverForma(mp(), "credito_1pago")).toEqual({ ok: true, forma: "credito", pedida: "credito" });
+    expect(resolverForma(mp({ listasPorForma: { debito: "B" } }), "credito_1pago")).toEqual({
+      ok: true,
+      forma: "credito",
+      pedida: "credito",
+    });
+  });
+
+  it("resolverForma: credito_1pago se rechaza en Payway y en un MP sin crédito", () => {
+    expect(resolverForma(payway({ listasPorForma: { credito_1pago: "U" } }), "credito_1pago")).toEqual({ ok: false });
+    expect(resolverForma(payway(), "credito_1pago")).toEqual({ ok: false });
+    expect(resolverForma(mp({ opcionesCobro: ["debito", "cuenta_mp"] }), "credito_1pago")).toEqual({ ok: false });
+  });
+
+  it("idListaDelMedio con credito_1pago: la de 1 pago; las cuotas siguen con su condición", () => {
+    const conCuotas = mp({
+      listasPorForma: { credito_1pago: "U" },
+      condicionesCuotas: [{ cuotas: 3, idListaPrecios: "C3" } as never],
+    });
+    expect(idListaDelMedio([conCuotas], "retiro", "mercadopago", undefined, 1, "credito_1pago")).toBe("U");
+    expect(idListaDelMedio([conCuotas], "retiro", "mercadopago", undefined, 1, "credito")).toBe("A");
+    expect(idListaDelMedio([conCuotas], "retiro", "mercadopago", undefined, 3, "credito")).toBe("C3");
+  });
+
+  it("pagoParaCotizar: credito_1pago con lista propia viaja como formaKey", () => {
+    expect(pagoParaCotizar([split], "retiro", split, undefined, "credito_1pago")).toEqual({
+      listaKey: "U",
+      pagoMetodo: "mercadopago",
+      formaKey: "credito_1pago",
+    });
   });
 });

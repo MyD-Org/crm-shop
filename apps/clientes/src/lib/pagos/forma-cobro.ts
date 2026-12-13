@@ -1,4 +1,4 @@
-import type { OpcionCobro } from "./opciones-cobro";
+import { leerFormaPrecio, tipoDeForma, type FormaPrecio, type OpcionCobro } from "./opciones-cobro";
 import type { TipoMedioPago } from "./tipos";
 
 /**
@@ -21,14 +21,42 @@ export function formaDelTipoInfo(tipo: TipoMedioPago | string | null | undefined
 }
 
 /**
- * Red post-cobro: ¿el tipo real del pago difiere de la forma congelada en el pedido? Pedido sin forma
- * congelada (null) o tipo no mapeable no acusan.
+ * Red post-cobro: ¿el tipo real del pago difiere de la forma congelada en el pedido? Se compara el TIPO de
+ * tarjeta (`tipoDeForma`: crédito en 1 pago es crédito). Pedido sin forma congelada (null) o tipo no
+ * mapeable no acusan.
+ *
+ * Cuotas reales (change `credito-un-pago`, opcional): `credito_1pago` cobrado en 2 o más cuotas, o
+ * `credito` (en cuotas) cobrado en 1 cuando el medio separa el crédito en 1 pago (`creditoEnCuotas`),
+ * también es otra forma: el precio cobrado no corresponde. Cuotas no informadas no acusan.
  */
 export function motivoFormaDistinta(
-  formaCobro: OpcionCobro | string | null | undefined,
+  formaCobro: FormaPrecio | string | null | undefined,
   infoTipo: TipoMedioPago | string | null | undefined,
+  cobro: { cuotas?: number | null; creditoEnCuotas?: boolean } = {},
 ): "forma_distinta" | null {
   if (!formaCobro) return null;
+  const forma = leerFormaPrecio(formaCobro);
+  const esperado = forma ? tipoDeForma(forma) : formaCobro;
   const real = formaDelTipoInfo(infoTipo);
-  return real !== null && real !== formaCobro ? "forma_distinta" : null;
+  if (real !== null && real !== esperado) return "forma_distinta";
+  const cuotas = typeof cobro.cuotas === "number" && Number.isInteger(cobro.cuotas) ? cobro.cuotas : null;
+  if (cuotas === null) return null;
+  if (forma === "credito_1pago" && cuotas >= 2) return "forma_distinta";
+  if (forma === "credito" && cobro.creditoEnCuotas === true && cuotas === 1) return "forma_distinta";
+  return null;
+}
+
+/**
+ * Pre-cobro (change `credito-un-pago`): las cuotas a cobrar tienen que corresponder a la forma congelada.
+ * `credito_1pago` se cobra en 1 cuota; `credito` con el medio separado (`split`) es crédito en cuotas y
+ * se cobra en 2 o más. Si no, `cuotas_distintas` (409, sin reservar ni llamar al procesador).
+ */
+export function motivoCuotasDeForma(
+  formaCobro: FormaPrecio | null | undefined,
+  split: boolean,
+  cuotas: number,
+): "cuotas_distintas" | null {
+  if (formaCobro === "credito_1pago" && cuotas !== 1) return "cuotas_distintas";
+  if (formaCobro === "credito" && split && cuotas < 2) return "cuotas_distintas";
+  return null;
 }

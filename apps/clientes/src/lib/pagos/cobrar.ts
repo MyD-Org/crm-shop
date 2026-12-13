@@ -35,7 +35,9 @@ import { resolverIntentoAbierto } from "@/lib/pagos/intento-abierto";
 import { procesadorDeMedio } from "@/lib/medios-pago";
 import { permitirAsync } from "@/lib/rate-limit";
 import { requierePlanesMP, validarCuotasPago, type EntradaValidacionCuotas } from "@/lib/pagos/cuotas-validacion";
-import { opcionDelCobro } from "@/lib/pagos/opciones-cobro";
+import { opcionDelCobro, tipoDeForma } from "@/lib/pagos/opciones-cobro";
+import { motivoCuotasDeForma } from "@/lib/pagos/forma-cobro";
+import { hayCreditoEnUnPago } from "@/lib/lista-medio";
 import { rechazoPorOpcionDeCobro } from "@/lib/pagos/opcion-cobro-guard";
 import { consultarPlanesMP } from "@/lib/pagos/mercadopago-planes";
 import { marcaDeMercadoPago, marcaDePayway } from "@/lib/pagos/marcas";
@@ -323,11 +325,29 @@ export async function cobrarPedido(procesadorId: string, req: Request): Promise<
    * valida. NO se consulta el BIN: el Brick filtra el tipo en el navegador y el control final es
    * `registrarCobroTx` con el tipo real del pago.
    */
-  if (pedido.formaCobro && opcion !== pedido.formaCobro) {
+  if (pedido.formaCobro && opcion !== tipoDeForma(pedido.formaCobro)) {
     return NextResponse.json(
       { error: (await textos()).rechazo.forma_distinta, motivo: "forma_distinta" },
       { status: 409 },
     );
+  }
+
+  /**
+   * Crédito en 1 pago (change `credito-un-pago`): con `credito_1pago` congelado se cobra en 1 cuota; con
+   * `credito` y el medio separado (split), en 2 o más. Si no, 409 `cuotas_distintas` ANTES de consultar
+   * planes, reservar el intento o llamar al procesador. Cuotas mal formadas siguen a `validarCuotasPago`.
+   */
+  const cuotasDelBody = body.cuotas === undefined ? 1 : body.cuotas;
+  if (pedido.formaCobro && typeof cuotasDelBody === "number" && Number.isInteger(cuotasDelBody)) {
+    const medioDelPedido = medios.find((m) => m.slug === pedido.pagoMetodo);
+    const split = medioDelPedido ? hayCreditoEnUnPago(medioDelPedido) : false;
+    const motivoCuotas = motivoCuotasDeForma(pedido.formaCobro, split, cuotasDelBody);
+    if (motivoCuotas) {
+      return NextResponse.json(
+        { error: (await textos()).rechazo[motivoCuotas], motivo: motivoCuotas },
+        { status: 409 },
+      );
+    }
   }
 
   /**

@@ -236,6 +236,16 @@ describe("cambiosDeListasPorForma", () => {
     ])
   })
 
+  it("credito_1pago (0118) también genera alta y baja", () => {
+    expect(cambiosDeListasPorForma("mercadopago", {}, { credito_1pago: B })).toEqual([
+      { op: "setCondicion", medioSlug: "mercadopago", cuotas: null, forma: "credito_1pago", listaId: B },
+    ])
+    expect(cambiosDeListasPorForma("mercadopago", { credito_1pago: B }, {})).toEqual([
+      { op: "setCondicion", medioSlug: "mercadopago", cuotas: null, forma: "credito_1pago", listaId: null },
+    ])
+    expect(listasPorFormaDesdeDto([{ forma: "credito_1pago", listaId: C }])).toEqual({ credito_1pago: C })
+  })
+
   it("listasPorFormaDesdeDto arma el estado inicial", () => {
     expect(listasPorFormaDesdeDto([{ forma: "debito", listaId: B }])).toEqual({ debito: B })
   })
@@ -288,6 +298,52 @@ describe("mapearListasDeFormas", () => {
     expect(
       mapearListasDeFormas({ formas, ofrecidas: [], listaDeForma: { credito: B, debito: C }, referenciaId: REF }),
     ).toEqual({ listaOnlineId: B, listasPorForma: {} })
+  })
+
+  describe("crédito en 1 pago (0118)", () => {
+    it("lleva fila solo si su lista difiere de la de crédito en cuotas (la base del medio)", () => {
+      expect(
+        mapearListasDeFormas({ formas, ofrecidas: todas, listaDeForma: { credito: B, credito_1pago: C, debito: B, cuenta_mp: B }, referenciaId: REF }),
+      ).toEqual({ listaOnlineId: B, listasPorForma: { credito_1pago: C } })
+    })
+
+    it("igual a la de crédito en cuotas, o 'igual que crédito en cuotas', no deja fila", () => {
+      expect(
+        mapearListasDeFormas({ formas, ofrecidas: todas, listaDeForma: { credito: B, credito_1pago: B, debito: B, cuenta_mp: B }, referenciaId: REF }),
+      ).toEqual({ listaOnlineId: B, listasPorForma: {} })
+      expect(
+        mapearListasDeFormas({
+          formas,
+          ofrecidas: todas,
+          listaDeForma: { credito: B, credito_1pago: LISTA_IGUAL_QUE_EL_MEDIO, debito: B, cuenta_mp: B },
+          referenciaId: REF,
+        }),
+      ).toEqual({ listaOnlineId: B, listasPorForma: {} })
+    })
+
+    it("la lista de referencia cuenta como lista propia si difiere de la de cuotas", () => {
+      expect(
+        mapearListasDeFormas({ formas, ofrecidas: todas, listaDeForma: { credito: B, credito_1pago: LISTA_POR_DEFECTO, debito: B, cuenta_mp: B }, referenciaId: REF }),
+      ).toEqual({ listaOnlineId: B, listasPorForma: { credito_1pago: REF } })
+    })
+
+    it("sin crédito ofrecido no deja fila", () => {
+      expect(
+        mapearListasDeFormas({ formas, ofrecidas: ["debito"], listaDeForma: { credito: B, credito_1pago: C, debito: B, cuenta_mp: B }, referenciaId: REF }),
+      ).toEqual({ listaOnlineId: B, listasPorForma: {} })
+    })
+
+    it("medio viejo (sin fila de 1 pago): guardar sin cambios no genera cambios", () => {
+      const m = mapearListasDeFormas({ formas, ofrecidas: todas, listaDeForma: { credito: B, debito: C, cuenta_mp: B }, referenciaId: REF })
+      expect(cambiosDeListasPorForma("mercadopago", { debito: C }, m.listasPorForma)).toEqual([])
+    })
+
+    it("si se iguala a la de cuotas, se borra la fila existente", () => {
+      const m = mapearListasDeFormas({ formas, ofrecidas: todas, listaDeForma: { credito: B, credito_1pago: B, debito: B, cuenta_mp: B }, referenciaId: REF })
+      expect(cambiosDeListasPorForma("mercadopago", { credito_1pago: C }, m.listasPorForma)).toEqual([
+        { op: "setCondicion", medioSlug: "mercadopago", cuotas: null, forma: "credito_1pago", listaId: null },
+      ])
+    })
   })
 
   it("el resultado alimenta cambiosDeListasPorForma: borra la fila que ya no hace falta", () => {

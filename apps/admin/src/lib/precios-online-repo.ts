@@ -21,8 +21,14 @@ import { recalcularGruposTrasSync } from "./catalogo-variantes-repo"
 import { combinarListasAlegra, leerListasDeAlegra, type ListaAlegraSelector } from "./listas-alegra-selector"
 import { getTenantByIdFromDb } from "./tenants"
 import { pingShopRevalidarSucursales } from "./shop-revalidar"
-import { FORMAS_CONDICION, normalizarMarca, type CambioPrecios, type FormaCondicion } from "./precios-online-cambios"
-import { opcionesAplicables } from "./medios-pago-shop-opciones"
+import {
+  FORMAS_CONDICION,
+  MSG_CREDITO_1PAGO_SOLO_MP,
+  normalizarMarca,
+  type CambioPrecios,
+  type FormaCondicion,
+} from "./precios-online-cambios"
+import { opcionesAplicables, tipoDeForma } from "./medios-pago-shop-opciones"
 import { ordenarMarcas } from "./marcas-tarjeta"
 
 // Capa de aplicación de las listas de precio online (change `listas-precio-online`, rebanada B).
@@ -515,9 +521,14 @@ async function aplicarUno(tx: Tx, tenantId: string, c: CambioPrecios): Promise<E
         if (medioSlug !== "mercadopago" && medioSlug !== "payway") {
           throw new PreciosOnlineError(422, "forma_invalida", "Las listas por forma de pago solo aplican a Mercado Pago y Payway.")
         }
+        // Crédito en 1 pago (0118): solo Mercado Pago.
+        if (forma === "credito_1pago" && medioSlug !== "mercadopago") {
+          throw new PreciosOnlineError(422, "forma_invalida", MSG_CREDITO_1PAGO_SOLO_MP)
+        }
         // Dar de alta o cambiar exige la forma habilitada (y que el procesador la cobre: Payway no cobra
         // con cuenta de Mercado Pago). Quitar la lista de una forma deshabilitada siempre se permite.
-        if (listaId !== null && !opcionesAplicables(medioSlug, medio.opcionesCobro).includes(forma)) {
+        // `credito_1pago` exige el crédito habilitado (su tipo de tarjeta).
+        if (listaId !== null && !opcionesAplicables(medioSlug, medio.opcionesCobro).includes(tipoDeForma(forma))) {
           throw new PreciosOnlineError(
             422,
             "forma_no_habilitada",

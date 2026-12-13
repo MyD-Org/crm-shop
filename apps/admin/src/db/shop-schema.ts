@@ -100,7 +100,8 @@ export const shopOrders = shop.table("orders", {
   // 'cobro_duplicado' | 'pagado_cancelado' | 'cuotas_distintas' | 'monto_distinto' | 'forma_distinta' | null. Lo escribe el Shop al registrar cada cobro.
   pagoRevision: text("pago_revision"),
   // Forma de pago con la que el Shop congeló el total (0036 del Shop, change `listas-por-forma-de-pago`):
-  // 'credito' | 'debito' | 'cuenta_mp'. NULL = pedido anterior o medio sin precios por forma. Solo lectura.
+  // 'credito' | 'debito' | 'cuenta_mp', y 'credito_1pago' (0051 del Shop, change `credito-un-pago`: crédito en
+  // 1 pago de Mercado Pago). NULL = pedido anterior o medio sin precios por forma. Solo lectura.
   formaCobro: text("forma_cobro"),
   // Datos del cobro en línea, los escribe el Shop al registrar cada cobro (`registrarCobroTx`). El CRM
   // sólo los muestra. `pago_info` (0033 del Shop): marca, tipo, últimos 4, fecha, autorización, cupón.

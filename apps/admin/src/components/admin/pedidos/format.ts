@@ -174,14 +174,21 @@ export const PAGO_REVISION_INFO: Record<PagoRevision, { label: string; detalle: 
   forma_distinta: {
     label: "Forma de pago distinta",
     detalle:
-      "El cliente pagó con una forma distinta a la elegida y el precio no corresponde. El pedido quedó pendiente. Revise el pago en el procesador de cobro y devuélvalo o ajuste el pedido antes de facturar.",
+      "El cliente pagó con una forma distinta a la elegida, o con otra cantidad de cuotas que la elegida, y el precio no corresponde. El pedido quedó pendiente. Revise el pago en el procesador de cobro y devuélvalo o ajuste el pedido antes de facturar.",
   },
 }
 
 const FORMA_ELEGIDA_LABEL: Record<FormaElegida, string> = {
   credito: "Tarjeta de crédito",
+  credito_1pago: "Tarjeta de crédito en 1 pago",
   debito: "Tarjeta de débito",
   cuenta_mp: "Cuenta de Mercado Pago",
+}
+
+/** Rótulo de la forma elegida: `credito` cobrado en 2 o más cuotas es el crédito en cuotas (0118). */
+function rotuloFormaElegida(forma: FormaElegida, cuotas: number | null): string {
+  if (forma === "credito" && cuotas != null && cuotas >= 2) return "Tarjeta de crédito en cuotas"
+  return FORMA_ELEGIDA_LABEL[forma]
 }
 
 /** Título por motivo de revisión (`motivo_revision` del Shop, 0010). */
@@ -350,7 +357,7 @@ export function datosCobroEnLinea(
   const datos: { label: string; valor: string }[] = []
   const medio = textoMedioCobrado(p)
   if (medio) datos.push({ label: "Pagó con", valor: medio })
-  if (p.formaElegida) datos.push({ label: "Forma de pago elegida", valor: FORMA_ELEGIDA_LABEL[p.formaElegida] })
+  if (p.formaElegida) datos.push({ label: "Forma de pago elegida", valor: rotuloFormaElegida(p.formaElegida, p.cuotas) })
   if (p.cuenta) datos.push({ label: "Cuenta de cobro", valor: nombresSucursal[p.cuenta.slug] ?? p.cuenta.slug })
   if (p.cuotas != null && p.cuotas >= 1) {
     datos.push({ label: "Cuotas", valor: p.cuotas === 1 ? "1 pago" : `${p.cuotas} cuotas` })

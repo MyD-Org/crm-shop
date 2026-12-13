@@ -60,6 +60,10 @@ describe("vidriera: validación", () => {
   it("videos: cada uno con su video; el producto es opcional", () => {
     expect(erroresSeccion("reels", { items: [{ video: VIDEO }, { video: VIDEO, sku: "A", etiqueta: "Galpón" }] }, HOSTS)).toEqual([]);
     expect(erroresSeccion("reels", { items: [{ sku: "A" }] }, HOSTS).join()).toMatch(/video/);
+    expect(erroresSeccion("reels", { items: [{ video: VIDEO, skus: ["A", "B"], enlace: { label: "Ver solares", href: "/catalogo?q=solar" } }] }, HOSTS)).toEqual([]);
+    expect(erroresSeccion("reels", { items: [{ video: VIDEO, skus: ["A", ""] }] }, HOSTS).join()).toMatch(/skus/);
+    expect(erroresSeccion("reels", { items: [{ video: VIDEO, skus: ["1", "2", "3", "4", "5", "6", "7"] }] }, HOSTS).join()).toMatch(/skus/);
+    expect(erroresSeccion("reels", { items: [{ video: VIDEO, enlace: { label: "Ver", href: "javascript:alert(1)" } }] }, HOSTS).join()).toMatch(/enlace/);
     expect(erroresSeccion("reels", { items: [], perfil: { label: "Seguinos", href: "instagram" } }, HOSTS).join()).toMatch(/perfil/);
   });
 

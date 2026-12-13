@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { Field, Input, SegmentedControl, Switch } from "@myd-org/ui";
 import type {
   CombosContent,
@@ -112,6 +114,35 @@ export function EditorOfertaSemana({ valor, onChange }: EditorProps<OfertaSemana
 
 const nuevoReel = (): ItemReel => ({ video: "" });
 
+/** Los códigos del video para el campo de texto: «A, B, C». */
+const textoCodigos = (i: ItemReel): string => (i.skus ?? (i.sku ? [i.sku] : [])).join(", ");
+
+/** Guarda los códigos escritos en `skus` (sin vacíos) y deja de usar el `sku` de antes. */
+function conCodigos(i: ItemReel, texto: string): ItemReel {
+  const resto: ItemReel = { ...i };
+  delete resto.sku;
+  delete resto.skus;
+  const skus = texto.split(",").map((s) => s.trim()).filter(Boolean);
+  return skus.length > 0 ? { ...resto, skus } : resto;
+}
+
+/** El texto se guarda tal cual se escribe (con la coma del final) y los códigos, ya limpios. */
+function CampoCodigos({ item, onItem }: { item: ItemReel; onItem: (i: ItemReel) => void }) {
+  const [texto, setTexto] = useState(() => textoCodigos(item));
+  return (
+    <Input
+      value={texto}
+      onChange={(e) => {
+        setTexto(e.target.value);
+        onItem(conCodigos(item, e.target.value));
+      }}
+    />
+  );
+}
+
+/** Enlace de un video sin producto: vacío del todo, no se guarda. */
+const enlaceReel = (label: string, href: string): ItemReel["enlace"] => (label || href ? { label, href } : undefined);
+
 export function EditorReels({ valor, onChange }: EditorProps<ReelsContent>) {
   return (
     <div className="flex flex-col gap-4">
@@ -147,12 +178,27 @@ export function EditorReels({ valor, onChange }: EditorProps<ReelsContent>) {
               <CampoVideo valor={item.video} onChange={(video) => onItem({ ...item, video })} />
               <CampoImagen label="Portada" valor={item.poster ?? ""} onChange={(poster) => onItem({ ...item, poster: poster || undefined })} />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Código del producto" hint="El que se ofrece con el video. Vacío: el video va solo.">
-                  <Input value={item.sku ?? ""} onChange={(e) => onItem({ ...item, sku: e.target.value || undefined })} />
+                <Field label="Códigos de los productos" hint="Los que se ven en el video, separados por coma (hasta 6). Vacío: el video va solo.">
+                  <CampoCodigos item={item} onItem={onItem} />
                 </Field>
                 <Field label="Nombre del círculo" hint="Hasta 16 letras: Galpón, Neón, Patio.">
                   <Input value={item.etiqueta ?? ""} maxLength={16} onChange={(e) => onItem({ ...item, etiqueta: e.target.value || undefined })} />
                 </Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Texto del enlace" hint="Opcional: lleva al catálogo filtrado. Por ejemplo: Ver todos los protectores.">
+                    <Input
+                      value={item.enlace?.label ?? ""}
+                      maxLength={40}
+                      onChange={(e) => onItem({ ...item, enlace: enlaceReel(e.target.value, item.enlace?.href ?? "") })}
+                    />
+                  </Field>
+                  <Field label="Enlace" hint="Ruta interna (por ejemplo /catalogo?q=solar) o URL https.">
+                    <Input
+                      value={item.enlace?.href ?? ""}
+                      onChange={(e) => onItem({ ...item, enlace: enlaceReel(item.enlace?.label ?? "", e.target.value) })}
+                    />
+                  </Field>
               </div>
             </div>
           )}

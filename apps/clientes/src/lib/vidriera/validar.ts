@@ -10,6 +10,7 @@ import {
   MAX_LINEAS_COMBO,
   MAX_PUERTAS,
   MAX_REELS,
+  MAX_SKUS_REEL,
   MAX_SKUS_REGALOS,
   MAX_VARIANTES_OFERTA,
 } from "./tipos";
@@ -113,8 +114,15 @@ export function erroresReels(o: Record<string, unknown>, v: Validadores): void {
     video(v, `items[${i}].video`, x.video);
     imagenOpcional(v, `items[${i}].poster`, x.poster);
     if (x.sku !== undefined && !v.esTexto(x.sku)) v.errores.push(`items[${i}].sku debe ser un código de producto`);
+    if (x.skus !== undefined && (!Array.isArray(x.skus) || x.skus.length > MAX_SKUS_REEL || !x.skus.every((s) => v.esTexto(s))))
+      v.errores.push(`items[${i}].skus debe ser una lista de hasta ${MAX_SKUS_REEL} códigos de producto`);
     if (x.etiqueta !== undefined && (!v.esTexto(x.etiqueta) || x.etiqueta.length > 16))
       v.errores.push(`items[${i}].etiqueta debe ser un texto de hasta 16 caracteres`);
+    if (x.enlace !== undefined) {
+      const e = x.enlace;
+      if (!esObjeto(e) || !v.esTexto(e.label) || e.label.length > 40 || !v.esHref(e.href))
+        v.errores.push(`items[${i}].enlace debe ser { label (hasta 40 caracteres), href (ruta interna o URL https) }`);
+    }
     if (!v.esSoloEnOpcional(x.visibilidad)) v.errores.push(`items[${i}].visibilidad no es válida`);
   });
 }

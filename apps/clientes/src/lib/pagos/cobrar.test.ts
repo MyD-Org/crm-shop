@@ -449,3 +449,59 @@ describe("cobrarPedido — cuotas con Payway (rebanada 5 de cuotas-en-el-formula
     expect(crearPago.mock.calls[0][0]).toMatchObject({ cuotas: 6 });
   });
 });
+
+/**
+ * Pedido que dejó de reservar (pago en línea abandonado, change `pedidos-abandonados`): al retomarlo,
+ * `reservarIntento` revalida stock y cupón con lock. Si no alcanzan, 409 en el trato de la marca, sin
+ * abrir intento ni llamar al procesador.
+ */
+describe("cobrarPedido — revalidación al retomar el cobro", () => {
+  beforeEach(() => {
+    getPedidoParaPago.mockResolvedValue(pedido("payway"));
+    reservarIntento.mockClear();
+  });
+
+  it("sin stock: 409 sin_stock con los ids y el texto en usted; no llama al procesador", async () => {
+    reservarIntento.mockResolvedValueOnce({ sinStock: ["42", "7"] } as never);
+    const r = await pagarCon(conReferencia());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: "Uno o más productos de su pedido ya no tienen stock suficiente. Vuelva al carrito para revisarlo.",
+      motivo: "sin_stock",
+      ids: ["42", "7"],
+    });
+    expect(crearPago).not.toHaveBeenCalled();
+    expect(fijarReferenciaIntento).not.toHaveBeenCalled();
+    expect(registrarIntentoFallido).not.toHaveBeenCalled();
+  });
+
+  it("unidades de campaña agotadas: mismo 409 sin_stock", async () => {
+    reservarIntento.mockResolvedValueOnce({ sinStock: ["42"], motivo: "unidades_campania" } as never);
+    const r = await pagarCon(conReferencia());
+    expect(r.status).toBe(409);
+    expect((await r.json()).motivo).toBe("sin_stock");
+    expect(crearPago).not.toHaveBeenCalled();
+  });
+
+  it("cupón usado por otro pedido: 409 cupon_no_vigente; no llama al procesador", async () => {
+    reservarIntento.mockResolvedValueOnce({ cuponNoVigente: true } as never);
+    const r = await pagarCon(conReferencia());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: "El cupón de su pedido ya no está disponible. Vuelva al carrito para revisarlo.",
+      motivo: "cupon_no_vigente",
+    });
+    expect(crearPago).not.toHaveBeenCalled();
+  });
+
+  it("en una marca que trata de vos, el 409 le habla de vos", async () => {
+    const { getMarca } = await import("@/lib/marca");
+    const base = await import("@/lib/marca-base");
+    vi.mocked(getMarca).mockResolvedValueOnce({ ...base.MARCA_POR_DEFECTO, registro: "vos" });
+    reservarIntento.mockResolvedValueOnce({ sinStock: ["42"] } as never);
+    const r = await pagarCon(conReferencia());
+    expect((await r.json()).error).toBe(
+      "Uno o más productos de tu pedido ya no tienen stock suficiente. Volvé al carrito para revisarlo.",
+    );
+  });
+});

@@ -97,8 +97,15 @@ export const shopOrders = shop.table("orders", {
   // Operador que registró/anuló el último pago offline (0017 del Shop). Sin FK, como estadoActualizado*.
   pagoRegistradoPor: uuid("pago_registrado_por"),
   pagoRegistradoPorNombre: text("pago_registrado_por_nombre"),
-  // 'cobro_duplicado' | 'pagado_cancelado' | 'cuotas_distintas' | 'monto_distinto' | 'forma_distinta' | null. Lo escribe el Shop al registrar cada cobro.
+  // 'cobro_duplicado' | 'pagado_cancelado' | 'cuotas_distintas' | 'monto_distinto' | 'forma_distinta' | 'sin_stock' | null.
+  // Lo escribe el Shop al registrar cada cobro. 'sin_stock' (0052 del Shop, change `pedidos-abandonados`): pago
+  // aprobado de un pedido que ya no reservaba y sin stock; el CRM la limpia al confirmar el pedido (`cambiarEstado`).
   pagoRevision: text("pago_revision"),
+  // Cuándo se inició el último cobro en línea (0052 del Shop): lo escribe el Shop al abrir un intento o una
+  // preferencia de Checkout Pro. NULL = nunca. Solo lectura.
+  pagoIniciadoEn: timestamp("pago_iniciado_en", { withTimezone: true }),
+  // Cancelado por el sistema (pago en línea sin completar en 24 h; 0052 del Shop). Lo escribe el Shop. Solo lectura.
+  cancelacionAutomatica: boolean("cancelacion_automatica").notNull().default(false),
   // Forma de pago con la que el Shop congeló el total (0036 del Shop, change `listas-por-forma-de-pago`):
   // 'credito' | 'debito' | 'cuenta_mp', y 'credito_1pago' (0051 del Shop, change `credito-un-pago`: crédito en
   // 1 pago de Mercado Pago). NULL = pedido anterior o medio sin precios por forma. Solo lectura.

@@ -365,6 +365,13 @@
       "when": 1797173064038,
       "tag": "0051_orders_forma_cobro_credito_1pago",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797192547214,
+      "tag": "0052_orders_pago_iniciado_cancelacion_automatica",
+      "breakpoints": true
     }
   ]
 }

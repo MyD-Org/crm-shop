@@ -125,8 +125,8 @@ describe("videos con producto", () => {
       <ReelsVista
         contenido={DEFAULTS_HOME.reels}
         reels={[
-          { video: "https://media.example/1.mp4", etiqueta: "Galpón", producto: prod({ id: "1", name: "GALPONERA UFO 100W" }) },
-          { video: "https://media.example/2.mp4", etiqueta: "Local", producto: null },
+          { video: "https://media.example/1.mp4", etiqueta: "Galpón", productos: [prod({ id: "1", name: "GALPONERA UFO 100W" })] },
+          { video: "https://media.example/2.mp4", etiqueta: "Local", productos: [] },
         ]}
       />,
     );
@@ -134,6 +134,25 @@ describe("videos con producto", () => {
     expect(html).toContain("Galpón");
     expect(html).toMatch(/aria-label="Agregar [^"]+ al carrito"/);
     expect(html.match(/<video/g)).toHaveLength(2);
+  });
+
+  it("con varios productos avisa cuántos son y lleva el enlace al catálogo filtrado", () => {
+    const html = renderToStaticMarkup(
+      <ReelsVista
+        contenido={DEFAULTS_HOME.reels}
+        reels={[
+          {
+            video: "https://media.example/1.mp4",
+            etiqueta: "Solares",
+            productos: [prod({ id: "1", name: "APLIQUE SOLAR 5W" }), prod({ id: "2", name: "APLIQUE SOLAR 10W" })],
+            enlace: { label: "Ver solares", href: "/catalogo?q=solar" },
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("2 productos");
+    expect(html).toContain('href="/catalogo?q=solar"');
+    expect(html).toContain("Ver solares");
   });
 });
 

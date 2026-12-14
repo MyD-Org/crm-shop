@@ -24,6 +24,7 @@ import { permitirAsync } from "@/lib/rate-limit";
 import { textosCuotas } from "@/lib/cuotas-textos";
 import { getMarca } from "@/lib/marca";
 import { elegirRegistro, textosDe } from "@/lib/registro";
+import { textosRevalidacion } from "@/lib/revalidacion-textos";
 import { shopCuentaPrecios } from "@/lib/cuenta-alegra";
 import { mensajePedidoDeOtroSitio, pedidoEsDeEsteSitio, sitioOrigenDeEntorno } from "@/lib/sitio-origen";
 
@@ -260,6 +261,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
               "El pedido cambió. Revisalo antes de elegir otro medio de pago.",
             ),
             "productos_cambiaron",
+          );
+        // Pasa a un medio lento y el pedido ya no reservaba (pago en línea abandonado): el stock o el
+        // cupón ya no alcanzan. El pedido sigue con su medio.
+        case "sin_stock":
+          return conflicto(textosRevalidacion(textosDe((await getMarca()).registro)).sinStock, "sin_stock");
+        case "cupon_no_vigente":
+          return conflicto(
+            textosRevalidacion(textosDe((await getMarca()).registro)).cuponNoVigente,
+            "cupon_no_vigente",
           );
       }
     }

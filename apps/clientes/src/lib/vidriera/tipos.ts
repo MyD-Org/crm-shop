@@ -45,8 +45,18 @@ export type ItemReel = {
    * que no está.
    */
   sku?: string;
+  /**
+   * Varios productos del video (por ejemplo, los cinco veladores), en orden. Si está, manda sobre
+   * `sku`. Los que hoy no se pueden vender no se muestran; si no queda ninguno, el video tampoco.
+   */
+  skus?: string[];
   /** Nombre corto del círculo de historias («Galpón», «Neón»). */
   etiqueta?: string;
+  /**
+   * A dónde lleva el video, además del producto o en su lugar: «Ver solares» → /catalogo?q=solar.
+   * Con producto, va como enlace secundario («Ver todos los protectores»).
+   */
+  enlace?: { label: string; href: string };
   visibilidad?: SoloEn;
 };
 
@@ -112,6 +122,8 @@ export type PuertasContent = TextosSeccion & {
 
 export const MAX_VARIANTES_OFERTA = 4;
 export const MAX_REELS = 12;
+/** Productos por video. */
+export const MAX_SKUS_REEL = 6;
 export const MAX_COMBOS = 6;
 export const MAX_LINEAS_COMBO = 8;
 export const MAX_CANTIDAD_LINEA = 99;

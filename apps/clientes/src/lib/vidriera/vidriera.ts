@@ -50,19 +50,27 @@ export function sePuedeVender(p: Pick<Product, "price" | "stock" | "ventaSinStoc
   return !!p && p.price > 0 && (p.stock !== "out" || !!p.ventaSinStock);
 }
 
+/** Los códigos de un video, en orden: `skus` si está, si no el `sku` de antes. */
+export function skusDeReel(i: Pick<ItemReel, "sku" | "skus">): string[] {
+  return i.skus?.length ? i.skus : i.sku ? [i.sku] : [];
+}
+
 /**
- * Los videos que se muestran, cada uno con su producto. Un video sin producto a propósito va solo
- * (`producto: null`). Un video con producto que hoy no se puede vender se saca: la sección promete
- * un «+» que lo suma al carrito, y vuelve solo cuando el producto vuelve a venderse.
+ * Los videos que se muestran, cada uno con sus productos que hoy se pueden vender. Un video sin
+ * productos a propósito va solo (`productos: []`). Un video con productos de los que ninguno se
+ * puede vender se saca: la sección promete un «+» que lo suma al carrito, y vuelve solo cuando
+ * alguno vuelve a venderse.
  */
 export function videosConProducto<T extends Pick<Product, "sku" | "codigosElegidos" | "price" | "stock" | "ventaSinStock">>(
   items: readonly ItemReel[],
   productos: Map<string, T>,
-): (ItemReel & { producto: T | null })[] {
-  return items.flatMap((i): (ItemReel & { producto: T | null })[] => {
-    if (!i.sku) return [{ ...i, producto: null }];
-    const producto = buscarPorSku(productos, i.sku);
-    return producto && sePuedeVender(producto) ? [{ ...i, producto }] : [];
+): (ItemReel & { productos: T[] })[] {
+  return items.flatMap((i): (ItemReel & { productos: T[] })[] => {
+    const skus = skusDeReel(i);
+    if (skus.length === 0) return [{ ...i, productos: [] }];
+    const vendibles = skus.map((s) => buscarPorSku(productos, s)).filter((p): p is T => !!p && sePuedeVender(p));
+    const unicos = vendibles.filter((p, n) => vendibles.indexOf(p) === n);
+    return unicos.length > 0 ? [{ ...i, productos: unicos }] : [];
   });
 }
 

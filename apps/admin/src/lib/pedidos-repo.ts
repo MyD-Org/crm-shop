@@ -803,6 +803,12 @@ export async function cambiarEstado(
         estado: input.nuevo,
         // En cualquier transición que no cancela la columna NO se toca (ni se pisa con null).
         ...(input.nuevo === "cancelado" ? { cancelacionMotivo: input.motivo } : {}),
+        // Pago tardío sin stock (`sin_stock`, lo marca el Shop): confirmar el pedido es la decisión del
+        // operador de que hay stock para cumplirlo, así que la marca se limpia. Es el único punto que la
+        // limpia; cualquier otra marca de revisión queda como está.
+        ...(input.esperado === "pendiente" && input.nuevo === "confirmado"
+          ? { pagoRevision: sql`case when ${shopOrders.pagoRevision} = 'sin_stock' then null else ${shopOrders.pagoRevision} end` }
+          : {}),
         estadoActualizadoEn: input.now,
         estadoActualizadoPor: input.actor.id,
         estadoActualizadoPorNombre: input.actor.name,
@@ -1567,13 +1573,16 @@ export function formatearNumeroPedido(numero: number): string {
 
 // `cuotas_distintas` y `monto_distinto`: el cobro en cuotas no coincide con lo congelado en el pedido
 // (change `listas-precio-online`, rebanada D). `forma_distinta`: el pago aprobado no es de la forma
-// congelada en el pedido (change `listas-por-forma-de-pago`). Los escribe el Shop al registrar el cobro.
+// congelada en el pedido (change `listas-por-forma-de-pago`). `sin_stock`: pago aprobado de un pedido que ya no
+// reservaba y el stock no alcanza (change `pedidos-abandonados`; se limpia al confirmar, ver `cambiarEstado`).
+// Los escribe el Shop al registrar el cobro.
 export type PagoRevision =
   | "cobro_duplicado"
   | "pagado_cancelado"
   | "cuotas_distintas"
   | "monto_distinto"
   | "forma_distinta"
+  | "sin_stock"
 
 const PAGO_REVISION: readonly string[] = [
   "cobro_duplicado",
@@ -1581,6 +1590,7 @@ const PAGO_REVISION: readonly string[] = [
   "cuotas_distintas",
   "monto_distinto",
   "forma_distinta",
+  "sin_stock",
 ]
 const esPagoRevision = (v: string | null): v is PagoRevision => v !== null && PAGO_REVISION.includes(v)
 

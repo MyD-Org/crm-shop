@@ -524,8 +524,23 @@ export const orders = shop.table(
      *   devolverlo o reactivar el pedido.
      * Lo recalcula `registrarCobro` en cada evento: al procesarse la devolución
      * en Mercado Pago, la marca se va sola. Lo lee el CRM.
+     * - `sin_stock` (migración 0052, change `pedidos-abandonados`): se aprobó el pago de un pedido
+     *   pendiente que ya no reservaba y el stock no alcanza. Queda mientras siga pagado; la limpia el
+     *   CRM al confirmar el pedido.
      */
     pagoRevision: text("pago_revision"),
+    /**
+     * Cuándo se inició el último cobro en línea (migración 0052, change `pedidos-abandonados`): lo
+     * toca `reservarIntento` al abrir un intento y `iniciarPagoPreferencia` al crear la preferencia de
+     * Checkout Pro. null = nunca se inició (la gracia de pago se cuenta desde `created_at`).
+     */
+    pagoIniciadoEn: timestamp("pago_iniciado_en", { withTimezone: true }),
+    /**
+     * El pedido lo canceló el sistema (pago en línea sin completar en 24 h; migración 0052). Lo usa el
+     * CRM para filtrar los «cancelados por el sistema». false = cancelado por comprador u operador, o
+     * no cancelado.
+     */
+    cancelacionAutomatica: boolean("cancelacion_automatica").notNull().default(false),
 
     // --- Facturado en Alegra (migración 0011) ---
     /**
@@ -631,7 +646,7 @@ export const orders = shop.table(
     ),
     check(
       "orders_pago_revision_check",
-      sql`${t.pagoRevision} is null or ${t.pagoRevision} in ('cobro_duplicado','pagado_cancelado','cuotas_distintas','monto_distinto','forma_distinta')`,
+      sql`${t.pagoRevision} is null or ${t.pagoRevision} in ('cobro_duplicado','pagado_cancelado','cuotas_distintas','monto_distinto','forma_distinta','sin_stock')`,
     ),
     check(
       "orders_forma_cobro_check",

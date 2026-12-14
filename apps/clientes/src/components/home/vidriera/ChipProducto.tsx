@@ -6,7 +6,8 @@ import type { Product } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { nombreConMarca } from "@/lib/formato-nombre";
 import { formatMarca } from "@/lib/formato-rubro";
-import { lineaCarrito, precioVisible } from "@/lib/vidriera/vidriera";
+import { rotuloMedio } from "@/lib/precio-medio-texto";
+import { lineaCarrito, precioConMedio, precioVisible } from "@/lib/vidriera/vidriera";
 import { PrecioGrande } from "./PrecioGrande";
 import { useAgregado } from "./useAgregado";
 
@@ -21,6 +22,9 @@ export function ChipProducto({ producto: p, oscuro = false }: { producto: Produc
   const { agregado, agregar } = useAgregado();
   const nombre = nombreCorto(p);
   const foto = p.images?.[0]?.url;
+  // El precio que se muestra es el de Transferencia (el mismo del cartel de los videos); el de lista
+  // queda sólo si el producto no tiene precio con medio destacado.
+  const conMedio = precioConMedio(p);
   return (
     <div className="flex items-center gap-2.5 p-2.5">
       <Link href={`/producto/${p.id}`} className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -29,7 +33,10 @@ export function ChipProducto({ producto: p, oscuro = false }: { producto: Produc
         </span>
         <span className="flex min-w-0 flex-col">
           <span className={`line-clamp-2 text-[13px] font-bold leading-tight ${oscuro ? "text-white" : "text-text"}`}>{nombre}</span>
-          <PrecioGrande monto={precioVisible(p)} tamano="sm" className={`text-[15px] font-extrabold ${oscuro ? "text-white" : "text-primary"}`} />
+          <PrecioGrande monto={conMedio ?? precioVisible(p)} tamano="sm" className={`text-[15px] font-extrabold ${oscuro ? "text-white" : "text-primary"}`} />
+          {conMedio !== null && p.precioMedio ? (
+            <span className={`text-[11px] font-semibold leading-tight ${oscuro ? "text-white/70" : "text-muted"}`}>{rotuloMedio(p.precioMedio)}</span>
+          ) : null}
         </span>
       </Link>
       <button

@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, Button, Card, Field, Progress, Select, Spinner } from "@myd-org/ui"
 import { api } from "@/components/admin/catalogo/tipos"
-import { dibujarHojaPrecio4, dibujarHojaQr6 } from "@/lib/etiquetas/canvas"
+import { dibujarEtiquetaPrecio55, dibujarHojaPrecio4, dibujarHojaQr6 } from "@/lib/etiquetas/canvas"
 import { agregarSinDuplicar, aplicarStockSucursal, itemsDeLista, mensajeEnviadas, tituloOmitidos, type FilaLista } from "@/lib/etiquetas/lista"
 import { rotuloTienda, tiendaDelQr } from "@/lib/etiquetas/qr"
 import {
   layoutPrecio4,
+  layoutPrecio55,
   layoutQr6,
   TIPOS_CON_PRECIO,
   TIPOS_ROLLO_CHICO,
   trabajoCodigos,
   trabajoPrecio4,
+  trabajoPrecio55,
   trabajoPrecios,
   trabajoQr6,
   type ItemEtiqueta,
@@ -41,6 +43,7 @@ const TIPOS: { value: TipoEtiqueta; label: string }[] = [
   { value: "precio-29x20", label: "Precio 29x20 (3 por fila)" },
   { value: "qr-6up", label: "QR 6 por hoja (100x150)" },
   { value: "precio-4up", label: "Precio 4 por hoja (100x150)" },
+  { value: "precio-55x45", label: "Precio 55x45 (una por fila)" },
 ]
 
 const MENSAJE_SIN_SHOP = "La tienda no tiene dirección web configurada; no se pueden generar códigos QR."
@@ -51,6 +54,7 @@ const AYUDA_TIENDA: Record<TipoEtiqueta, string> = {
   "precio-29x20": "Los precios son los de esta tienda.",
   "qr-6up": "El código QR y la dirección impresa llevan a esta tienda.",
   "precio-4up": "Los precios, el código QR y la dirección impresa son los de esta tienda.",
+  "precio-55x45": "Los precios y el código QR son los de esta tienda.",
   grande: "",
 }
 
@@ -66,7 +70,9 @@ function soloConPrecio(m: MapaPrecios): Record<string, PrecioEtiqueta> {
 
 /** Etiquetas y omitidos de un tipo con precio, sin dibujar (para confirmar y para la lista). */
 function previstasPrecio(tipo: TipoEtiqueta, items: ItemEtiqueta[], precios: Record<string, PrecioEtiqueta>, shopUrl: string | null): { etiquetas: number; omitidos: Omitido[] } {
-  return tipo === "precio-4up" ? layoutPrecio4(items, precios, shopUrl) : trabajoPrecios(items, precios)
+  if (tipo === "precio-4up") return layoutPrecio4(items, precios, shopUrl)
+  if (tipo === "precio-55x45") return layoutPrecio55(items, precios, shopUrl)
+  return trabajoPrecios(items, precios)
 }
 
 export function EtiquetasClient() {
@@ -197,6 +203,7 @@ export function EtiquetasClient() {
     if (tipo === "codigos-29x20") return { ok: true as const, ...trabajoCodigos(items) }
     if (tipo === "precio-29x20") return { ok: true as const, ...trabajoPrecios(items, preciosOk) }
     if (tipo === "precio-4up") return { ok: true as const, ...(await trabajoPrecio4(items, preciosOk, shopUrl, dibujarHojaPrecio4)) }
+    if (tipo === "precio-55x45") return { ok: true as const, ...(await trabajoPrecio55(items, preciosOk, shopUrl, dibujarEtiquetaPrecio55)) }
     return trabajoQr6(items, shopUrl, dibujarHojaQr6)
   }
 
@@ -387,7 +394,7 @@ export function EtiquetasClient() {
               </Button>
               <Button
                 variant="ghost"
-                onClick={() => void impresora.imprimirPrueba(TIPOS_ROLLO_CHICO.includes(tipo) ? "chico" : "grande")}
+                onClick={() => void impresora.imprimirPrueba(TIPOS_ROLLO_CHICO.includes(tipo) ? "chico" : tipo === "precio-55x45" ? "mediano" : "grande")}
                 disabled={!impresora.tieneDispositivo || ocupada}
               >
                 Imprimir prueba

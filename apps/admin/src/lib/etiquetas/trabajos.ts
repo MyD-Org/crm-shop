@@ -8,10 +8,10 @@ import { barras, code128b, code128bLargo, MAX_CARACTERES_REFERENCIA, MENSAJES_RE
 import { hostWeb, urlProductoQr } from "./qr"
 import { textoImprimible, validarCantidad } from "./texto"
 
-export type TipoEtiqueta = "codigos-29x20" | "precio-29x20" | "qr-6up" | "precio-4up" | "grande"
+export type TipoEtiqueta = "codigos-29x20" | "precio-29x20" | "qr-6up" | "precio-4up" | "precio-55x45" | "grande"
 
 /** Tipos que imprimen el precio de la tienda web (piden los precios al Shop). */
-export const TIPOS_CON_PRECIO: readonly TipoEtiqueta[] = ["precio-29x20", "precio-4up"]
+export const TIPOS_CON_PRECIO: readonly TipoEtiqueta[] = ["precio-29x20", "precio-4up", "precio-55x45"]
 /** Tipos del rollo chico 29x20 (prueba de impresión chica, vista previa de una fila TSPL). */
 export const TIPOS_ROLLO_CHICO: readonly TipoEtiqueta[] = ["codigos-29x20", "precio-29x20"]
 
@@ -46,6 +46,7 @@ export const ROLLOS: Record<TipoEtiqueta, { titulo: string; detalle: string }> =
   "precio-29x20": { titulo: "Rollo chico 29x20", detalle: "Cargue el rollo chico 29x20 (3 por fila)." },
   "qr-6up": { titulo: "Rollo grande 100x150", detalle: "Cargue el rollo grande 100x150." },
   "precio-4up": { titulo: "Rollo grande 100x150", detalle: "Cargue el rollo grande 100x150." },
+  "precio-55x45": { titulo: "Rollo 55x45", detalle: "Cargue el rollo de etiquetas 55x45 (una por fila)." },
   grande: { titulo: "Rollo grande 100x150", detalle: "Cargue el rollo grande 100x150." },
 }
 
@@ -486,14 +487,14 @@ export interface CodigoPrecio4 {
 /** Ancho máximo del código en la etiqueta apaisada de 600 (deja zona libre a los costados). */
 export const ANCHO_CODIGO_PRECIO4 = 520
 
-export function codigoPrecio4(referencia: string | null): CodigoPrecio4 | null {
+export function codigoPrecio4(referencia: string | null, anchoMax: number = ANCHO_CODIGO_PRECIO4): CodigoPrecio4 | null {
   const texto = referencia?.trim() ?? ""
   if (!texto) return null
   const patron = code128bLargo(texto)
   if (!patron) return null
   const { ancho } = barras(patron, 0, 0, 0)
-  if (ancho * 2 <= ANCHO_CODIGO_PRECIO4) return { texto, patron, modulo: 2 }
-  if (ancho <= ANCHO_CODIGO_PRECIO4) return { texto, patron, modulo: 1 }
+  if (ancho * 2 <= anchoMax) return { texto, patron, modulo: 2 }
+  if (ancho <= anchoMax) return { texto, patron, modulo: 1 }
   return null
 }
 
@@ -511,27 +512,7 @@ export function layoutPrecio4(
   precios: Record<string, PrecioEtiqueta>,
   shopUrl?: string | null,
 ): { hojas: HojaPrecio[]; omitidos: Omitido[]; etiquetas: number } {
-  const omitidos: Omitido[] = []
-  const unidades: Omit<CeldaPrecio, "x" | "y" | "ancho" | "alto">[] = []
-  for (const item of items) {
-    const omitir = (motivo: string) => omitidos.push({ alegraId: item.alegraId, nombre: item.nombre, motivo })
-    const cant = validarCantidad(item.cantidad)
-    if (!cant.ok) {
-      omitir(cant.mensaje)
-      continue
-    }
-    const c = contenidoPrecio(precios[item.alegraId])
-    if (!c.ok) {
-      omitir(c.mensaje)
-      continue
-    }
-    const u = urlProductoQr(shopUrl, item.alegraId)
-    const url = u.ok ? u.url : null
-    const codigo = codigoPrecio4(item.referencia)
-    for (let k = 0; k < item.cantidad; k++) {
-      unidades.push({ alegraId: item.alegraId, nombre: item.nombre.trim(), grande: c.grande, rotulo: c.rotulo, lista: c.lista, url, codigo })
-    }
-  }
+  const { unidades, omitidos } = unidadesPrecio(items, precios, shopUrl, ANCHO_CODIGO_PRECIO4)
   const hojas: HojaPrecio[] = []
   for (let i = 0; i < unidades.length; i += CELDAS_PRECIO_POR_HOJA) {
     const celdas: (CeldaPrecio | null)[] = []
@@ -552,6 +533,37 @@ export function layoutPrecio4(
     hojas.push({ celdas })
   }
   return { hojas, omitidos, etiquetas: unidades.length }
+}
+
+/** Una etiqueta de precio por unidad de cantidad, con los mismos omitidos que el precio 29x20. */
+function unidadesPrecio(
+  items: ItemEtiqueta[],
+  precios: Record<string, PrecioEtiqueta>,
+  shopUrl: string | null | undefined,
+  anchoCodigo: number,
+): { unidades: CeldaPrecio55[]; omitidos: Omitido[] } {
+  const omitidos: Omitido[] = []
+  const unidades: CeldaPrecio55[] = []
+  for (const item of items) {
+    const omitir = (motivo: string) => omitidos.push({ alegraId: item.alegraId, nombre: item.nombre, motivo })
+    const cant = validarCantidad(item.cantidad)
+    if (!cant.ok) {
+      omitir(cant.mensaje)
+      continue
+    }
+    const c = contenidoPrecio(precios[item.alegraId])
+    if (!c.ok) {
+      omitir(c.mensaje)
+      continue
+    }
+    const u = urlProductoQr(shopUrl, item.alegraId)
+    const url = u.ok ? u.url : null
+    const codigo = codigoPrecio4(item.referencia, anchoCodigo)
+    for (let k = 0; k < item.cantidad; k++) {
+      unidades.push({ alegraId: item.alegraId, nombre: item.nombre.trim(), grande: c.grande, rotulo: c.rotulo, lista: c.lista, url, codigo })
+    }
+  }
+  return { unidades, omitidos }
 }
 
 /**
@@ -577,6 +589,53 @@ export async function trabajoPrecio4(
     })
   }
   return { trabajos, omitidos: layout.omitidos, etiquetas: layout.etiquetas }
+}
+
+// ---------------------------------------------------------------------------
+// Precio 55x45: rollo precortado de una etiqueta por fila. Misma composición que el 4 por hoja
+// (canvas.ts) pero en 440x360 y sin girar.
+// ---------------------------------------------------------------------------
+
+export const PRECIO55 = { ancho: 55 * PUNTOS_POR_MM, alto: 45 * PUNTOS_POR_MM } as const
+export const CABECERA_55X45: Required<OpcionesCabecera> = { anchoMm: 55, altoMm: 45, gapMm: 3, densidad: 10 }
+/** Ancho máximo del código de barras en la etiqueta de 440 (deja zona libre a los costados). */
+export const ANCHO_CODIGO_PRECIO55 = 400
+
+/** Contenido de una etiqueta de precio sin posición (el 55x45 ocupa toda la etiqueta). */
+export type CeldaPrecio55 = Omit<CeldaPrecio, "x" | "y" | "ancho" | "alto">
+
+export function layoutPrecio55(
+  items: ItemEtiqueta[],
+  precios: Record<string, PrecioEtiqueta>,
+  shopUrl?: string | null,
+): { celdas: CeldaPrecio55[]; omitidos: Omitido[]; etiquetas: number } {
+  const { unidades, omitidos } = unidadesPrecio(items, precios, shopUrl, ANCHO_CODIGO_PRECIO55)
+  return { celdas: unidades, omitidos, etiquetas: unidades.length }
+}
+
+/**
+ * Precio 55x45 (GAP 3 mm, DENSITY 10): un solo trabajo con un BITMAP + PRINT 1,1 por etiqueta.
+ * `dibujar` es la misma función que alimenta la vista previa.
+ */
+export async function trabajoPrecio55(
+  items: ItemEtiqueta[],
+  precios: Record<string, PrecioEtiqueta>,
+  shopUrl: string | null | undefined,
+  dibujar: (celda: CeldaPrecio55) => Promise<PixelesRgba>,
+): Promise<ResultadoTrabajos> {
+  const layout = layoutPrecio55(items, precios, shopUrl)
+  if (layout.celdas.length === 0) return { trabajos: [], omitidos: layout.omitidos, etiquetas: 0 }
+  const imagenes = []
+  for (const celda of layout.celdas) {
+    const px = await dibujar(celda)
+    const { bytes, anchoBytes } = rgbaA1bit(px.data, px.width, px.height)
+    imagenes.push({ bytes, anchoBytes, alto: px.height })
+  }
+  return {
+    trabajos: [{ tipo: "precio-55x45", datos: ensamblarTrabajoBitmap(CABECERA_55X45, imagenes), etiquetas: imagenes.length }],
+    omitidos: layout.omitidos,
+    etiquetas: layout.etiquetas,
+  }
 }
 
 // ---------------------------------------------------------------------------

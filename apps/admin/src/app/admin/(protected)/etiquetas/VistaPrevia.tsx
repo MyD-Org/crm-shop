@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { dibujarFilaCodigos, dibujarHojaPrecio4, dibujarHojaQr6 } from "@/lib/etiquetas/canvas"
+import { dibujarEtiquetaPrecio55, dibujarFilaCodigos, dibujarHojaPrecio4, dibujarHojaQr6 } from "@/lib/etiquetas/canvas"
 import {
   layoutPrecio4,
+  layoutPrecio55,
   layoutQr6,
   primeraFilaTspl,
   TIPOS_ROLLO_CHICO,
@@ -23,7 +24,7 @@ interface Props {
 }
 
 /**
- * Primera fila (29x20: código o precio) o primera hoja (QR 6 o precio 4 por hoja) dibujada con las MISMAS funciones que arman
+ * Primera fila (29x20: código o precio), primera hoja (QR 6 o precio 4 por hoja) o primera etiqueta (precio 55x45) dibujada con las MISMAS funciones que arman
  * lo que se envía a la impresora.
  */
 export function VistaPrevia({ tipo, items, shopUrl, precios }: Props) {
@@ -41,6 +42,9 @@ export function VistaPrevia({ tipo, items, shopUrl, precios }: Props) {
         } else if (tipo === "precio-4up") {
           const hoja = layoutPrecio4(items, precios ?? {}, shopUrl).hojas[0]
           if (hoja) img = await dibujarHojaPrecio4(hoja)
+        } else if (tipo === "precio-55x45") {
+          const celda = layoutPrecio55(items, precios ?? {}, shopUrl).celdas[0]
+          if (celda) img = await dibujarEtiquetaPrecio55(celda)
         } else if (tipo === "qr-6up") {
           const layout = layoutQr6(items, shopUrl)
           if (layout.ok && layout.hojas[0]) img = await dibujarHojaQr6(layout.hojas[0])

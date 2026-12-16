@@ -4,7 +4,7 @@
  * importar: `ajustarTexto` y `moduloQr` son puros y se testean sin DOM.
  */
 import { matrizQr } from "./qr"
-import { PRECIO4, QR6, type CeldaPrecio, type CodigoPrecio4, type FilaTspl, type HojaPrecio, type HojaQr } from "./trabajos"
+import { PRECIO4, PRECIO55, QR6, type CeldaPrecio, type CodigoPrecio4, type FilaTspl, type HojaPrecio, type HojaQr, type CeldaPrecio55 } from "./trabajos"
 
 /** px por mm de la impresora (203 dpi). */
 const PUNTOS_POR_MM = 8
@@ -49,27 +49,79 @@ export function pxQueEntra(
   return pxMin
 }
 
+/**
+ * Medidas (en puntos de 203 dpi) de una etiqueta de precio dibujada en su propio sistema: nombre
+ * arriba, precio grande con "con efectivo" y el otro precio, QR opcional a la derecha y franja del
+ * código de barras abajo. La misma composición sirve para el 4 por hoja (75x50 girada) y para el
+ * rollo de 55x45 (una por fila, sin girar).
+ */
+export interface MedidasPrecio {
+  ancho: number
+  alto: number
+  util: number
+  nombrePx: number
+  nombreMinPx: number
+  grandeMaxPx: number
+  grandeMinPx: number
+  rotuloPx: number
+  listaPx: number
+  sepNombre: number
+  /** Separación nombre-precio cuando hay código de barras (más chica para que entre la franja). */
+  sepNombreConCodigo: number
+  sepPie: number
+  qrLado: number
+  qrSep: number
+  codAlto: number
+  codSep: number
+  codTextoPx: number
+  codTextoSep: number
+}
+
 // Etiqueta de precio 4 por hoja: cada celda de 400x600 de la hoja se dibuja GIRADA 90°, así la
-// etiqueta se lee apaisada (75x50 mm = 600x400 en su propio sistema).
-export const CELDA_PRECIO4 = { ancho: 600, alto: 400, util: 560 } as const
-const P4_NOMBRE_PX = 40
-const P4_NOMBRE_MIN_PX = 26
-const P4_GRANDE_MAX_PX = 200
-const P4_GRANDE_MIN_PX = 40
-const P4_ROTULO_PX = 30
-const P4_LISTA_PX = 46
-const P4_SEP_NOMBRE = 24
-const P4_SEP_PIE = 24
-// QR a la derecha del precio (20 mm): el nombre sigue a todo el ancho y el precio usa la columna
-// que queda a la izquierda.
-const P4_MARGEN = (CELDA_PRECIO4.ancho - CELDA_PRECIO4.util) / 2
-const P4_QR_LADO = 160
-const P4_QR_SEP = 16
-// Franja del código de barras abajo: barras + la referencia en texto.
-const P4_COD_ALTO = 56
-const P4_COD_SEP = 14
-const P4_COD_TEXTO_PX = 20
-const P4_COD_TEXTO_SEP = 4
+// etiqueta se lee apaisada (75x50 mm = 600x400 en su propio sistema). QR de 20 mm.
+export const MEDIDAS_PRECIO4: MedidasPrecio = {
+  ancho: 600,
+  alto: 400,
+  util: 560,
+  nombrePx: 40,
+  nombreMinPx: 26,
+  grandeMaxPx: 200,
+  grandeMinPx: 40,
+  rotuloPx: 30,
+  listaPx: 46,
+  sepNombre: 24,
+  sepNombreConCodigo: 16,
+  sepPie: 24,
+  qrLado: 160,
+  qrSep: 16,
+  codAlto: 56,
+  codSep: 14,
+  codTextoPx: 20,
+  codTextoSep: 4,
+}
+export const CELDA_PRECIO4 = { ancho: MEDIDAS_PRECIO4.ancho, alto: MEDIDAS_PRECIO4.alto, util: MEDIDAS_PRECIO4.util } as const
+
+// Etiqueta de precio 55x45 (rollo precortado, una por fila): 440x360 sin girar. QR de 17 mm.
+export const MEDIDAS_PRECIO55: MedidasPrecio = {
+  ancho: PRECIO55.ancho,
+  alto: PRECIO55.alto,
+  util: 408,
+  nombrePx: 34,
+  nombreMinPx: 22,
+  grandeMaxPx: 150,
+  grandeMinPx: 34,
+  rotuloPx: 26,
+  listaPx: 38,
+  sepNombre: 18,
+  sepNombreConCodigo: 12,
+  sepPie: 14,
+  qrLado: 136,
+  qrSep: 12,
+  codAlto: 44,
+  codSep: 10,
+  codTextoPx: 18,
+  codTextoSep: 4,
+}
 
 export interface TextoCelda {
   texto: string
@@ -102,8 +154,9 @@ export function textosCeldaPrecio4(
   medir: (texto: string, px: number, peso: "bold" | "normal") => number,
   conQr = false,
   codigo: CodigoPrecio4 | null = null,
+  m: MedidasPrecio = MEDIDAS_PRECIO4,
 ): TextoCelda[] {
-  return armarCeldaPrecio4(celda, medir, conQr, codigo).textos
+  return armarCeldaPrecio4(celda, medir, conQr, codigo, m).textos
 }
 
 /** Ancho en puntos de un patrón Code128 con `modulo` puntos por módulo. */
@@ -124,27 +177,28 @@ export function armarCeldaPrecio4(
   medir: (texto: string, px: number, peso: "bold" | "normal") => number,
   conQr: boolean,
   codigo: CodigoPrecio4 | null = null,
+  m: MedidasPrecio = MEDIDAS_PRECIO4,
 ): { textos: TextoCelda[]; qr: CajaQr | null; barras: CajaCodigo | null } {
-  const { ancho, alto, util } = CELDA_PRECIO4
+  const { ancho, alto, util } = m
   const negrita = (t: string, px: number) => medir(t, px, "bold")
   // Columna del precio: todo el ancho útil o, con QR, lo que queda a su izquierda.
-  const colAncho = conQr ? util - P4_QR_LADO - P4_QR_SEP : util
-  const colX = P4_MARGEN
-  const nombre = ajustarTexto(celda.nombre, util, P4_NOMBRE_PX, P4_NOMBRE_MIN_PX, negrita)
-  const grandePx = pxQueEntra(celda.grande, colAncho, P4_GRANDE_MAX_PX, P4_GRANDE_MIN_PX, negrita)
+  const colAncho = conQr ? util - m.qrLado - m.qrSep : util
+  const colX = (ancho - util) / 2
+  const nombre = ajustarTexto(celda.nombre, util, m.nombrePx, m.nombreMinPx, negrita)
+  const grandePx = pxQueEntra(celda.grande, colAncho, m.grandeMaxPx, m.grandeMinPx, negrita)
   const pie = celda.rotulo != null && celda.lista != null ? { rotulo: celda.rotulo, lista: celda.lista } : null
-  const rotuloPx = pie ? pxQueEntra(pie.rotulo, colAncho, P4_ROTULO_PX, 16, (t, px) => medir(t, px, "normal")) : 0
-  const listaPx = pie ? pxQueEntra(pie.lista, colAncho, P4_LISTA_PX, 16, negrita) : 0
+  const rotuloPx = pie ? pxQueEntra(pie.rotulo, colAncho, m.rotuloPx, 16, (t, px) => medir(t, px, "normal")) : 0
+  const listaPx = pie ? pxQueEntra(pie.lista, colAncho, m.listaPx, 16, negrita) : 0
   // Alto de cada renglón (caja) para centrar el bloque.
   const altoNombre = Math.round(nombre.px * 1.2)
   const altoGrande = Math.round(grandePx * 0.9)
   const altoRotulo = Math.round(rotuloPx * 1.2)
   const altoLista = Math.round(listaPx * 1.2)
-  const altoPrecio = altoGrande + (pie ? altoRotulo + P4_SEP_PIE + altoLista : 0)
-  const altoAbajo = conQr ? Math.max(altoPrecio, P4_QR_LADO) : altoPrecio
+  const altoPrecio = altoGrande + (pie ? altoRotulo + m.sepPie + altoLista : 0)
+  const altoAbajo = conQr ? Math.max(altoPrecio, m.qrLado) : altoPrecio
   // Con código, los separadores se achican para que entre la franja de abajo.
-  const sepNombre = codigo ? 16 : P4_SEP_NOMBRE
-  const altoCodigo = codigo ? P4_COD_SEP + P4_COD_ALTO + P4_COD_TEXTO_SEP + Math.round(P4_COD_TEXTO_PX * 1.2) : 0
+  const sepNombre = codigo ? m.sepNombreConCodigo : m.sepNombre
+  const altoCodigo = codigo ? m.codSep + m.codAlto + m.codTextoSep + Math.round(m.codTextoPx * 1.2) : 0
   const total = altoNombre + sepNombre + altoAbajo + altoCodigo
   let y = Math.round((alto - total) / 2)
   const centrado = (texto: string, px: number, peso: "bold" | "normal", yCentro: number, x0: number, w: number): TextoCelda => ({
@@ -165,19 +219,19 @@ export function armarCeldaPrecio4(
     // "con efectivo" pegado debajo del precio grande y el otro precio en su propio renglón:
     // en un mismo renglón se leía como si el medio destacado fuera más caro.
     textos.push(enCol(pie.rotulo, rotuloPx, "normal", y + altoRotulo / 2))
-    y += altoRotulo + P4_SEP_PIE
+    y += altoRotulo + m.sepPie
     textos.push(enCol(pie.lista, listaPx, "bold", y + altoLista / 2))
   }
   const qr = conQr
-    ? { x: colX + colAncho + P4_QR_SEP, y: yAbajo + Math.round((altoAbajo - P4_QR_LADO) / 2), lado: P4_QR_LADO }
+    ? { x: colX + colAncho + m.qrSep, y: yAbajo + Math.round((altoAbajo - m.qrLado) / 2), lado: m.qrLado }
     : null
   let barras: CajaCodigo | null = null
   if (codigo) {
-    const yCod = yAbajo + altoAbajo + P4_COD_SEP
+    const yCod = yAbajo + altoAbajo + m.codSep
     const w = anchoPatron(codigo.patron, codigo.modulo)
-    barras = { x: Math.round((ancho - w) / 2), y: yCod, alto: P4_COD_ALTO, modulo: codigo.modulo, patron: codigo.patron }
-    const yTexto = yCod + P4_COD_ALTO + P4_COD_TEXTO_SEP + Math.round(P4_COD_TEXTO_PX * 1.2) / 2
-    textos.push(centrado(codigo.texto, P4_COD_TEXTO_PX, "normal", yTexto, 0, ancho))
+    barras = { x: Math.round((ancho - w) / 2), y: yCod, alto: m.codAlto, modulo: codigo.modulo, patron: codigo.patron }
+    const yTexto = yCod + m.codAlto + m.codTextoSep + Math.round(m.codTextoPx * 1.2) / 2
+    textos.push(centrado(codigo.texto, m.codTextoPx, "normal", yTexto, 0, ancho))
   }
   return { textos, qr, barras }
 }
@@ -268,36 +322,62 @@ export async function dibujarHojaPrecio4(hoja: HojaPrecio): Promise<ImageData> {
     ctx.strokeRect(celda.x + 1, celda.y + 1, celda.ancho - 2, celda.alto - 2)
     ctx.restore()
 
-    const { textos, qr, barras } = armarCeldaPrecio4(celda, medir, matriz != null, celda.codigo)
     ctx.save()
     // Origen en la esquina superior derecha de la celda y giro horario: el (0,0) de la etiqueta
     // apaisada (600x400) queda arriba a la derecha y su ancho corre hacia abajo.
     ctx.translate(celda.x + celda.ancho, celda.y)
     ctx.rotate(Math.PI / 2)
-    ctx.fillStyle = "#000"
-    ctx.textAlign = "left"
-    ctx.textBaseline = "middle"
-    for (const t of textos) {
-      ctx.font = `${t.peso} ${t.px}px ${FUENTE}`
-      ctx.fillText(t.texto, t.x, t.y)
-    }
-    if (qr && matriz) {
-      const modulo = moduloQr(matriz.length, qr.lado)
-      const resto = Math.floor((qr.lado - modulo * matriz.length) / 2)
-      dibujarMatriz(ctx, matriz, qr.x + resto, qr.y + resto, modulo)
-    }
-    if (barras) {
-      ctx.fillStyle = "#000"
-      let cx = barras.x
-      ;[...barras.patron].forEach((d, k) => {
-        const w = Number(d) * barras.modulo
-        if (k % 2 === 0) ctx.fillRect(cx, barras.y, w, barras.alto)
-        cx += w
-      })
-    }
+    pintarEtiquetaPrecio(ctx, celda, matriz, medir, MEDIDAS_PRECIO4)
     ctx.restore()
   })
   return ctx.getImageData(0, 0, PRECIO4.anchoLienzo, PRECIO4.altoLienzo)
+}
+
+/** Dibuja una etiqueta de precio en el sistema actual del contexto (origen arriba a la izquierda). */
+function pintarEtiquetaPrecio(
+  ctx: CanvasRenderingContext2D,
+  celda: Pick<CeldaPrecio, "nombre" | "grande" | "rotulo" | "lista" | "codigo">,
+  matriz: boolean[][] | null,
+  medir: (t: string, px: number, peso: "bold" | "normal") => number,
+  m: MedidasPrecio,
+) {
+  const { textos, qr, barras } = armarCeldaPrecio4(celda, medir, matriz != null, celda.codigo, m)
+  ctx.fillStyle = "#000"
+  ctx.textAlign = "left"
+  ctx.textBaseline = "middle"
+  for (const t of textos) {
+    ctx.font = `${t.peso} ${t.px}px ${FUENTE}`
+    ctx.fillText(t.texto, t.x, t.y)
+  }
+  if (qr && matriz) {
+    const modulo = moduloQr(matriz.length, qr.lado)
+    const resto = Math.floor((qr.lado - modulo * matriz.length) / 2)
+    dibujarMatriz(ctx, matriz, qr.x + resto, qr.y + resto, modulo)
+  }
+  if (barras) {
+    ctx.fillStyle = "#000"
+    let cx = barras.x
+    ;[...barras.patron].forEach((d, k) => {
+      const w = Number(d) * barras.modulo
+      if (k % 2 === 0) ctx.fillRect(cx, barras.y, w, barras.alto)
+      cx += w
+    })
+  }
+}
+
+/**
+ * Etiqueta de precio 55x45 (440x360, una por fila del rollo precortado), sin girar y sin línea de
+ * corte: el papel ya viene troquelado.
+ */
+export async function dibujarEtiquetaPrecio55(celda: CeldaPrecio55): Promise<ImageData> {
+  const { ctx } = lienzo(PRECIO55.ancho, PRECIO55.alto)
+  const matriz = celda.url ? await matrizQr(celda.url) : null
+  const medir = (t: string, px: number, peso: "bold" | "normal") => {
+    ctx.font = `${peso} ${px}px ${FUENTE}`
+    return ctx.measureText(t).width
+  }
+  pintarEtiquetaPrecio(ctx, celda, matriz, medir, MEDIDAS_PRECIO55)
+  return ctx.getImageData(0, 0, PRECIO55.ancho, PRECIO55.alto)
 }
 
 /** Ancho x alto (puntos) de las fuentes internas de la impresora, para la vista previa. */

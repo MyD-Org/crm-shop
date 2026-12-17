@@ -9,7 +9,7 @@
  * carrito), sin el envío ni el cupón.
  */
 import { fmtPesosEnteros } from "./format";
-import type { MetaCarrito } from "./metas-carrito";
+import type { MetaCarrito, SoloEnMeta } from "./metas-carrito";
 
 export type MetaCompra = {
   /** Mientras falta. `{monto}` se reemplaza por lo que falta: «Te faltan {monto} para el sorteo». */
@@ -49,7 +49,12 @@ export function metasCompraVigentes(items: readonly MetaCompra[], ahora: number)
  * La barra de una meta para el total de hoy. Sin total (cotizando) no se dibuja: no se promete
  * un faltante que todavía no se sabe.
  */
-export function metaDeCompra(meta: MetaCompra, totalConImpuestos: number | null, indice: number): MetaCarrito | null {
+export function metaDeCompra(
+  meta: MetaCompra,
+  totalConImpuestos: number | null,
+  indice: number,
+  soloEn?: SoloEnMeta,
+): MetaCarrito | null {
   if (totalConImpuestos === null || !(meta.monto > 0)) return null;
   const faltante = Math.max(0, meta.monto - totalConImpuestos);
   const alcanzada = faltante === 0;
@@ -63,6 +68,7 @@ export function metaDeCompra(meta: MetaCompra, totalConImpuestos: number | null,
     alcanzada,
     aria: alcanzada ? meta.textoAlcanzado : meta.texto.replaceAll(MARCA_MONTO, monto),
     ...(meta.enlace ? { enlace: meta.enlace } : {}),
+    ...(soloEn ? { soloEn } : {}),
   };
 }
 

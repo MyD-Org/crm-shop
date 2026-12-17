@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest"
-import { armarCeldaPrecio4, pxQueEntra, textosCeldaPrecio4 } from "./canvas"
+import { armarCeldaPrecio4, MEDIDAS_PRECIO55, pxQueEntra, textosCeldaPrecio4 } from "./canvas"
 import {
   contenidoPrecio,
   formatoPesos,
   codigoPrecio4,
   layoutPrecio4,
+  layoutPrecio55,
   MENSAJE_PRECIO_ANCHO,
   MENSAJE_SIN_PRECIO,
   primeraFilaTspl,
   renglonPrecio,
   ROLLOS,
   trabajoPrecio4,
+  trabajoPrecio55,
   trabajoPrecios,
   type HojaPrecio,
   type ItemEtiqueta,
@@ -326,5 +328,47 @@ describe("textosCeldaPrecio4 (etiqueta apaisada 600x400 del 4 por hoja)", () => 
   it("pxQueEntra: el mayor tamaño que entra a lo ancho", () => {
     expect(pxQueEntra("$41.310", 344, 170, 40, medir)).toBe(98) // 7 * 98 / 2 = 343
     expect(pxQueEntra("$1", 344, 170, 40, medir)).toBe(170)
+  })
+})
+
+describe("layoutPrecio55 / trabajoPrecio55 (precio 55x45, una por fila)", () => {
+  it("una etiqueta por unidad y un solo trabajo con un BITMAP + PRINT por etiqueta", async () => {
+    const r = await trabajoPrecio55([item("1", "Uno", 3), item("2", "Sin precio")], { "1": soloLista(500) }, null, async () => {
+      const w = 440
+      const h = 360
+      return { data: new Uint8ClampedArray(w * h * 4).fill(255), width: w, height: h }
+    })
+    expect(r.etiquetas).toBe(3)
+    expect(r.omitidos.map((o) => o.alegraId)).toEqual(["2"])
+    expect(r.trabajos).toHaveLength(1)
+    expect(r.trabajos[0]).toMatchObject({ tipo: "precio-55x45", etiquetas: 3 })
+    const s = texto(r.trabajos[0].datos)
+    expect(s.startsWith("SIZE 55 mm,45 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 0\r\nREFERENCE 0,0\r\nDENSITY 10\r\nCLS\r\nBITMAP 0,0,55,360,0,")).toBe(true)
+    expect(s.match(/PRINT 1,1/g)).toHaveLength(3)
+  })
+
+  it("sin nada imprimible no arma trabajos", async () => {
+    const r = await trabajoPrecio55([item("1")], {}, null, async () => {
+      throw new Error("no debería dibujar")
+    })
+    expect(r).toMatchObject({ trabajos: [], etiquetas: 0 })
+  })
+
+  it("el código de barras usa el ancho de la etiqueta de 55 mm", () => {
+    const l = layoutPrecio55([{ alegraId: "1", nombre: "Uno", referencia: "TCOB320-24V-5MM-IP20-WW-MCL", cantidad: 1 }], { "1": soloLista(500) })
+    expect(l.celdas[0].codigo).toMatchObject({ modulo: 1 })
+  })
+
+  it("la composición entra en 440x360 con QR y código", () => {
+    const medir = (t: string, px: number) => t.length * px * 0.55
+    const celda = { nombre: "Ventosa vibradora autonivelante para colocación de pisos", grande: "$141.310", rotulo: "con efectivo", lista: "$145.900 con otros medios" }
+    const { textos, qr, barras } = armarCeldaPrecio4(celda, medir, true, codigoPrecio4("JDTVM1D12-JDV", 400), MEDIDAS_PRECIO55)
+    for (const t of textos) {
+      expect(t.x).toBeGreaterThanOrEqual(0)
+      expect(t.x + medir(t.texto, t.px)).toBeLessThanOrEqual(440)
+      expect(t.y + t.px / 2).toBeLessThanOrEqual(360)
+    }
+    expect(qr!.x + qr!.lado).toBeLessThanOrEqual(440)
+    expect(barras!.y + barras!.alto).toBeLessThanOrEqual(360)
   })
 })

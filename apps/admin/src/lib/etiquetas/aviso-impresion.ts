@@ -10,6 +10,7 @@ export const LUGARES_POR_TANDA: Record<TipoEtiqueta, number> = {
   "precio-29x20": 3,
   "qr-6up": CELDAS_POR_HOJA,
   "precio-4up": CELDAS_PRECIO_POR_HOJA,
+  "precio-55x45": 1,
   grande: 1,
 }
 

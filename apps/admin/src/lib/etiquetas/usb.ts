@@ -224,15 +224,17 @@ export async function enviar(
 // Trabajo de prueba
 // ---------------------------------------------------------------------------
 
-export type RolloPrueba = "chico" | "grande"
+export type RolloPrueba = "chico" | "mediano" | "grande"
 
 export const ROLLOS_PRUEBA: { value: RolloPrueba; label: string }[] = [
   { value: "chico", label: "Rollo chico 29×20" },
+  { value: "mediano", label: "Rollo 55×45" },
   { value: "grande", label: "Rollo grande 100×150" },
 ]
 
 const CABECERA_PRUEBA: Record<RolloPrueba, OpcionesCabecera> = {
   chico: { anchoMm: 100, altoMm: 20, gapMm: 2 },
+  mediano: { anchoMm: 55, altoMm: 45, gapMm: 3, densidad: 10 },
   grande: { anchoMm: 100, altoMm: 150, gapMm: 3, densidad: 10 },
 }
 
@@ -244,7 +246,7 @@ const TEXTO_PRUEBA = "PRUEBA"
  */
 export function trabajoPrueba(rollo: RolloPrueba): Uint8Array<ArrayBuffer> {
   const patron = code128b(TEXTO_PRUEBA)
-  const x = (rollo === "chico" ? 2 : 10) * PUNTOS_POR_MM
+  const x = (rollo === "chico" ? 2 : rollo === "mediano" ? 4 : 10) * PUNTOS_POR_MM
   const L = [cabeceraTspl(CABECERA_PRUEBA[rollo]) + "CLS"]
   L.push(`TEXT ${x + 16},20,"2",0,1,1,"${TEXTO_PRUEBA}"`)
   L.push(...barras(patron, x + 16, 46, 64).comandos)

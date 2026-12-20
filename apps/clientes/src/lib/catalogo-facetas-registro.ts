@@ -59,6 +59,7 @@ const TONOS: Record<string, string> = {
   calido: "Cálido",
   neutro: "Neutro",
   frio: "Frío",
+  cct: "Cálido, neutro y frío",
   rojo: "Rojo",
   verde: "Verde",
   azul: "Azul",

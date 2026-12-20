@@ -126,7 +126,7 @@ export const ATRIBUTOS: readonly Atributo[] = [
     // "calid[oa]" y no "calid": "ALTA CALIDAD" no es luz cálida.
     patron: `${INI}calid[oa]s?${FIN}|${INI}warm${FIN}|${kelvin("2700|3000")}`,
     sinonimos: ["calida", "calido", "calidas", "calidos", "warm", "2700k", "3000k", "luz calida"],
-    estructurado: { clave: "tono", textos: ["calido"] },
+    estructurado: { clave: "tono", textos: ["calido", "cct"] },
   },
   {
     id: "tono-neutro",
@@ -134,7 +134,7 @@ export const ATRIBUTOS: readonly Atributo[] = [
     nombre: "Luz neutra",
     patron: `${INI}neutr[oa]s?${FIN}|${kelvin("4000|4500")}`,
     sinonimos: ["neutra", "neutro", "neutras", "neutros", "4000k", "4500k", "luz neutra"],
-    estructurado: { clave: "tono", textos: ["neutro"] },
+    estructurado: { clave: "tono", textos: ["neutro", "cct"] },
   },
   {
     id: "tono-frio",
@@ -142,7 +142,7 @@ export const ATRIBUTOS: readonly Atributo[] = [
     nombre: "Luz fría",
     patron: `${INI}fri[oa]s?${FIN}|${INI}luz (de )?dia${FIN}|${INI}daylight${FIN}|${kelvin("6000|6500")}`,
     sinonimos: ["fria", "frio", "frias", "frios", "6000k", "6500k", "luz dia", "luz de dia", "luz fria"],
-    estructurado: { clave: "tono", textos: ["frio"] },
+    estructurado: { clave: "tono", textos: ["frio", "cct"] },
   },
   {
     id: "tono-rojo",

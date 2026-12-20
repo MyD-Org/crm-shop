@@ -161,6 +161,7 @@ const TONO: Record<string, string> = {
   calido: "Cálida",
   neutro: "Neutra",
   frio: "Fría",
+  cct: "Cálida, neutra y fría",
   rojo: "Roja",
   verde: "Verde",
   azul: "Azul",
@@ -196,6 +197,8 @@ const MONTAJE: Record<string, string> = {
   din: "Riel DIN",
 };
 const MEDIDAS = /^\d+(\.\d+)?(x\d+(\.\d+)?){1,2}$/;
+/** Varias temperaturas de color de un mismo producto (blanco regulable): "3000/4000/6000". */
+const TEMPERATURAS = /^\d{4}(\/\d{4})+$/;
 
 const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 });
 /** Dos decimales: 0,75 mm² no puede redondearse a "0,8". */
@@ -208,6 +211,8 @@ export function formatoValor(clave: ClaveEstructurada, v: ValorEstructurado | un
     case "potencia_w":
       return v.n != null ? `${num(v.n)} W` : null;
     case "temperatura_k":
+      // Blanco regulable: el CRM manda todas las temperaturas en el texto ("3000/4000/6000").
+      if (v.t && TEMPERATURAS.test(v.t)) return `${v.t.split("/").join(" / ")} K`;
       return v.n != null ? `${Math.round(v.n)} K` : null;
     case "flujo_lm":
       return v.n != null ? `${num(v.n)} lm` : null;

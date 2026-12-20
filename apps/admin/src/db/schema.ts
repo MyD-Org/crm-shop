@@ -1849,6 +1849,9 @@ export const campanias = pgTable(
     fin: timestamp("fin", { withTimezone: true }).notNull(),
     // 0108: el cliente ve «Hasta agotar stock» en vez del fin (que sigue rigiendo la ventana).
     hastaAgotarStock: boolean("hasta_agotar_stock").notNull().default(false),
+    // 0119: tienda donde rige (slug de cuenta de Alegra, 'principal' o la secundaria). NULL = todas.
+    // Drift solo-SQL: CHECK de formato.
+    tienda: text("tienda"),
     creadoPor: text("creado_por"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

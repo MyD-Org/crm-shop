@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { cotizar } from "@/lib/cotizacion";
@@ -107,6 +107,35 @@ describe("cotizar con campañas", () => {
     expect(durante.lineas[0].precioUnitario).toBe(104);
     const ahora = await cotizar([{ id: "item-1", qty: 1 }], { idListaMedio: TRANSF, campanias: await campaniasActivasEn(new Date()) });
     expect(ahora.lineas[0].precioUnitario).toBe(130);
+  });
+});
+
+describe("campañas por tienda (0119 del CRM)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const tienda = (t: string | null) => getDb().execute(sql`update public.campanias set tienda = ${t} where id = ${CAMPANIA}`);
+  const activas = async () => (await campaniasActivasEn(new Date())).map((c) => c.id);
+
+  it("una campaña de otra tienda no está activa acá y se cobra el precio normal", async () => {
+    await sembrar(horas(-1), horas(24));
+    await tienda("mdp");
+    expect(await activas()).toEqual([]);
+    const c = await cotizar([{ id: "item-1", qty: 1 }], { campanias: await campaniasActivasEn(new Date()) });
+    expect(c.lineas[0].precioUnitario).toBe(160);
+    expect(c.lineas[0].campaniaId).toBeUndefined();
+  });
+
+  it("la tienda de la campaña la ve activa; la de todas, cualquiera", async () => {
+    await sembrar(horas(-1), horas(24));
+    await tienda("principal");
+    expect(await activas()).toEqual([CAMPANIA]);
+    vi.stubEnv("SHOP_CUENTA_ALEGRA", "mdp");
+    expect(await activas()).toEqual([]);
+    await tienda("mdp");
+    expect(await activas()).toEqual([CAMPANIA]);
+    await tienda(null);
+    expect(await activas()).toEqual([CAMPANIA]);
   });
 });
 

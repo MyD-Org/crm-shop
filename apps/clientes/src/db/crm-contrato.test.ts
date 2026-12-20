@@ -143,8 +143,9 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
 
   it("las campañas (0095 del CRM): la columna al final de la vista y sólo la ventana, nunca las reglas", () => {
     expect(esperado["public.catalog_products_shop_cuenta"].campanias_online).toBe("jsonb");
-    expect(Object.keys(esperado["public.campanias_shop"])).toEqual(["tenant_id", "id", "nombre", "etiqueta", "inicio", "fin", "hasta_agotar_stock"]);
+    expect(Object.keys(esperado["public.campanias_shop"])).toEqual(["tenant_id", "id", "nombre", "etiqueta", "inicio", "fin", "hasta_agotar_stock", "tienda"]);
     expect(esperado["public.campanias_shop"].hasta_agotar_stock).toBe("boolean");
+    expect(esperado["public.campanias_shop"].tienda).toBe("text");
     expect(esperado["public.campanias"]).toBeUndefined();
     expect(esperado["public.campania_reglas"]).toBeUndefined();
   });

@@ -2166,6 +2166,57 @@ export const metodosEnvioLocalidades = pgTable(
   (t) => [uniqueIndex("metodos_envio_localidades_metodo_georef_uniq").on(t.metodoId, t.georefId)],
 )
 
+// ── Envío gratis por zona (change `envio-gratis-por-zona`, migración 0120) ──────────────────────
+// Reglas de envío gratis por tenant: mínimo sin impuestos (NULL = sin mínimo) y destinos (todo el
+// país, provincias o localidades de Georef). Un destino pertenece a UNA regla del tenant (UNIQUE
+// parciales). `destinos.tenant_id` está denormalizado: el repo lo escribe igual al de su regla.
+// Drift que vive SOLO en SQL (0120): los CHECK, el GRANT SELECT a `shop_app` y la copia de datos.
+export const envioGratisReglas = pgTable(
+  "envio_gratis_reglas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull().references(() => tenants.id),
+    nombre: text("nombre").notNull(),
+    activo: boolean("activo").notNull().default(true),
+    orden: integer("orden").notNull().default(0),
+    // Sin impuestos; NULL = sin mínimo.
+    minimo: numeric("minimo", { precision: 12, scale: 2 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("envio_gratis_reglas_tenant_idx").on(t.tenantId)],
+)
+
+export const envioGratisReglaDestinos = pgTable(
+  "envio_gratis_regla_destinos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reglaId: uuid("regla_id").notNull().references(() => envioGratisReglas.id, { onDelete: "cascade" }),
+    tenantId: text("tenant_id").notNull(),
+    // 'pais' | 'provincia' | 'localidad'
+    tipo: text("tipo").notNull(),
+    // claveProvincia (ej. 'buenosaires'); NULL sólo en 'pais'.
+    provinciaClave: text("provincia_clave"),
+    georefId: text("georef_id"),
+    // "Mar del Plata — Buenos Aires"; sólo localidades.
+    etiqueta: text("etiqueta"),
+    nombreNorm: text("nombre_norm"),
+    abreviaturas: text("abreviaturas").array().notNull().default(sql`'{}'::text[]`),
+    centroLat: numeric("centro_lat", { precision: 9, scale: 6 }),
+    centroLon: numeric("centro_lon", { precision: 9, scale: 6 }),
+    bboxSur: numeric("bbox_sur", { precision: 9, scale: 6 }),
+    bboxOeste: numeric("bbox_oeste", { precision: 9, scale: 6 }),
+    bboxNorte: numeric("bbox_norte", { precision: 9, scale: 6 }),
+    bboxEste: numeric("bbox_este", { precision: 9, scale: 6 }),
+  },
+  (t) => [
+    index("egrd_regla_idx").on(t.reglaId),
+    uniqueIndex("egrd_pais_uniq").on(t.tenantId).where(sql`${t.tipo} = 'pais'`),
+    uniqueIndex("egrd_provincia_uniq").on(t.tenantId, t.provinciaClave).where(sql`${t.tipo} = 'provincia'`),
+    uniqueIndex("egrd_localidad_uniq").on(t.tenantId, t.georefId).where(sql`${t.tipo} = 'localidad'`),
+  ],
+)
+
 // ── Compras en tránsito (change `compras-en-transito`) ───────────────────────────────────────────
 // La factura del proveedor se carga en Alegra como bill con una línea de «Mercadería en tránsito»
 // por alícuota; al recibir, el CRM pasa el neto recibido a los ítems. Las bills se escriben SOLO

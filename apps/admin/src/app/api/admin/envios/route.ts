@@ -3,11 +3,12 @@ import { requireSeccion } from "@/lib/admin-route-guard"
 import { NO_STORE } from "@/lib/sucursales-respuestas"
 import { pingShopRevalidarSucursales } from "@/lib/shop-revalidar"
 
-// GET /api/admin/envios — configuración de envío del tenant (defaults si todavía no hay fila:
-// domicilio activo, envío gratis apagado).
-// PUT /api/admin/envios — guarda la configuración COMPLETA (domicilio, gratis, alcance, provincias,
-// mínimo). Valida en servidor igual que el formulario. Rige para los pedidos NUEVOS. Tras persistir
-// se avisa al Shop (best-effort): la respuesta trae `propagado`.
+// GET /api/admin/envios — configuración de envío del tenant: `{ domicilioActivo }` (default activo
+// si todavía no hay fila).
+// PUT /api/admin/envios — guarda SÓLO el interruptor de domicilio. Los campos del envío gratis viejo
+// que traiga el cuerpo se ignoran: el envío gratis se configura por reglas en
+// /api/admin/envios/gratis (change `envio-gratis-por-zona`). Rige para los pedidos NUEVOS. Tras
+// persistir se avisa al Shop (best-effort): la respuesta trae `propagado`.
 // Sección Envíos (`requireSeccion`, como la página);
 // tenant = el del guard.
 

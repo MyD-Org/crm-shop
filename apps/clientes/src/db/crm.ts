@@ -269,6 +269,11 @@ export const crmCampanias = publico
     fin: timestamp("fin", { withTimezone: true, mode: "string" }).notNull(),
     /** 0108 del CRM: la ficha dice «Hasta agotar stock» en vez del fin (que sigue cortando la campaña). */
     hastaAgotarStock: boolean("hasta_agotar_stock").notNull(),
+    /**
+     * 0119 del CRM: slug de la cuenta de la tienda donde rige ('principal' o la secundaria). NULL =
+     * todas. El Shop sólo ve las de su cuenta (`shopCuentaPrecios`) y las de todas.
+     */
+    tienda: text("tienda"),
   })
   .existing();
 

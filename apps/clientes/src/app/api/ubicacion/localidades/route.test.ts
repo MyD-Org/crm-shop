@@ -28,7 +28,7 @@ vi.mock("@/lib/sucursales-datos", () => ({
   reglasVentaCacheadas: async () => ({
     envio: {
       domicilioActivo: true,
-      gratis: null,
+      gratisReglas: [],
       metodos: [
         {
           id: "m1",

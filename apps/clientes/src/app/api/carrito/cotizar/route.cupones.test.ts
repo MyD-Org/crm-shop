@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "@/lib/envio-gratis";
 import type { Cotizacion } from "@/lib/cotizacion";
 import type { MedioPago } from "@/lib/medios-pago";
 import type { CuponPedido, PromocionCupon } from "@/lib/cupones/tipos";
@@ -90,7 +91,7 @@ beforeEach(() => {
   clavesLimite.length = 0;
   qty = 1;
   medios = [medio({}), MP];
-  configEnvio = { domicilioActivo: true, gratis: null };
+  configEnvio = { domicilioActivo: true, gratisReglas: [] };
   cotizar.mockClear();
   resolverCupon.mockReset();
   cuponDelPedido.mockReset();
@@ -156,7 +157,7 @@ describe("POST /api/carrito/cotizar con cupón", () => {
   });
 
   it("envío gratis de la tienda sobre el subtotal ANTES del cupón", async () => {
-    configEnvio = { domicilioActivo: true, gratis: { alcance: "pais", provincias: [], minimo: 10000 } };
+    configEnvio = { domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "pais", provincias: [], minimo: 10000 }) };
     PRECIO.T = 10500;
     try {
       const r = await pedir({ pagoMetodo: "transferencia", entregaTipo: "envio", provincia: "Córdoba", cupon: "LUZ-7KQ2M" });

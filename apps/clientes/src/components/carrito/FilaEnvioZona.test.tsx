@@ -61,7 +61,40 @@ describe("configEnvioPublica", () => {
     expect(pub).not.toHaveProperty("metodos");
     expect(pub.domicilioActivo).toBe(true);
   });
-  it("sin métodos devuelve la misma config", () => {
-    expect(configEnvioPublica(CONFIG_ENVIO_DEFAULT)).toBe(CONFIG_ENVIO_DEFAULT);
+  it("sin métodos devuelve una config igual", () => {
+    expect(configEnvioPublica(CONFIG_ENVIO_DEFAULT)).toEqual(CONFIG_ENVIO_DEFAULT);
+  });
+});
+
+describe("FilaEnvioZona: «Gratis desde» con una regla de envío gratis por localidad", () => {
+  const metodo = {
+    nombre: "Envío rápido",
+    zona: "Centro",
+    horario: { dias: [1, 2, 3, 4, 5, 6, 7], horaCorte: "23:59", margenMin: 0 },
+    horarioEntrega: "antes de las 21 hs",
+  };
+
+  it("sin llegar al mínimo: la línea «… por $» queda y debajo «Gratis desde $ Y» en verde", () => {
+    const html = renderToStaticMarkup(<FilaEnvioZona costo={4490} gratis={false} estimado={undefined} metodo={metodo} gratisDesde={100_000} />);
+    expect(html).toContain("antes de las 21 hs por");
+    expect(html).toMatch(/<p class="text-success">Gratis desde \$\s?100\.000<\/p>/);
+  });
+
+  it("mínimo alcanzado: «Llega … · Gratis» y sin «Gratis desde»", () => {
+    const html = renderToStaticMarkup(<FilaEnvioZona costo={0} gratis estimado={undefined} metodo={metodo} gratisDesde={100_000} />);
+    expect(html).toContain("antes de las 21 hs · ");
+    expect(html).toContain('<span class="font-medium text-success">Gratis</span>');
+    expect(html).not.toContain("Gratis desde");
+    expect(html).not.toContain(" por ");
+  });
+
+  it("estimado por localidad: también suma «Gratis desde»", () => {
+    const html = renderToStaticMarkup(<FilaEnvioZona costo={undefined} gratis={false} estimado={estimado("exacto")} gratisDesde={100_000} />);
+    expect(html).toContain("Gratis desde");
+  });
+
+  it("sin regla por localidad con mínimo: como siempre", () => {
+    const html = renderToStaticMarkup(<FilaEnvioZona costo={4490} gratis={false} estimado={undefined} metodo={metodo} />);
+    expect(html).not.toContain("Gratis desde");
   });
 });

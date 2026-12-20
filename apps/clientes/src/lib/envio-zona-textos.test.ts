@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fmtPesosEnteros } from "./format";
 import type { MetodoEnvioTienda as MetodoEnvio } from "./envio-zona-tienda";
 import { textosDe } from "./registro";
-import { TEXTOS_ENVIO_ZONA, textosEnvioZona, estimarEnvioPorLocalidad, estimarEnvioPorPunto, llegadaEstimada, metodoAtiendeOrigen, textoCuentaRegresiva, textoLineaLlegada, textoLlegada } from "./envio-zona-textos";
+import { TEXTOS_ENVIO_ZONA, textosEnvioZona, estimarEnvioPorLocalidad, estimarEnvioPorPunto, llegadaEstimada, metodoAtiendeOrigen, textoCuentaRegresiva, textoLineaLlegada, textoLlegada, gratisDesdeConIva, textoGratisDesde, textoLlegadaAntesDeGratis, TEXTO_GRATIS } from "./envio-zona-textos";
 
 // Cuadrado grande alrededor de Mar del Plata ([lon, lat]).
 const CUADRADO = [[[[-58, -39], [-57, -39], [-57, -37.5], [-58, -37.5], [-58, -39]]]];
@@ -278,4 +278,15 @@ describe("metodoAtiendeOrigen: paridad con cotizarMetodo (módulo compartido con
       });
     }
   }
+});
+
+describe("«Gratis desde» de una regla de envío gratis por localidad", () => {
+  it("el mínimo sin impuestos pasa a precio final con IVA, en pesos enteros", () => {
+    expect(gratisDesdeConIva(82_644.63)).toBe(100_000);
+    expect(textoGratisDesde(100_000)).toBe(`Gratis desde ${fmtPesosEnteros(100_000)}`);
+  });
+
+  it("con el mínimo alcanzado la llegada queda sin precio, lista para «Gratis»", () => {
+    expect(textoLlegadaAntesDeGratis("Llega hoy", "antes de las 21 hs") + TEXTO_GRATIS).toBe("Llega hoy antes de las 21 hs · Gratis");
+  });
 });

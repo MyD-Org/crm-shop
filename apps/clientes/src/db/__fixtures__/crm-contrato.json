@@ -386,5 +386,28 @@
     "bbox_oeste": "numeric(9, 6)",
     "bbox_norte": "numeric(9, 6)",
     "bbox_este": "numeric(9, 6)"
+  },
+  "public.envio_gratis_reglas": {
+    "id": "uuid",
+    "tenant_id": "text",
+    "nombre": "text",
+    "activo": "boolean",
+    "orden": "integer",
+    "minimo": "numeric(12, 2)"
+  },
+  "public.envio_gratis_regla_destinos": {
+    "id": "uuid",
+    "regla_id": "uuid",
+    "tenant_id": "text",
+    "tipo": "text",
+    "provincia_clave": "text",
+    "georef_id": "text",
+    "etiqueta": "text",
+    "nombre_norm": "text",
+    "abreviaturas": "text[]",
+    "bbox_sur": "numeric(9, 6)",
+    "bbox_oeste": "numeric(9, 6)",
+    "bbox_norte": "numeric(9, 6)",
+    "bbox_este": "numeric(9, 6)"
   }
 }

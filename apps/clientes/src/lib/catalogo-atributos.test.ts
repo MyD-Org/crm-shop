@@ -141,6 +141,10 @@ describe("fase 2: dato estructurado O patrón del nombre (la cobertura sólo sub
     expect(idsDe("REFLECTOR LED 50W", { tono: { n: null, t: "neutro" } })).toEqual(["tono-neutro"]);
   });
 
+  it("blanco regulable (tono cct) aparece en luz cálida, neutra y fría", () => {
+    expect(idsDe("ESTACA SOLAR 0,8W", { tono: { n: null, t: "cct" } })).toEqual(["tono-calido", "tono-neutro", "tono-frio"]);
+  });
+
   it("sube la cobertura: el dato de la ficha agrega lo que el nombre no dice", () => {
     expect(idsDe("REFLECTOR LED 50W", { ip: { n: 66, t: null }, zocalo: { n: null, t: "e27" } })).toEqual([
       "apto-exterior",

@@ -13,7 +13,7 @@ const SECRETO = "s3cr3t-placeholder-para-tests-pedidos-0123456789";
 vi.mock("@/lib/marca", () => ({ getMarca: async () => ({}) }));
 vi.mock("@/lib/marca-base", () => ({ idTecnico: () => "shop" }));
 vi.mock("@/lib/sucursales-repo", () => ({
-  leerConfigEnvio: async () => ({ domicilioActivo: true, gratis: null, metodos: [metodoDePrueba()] }),
+  leerConfigEnvio: async () => ({ domicilioActivo: true, gratisReglas: [], metodos: [metodoDePrueba()] }),
 }));
 const permitirAsync = vi.fn<(...a: unknown[]) => Promise<boolean>>(async () => true);
 vi.mock("@/lib/rate-limit", () => ({ permitirAsync: (...a: unknown[]) => permitirAsync(...a) }));

@@ -12,6 +12,7 @@
  * elegir sin id: la cookie de ubicación guarda el id de Georef).
  */
 import type { MetodoEnvio } from "./envio-zona";
+import type { ReglaGratis } from "./envio-gratis";
 import { PROVINCIAS_AR } from "./provincias";
 import { claveProvincia } from "./sucursales";
 import { etiquetaLocalidad, MAX_LOCALIDADES, normalizarBusqueda, type SugerenciaLocalidad } from "./georef";
@@ -58,14 +59,31 @@ const nombreProvincia = (clave: string, respaldo = ""): string =>
 const nombreDeEtiqueta = (etiqueta: string): string => etiqueta.split(" — ")[0].trim();
 
 /**
- * Las localidades que atiende el comercio: las de los métodos de envío ACTIVOS (con su id Georef y sus
- * abreviaturas) y las ciudades de las sucursales (sin id: sólo suben la posición de la coincidencia de Georef).
+ * Las localidades que atiende el comercio: las de las reglas de envío gratis por localidad y las de los métodos
+ * de envío ACTIVOS (con su id Georef y sus abreviaturas) y las ciudades de las sucursales (sin id: sólo suben la posición de la coincidencia de Georef).
  */
 export function localesAtendidas(
   metodos: MetodoEnvio[],
   sucursales: { ciudad: string; provincia: string }[] = [],
+  reglasGratis: ReglaGratis[] = [],
 ): LocalAtendida[] {
   const locales: LocalAtendida[] = [];
+  // Localidades con regla de envío gratis activa (change `envio-gratis-por-zona`): id Georef y abreviaturas.
+  for (const r of reglasGratis) {
+    if (r.activo === false) continue;
+    for (const d of r.destinos) {
+      if (d.tipo !== "localidad" || !d.georefId || !d.provinciaClave) continue;
+      const nombre = nombreDeEtiqueta(d.etiqueta ?? "");
+      if (!nombre) continue;
+      locales.push({
+        id: d.georefId,
+        nombre,
+        provincia: d.provinciaClave,
+        provinciaNombre: nombreProvincia(d.provinciaClave),
+        abreviaturas: d.abreviaturas,
+      });
+    }
+  }
   for (const m of metodos) {
     if (!m.activo) continue;
     for (const l of m.localidades ?? []) {

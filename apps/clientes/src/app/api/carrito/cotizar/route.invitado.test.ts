@@ -27,7 +27,7 @@ vi.mock("@/lib/cotizacion", async (importOriginal) => ({
 }));
 vi.mock("@/lib/sucursales-repo", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sucursales-repo")>()),
-  leerConfigEnvio: async () => ({ domicilioActivo: true, gratis: null }),
+  leerConfigEnvio: async () => ({ domicilioActivo: true, gratisReglas: [] }),
 }));
 vi.mock("@/lib/pagos", () => ({ procesadorConfigurado: () => true }));
 vi.mock("@/lib/rate-limit", () => ({

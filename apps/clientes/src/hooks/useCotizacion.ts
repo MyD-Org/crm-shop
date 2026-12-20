@@ -22,7 +22,11 @@ import type { EstimadoFicha } from "@/lib/envio-zona-textos";
  */
 
 export interface CotizacionResponse extends Cotizacion {
-  envio: EnvioEvaluado;
+  /**
+   * El envío evaluado SIN la regla de envío gratis (no viaja al navegador); `gratisDesde` = mínimo final con
+   * IVA de una regla por localidad (cartel «Gratis desde $ Y» del envío por zona).
+   */
+  envio: Omit<EnvioEvaluado, "regla"> & { gratisDesde?: number };
   /**
    * Sólo con el flag `disponibilidad-sucursal`: disponibilidad por producto (envío y retiro por
    * local) y los locales con su nombre. Ausente = flag apagado.

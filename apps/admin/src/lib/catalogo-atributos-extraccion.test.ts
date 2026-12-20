@@ -85,6 +85,28 @@ describe("extraerAtributosDeNombre: bordes", () => {
     expect(extraer("LAMPARA 4.5W GU10")).toEqual({ potencia_w: 4.5, zocalo: "gu10" })
   })
 
+  it("blanco regulable: varias temperaturas → todas en el texto y tipo de luz cct", () => {
+    expect(extraer("ESTACA SOLAR 3CCT 3000/4000/6000K CON CONTROL REMOTO 0,8W")).toEqual({
+      potencia_w: 0.8,
+      temperatura_k: 3000,
+      tono: "cct",
+    })
+    const a = extraerAtributosDeNombre("PANEL 18W", "Luz 3000K / 4000K / 6000K con control remoto.")
+    expect(a.find((x) => x.clave === "temperatura_k")).toEqual({ clave: "temperatura_k", valorNum: 3000, valorTexto: "3000/4000/6000" })
+    expect(a.find((x) => x.clave === "tono")?.valorTexto).toBe("cct")
+  })
+
+  it("blanco regulable con RGB: el tipo de luz es RGB y las temperaturas quedan en el texto", () => {
+    const a = extraerAtributosDeNombre("ESTACA SOLAR RGB CON CONTROL REMOTO 0,8W", "Luz 3000K / 4000K / 6000K + RGB.")
+    expect(a.find((x) => x.clave === "temperatura_k")?.valorTexto).toBe("3000/4000/6000")
+    expect(a.find((x) => x.clave === "tono")?.valorTexto).toBe("rgb")
+  })
+
+  it("una barra que no son temperaturas no es blanco regulable", () => {
+    expect(extraer("TUBO 18W 4000 K")).toEqual({ potencia_w: 18, temperatura_k: 4000, tono: "neutro" })
+    expect(extraer("LAMPARA 6000/6500K 9W").tono).toBe("frio")
+  })
+
   it("tono desde los kelvin cuando el nombre no lo dice", () => {
     expect(extraer("DICROICA 7W 6500K")).toEqual({ potencia_w: 7, temperatura_k: 6500, tono: "frio" })
     expect(extraer("TUBO 18W 4000 K")).toEqual({ potencia_w: 18, temperatura_k: 4000, tono: "neutro" })
@@ -864,7 +886,7 @@ describe("tono = tipo de luz (luces de color y RGB)", () => {
     })
     expect(DEFINICION_ATRIBUTOS.tono.etiqueta).toBe("Tipo de luz")
     expect(DEFINICION_ATRIBUTOS.color.etiqueta).toBe("Color del producto")
-    expect(TONOS).toEqual(["calido", "neutro", "frio", "rojo", "verde", "azul", "amarillo", "naranja", "ambar", "violeta", "rosa", "rgb", "rgbw"])
+    expect(TONOS).toEqual(["calido", "neutro", "frio", "cct", "rojo", "verde", "azul", "amarillo", "naranja", "ambar", "violeta", "rosa", "rgb", "rgbw"])
   })
 })
 

@@ -5,6 +5,7 @@ import { ubicacionExactaVerificada } from "@/lib/ubicacion-exacta";
 import { claveProvincia } from "@/lib/sucursales";
 import { entregaDelCarrito } from "@/lib/entrega-eleccion";
 import { CONFIG_ENVIO_DEFAULT, configEnvioPublica } from "@/lib/envio";
+import { necesitaDestino } from "@/lib/envio-plan";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { getContenidoHome, getDecoracion } from "@/lib/home-datos";
 import { metasCompraVigentes } from "@/lib/metas-compra";
@@ -42,8 +43,10 @@ export default async function CarritoPage() {
     entregaTipo === "envio" && (configEnvio.metodos?.length ?? 0) > 0 && resuelta
       ? ubicacionExactaVerificada(resuelta.eleccion, claveProvincia(resuelta.ubicacion?.provincia) || null)
       : null;
+  // Con reglas de envío gratis por localidad (change `envio-gratis-por-zona`) también viaja la localidad, con o
+  // sin métodos: el servidor elige la regla de esa localidad (mínimo, faltante y barra).
   const destinoEnvio =
-    entregaTipo === "envio" && (configEnvio.metodos?.length ?? 0) > 0 && resuelta?.ubicacion
+    entregaTipo === "envio" && necesitaDestino(configEnvio) && resuelta?.ubicacion
       ? {
           localidad: resuelta.ubicacion.localidad,
           ...(resuelta.ubicacion.id ? { georefId: resuelta.ubicacion.id } : {}),

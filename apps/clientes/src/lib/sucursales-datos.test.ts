@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "./envio-gratis";
 
 const cacheTag = vi.fn();
 const cacheLife = vi.fn();
@@ -66,7 +67,7 @@ describe("sucursalesCacheadas", () => {
 
 describe("reglasVentaCacheadas", () => {
   it("suma la config de envío (leída aparte) con el tag y el perfil sucursales", async () => {
-    const envio = { domicilioActivo: true, gratis: { alcance: "pais" as const, provincias: [], minimo: null } };
+    const envio = { domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "pais", provincias: [], minimo: null }) };
     leerReglas.mockResolvedValue({ ...REGLAS_VENTA_DEFAULT });
     leerEnvio.mockResolvedValue(envio);
     const r = await reglasVentaCacheadas();

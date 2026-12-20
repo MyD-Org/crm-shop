@@ -842,3 +842,40 @@ export const crmMetodosEnvioLocalidades = publico.table("metodos_envio_localidad
   bboxNorte: numeric("bbox_norte", { precision: 9, scale: 6 }),
   bboxEste: numeric("bbox_este", { precision: 9, scale: 6 }),
 });
+
+/**
+ * Reglas de envío gratis por zona (`public.envio_gratis_reglas`, 0120 del CRM, change
+ * `envio-gratis-por-zona`): cada regla con su mínimo SIN impuestos (numeric → string; NULL = sin
+ * mínimo). SELECT de tabla para `shop_app`; el Shop declara sólo lo que lee. La migración puede no
+ * estar aplicada: la lectura (`leerConfigEnvio`) cae a las columnas viejas de `reglas_venta`.
+ */
+export const crmEnvioGratisReglas = publico.table("envio_gratis_reglas", {
+  id: uuid("id").notNull(),
+  tenantId: text("tenant_id").notNull(),
+  nombre: text("nombre").notNull(),
+  activo: boolean("activo").notNull(),
+  orden: integer("orden").notNull(),
+  minimo: numeric("minimo", { precision: 12, scale: 2 }),
+});
+
+/**
+ * Destinos de cada regla (`public.envio_gratis_regla_destinos`, 0120 del CRM): `pais`, `provincia`
+ * (`provincia_clave` = `claveProvincia`) o `localidad` (Georef: id, etiqueta "X — Provincia",
+ * `nombre_norm` y abreviaturas en `claveTexto`, centro y rectángulo best-effort). Un destino es de UNA
+ * sola regla del tenant (UNIQUE parciales en el CRM). El rectángulo nunca viaja al navegador.
+ */
+export const crmEnvioGratisReglaDestinos = publico.table("envio_gratis_regla_destinos", {
+  id: uuid("id").notNull(),
+  reglaId: uuid("regla_id").notNull(),
+  tenantId: text("tenant_id").notNull(),
+  tipo: text("tipo").notNull(),
+  provinciaClave: text("provincia_clave"),
+  georefId: text("georef_id"),
+  etiqueta: text("etiqueta"),
+  nombreNorm: text("nombre_norm"),
+  abreviaturas: text("abreviaturas").array().notNull(),
+  bboxSur: numeric("bbox_sur", { precision: 9, scale: 6 }),
+  bboxOeste: numeric("bbox_oeste", { precision: 9, scale: 6 }),
+  bboxNorte: numeric("bbox_norte", { precision: 9, scale: 6 }),
+  bboxEste: numeric("bbox_este", { precision: 9, scale: 6 }),
+});

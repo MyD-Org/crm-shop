@@ -23,6 +23,17 @@ Change `envio-por-zona-con-tarifa`. El CRM define los métodos de envío (`publi
 - Sábados y feriados (change `envio-rapido`): el método puede operar de lunes a sábado (CHECK de `dias_operativos`, migración 0102 del CRM; el domingo nunca) y `config.feriados` (hasta 60 fechas `YYYY-MM-DD`, sin migración) son días no operativos: `fechaEntrega` (idéntico en las dos apps, con casos en el fixture compartido) los salta tanto en la estimación como en la fecha real. El pedido congela los feriados vigentes en `envio_detalle.horario.feriados` (campo opcional: un pedido anterior sin él se calcula sin feriados, `horarioDeDetalle`).
 - No prender el flag antes de que el CRM facture la línea "Envío" (rebanada D).
 
+## Envío gratis por zona (sin flag)
+
+Change `envio-gratis-por-zona`. Varias reglas de envío gratis, cada una con su mínimo SIN impuestos (o sin mínimo) y sus destinos: todo el país, provincias o localidades. Viven en el CRM (`public.envio_gratis_reglas` + `public.envio_gratis_regla_destinos`, migración 0120; GRANT SELECT a `shop_app`; contrato en `src/db/crm.ts` y `crm-contrato.json`).
+
+- `ConfigEnvio.gratisReglas` reemplaza al viejo `gratis`. `leerConfigEnvio` lee las tablas nuevas en su propio try: si fallan (tabla o permiso ausentes) o vienen vacías con `reglas_venta.envio_gratis_activo` encendido, rige la regla única "legacy" armada de las columnas viejas (`reglaLegada`). El CRM mantiene esas columnas por proyección hasta un change que las borre.
+- `lib/envio-gratis.ts` (puro): el más específico gana (localidad > provincia > país) aunque la compra no llegue a su mínimo; un destino es de una sola regla (UNIQUE en el CRM). Localidad: misma provincia y (1) punto verificado dentro del rectángulo (el más chico), (2) `georefId` sólo si es confiable (navegador: la localidad elegida de la lista; en el servidor NO: `confiarGeorefId: false`), (3) `normalizarCiudad` contra `nombre_norm` o abreviaturas. Sólo provincia y reglas por localidad en ella = motivo `sin_localidad` (se pide la localidad, no se promete).
+- Override en `evaluarEnvio`: una regla por LOCALIDAD cumplida pone en $0 cualquier método por zona, aun con `gratisAplica` apagado («Envío rápido»), conservando la tarifa en `precio`. Provincia y país respetan `gratisAplica`. `envio-zona.ts` y el fixture compartido no cambian.
+- Cotizar y pedido resuelven el destino (`necesitaDestino`: métodos o reglas por localidad). El pedido congela la regla que dio el gratis en `shop.orders.envio_gratis_regla` (0053, `{v:1,...}`); gratis sólo por cupón = NULL.
+- Al navegador: `configEnvioPublica` saca el rectángulo de los destinos; `/api/carrito/cotizar` no devuelve la regla, sólo `envio.gratisDesde` (mínimo final con IVA de una regla por localidad) para el cartel «Gratis desde $ Y» bajo «Envío rápido» (ficha y carrito); cumplido, «Llega … · Gratis».
+- «Usar mi ubicación» usa `localidadConocidaEn` (métodos + reglas por localidad) sin depender del flag `envio-por-zona`; el autocompletado de localidades prioriza las de las reglas.
+
 ## Sumar un procesador de pago
 
 El cobro en línea es por procesador: el medio de pago (`slug` de `medios_pago_shop`) apunta a su procesador y el resto del flujo (ruta de cobro, webhook, reconciliación, rescate del pendiente, pie del checkout) no menciona a ninguno. Para sumar uno:

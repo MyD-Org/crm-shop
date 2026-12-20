@@ -7,8 +7,8 @@ import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS } from "@/lib
 import { evaluarEnvio, type EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
-import { estimarEnvioPorLocalidad } from "@/lib/envio-zona-textos";
-import { leerDestinoBody, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
+import { estimarEnvioPorLocalidad, gratisDesdeConIva } from "@/lib/envio-zona-textos";
+import { leerDestinoBody, necesitaDestino, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
 import { direccionParaEnvio } from "@/lib/direcciones-envio-db";
 import { permitirAsync } from "@/lib/rate-limit";
 import { dispDelVisitante } from "@/lib/zona-servidor";
@@ -181,7 +181,14 @@ export async function POST(req: Request) {
       total: 0,
       hayProblemas: false,
       flujo: "normal",
-      envio: evaluarEnvio(0, provinciaTexto, configEnvio),
+      // Carrito vacío: sólo la provincia y la localidad del body (sin dirección ni punto); el georefId del
+      // body no decide nada en el servidor.
+      envio: envioParaNavegador(
+        evaluarEnvio(0, provinciaTexto, configEnvio, {
+          destino: { provinciaClave: claveProvincia(provinciaTexto) || null, localidad: leerDestinoBody(body.destino).localidad ?? null },
+          confiarGeorefId: false,
+        }),
+      ),
     });
   }
 
@@ -258,9 +265,10 @@ export async function POST(req: Request) {
     }
     // Campañas de precios activas AHORA, leídas sin caché (lo que cotiza va siempre en vivo).
     const campanias = await campaniasActivasEn(new Date());
-    // Envío por zona: destino con coordenadas verificadas y origen del despacho (sólo con métodos).
+    // Envío por zona: destino con coordenadas verificadas y origen del despacho (con métodos o con reglas de
+    // envío gratis por localidad, que necesitan la localidad persistida o firmada).
     const conMetodos = entregaTipo === "envio" && (configEnvio.metodos?.length ?? 0) > 0;
-    const destinoEnvio = conMetodos
+    const destinoEnvio = entregaTipo === "envio" && necesitaDestino(configEnvio)
       ? await resolverDestinoEnvio({
           destino: leerDestinoBody(body.destino),
           provincia: provinciaTexto,
@@ -535,7 +543,7 @@ export async function POST(req: Request) {
       ...(progreso ? { progresoCuotas: progreso } : {}),
       ...(cuentaTransferencia !== undefined ? { cuentaTransferencia } : {}),
       ...(disponibilidad ? { disponibilidad } : {}),
-      envio,
+      envio: envioParaNavegador(envio),
       ...(envioEstimado ? { envioEstimado } : {}),
     });
   } catch (err) {
@@ -551,4 +559,15 @@ export async function POST(req: Request) {
 function envioConCupon(envio: ReturnType<typeof evaluarEnvio>, gratisPorCupon: boolean): ReturnType<typeof evaluarEnvio> {
   if (!gratisPorCupon || !envio.disponible) return envio;
   return { ...envio, gratis: true, aCoordinar: false, motivo: null, faltante: 0 };
+}
+
+/**
+ * El envío evaluado tal como viaja al navegador: de la regla de envío gratis sólo sale el mínimo, y sólo si es
+ * de una regla por LOCALIDAD (cartel «Gratis desde $Y» del envío por zona, en precio final con IVA). Ni el id
+ * ni el nombre de la regla ni la geometría salen del servidor.
+ */
+function envioParaNavegador(envio: ReturnType<typeof evaluarEnvio>) {
+  const { regla, ...resto } = envio;
+  const gratisDesde = regla?.alcance === "localidad" && regla.minimo !== null ? gratisDesdeConIva(regla.minimo) : undefined;
+  return gratisDesde === undefined ? resto : { ...resto, gratisDesde };
 }

@@ -7,7 +7,8 @@ import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS, type Cotizac
 import type { EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
-import { leerDestinoBody, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
+import { leerDestinoBody, necesitaDestino, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
+import { snapshotRegla } from "@/lib/envio-gratis";
 import { EnvioCambioError } from "@/lib/envio-snapshot";
 import { direccionParaEnvio } from "@/lib/direcciones-envio-db";
 import { provinciaCanonica } from "@/lib/provincias";
@@ -558,8 +559,10 @@ export async function POST(req: Request) {
     const campanias = await campaniasActivasEn(new Date());
     // Envío por zona: destino con coordenadas VERIFICADAS (dirección guardada o token firmado cuya calle es
     // `entregaDireccion`) y plan del costo. Sin métodos (flag apagado) no se lee nada y el plan no cobra.
-    const conMetodos = aDomicilio && (configEnvio?.metodos?.length ?? 0) > 0;
-    const destinoEnvio = conMetodos
+    // También con reglas de envío gratis por localidad: deciden la ciudad persistida (dirección guardada,
+    // `entregaCiudad`) o firmada y el punto verificado; el georefId del body no es confiable.
+    const conDestino = aDomicilio && configEnvio !== null && necesitaDestino(configEnvio);
+    const destinoEnvio = conDestino
       ? await resolverDestinoEnvio({
           destino: leerDestinoBody({
             ...(typeof body.destino === "object" && body.destino !== null && !Array.isArray(body.destino) ? body.destino : {}),
@@ -575,7 +578,7 @@ export async function POST(req: Request) {
       : { provinciaClave: claveProvincia(entregaProvincia) || null };
     const origenEnvio = origenDeEnvio(disp, disponibilidad);
     const planBase = planEnvio({
-      config: configEnvio ?? { domicilioActivo: true, gratis: null },
+      config: configEnvio ?? { domicilioActivo: true, gratisReglas: [] },
       provincia: entregaProvincia,
       entregaTipo,
       destino: destinoEnvio,
@@ -596,7 +599,7 @@ export async function POST(req: Request) {
     // "Envío a coordinar" explícito: se evalúa como si no hubiera métodos (costo 0, sin método ni snapshot).
     const configEfectiva = envioACoordinar && configEnvio ? { ...configEnvio, metodos: [] } : configEnvio;
     const plan = envioACoordinar
-      ? planEnvio({ config: configEfectiva ?? { domicilioActivo: true, gratis: null }, provincia: entregaProvincia, entregaTipo, destino: destinoEnvio, origen: origenEnvio })
+      ? planEnvio({ config: configEfectiva ?? { domicilioActivo: true, gratisReglas: [] }, provincia: entregaProvincia, entregaTipo, destino: destinoEnvio, origen: origenEnvio })
       : planBase;
     // Cupón: se vuelve a validar acá con la cuenta (la validación del carrito no vale de nada) y se
     // aplica con las mismas reglas y el mismo contexto que `/api/carrito/cotizar`. Uno que no aplica
@@ -776,7 +779,11 @@ export async function POST(req: Request) {
     // tienda se mide sobre el subtotal ANTES del cupón (un % nunca le quita el envío gratis que ya
     // tenía) o lo da el cupón (ya validado para esta entrega y zona).
     const subtotalAntesDelCupon = cotizacion.cupon?.subtotalAntes ?? cotizacion.subtotal;
-    const envioTienda = aDomicilio && configEnvio ? plan.evaluar(subtotalAntesDelCupon, false).gratis : null;
+    const evaluadoTienda = aDomicilio && configEnvio ? plan.evaluar(subtotalAntesDelCupon, false) : null;
+    const envioTienda = evaluadoTienda ? evaluadoTienda.gratis : null;
+    // La regla de envío gratis de la tienda que dio el gratis, congelada (0053). Sólo si la dio la regla:
+    // gratis sólo por cupón (o sin gratis) = NULL.
+    const envioGratisRegla = envioTienda === true && evaluadoTienda?.regla ? snapshotRegla(evaluadoTienda.regla) : null;
     const envioGratis = envioTienda === null ? null : envioTienda || cotizacion.cupon?.envioGratis === true;
     // Envío por zona resuelto (con el cupón de envío gratis si lo anula): se congela en el pedido.
     const envioResuelto = aDomicilio && configEnvio ? plan.evaluar(subtotalAntesDelCupon, cotizacion.cupon?.envioGratis === true) : null;
@@ -833,6 +840,7 @@ export async function POST(req: Request) {
           entregaCiudad: entregaCiudad || undefined,
           entregaDireccion: entregaDireccion || undefined,
           envioGratis,
+          ...(envioGratisRegla ? { envioGratisRegla } : {}),
           pagoMetodo,
           cuotas: cuotasPedido,
           formaCobro,
@@ -869,7 +877,7 @@ export async function POST(req: Request) {
         // La sucursal que despacha (o las líneas a traer) cambió entre la cotización y el pedido: el método
         // ya no aplica con ese origen. Nada se creó; se recotiza con el origen real para mostrar el total nuevo.
         const planNuevo = planEnvio({
-          config: configEfectiva ?? { domicilioActivo: true, gratis: null },
+          config: configEfectiva ?? { domicilioActivo: true, gratisReglas: [] },
           provincia: entregaProvincia,
           entregaTipo,
           destino: destinoEnvio,

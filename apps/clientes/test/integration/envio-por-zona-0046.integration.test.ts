@@ -42,7 +42,7 @@ describe("0046 envío por zona", () => {
     const filas = await q(sql`
       select table_name, column_name, is_nullable, column_default from information_schema.columns
       where table_schema = 'shop' and (
-        (table_name = 'orders' and column_name like 'envio\_%' escape '\')
+        (table_name = 'orders' and column_name like 'envio\_%' escape '\' and column_name <> 'envio_gratis_regla')
         or (table_name = 'direcciones_envio' and column_name in ('lat','lon')))`);
     const nombres = filas.map((f) => `${f.table_name}.${f.column_name}`).sort();
     expect(nombres).toEqual(

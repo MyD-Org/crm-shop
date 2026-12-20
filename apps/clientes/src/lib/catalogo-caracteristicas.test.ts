@@ -98,6 +98,10 @@ describe("formato", () => {
   it("valores legibles", () => {
     expect(formatoValor("potencia_w", { n: 4.5, t: null })).toBe("4,5 W");
     expect(formatoValor("temperatura_k", { n: 3000, t: null })).toBe("3000 K");
+    // Blanco regulable: todas las temperaturas y el tipo de luz "cct".
+    expect(formatoValor("temperatura_k", { n: 3000, t: "3000/4000/6000" })).toBe("3000 / 4000 / 6000 K");
+    expect(formatoValor("temperatura_k", { n: 3000, t: "basura" })).toBe("3000 K");
+    expect(formatoValor("tono", { n: null, t: "cct" })).toBe("Cálida, neutra y fría");
     expect(formatoValor("ip", { n: 65, t: null })).toBe("IP65");
     expect(formatoValor("tension_v", { n: 220, t: "85-265" })).toBe("85–265 V");
     expect(formatoValor("tension_v", { n: 12, t: null })).toBe("12 V");

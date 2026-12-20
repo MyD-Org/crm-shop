@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reglaLegada } from "./envio-gratis";
 import { CONFIG_ENVIO_DEFAULT, evaluarEnvio, type ConfigEnvio } from "./envio";
 import { metodoDePrueba, puntoDePrueba } from "@/test/envio-metodo";
 
@@ -12,7 +13,7 @@ const conMetodos = (metodos = [metodoDePrueba()], base: ConfigEnvio = CONFIG_ENV
 
 const GRATIS_BA: ConfigEnvio = {
   domicilioActivo: true,
-  gratis: { alcance: "provincias", provincias: ["buenosaires"], minimo: 100_000 },
+  gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["buenosaires"], minimo: 100_000 }),
 };
 
 describe("evaluarEnvio con métodos de envío por zona", () => {
@@ -82,7 +83,7 @@ describe("evaluarEnvio con métodos de envío por zona", () => {
   });
 
   it("envío a domicilio apagado en la tienda: no hay envío ni método", () => {
-    const cfg = conMetodos([metodoDePrueba()], { domicilioActivo: false, gratis: null });
+    const cfg = conMetodos([metodoDePrueba()], { domicilioActivo: false, gratisReglas: [] });
     const e = evaluarEnvio(50_000, "buenosaires", cfg, { destino: DESTINO_CENTRO });
     expect(e).toMatchObject({ disponible: false, motivo: "inactivo" });
     expect(e.metodo).toBeUndefined();

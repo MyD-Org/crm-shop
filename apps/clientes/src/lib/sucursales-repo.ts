@@ -7,6 +7,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  crmEnvioGratisReglaDestinos,
+  crmEnvioGratisReglas,
   crmMetodosEnvio,
   crmMetodosEnvioEntradas,
   crmMetodosEnvioLocalidades,
@@ -21,6 +23,7 @@ import { shopTenantId } from "./tenant";
 import { shopCuentaPrecios } from "./cuenta-alegra";
 import {
   CONFIG_DESPACHO_DEFAULT,
+  claveProvincia,
   recortarATienda,
   type AlcanceTienda,
   type ConfigDespacho,
@@ -29,6 +32,7 @@ import {
   type ZonaDato,
 } from "./sucursales";
 import { CONFIG_ENVIO_DEFAULT, type ConfigEnvio } from "./envio";
+import { reglaLegada, type DestinoGratis, type ReglaGratis } from "./envio-gratis";
 import type { EntradaZona, LocalidadAtendida, ZonaEnvio } from "./envio-zona";
 import { feriadosDeConfig, horarioEntregaDeConfig, type MetodoEnvioTienda } from "./envio-zona-tienda";
 import type { Geometria } from "./geo-poligono";
@@ -252,41 +256,140 @@ export interface FilaEnvio {
 }
 
 /**
- * Fila del CRM -> `ConfigEnvio`. Defensivo: `gratis` es null si el envío gratis está apagado o si
- * las columnas quedaron incompletas (sin alcance, sin modo, o modo `desde` sin monto válido). Nunca
- * interpreta un NULL como "todo el país" ni "sin mínimo".
+ * Fila del CRM -> `ConfigEnvio` con las columnas VIEJAS (`envio_gratis_*`): la regla única "legacy"
+ * (`reglaLegada`), fallback mientras las tablas de reglas por zona no estén o estén vacías (D7).
+ * Defensivo: sin reglas si el envío gratis está apagado o si las columnas quedaron incompletas (sin
+ * alcance, sin modo, o modo `desde` sin monto válido). Nunca interpreta un NULL como "todo el país" ni
+ * "sin mínimo".
  */
 export function configEnvioDeFila(fila: FilaEnvio): ConfigEnvio {
-  if (!fila.envioGratisActivo) return { domicilioActivo: fila.envioDomicilioActivo, gratis: null };
+  const sinGratis: ConfigEnvio = { domicilioActivo: fila.envioDomicilioActivo, gratisReglas: [] };
+  if (!fila.envioGratisActivo) return sinGratis;
   const alcance = fila.envioGratisAlcance;
   const modo = fila.envioGratisMinimoModo;
-  if (alcance !== "pais" && alcance !== "provincias") {
-    return { domicilioActivo: fila.envioDomicilioActivo, gratis: null };
-  }
+  if (alcance !== "pais" && alcance !== "provincias") return sinGratis;
   let minimo: number | null = null;
   if (modo === "desde") {
     const n = fila.envioGratisMinimo === null ? NaN : Number(fila.envioGratisMinimo);
-    if (!Number.isFinite(n) || n <= 0) return { domicilioActivo: fila.envioDomicilioActivo, gratis: null };
+    if (!Number.isFinite(n) || n <= 0) return sinGratis;
     minimo = n;
   } else if (modo !== "sin_minimo") {
-    return { domicilioActivo: fila.envioDomicilioActivo, gratis: null };
+    return sinGratis;
   }
   return {
     domicilioActivo: fila.envioDomicilioActivo,
-    gratis: { alcance, provincias: alcance === "provincias" ? fila.envioGratisProvincias : [], minimo },
+    gratisReglas: reglaLegada({ alcance, provincias: alcance === "provincias" ? fila.envioGratisProvincias : [], minimo }),
   };
 }
-
-type FilaMetodo = typeof crmMetodosEnvio.$inferSelect;
-type FilaZona = typeof crmMetodosEnvioZonas.$inferSelect;
-type FilaEntrada = typeof crmMetodosEnvioEntradas.$inferSelect;
-type FilaLocalidad = typeof crmMetodosEnvioLocalidades.$inferSelect;
 
 const numeroONull = (v: string | null): number | null => {
   if (v === null) return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+
+type FilaReglaGratis = Pick<typeof crmEnvioGratisReglas.$inferSelect, "id" | "nombre" | "activo" | "orden" | "minimo">;
+type FilaDestinoGratis = Omit<typeof crmEnvioGratisReglaDestinos.$inferSelect, "id" | "tenantId">;
+
+const GEOREF_ID = /^\d{1,12}$/;
+
+/** Una fila de destino -> `DestinoGratis`, o null si no cumple su forma (el CHECK del CRM la impide). */
+function destinoGratisDeFila(d: FilaDestinoGratis): DestinoGratis | null {
+  const base = { georefId: null, etiqueta: null, nombreNorm: null, abreviaturas: [] as string[] };
+  if (d.tipo === "pais") return { tipo: "pais", provinciaClave: null, ...base };
+  const provinciaClave = claveProvincia(d.provinciaClave);
+  if (!provinciaClave) return null;
+  if (d.tipo === "provincia") return { tipo: "provincia", provinciaClave, ...base };
+  if (d.tipo !== "localidad" || !d.georefId || !GEOREF_ID.test(d.georefId) || !d.etiqueta || !d.nombreNorm) return null;
+  const sur = numeroONull(d.bboxSur);
+  const oeste = numeroONull(d.bboxOeste);
+  const norte = numeroONull(d.bboxNorte);
+  const este = numeroONull(d.bboxEste);
+  return {
+    tipo: "localidad",
+    provinciaClave,
+    georefId: d.georefId,
+    etiqueta: d.etiqueta,
+    nombreNorm: d.nombreNorm,
+    abreviaturas: (d.abreviaturas ?? []).filter((a) => typeof a === "string" && a.length > 0),
+    bbox: sur !== null && oeste !== null && norte !== null && este !== null ? { sur, oeste, norte, este } : null,
+  };
+}
+
+/**
+ * Filas del CRM -> reglas de envío gratis activas. Defensivo: una regla inactiva, con mínimo inválido o
+ * sin ningún destino válido se descarta (datos incompletos = sin envío gratis, nunca de más).
+ */
+export function armarReglasGratis(reglas: FilaReglaGratis[], destinos: FilaDestinoGratis[]): ReglaGratis[] {
+  const out: ReglaGratis[] = [];
+  for (const r of reglas) {
+    if (!r.activo) continue;
+    let minimo: number | null = null;
+    if (r.minimo !== null) {
+      const n = Number(r.minimo);
+      if (!Number.isFinite(n) || n <= 0) continue;
+      minimo = n;
+    }
+    const ds = destinos
+      .filter((d) => d.reglaId === r.id)
+      .map(destinoGratisDeFila)
+      .filter((d): d is DestinoGratis => d !== null);
+    if (ds.length === 0) continue;
+    out.push({ id: r.id, nombre: r.nombre, minimo, orden: r.orden, destinos: ds });
+  }
+  return out.sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
+}
+
+/**
+ * Reglas de envío gratis por zona del tenant (0120 del CRM), SIN caché. null = no se pudieron leer
+ * (tabla o permiso ausentes, base caída): quien llama cae a las columnas viejas.
+ */
+async function leerReglasGratis(db?: Ejecutor): Promise<ReglaGratis[] | null> {
+  try {
+    const ejecutor = db ?? getDb();
+    const reglas = await ejecutor
+      .select({
+        id: crmEnvioGratisReglas.id,
+        nombre: crmEnvioGratisReglas.nombre,
+        activo: crmEnvioGratisReglas.activo,
+        orden: crmEnvioGratisReglas.orden,
+        minimo: crmEnvioGratisReglas.minimo,
+      })
+      .from(crmEnvioGratisReglas)
+      .where(and(eq(crmEnvioGratisReglas.tenantId, shopTenantId()), eq(crmEnvioGratisReglas.activo, true)));
+    if (reglas.length === 0) return [];
+    const destinos = await ejecutor
+      .select({
+        reglaId: crmEnvioGratisReglaDestinos.reglaId,
+        tipo: crmEnvioGratisReglaDestinos.tipo,
+        provinciaClave: crmEnvioGratisReglaDestinos.provinciaClave,
+        georefId: crmEnvioGratisReglaDestinos.georefId,
+        etiqueta: crmEnvioGratisReglaDestinos.etiqueta,
+        nombreNorm: crmEnvioGratisReglaDestinos.nombreNorm,
+        abreviaturas: crmEnvioGratisReglaDestinos.abreviaturas,
+        bboxSur: crmEnvioGratisReglaDestinos.bboxSur,
+        bboxOeste: crmEnvioGratisReglaDestinos.bboxOeste,
+        bboxNorte: crmEnvioGratisReglaDestinos.bboxNorte,
+        bboxEste: crmEnvioGratisReglaDestinos.bboxEste,
+      })
+      .from(crmEnvioGratisReglaDestinos)
+      .where(
+        inArray(
+          crmEnvioGratisReglaDestinos.reglaId,
+          reglas.map((r) => r.id),
+        ),
+      );
+    return armarReglasGratis(reglas, destinos);
+  } catch (err) {
+    console.error("[sucursales-repo] no se pudieron leer las reglas de envío gratis:", err);
+    return null;
+  }
+}
+
+type FilaMetodo = typeof crmMetodosEnvio.$inferSelect;
+type FilaZona = typeof crmMetodosEnvioZonas.$inferSelect;
+type FilaEntrada = typeof crmMetodosEnvioEntradas.$inferSelect;
+type FilaLocalidad = typeof crmMetodosEnvioLocalidades.$inferSelect;
 
 /** "09:00:00" (columna `time`) -> "09:00". */
 const horaCorte = (t: string): string => t.slice(0, 5);
@@ -425,7 +528,13 @@ async function leerConfigEnvioTienda(db?: Ejecutor): Promise<ConfigEnvio> {
       .from(crmReglasVenta)
       .where(eq(crmReglasVenta.tenantId, shopTenantId()))
       .limit(1);
-    return fila ? configEnvioDeFila(fila) : CONFIG_ENVIO_DEFAULT;
+    const vieja = fila ? configEnvioDeFila(fila) : CONFIG_ENVIO_DEFAULT;
+    // Reglas por zona (0120 del CRM) en su propio try: si faltan la tabla o el permiso, o no hay ninguna
+    // regla activa con el envío gratis viejo encendido, rige la regla vieja (despliegue en cualquier orden).
+    const nuevas = await leerReglasGratis(db);
+    if (nuevas === null) return vieja;
+    if (nuevas.length === 0 && fila?.envioGratisActivo) return vieja;
+    return { domicilioActivo: vieja.domicilioActivo, gratisReglas: nuevas };
   } catch (err) {
     console.error("[sucursales-repo] no se pudo leer la configuración de envío:", err);
     return CONFIG_ENVIO_DEFAULT;

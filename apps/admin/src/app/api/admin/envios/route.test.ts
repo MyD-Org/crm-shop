@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest"
 /**
  * /api/admin/envios: guard (401/404), validación (400, mensajes en usted) y éxito con el aviso al
  * Shop. El repo de datos se simula: la DB real se cubre en
- * test/integration/envio-configurable-0049.integration.test.ts.
+ * test/integration/envio-configurable-0050.integration.test.ts.
  */
 
 const state = vi.hoisted(() => ({
@@ -75,31 +75,19 @@ describe("/api/admin/envios", () => {
     expect(state.pingTenants).toEqual(["tenant-a"])
   })
 
-  it("GET devuelve los defaults: domicilio activo y gratis apagado", async () => {
+  it("GET devuelve sólo el interruptor de domicilio (sin campos del envío gratis)", async () => {
     const { GET } = await import("@/app/api/admin/envios/route")
     const res = await GET(req("GET"))
     expect(res.status).toBe(200)
-    expect(((await res.json()) as { envio: { domicilioActivo: boolean; gratisActivo: boolean } }).envio).toMatchObject({
-      domicilioActivo: true,
-      gratisActivo: false,
-    })
+    expect(((await res.json()) as { envio: unknown }).envio).toEqual({ domicilioActivo: true })
   })
 
-  it("PUT con gratis Sí sin provincias → 400 con el mensaje en usted y sin aviso", async () => {
+  it("PUT sin domicilioActivo → 400 con el mensaje en usted y sin aviso", async () => {
     const { PUT } = await import("@/app/api/admin/envios/route")
-    const res = await PUT(
-      req("PUT", { domicilioActivo: true, gratisActivo: true, alcance: "provincias", provincias: [], minimoModo: "sin_minimo" }),
-    )
+    const res = await PUT(req("PUT", { gratisActivo: true }))
     expect(res.status).toBe(400)
-    expect(await res.json()).toMatchObject({ error: "Seleccione al menos una provincia.", code: "invalid", campo: "provincias" })
+    expect(await res.json()).toMatchObject({ error: "El valor indicado no es válido.", code: "invalid", campo: "domicilioActivo" })
     expect(state.ping).toBe(0)
-  })
-
-  it("PUT con monto mínimo en cero → 400", async () => {
-    const { PUT } = await import("@/app/api/admin/envios/route")
-    const res = await PUT(req("PUT", { domicilioActivo: true, gratisActivo: true, alcance: "pais", minimoModo: "desde", minimo: 0 }))
-    expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toBe("Ingrese un monto mayor a cero.")
   })
 
   it("PUT con cuerpo roto → 400", async () => {
@@ -108,25 +96,24 @@ describe("/api/admin/envios", () => {
     expect(res.status).toBe(400)
   })
 
-  it("PUT válido guarda con el tenant del guard (no el del body) y avisa al Shop", async () => {
+  it("PUT guarda sólo el domicilio con el tenant del guard e ignora los campos gratis del cuerpo", async () => {
     const { PUT } = await import("@/app/api/admin/envios/route")
     const res = await PUT(
       req("PUT", {
         tenantId: "otro",
-        domicilioActivo: true,
+        domicilioActivo: false,
         gratisActivo: true,
         alcance: "provincias",
         provincias: ["Misiones"],
         minimoModo: "desde",
-        minimo: 100000,
+        minimo: 0,
       }),
     )
     expect(res.status).toBe(200)
-    const json = (await res.json()) as { propagado: boolean; envio: { provincias: string[]; minimo: number } }
+    const json = (await res.json()) as { propagado: boolean; envio: unknown }
     expect(json.propagado).toBe(true)
-    expect(json.envio).toMatchObject({ provincias: ["misiones"], minimo: 100000 })
-    expect(state.guardado).toHaveLength(1)
-    expect((state.guardado[0] as [string])[0]).toBe("tenant-a")
+    expect(json.envio).toEqual({ domicilioActivo: false })
+    expect(state.guardado).toEqual([["tenant-a", { domicilioActivo: false }]])
     expect(state.ping).toBe(1)
   })
 

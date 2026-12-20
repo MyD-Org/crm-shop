@@ -398,6 +398,7 @@ function evidenciaTexto(clave: ClaveAtributo, a: AtributoExtraido, citaCruda: st
         calido: /CALID[OA]|WARM/,
         neutro: /NEUTR[OA]|NEUTRAL/,
         frio: /FRI[OA]|COOL|DAYLIGHT|LUZ DE DIA/,
+        cct: /CCT|\d{4} ?°? ?K? ?\/ ?\d{4} ?°? ?K/,
         rojo: palabra("ROJ[OA]S?|RED"),
         verde: palabra("VERDES?|GREEN"),
         azul: palabra("AZUL(?:ES)?|BLUE"),

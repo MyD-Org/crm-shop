@@ -22,6 +22,17 @@ describe("validarCampania", () => {
     expect(r.valor.reglas[0].alcance).toEqual({ tipo: "marca", marca: "acme" })
   })
 
+  it("tienda: null por defecto o vacía, el slug si es válido y error si no lo es", () => {
+    const sin = validarCampania(base)
+    expect(sin.ok && sin.valor.tienda).toBeNull()
+    const vacia = validarCampania({ ...base, tienda: "" })
+    expect(vacia.ok && vacia.valor.tienda).toBeNull()
+    const con = validarCampania({ ...base, tienda: "mdp" })
+    expect(con.ok && con.valor.tienda).toBe("mdp")
+    expect(errores({ ...base, tienda: "Luz Atlántica" })).toContain("Seleccione una tienda válida.")
+    expect(errores({ ...base, tienda: 3 })).toContain("Seleccione una tienda válida.")
+  })
+
   it("hastaAgotarStock: false por defecto, true si se manda y error si no es booleano", () => {
     const sin = validarCampania(base)
     expect(sin.ok && sin.valor.hastaAgotarStock).toBe(false)

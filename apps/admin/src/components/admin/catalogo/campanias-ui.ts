@@ -32,7 +32,18 @@ export interface FormCampania {
   finFecha: string
   finHora: string
   hastaAgotarStock: boolean
+  /** Slug de la cuenta de la tienda donde rige; TIENDA_TODAS = todas. */
+  tienda: string
   reglas: FormRegla[]
+}
+
+/** Valor del selector para «Todas las tiendas» (el Select no admite el valor vacío). */
+export const TIENDA_TODAS = "todas"
+
+/** Nombre de la tienda de una campaña para el listado. null = todas. */
+export function nombreTiendaCampania(tienda: string | null, tiendas: readonly { cuenta: string; tienda: string }[]): string {
+  if (tienda === null) return TEXTOS_CAMPANIAS.tiendaTodas
+  return tiendas.find((t) => t.cuenta === tienda)?.tienda ?? tienda
 }
 
 /** "2026-11-27" + "00:00" -> "2026-11-27T00:00:00-03:00". */
@@ -71,6 +82,7 @@ export function cuerpoCampania(f: FormCampania): CampaniaEntrada {
     inicio: aIsoArgentina(f.inicioFecha, f.inicioHora),
     fin: aIsoArgentina(f.finFecha, f.finHora),
     hastaAgotarStock: f.hastaAgotarStock,
+    tienda: f.tienda && f.tienda !== TIENDA_TODAS ? f.tienda : null,
     reglas: f.reglas.map((r) => {
       const alcance =
         r.tipo === "producto"
@@ -107,6 +119,9 @@ export const TEXTOS_CAMPANIAS = {
   hastaAgotarStockAyuda:
     "El cliente ve «Hasta agotar stock» en lugar de la fecha de fin y la cuenta regresiva. La campaña igual termina en la fecha de fin indicada.",
   hastaAgotarStockColumna: "Hasta agotar stock",
+  tienda: "Tienda",
+  tiendaTodas: "Todas las tiendas",
+  tiendaAyuda: "La campaña rige sólo en la tienda elegida. En las demás se cobra el precio normal.",
   reglas: "Reglas",
   reglasAyuda:
     "Producto le gana a marca y marca a categoría. Un producto con 0 % queda fuera de la campaña. Una regla de producto alcanza a todas las variantes del modelo. Con «A partir de» el descuento rige sólo cuando el carrito lleva esa cantidad de productos de la regla (se suman variantes, marca o categoría); con menos, se cobra el precio normal.",
@@ -139,6 +154,6 @@ export const TEXTOS_CAMPANIAS = {
   normal: "Normal",
   conCampania: "Con campaña",
   costo: "Costo",
-  columnas: { nombre: "Campaña", ventana: "Vigencia", estado: "Estado", productos: "Productos" },
+  columnas: { nombre: "Campaña", ventana: "Vigencia", tienda: "Tienda", estado: "Estado", productos: "Productos" },
   sinPrevia: "Genere la vista previa antes de guardar.",
 } as const

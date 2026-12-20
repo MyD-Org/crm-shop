@@ -145,7 +145,8 @@ function aDto(f: FilaCarrito, tiendas: ReadonlyMap<string, string>): CarritoAban
 
 /**
  * Precio unitario que muestra la web como precio general (lo usa el LATERAL de cada ítem, con
- * `cp` = catalog_products y `gral` = la entrada general de `precios_online`):
+ * `cp` = catalog_products, `gral` = la entrada general de `precios_online` y `tc` = la tienda del
+ * cliente, cuya `cuenta` filtra las campañas de una sola tienda):
  *  1. Neto: el de campaña de la lista general si alguna entrada de `campanias_online` es de una
  *     campaña activa ahora (inicio inclusivo, fin exclusivo) y no agotó su límite de unidades —
  *     mismo criterio que `precioVigenteSql` / `unidadesUsadas` del Shop—; si no, el de la lista.
@@ -170,6 +171,8 @@ const precioWebSql = sql`(
       JOIN public.campanias ca
         ON ca.tenant_id = cp.tenant_id AND ca.id::text = e.value->>'id'
        AND ca.inicio <= now() AND now() < ca.fin
+       -- 0119: una campaña de otra tienda no rige (tienda desconocida = sólo las de todas).
+       AND (ca.tienda IS NULL OR ca.tienda = tc.cuenta)
       CROSS JOIN jsonb_array_elements(
         CASE WHEN jsonb_typeof(e.value->'precios') = 'array' THEN e.value->'precios' ELSE '[]'::jsonb END
       ) pe
@@ -221,12 +224,14 @@ export async function listarCarritosAbandonados(
   // El sitio de cada tienda es el DEDUCIDO (`resolverSitiosDeCuentas`), no `sitio_origen` directo.
   const tiendasSql: SQL =
     tiendas.length === 0
-      ? sql`SELECT NULL::uuid AS cuenta_id, false AS principal, 'calculo'::text AS modo, NULL::text AS sitio WHERE false`
-      : sql`SELECT v.cuenta_id::uuid AS cuenta_id, v.principal, v.modo, v.sitio
+      ? sql`SELECT NULL::uuid AS cuenta_id, false AS principal, 'calculo'::text AS modo, NULL::text AS sitio, NULL::text AS cuenta WHERE false`
+      : sql`SELECT v.cuenta_id::uuid AS cuenta_id, v.principal, v.modo, v.sitio, v.cuenta
             FROM (VALUES ${sql.join(
-              tiendas.map((t) => sql`(${t.cuentaId}::text, ${t.principal}::boolean, ${t.modo}::text, ${t.sitioOrigen}::text)`),
+              tiendas.map(
+                (t) => sql`(${t.cuentaId}::text, ${t.principal}::boolean, ${t.modo}::text, ${t.sitioOrigen}::text, ${t.cuenta}::text)`,
+              ),
               sql`, `,
-            )}) AS v(cuenta_id, principal, modo, sitio)`
+            )}) AS v(cuenta_id, principal, modo, sitio, cuenta)`
 
   // Precio general de la web: ver `precioWebSql`.
   const base = sql`
@@ -244,11 +249,11 @@ export async function listarCarritosAbandonados(
         ON cl.tenant_id = c.tenant_id AND cl.clerk_user_id = c.clerk_user_id AND cl.eliminado_en IS NULL
       -- Tienda del cliente: su sitio (NULL = el principal). Un sitio secundario gana a la principal.
       CROSS JOIN LATERAL (
-        SELECT m.cuenta_id, coalesce(m.modo, 'calculo') AS modo,
+        SELECT m.cuenta_id, m.cuenta, coalesce(m.modo, 'calculo') AS modo,
                (m.cuenta_id IS NOT NULL OR ${todasCalculo}::boolean) AS determinada
         FROM (SELECT 1) uno
         LEFT JOIN LATERAL (
-          SELECT t.cuenta_id, t.modo
+          SELECT t.cuenta_id, t.cuenta, t.modo
           FROM tiendas t
           WHERE (cl.sitio_origen IS NULL AND t.principal) OR lower(cl.sitio_origen) = t.sitio
           ORDER BY t.principal, t.cuenta_id

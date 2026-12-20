@@ -26,6 +26,11 @@ export interface CampaniaEntrada {
    * sigue siendo obligatorio: es el que corta la campaña.
    */
   hastaAgotarStock?: boolean
+  /**
+   * Tienda donde rige: slug de la cuenta de Alegra ('principal' o la secundaria, como las vistas por
+   * cuenta). null / ausente = todas las tiendas. Que sea una tienda del tenant lo valida el repo.
+   */
+  tienda?: string | null
   reglas: ReglaEntrada[]
 }
 
@@ -35,6 +40,9 @@ export const NOMBRE_MAX = 80
 export const ETIQUETA_MAX = 24
 export const PCT_MAX = 90
 export const MINIMO_MAX = 999
+
+/** Mismo formato que el CHECK `campanias_tienda_chk` (0119) y que `SHOP_CUENTA_ALEGRA` del Shop. */
+export const FORMATO_TIENDA = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 /** ISO 8601 con zona explícita (Z u offset): una fecha sin zona se interpretaría en la del servidor. */
 export const ISO_CON_ZONA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
@@ -80,6 +88,11 @@ export function validarCampania(e: unknown): { ok: true; valor: CampaniaEntrada 
   if (inicio && fin && fin.getTime() <= inicio.getTime()) agregar("La fecha de fin debe ser posterior al inicio.")
   if (o.hastaAgotarStock != null && typeof o.hastaAgotarStock !== "boolean") {
     agregar("Indique si la campaña es hasta agotar stock.")
+  }
+  let tienda: string | null = null
+  if (o.tienda != null && o.tienda !== "") {
+    if (typeof o.tienda !== "string" || !FORMATO_TIENDA.test(o.tienda)) agregar("Seleccione una tienda válida.")
+    else tienda = o.tienda
   }
 
   const reglasRaw = Array.isArray(o.reglas) ? o.reglas : []
@@ -134,7 +147,7 @@ export function validarCampania(e: unknown): { ok: true; valor: CampaniaEntrada 
   if (errores.length > 0) return { ok: false, errores }
   return {
     ok: true,
-    valor: { nombre, etiqueta, inicio: o.inicio as string, fin: o.fin as string, hastaAgotarStock: o.hastaAgotarStock === true, reglas },
+    valor: { nombre, etiqueta, inicio: o.inicio as string, fin: o.fin as string, hastaAgotarStock: o.hastaAgotarStock === true, tienda, reglas },
   }
 }
 

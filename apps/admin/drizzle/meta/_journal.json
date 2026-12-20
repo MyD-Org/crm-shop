@@ -792,6 +792,13 @@
       "when": 1795367000000,
       "tag": "0118_lista_condiciones_credito_1pago",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1795368000000,
+      "tag": "0119_campanias_tienda",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,13 @@
 import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
-import { llegadaEstimada, textoLineaLlegada, type EstimadoFicha } from "@/lib/envio-zona-textos";
+import {
+  TEXTO_GRATIS,
+  llegadaEstimada,
+  textoGratisDesde,
+  textoLineaLlegada,
+  textoLlegadaAntesDeGratis,
+  type EstimadoFicha,
+} from "@/lib/envio-zona-textos";
 import { CartelEnvioRapido } from "@/components/envio/CartelEnvioRapido";
 
 /**
@@ -11,16 +18,22 @@ import { CartelEnvioRapido } from "@/components/envio/CartelEnvioRapido";
  * - Con un estimado «desde $X»: se muestra como orientación y NO suma al total; el costo exacto se calcula
  *   en el checkout con la dirección.
  * - Sin ninguno de los dos no dibuja nada: el resumen queda como siempre.
+ * - Con una regla de envío gratis POR LOCALIDAD con mínimo (`gratisDesde`, precio final): debajo de la llegada,
+ *   «Gratis desde $ Y» en color de éxito; con el mínimo alcanzado, «Llega … · Gratis» en lugar del precio
+ *   (change `envio-gratis-por-zona`).
  */
 export function FilaEnvioZona({
   costo,
   gratis,
   estimado,
   metodo,
+  gratisDesde,
 }: {
   costo: number | undefined;
   gratis: boolean;
   estimado: EstimadoFicha | undefined;
+  /** Mínimo final (con IVA) de la regla de envío gratis de la localidad; ausente = sin regla por localidad con mínimo. */
+  gratisDesde?: number;
   /** Método resuelto por el servidor (zona exacta de «Usar mi ubicación»): cartel con su nombre y la llegada. */
   metodo?: {
     nombre?: string;
@@ -46,7 +59,12 @@ export function FilaEnvioZona({
                 <CartelEnvioRapido nombre={metodo.nombre} />
               </div>
             )}
-            <p>{textoLineaLlegada(llegada.texto, undefined, sinCargo ? undefined : costo)}</p>
+            {gratisDesde !== undefined && gratis ? (
+              <LineaLlegadaGratis llegada={llegada.texto} />
+            ) : (
+              <p>{textoLineaLlegada(llegada.texto, undefined, sinCargo ? undefined : costo)}</p>
+            )}
+            {gratisDesde !== undefined && !gratis && <p className="text-success">{textoGratisDesde(gratisDesde)}</p>}
             {llegada.condicion && <p className="text-success">{llegada.condicion}</p>}
           </div>
         )}
@@ -67,7 +85,8 @@ export function FilaEnvioZona({
         <div className="mb-1">
           <CartelEnvioRapido nombre={estimado.metodo} />
         </div>
-        <p>{estimado.texto}</p>
+        {gratisDesde !== undefined && gratis ? <LineaLlegadaGratis llegada={estimado.llegada.texto} /> : <p>{estimado.texto}</p>}
+        {gratisDesde !== undefined && !gratis && <p className="text-success">{textoGratisDesde(gratisDesde)}</p>}
         {estimado.llegada.condicion && <p className="text-success">{estimado.llegada.condicion}</p>}
         <p>
           {estimado.tipo === "desde"
@@ -80,5 +99,15 @@ export function FilaEnvioZona({
         {estimado.avisoFeriados && <p>{estimado.avisoFeriados}</p>}
       </div>
     </div>
+  );
+}
+
+/** «Llega hoy antes de las 21 hs · Gratis», con «Gratis» en color de éxito. */
+function LineaLlegadaGratis({ llegada }: { llegada: string }) {
+  return (
+    <p>
+      {textoLlegadaAntesDeGratis(llegada)}
+      <span className="font-medium text-success">{TEXTO_GRATIS}</span>
+    </p>
   );
 }

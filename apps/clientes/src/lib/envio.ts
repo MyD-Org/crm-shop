@@ -404,3 +404,18 @@ export function textoEnvioFicha(
   if (minimo) return `Gratis desde ${minimo} · si no, costo a coordinar`;
   return localidad ? `Gratis a ${localidad}` : "Envío gratis";
 }
+
+/**
+ * Mínimo (sin impuestos) de la regla de envío gratis POR LOCALIDAD que rige para el destino; null = la regla
+ * que rige no es de localidad, no tiene mínimo, o no rige ninguna. Para el cartel «Gratis desde $ Y» del envío
+ * por zona (ficha), que sólo se muestra con reglas por localidad.
+ */
+export function minimoGratisDeLocalidad(config: ConfigEnvio, destino: DestinoVisitante | null | undefined): number | null {
+  if (!config.domicilioActivo || !destino) return null;
+  const r = resolverReglaGratis(config.gratisReglas, {
+    provinciaClave: destino.provinciaClave,
+    localidad: destino.localidad,
+    georefId: destino.georefId,
+  });
+  return "regla" in r && r.aplicada.alcance === "localidad" ? r.regla.minimo : null;
+}

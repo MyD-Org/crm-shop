@@ -234,3 +234,32 @@ describe("TEXTOS_UBICACION: registro de usted", () => {
     );
   });
 });
+
+describe("envioFichaSegunUbicacion con reglas de envío gratis por localidad", () => {
+  const MDP = {
+    domicilioActivo: true,
+    gratisReglas: [
+      {
+        id: "r",
+        nombre: "Mar del Plata",
+        minimo: null,
+        orden: 0,
+        destinos: [
+          { tipo: "localidad" as const, provinciaClave: "buenosaires", georefId: "0642", etiqueta: "Mar del Plata — Buenos Aires", nombreNorm: "mardelplata", abreviaturas: ["mdp"] },
+        ],
+      },
+    ],
+  };
+
+  it("con la localidad de la regla: «Gratis a Mar del Plata»; sin localidad en la provincia: pide la localidad", () => {
+    expect(envioFichaSegunUbicacion(MDP, { localidad: "Mar del Plata", provincia: "buenosaires", id: "0642" })).toEqual({
+      tipo: "texto",
+      texto: "Gratis a Mar del Plata",
+    });
+    expect(envioFichaSegunUbicacion(MDP, { localidad: "", provincia: "buenosaires" })).toEqual({ tipo: "pedir" });
+    expect(envioFichaSegunUbicacion(MDP, { localidad: "Bahía Blanca", provincia: "buenosaires" })).toEqual({
+      tipo: "texto",
+      texto: "Costo de envío a coordinar",
+    });
+  });
+});

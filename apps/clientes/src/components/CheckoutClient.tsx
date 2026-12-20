@@ -36,7 +36,8 @@ import {
   type OpcionPago,
 } from "@/lib/opciones-pago";
 import { useMarca } from "@/components/MarcaProvider";
-import { textosDe } from "@/lib/registro";
+import { textosDe, type ElegirTexto } from "@/lib/registro";
+import { hayReglasPorLocalidad } from "@/lib/envio-gratis";
 import { leerFormaCobro, tipoDeForma, type FormaPrecio } from "@/lib/pagos/opciones-cobro";
 import { contenidoDistinto, COPY_CARRITO, type CartItem } from "@/lib/carrito-cliente";
 import { PagoMercadoPago } from "@/components/PagoMercadoPago";
@@ -81,6 +82,7 @@ import {
 import {
   ENTREGA_LABEL,
   evaluarEnvio,
+  type EnvioEvaluado,
   type ConfigEnvio,
   type EntregaTipo,
 } from "@/lib/envio";
@@ -978,7 +980,9 @@ export function CheckoutClient({
     calleActual: direccionEntrega,
     ciudad: ciudadEntrega,
   };
-  const destinoZona = envioPorZona && aDomicilio ? destinoParaCotizar(entradaDestino) : undefined;
+  // También con reglas de envío gratis por localidad (sin el flag): el servidor elige la regla por la ciudad.
+  const destinoZona =
+    (envioPorZona || hayReglasPorLocalidad(configEnvio.gratisReglas)) && aDomicilio ? destinoParaCotizar(entradaDestino) : undefined;
   const claveDestino = JSON.stringify(destinoZona ?? {});
   const envioACoordinar = coordinarPara !== null && coordinarPara === claveDestino;
 
@@ -1991,9 +1995,12 @@ export function CheckoutClient({
         : cotizacion.envioEstimado
           ? textoPrecioEstimado(cotizacion.envioEstimado.metodo, cotizacion.envioEstimado.tipo, cotizacion.envioEstimado.precio)
           : "Costo de envío a coordinar"
-    : evaluarEnvio(Number.POSITIVE_INFINITY, provinciaEntrega || null, configEnvio).gratis
-      ? r("Gratis según el monto de su compra", "Gratis según el monto de tu compra")
-      : "Costo de envío a coordinar";
+    : descripcionEnvioLocal(
+        evaluarEnvio(Number.POSITIVE_INFINITY, provinciaEntrega || null, configEnvio, {
+          destino: { provinciaClave: provinciaEntrega || null, localidad: ciudadEntrega || null },
+        }),
+        r,
+      );
 
   /** Opciones de entrega: en su sección o dentro del paso del domicilio fiscal. */
   const bloqueEntrega = (
@@ -2753,4 +2760,16 @@ export function CheckoutClient({
       </div>
     </main>
   );
+}
+
+/**
+ * Subtexto de «Envío a domicilio» antes de la primera cotización, evaluado con la config mostrada (sin monto):
+ * gratis según el monto, pedir la localidad (hay reglas por localidad en la provincia) o costo a coordinar.
+ */
+function descripcionEnvioLocal(e: EnvioEvaluado, r: ElegirTexto): string {
+  if (e.gratis) return r("Gratis según el monto de su compra", "Gratis según el monto de tu compra");
+  if (e.motivo === "sin_localidad") {
+    return r("Indique su localidad para saber si el envío es gratis", "Indicá tu localidad para saber si el envío es gratis");
+  }
+  return "Costo de envío a coordinar";
 }

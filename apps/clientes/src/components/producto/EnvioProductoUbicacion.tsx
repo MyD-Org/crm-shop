@@ -1,12 +1,18 @@
 import { connection } from "next/server";
-import { textoEnvioFicha, type ConfigEnvio } from "@/lib/envio";
+import { minimoGratisDeLocalidad, textoEnvioFicha, type ConfigEnvio } from "@/lib/envio";
 import { envioFichaSegunUbicacion, textosUbicacion } from "@/lib/ubicacion";
 import { getMarca } from "@/lib/marca";
 import { textosDe } from "@/lib/registro";
 import { ubicacionDelVisitante } from "@/lib/ubicacion-servidor";
 import { ubicacionExactaVerificada } from "@/lib/ubicacion-exacta";
 import { claveProvincia } from "@/lib/sucursales";
-import { estimarEnvioPorLocalidad, estimarEnvioPorPunto, type OrigenEnvio } from "@/lib/envio-zona-textos";
+import {
+  estimarEnvioPorLocalidad,
+  estimarEnvioPorPunto,
+  gratisDesdeConIva,
+  textoGratisDesde,
+  type OrigenEnvio,
+} from "@/lib/envio-zona-textos";
 import { fmtPesosEnteros } from "@/lib/format";
 import { CartelEnvioRapido } from "@/components/envio/CartelEnvioRapido";
 import { SelectorUbicacion } from "@/components/ubicacion/SelectorUbicacion";
@@ -21,7 +27,9 @@ import type { LineaDisponibilidad } from "@/lib/disponibilidad-textos";
  * - Sin ubicación y con envío gratis por provincias: "Ingrese su localidad" / "Ingresá tu localidad",
  *   con el trato de la marca (abre el modal).
  * - Sin envío gratis o gratis en todo el país: la regla general (la ubicación no cambia nada).
- * - Con ubicación: el texto de `textoEnvioFicha` para su provincia.
+ * - Con ubicación: el texto de `textoEnvioFicha` para su provincia y localidad (regla de envío gratis por
+ *   localidad); si en la provincia hay reglas por localidad y falta la localidad, se la pide.
+ * - Con envío por zona y una regla por localidad con mínimo: «Gratis desde $ Y» bajo la llegada.
  * - Con retiro elegido: la regla general (sin plazo).
  * Si la lectura falla, la regla general: la ficha no se rompe.
  */
@@ -63,6 +71,15 @@ export async function EnvioProductoUbicacion({
     ? estimarEnvioPorPunto(configEnvio.metodos, exacta.destino, new Date(), origen)
     : estimarEnvioPorLocalidad(configEnvio.metodos, resuelta.ubicacion, new Date(), origen);
   if (zona) {
+    // Regla de envío gratis POR LOCALIDAD con mínimo (change `envio-gratis-por-zona`): «Gratis desde $ Y» (precio
+    // final) debajo de la llegada. La ficha no conoce el total del carrito: siempre se muestra el mínimo.
+    const minimo = resuelta.ubicacion
+      ? minimoGratisDeLocalidad(configEnvio, {
+          provinciaClave: resuelta.ubicacion.provincia,
+          localidad: resuelta.ubicacion.localidad,
+          georefId: resuelta.ubicacion.id ?? null,
+        })
+      : null;
     return (
       <>
         <span className="block">
@@ -75,6 +92,7 @@ export async function EnvioProductoUbicacion({
               {z.nombre}: {fmtPesosEnteros(z.precio)}
             </span>
           ))}
+        {minimo !== null && <span className="block text-success">{textoGratisDesde(gratisDesdeConIva(minimo))}</span>}
         {zona.llegada.condicion && <span className="block text-success">{zona.llegada.condicion}</span>}
         {zona.avisoFeriados && <span className="block text-xs">{zona.avisoFeriados}</span>}
         {/* Sin el plazo de despacho genérico («Despacho dentro de las 24 h hábiles»): la llegada del método

@@ -98,6 +98,8 @@ export const TONOS = [
   "calido",
   "neutro",
   "frio",
+  /** Blanco regulable (CCT): cálida, neutra y fría en el mismo producto ("3000/4000/6000K", "3CCT"). */
+  "cct",
   "rojo",
   "verde",
   "azul",
@@ -281,6 +283,21 @@ function potencia(t: string): number | null {
   // "2X36W": la potencia pegada a una "x" es de cada tubo. El borde lo excluye; esto es explícito.
   const n = numero(m[1]) * (m[2] ? 1000 : 1)
   return n > 0 && n <= 100_000 ? n : null
+}
+
+/**
+ * Varias temperaturas de un mismo producto de blanco regulable: "3000/4000/6000K", "3000K / 4000K / 6000K".
+ * Dos o más valores distintos en rango, separados por "/", con al menos una "K". Devuelve el texto canónico
+ * ("3000/4000/6000", de menor a mayor) y el menor como número; null si no hay lista.
+ */
+const RE_KELVINES = new RegExp(`(?:^|[^0-9.,])(\\d{4} ?°? ?k?(?: ?/ ?\\d{4} ?°? ?k?)+)${FIN}`)
+export function kelvines(t: string): { num: number; texto: string } | null {
+  const m = RE_KELVINES.exec(t)
+  if (!m || !m[1].includes("k")) return null
+  const vals = [...new Set(m[1].split("/").map((x) => Number(x.replace(/[^0-9]/g, ""))))]
+  if (vals.length < 2 || vals.some((k) => k < 1800 || k > 10000)) return null
+  vals.sort((a, b) => a - b)
+  return { num: vals[0], texto: vals.join("/") }
 }
 
 function kelvin(t: string): number | null {
@@ -1051,10 +1068,21 @@ export function extraerAtributosDeNombre(nombre: string, descripcion?: string | 
   }
 
   num("potencia_w", potencia(t))
-  const k = kelvin(t)
-  num("temperatura_k", k)
   const palabra = tonoDePalabras(t)
-  const tono = palabra === "ambiguo" ? null : (palabra ?? (k != null ? tonoDeKelvin(k) : null))
+  const varias = kelvines(t)
+  const tonosVarios = varias ? new Set(varias.texto.split("/").map((x) => tonoDeKelvin(Number(x)))) : null
+  let tono: Tono | null
+  if (varias && tonosVarios && tonosVarios.size > 1) {
+    // Blanco regulable: la ficha muestra las temperaturas y "Cálida, neutra y fría". Una palabra de color
+    // ("RGB") manda sobre el tipo de luz; una de blanco ("fría") no, porque el producto es las tres.
+    out.push({ clave: "temperatura_k", valorNum: varias.num, valorTexto: varias.texto })
+    const blanca = palabra === "calido" || palabra === "neutro" || palabra === "frio" || palabra === "ambiguo"
+    tono = palabra == null || blanca ? "cct" : palabra
+  } else {
+    const k = kelvin(t)
+    num("temperatura_k", k)
+    tono = palabra === "ambiguo" ? null : (palabra ?? (k != null ? tonoDeKelvin(k) : null))
+  }
   if (tono) out.push({ clave: "tono", valorNum: null, valorTexto: tono })
   const ip = RE_IP.exec(t)
   if (ip) num("ip", Number(`${ip[1]}${ip[2]}`))
@@ -1107,6 +1135,7 @@ function tonoValido(v: unknown): Tono | null {
     if (new RegExp(`^(?:luz )?(?:${src})$`).test(t)) return tono as Tono
   }
   if (t === "rgb" || t === "rgbw") return t
+  if (/^3?cct$|^calid[oa],? neutr[oa],? y fri[oa]$/.test(t)) return "cct"
   return null
 }
 
@@ -1149,6 +1178,10 @@ export function normalizarAtributos(entrada: unknown): AtributoExtraido[] {
       const m = RE_RANGO_CORRIENTE.exec(v)!
       const [a, b] = [enRango(clave, numero(m[1])), enRango(clave, numero(m[2]))]
       if (a != null && b != null && a < b) out.push({ clave, valorNum: b, valorTexto: `${a}-${b}` })
+    } else if (clave === "temperatura_k" && typeof v === "string" && v.includes("/")) {
+      // Blanco regulable cargado a mano o leído de una ficha: "3000/4000/6000".
+      const varias = kelvines(normalizar(`${v.trim()}k`))
+      if (varias) out.push({ clave, valorNum: varias.num, valorTexto: varias.texto })
     } else if (clave === "tension_v") {
       const rango = typeof v === "string" ? /^\s*(\d{1,3})\s*([-/])\s*(\d{1,3})\s*$/.exec(v) : null
       if (rango) {

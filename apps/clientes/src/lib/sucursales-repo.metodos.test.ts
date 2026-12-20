@@ -181,7 +181,7 @@ describe("leerConfigEnvio y el flag envio-por-zona", () => {
     const { db, consultas } = dbDoble(new Map<unknown, unknown[]>([[crmReglasVenta, [filaReglas]]]));
     const cfg = await leerConfigEnvio(db as never);
     expect(consultas).toEqual([crmReglasVenta]);
-    expect(cfg).toEqual({ domicilioActivo: true, gratis: null });
+    expect(cfg).toEqual({ domicilioActivo: true, gratisReglas: [] });
     expect("metodos" in cfg).toBe(false);
   });
 

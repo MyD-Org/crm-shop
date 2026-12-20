@@ -1,0 +1,21 @@
+-- Envío gratis por zona (change `envio-gratis-por-zona`, rebanada R2): el pedido congela la regla de
+-- envío gratis que le dio el gratis.
+--
+--   orders.envio_gratis_regla   jsonb {v:1, id, nombre, alcance, destino, minimo} de la regla de la tienda
+--                               (`public.envio_gratis_reglas`, 0120 del CRM) que hizo gratis el envío al
+--                               crear el pedido. NULL = retiro, envío sin gratis por regla (o gratis sólo
+--                               por cupón), o pedido anterior. Cambiar el medio de pago no la toca.
+--   orders_envio_gratis_regla_check   NULL o un objeto jsonb.
+--
+-- ADITIVA y segura con datos: columna nullable sin DEFAULT (metadata-only), CHECK que valida sobre filas
+-- existentes (todas NULL). Sin GRANT nuevo: los roles del Shop y del CRM tienen permisos por tabla. El
+-- código anterior sigue funcionando (no nombra la columna).
+--
+-- Correr en staging y en prod ANTES de desplegar el código (db:migrate no corre en el deploy).
+--
+-- Reversa (a mano, en una migración nueva, append-only; nunca editar ésta), después de sacar el código
+-- de ambas apps:
+--   ALTER TABLE "shop"."orders" DROP CONSTRAINT "orders_envio_gratis_regla_check";
+--   ALTER TABLE "shop"."orders" DROP COLUMN "envio_gratis_regla";
+ALTER TABLE "shop"."orders" ADD COLUMN "envio_gratis_regla" jsonb;--> statement-breakpoint
+ALTER TABLE "shop"."orders" ADD CONSTRAINT "orders_envio_gratis_regla_check" CHECK ("shop"."orders"."envio_gratis_regla" is null or jsonb_typeof("shop"."orders"."envio_gratis_regla") = 'object');

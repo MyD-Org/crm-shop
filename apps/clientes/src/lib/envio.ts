@@ -6,9 +6,9 @@
  * reglas. Duplicarlas en el cliente y en el servidor es cómo se termina
  * mostrando "envío gratis" y rechazando el pedido dos pantallas después.
  *
- * La configuración (envío a domicilio activo, envío gratis con alcance y mínimo)
- * vive en el CRM (`public.reglas_venta`) y llega INYECTADA como `ConfigEnvio`:
- * este módulo no sabe de dónde sale.
+ * La configuración (envío a domicilio activo en `public.reglas_venta`, reglas de envío gratis por zona
+ * en `public.envio_gratis_reglas*`, change `envio-gratis-por-zona`) vive en el CRM y llega INYECTADA
+ * como `ConfigEnvio`: este módulo no sabe de dónde sale.
  */
 import { PROVINCIAS_AR } from "./provincias";
 import { claveProvincia } from "./sucursales";
@@ -22,6 +22,14 @@ import {
   type MetodoEnvio,
 } from "./envio-zona";
 import { conDatosDeTienda, type MetodoEnvioTienda, type ResultadoMetodoTienda } from "./envio-zona-tienda";
+import {
+  hayReglasPorLocalidad,
+  nombreLocalidad,
+  resolverReglaGratis,
+  type DestinoParaGratis,
+  type ReglaGratis,
+  type ReglaGratisAplicada,
+} from "./envio-gratis";
 
 export type EntregaTipo = "retiro" | "envio";
 export type PagoMetodo =
@@ -81,19 +89,18 @@ export const PAGO_LABEL: Record<PagoMetodo, string> = {
 };
 
 /**
- * Configuración del envío tal como la guarda el CRM. `gratis` es null si el envío gratis
- * está apagado o sin configurar por completo (nunca "vacío = todo").
+ * Configuración del envío tal como la guarda el CRM. `gratisReglas` vacío = envío gratis apagado o sin
+ * configurar (nunca "vacío = todo").
  */
 export interface ConfigEnvio {
   /** ¿Se ofrece el envío a domicilio? */
   domicilioActivo: boolean;
-  gratis: null | {
-    alcance: "pais" | "provincias";
-    /** Claves de provincia (`claveProvincia`); sólo cuentan con alcance `provincias`. */
-    provincias: string[];
-    /** Sin impuestos; null = sin mínimo. */
-    minimo: number | null;
-  };
+  /**
+   * Reglas de envío gratis activas (change `envio-gratis-por-zona`): cada una con su mínimo y sus
+   * destinos (país, provincias o localidades). Con las tablas nuevas ausentes o vacías, una regla única
+   * "legacy" que equivale a las columnas viejas de `reglas_venta` (`reglaLegada`).
+   */
+  gratisReglas: ReglaGratis[];
   /**
    * Métodos de envío por zona del CRM (change `envio-por-zona-con-tarifa`). Ausente o vacío = no hay
    * (flag `envio-por-zona` apagado, tablas sin migrar o ninguno cargado): el envío a domicilio queda como
@@ -106,23 +113,35 @@ export interface ConfigEnvio {
  * Lo que rige sin fila en `reglas_venta` o si la lectura falla: envío a domicilio activo con
  * costo a coordinar y envío gratis apagado (igual que lo que deja la migración del CRM).
  */
-export const CONFIG_ENVIO_DEFAULT: ConfigEnvio = { domicilioActivo: true, gratis: null };
+export const CONFIG_ENVIO_DEFAULT: ConfigEnvio = { domicilioActivo: true, gratisReglas: [] };
 
 /**
- * La config que puede viajar al navegador: sin los métodos por zona. Traen los polígonos de las zonas, que
- * nunca salen del servidor (el servidor devuelve la zona y el precio ya resueltos).
+ * La config que puede viajar al navegador: sin los métodos por zona (traen los polígonos de las zonas) ni
+ * el rectángulo de los destinos de las reglas de envío gratis. La geometría nunca sale del servidor: el
+ * navegador matchea la localidad por georefId, nombre o abreviatura.
  */
 export function configEnvioPublica(config: ConfigEnvio): ConfigEnvio {
-  if (!config.metodos) return config;
-  const { metodos: _metodos, ...resto } = config;
+  const { metodos: _metodos, gratisReglas, ...resto } = config;
   void _metodos;
-  return resto;
+  return {
+    ...resto,
+    gratisReglas: gratisReglas.map((r) => ({
+      ...r,
+      destinos: r.destinos.map((d) => {
+        const { bbox: _bbox, ...sinGeometria } = d;
+        void _bbox;
+        return sinGeometria;
+      }),
+    })),
+  };
 }
 
 export type MotivoEnvio =
   | "inactivo"
   | "gratis_apagado"
   | "sin_ubicacion"
+  /** Hay provincia pero no localidad, y en esa provincia hay reglas por localidad: no se promete nada. */
+  | "sin_localidad"
   | "fuera_de_alcance"
   | "bajo_minimo";
 
@@ -148,6 +167,11 @@ export interface EnvioEvaluado {
    * explícitamente "envío a coordinar").
    */
   sinUbicar?: true;
+  /**
+   * La regla de envío gratis de la tienda que rige para el destino (cumplida o no). Ausente = ninguna
+   * (apagado, sin ubicación, fuera de alcance). El pedido la congela si la regla dio el gratis.
+   */
+  regla?: ReglaGratisAplicada;
 }
 
 /** Lo que `evaluarEnvio` necesita, además de la regla de la tienda, para resolver un método por zona. */
@@ -158,6 +182,11 @@ export interface ExtraEnvio {
   origen?: ContextoCotizacion["origen"];
   /** Hay un cupón de envío gratis aplicable. */
   gratisCupon?: boolean;
+  /**
+   * ¿El `georefId` del destino es confiable? Sí en el navegador (la localidad se eligió de la lista); NO en
+   * el servidor, donde llega del body: ahí deciden la ciudad persistida o firmada y el punto verificado.
+   */
+  confiarGeorefId?: boolean;
 }
 
 const normalizarDestinoLocalidad = (d: DestinoEnvio) => (d.localidad ? claveTexto(d.localidad) : "");
@@ -189,8 +218,18 @@ export function evaluarEnvio(
   config: ConfigEnvio,
   extra?: ExtraEnvio,
 ): EnvioEvaluado {
-  const base = evaluarEnvioTienda(subtotalSinIva, provincia, config);
   const destino = extra?.destino;
+  const base = evaluarEnvioTienda(
+    subtotalSinIva,
+    {
+      provinciaClave: provincia ?? destino?.provinciaClave ?? null,
+      localidad: destino?.localidad,
+      georefId: destino?.georefId,
+      punto: destino?.punto,
+    },
+    config,
+    extra?.confiarGeorefId,
+  );
   const metodos = config.metodos;
   if (!destino || !metodos?.length || !base.disponible) return base;
   const ordenados = [...metodos].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
@@ -201,39 +240,52 @@ export function evaluarEnvio(
       gratisTienda: base.gratis,
       gratisCupon: extra?.gratisCupon === true,
     });
-    if (r) return { disponible: true, gratis: r.gratis, aCoordinar: false, motivo: null, faltante: 0, costo: r.costo, metodo: conDatosDeTienda(r, m) };
+    if (!r) continue;
+    // Una regla de envío gratis por LOCALIDAD cumplida hace gratis cualquier método (también el que tiene
+    // `gratisAplica` apagado, p. ej. «Envío rápido»): decisión del comercio para su ciudad. Se conserva la
+    // tarifa (`precio`) para el "antes $X" y el snapshot. Provincia y país respetan `gratisAplica`.
+    const res = base.gratis && base.regla?.alcance === "localidad" && !r.gratis ? { ...r, gratis: true, costo: 0 } : r;
+    return {
+      disponible: true,
+      gratis: res.gratis,
+      aCoordinar: false,
+      motivo: null,
+      faltante: 0,
+      costo: res.costo,
+      metodo: conDatosDeTienda(res, m),
+      ...(base.regla ? { regla: base.regla } : {}),
+    };
   }
   if (!destino.punto && podriaAplicarPorLocalidad(ordenados, destino, extra?.origen)) return { ...base, sinUbicar: true };
   return base;
 }
 
-/** La regla de la tienda sola (envío gratis con alcance y mínimo), sin métodos por zona. */
+/** Las reglas de envío gratis de la tienda solas (la que rige para el destino y su mínimo), sin métodos por zona. */
 function evaluarEnvioTienda(
   subtotalSinIva: number,
-  provincia: string | null | undefined,
+  destino: DestinoParaGratis,
   config: ConfigEnvio,
+  confiarGeorefId?: boolean,
 ): EnvioEvaluado {
-  const aCoordinar = (motivo: MotivoEnvio, faltante = 0): EnvioEvaluado => ({
+  const aCoordinar = (motivo: MotivoEnvio, faltante = 0, regla?: ReglaGratisAplicada): EnvioEvaluado => ({
     disponible: true,
     gratis: false,
     aCoordinar: true,
     motivo,
     faltante,
+    ...(regla ? { regla } : {}),
   });
   if (!config.domicilioActivo) {
     return { disponible: false, gratis: false, aCoordinar: false, motivo: "inactivo", faltante: 0 };
   }
-  const g = config.gratis;
-  if (!g) return aCoordinar("gratis_apagado");
-  if (g.alcance === "provincias") {
-    const clave = claveProvincia(provincia);
-    if (!clave) return aCoordinar("sin_ubicacion");
-    if (!g.provincias.includes(clave)) return aCoordinar("fuera_de_alcance");
+  if (config.gratisReglas.length === 0) return aCoordinar("gratis_apagado");
+  const r = resolverReglaGratis(config.gratisReglas, destino, { confiarGeorefId });
+  if ("motivo" in r) return aCoordinar(r.motivo);
+  const minimo = r.regla.minimo;
+  if (minimo !== null && subtotalSinIva < minimo) {
+    return aCoordinar("bajo_minimo", minimo - subtotalSinIva, r.aplicada);
   }
-  if (g.minimo !== null && subtotalSinIva < g.minimo) {
-    return aCoordinar("bajo_minimo", g.minimo - subtotalSinIva);
-  }
-  return { disponible: true, gratis: true, aCoordinar: false, motivo: null, faltante: 0 };
+  return { disponible: true, gratis: true, aCoordinar: false, motivo: null, faltante: 0, regla: r.aplicada };
 }
 
 function listar(items: readonly string[]): string {
@@ -246,37 +298,61 @@ export function nombreProvincia(clave: string): string {
   return PROVINCIAS_AR.find((p) => claveProvincia(p) === clave) ?? clave;
 }
 
-/**
- * Texto de la regla de envío, generado desde la configuración (nada de listas fijas): lo usan
- * Envíos y pagos, Mi cuenta y la ficha.
- */
-export function textoRegla(config: ConfigEnvio): string {
-  if (!config.domicilioActivo) return "El envío a domicilio no está disponible por el momento.";
-  const g = config.gratis;
-  if (!g || (g.alcance === "provincias" && g.provincias.length === 0)) {
-    return "El envío a domicilio tiene costo a coordinar.";
-  }
-  const donde = g.alcance === "pais" ? "todo el país" : listar(g.provincias.map(nombreProvincia));
-  const minimo =
-    g.minimo === null
-      ? ""
-      : `, en compras desde ${fmtPesosEnteros(g.minimo)} sin impuestos`;
-  return `El envío a domicilio es gratis en ${donde}${minimo}; en los demás casos, el costo de envío es a coordinar con el comercio.`;
+/** Lugares de una regla: sus localidades, sus provincias o "todo el país". */
+function dondeDeRegla(r: ReglaGratis, hayOtras: boolean): { alcance: number; donde: string } {
+  const locs = r.destinos.filter((d) => d.tipo === "localidad").map((d) => nombreLocalidad(d)).filter(Boolean);
+  if (locs.length > 0) return { alcance: 0, donde: listar(locs) };
+  const provs = r.destinos.filter((d) => d.tipo === "provincia" && d.provinciaClave).map((d) => nombreProvincia(d.provinciaClave!));
+  if (provs.length > 0) return { alcance: 1, donde: listar(provs) };
+  return { alcance: 2, donde: hayOtras ? "el resto del país" : "todo el país" };
 }
 
 /**
- * Barra "Le faltan $X para el envío gratis" del carrito. null = no se muestra: envío inactivo,
- * gratis apagado, sin mínimo, o la provincia (desconocida o fuera de alcance) no permite
- * prometer nada. `alcanzado` = ya califica (se muestra el estado "tiene envío gratis").
+ * Texto de la regla de envío, generado desde la configuración (nada de listas fijas): lo usan
+ * Envíos y pagos, Mi cuenta y la ficha. Localidades primero, luego provincias, luego el país.
+ */
+export function textoRegla(config: ConfigEnvio): string {
+  if (!config.domicilioActivo) return "El envío a domicilio no está disponible por el momento.";
+  const reglas = config.gratisReglas.filter((r) => r.activo !== false && r.destinos.length > 0);
+  if (reglas.length === 0) return "El envío a domicilio tiene costo a coordinar.";
+  const tramos = reglas
+    .map((r) => ({ r, ...dondeDeRegla(r, reglas.length > 1) }))
+    .sort((a, b) => a.alcance - b.alcance || a.r.orden - b.r.orden || a.r.nombre.localeCompare(b.r.nombre))
+    .map(({ r, donde }, i) => {
+      if (r.minimo === null) return `en ${donde}`;
+      const desde = `desde ${fmtPesosEnteros(r.minimo)} sin impuestos`;
+      return i === 0 ? `en ${donde}, en compras ${desde}` : `en ${donde}, ${desde}`;
+    });
+  return `El envío a domicilio es gratis ${tramos.join("; ")}; en los demás casos, el costo de envío es a coordinar con el comercio.`;
+}
+
+/** Destino del visitante para las funciones de la UI: provincia (clave o nombre) y, si se conoce, localidad. */
+export interface DestinoVisitante {
+  provinciaClave: string | null;
+  localidad?: string | null;
+  georefId?: string | null;
+}
+
+const comoDestino = (d: DestinoVisitante | string | null | undefined): DestinoVisitante =>
+  typeof d === "string" || d === null || d === undefined ? { provinciaClave: d ?? null } : d;
+
+/**
+ * Barra "Le faltan $X para el envío gratis" del carrito, con el mínimo de la regla que rige para el
+ * destino. null = no se muestra: envío inactivo, gratis apagado, sin mínimo, o el destino (desconocido,
+ * fuera de alcance o sin localidad) no permite prometer nada. `alcanzado` = ya califica.
  */
 export function progresoEnvioGratis(
   subtotalSinIva: number | null,
-  provincia: string | null | undefined,
+  destino: DestinoVisitante | string | null | undefined,
   config: ConfigEnvio,
 ): { faltante: number; pct: number; alcanzado: boolean } | null {
-  const minimo = config.gratis?.minimo ?? null;
-  if (subtotalSinIva === null || minimo === null) return null;
-  const e = evaluarEnvio(subtotalSinIva, provincia, config);
+  if (subtotalSinIva === null) return null;
+  const d = comoDestino(destino);
+  const e = evaluarEnvio(subtotalSinIva, d.provinciaClave, config, {
+    destino: { provinciaClave: d.provinciaClave, localidad: d.localidad ?? null, georefId: d.georefId ?? null },
+  });
+  const minimo = e.regla?.minimo ?? null;
+  if (minimo === null) return null;
   if (!e.gratis && e.motivo !== "bajo_minimo") return null;
   return {
     faltante: e.faltante,
@@ -285,29 +361,45 @@ export function progresoEnvioGratis(
   };
 }
 
+/** Texto para pedir la localidad cuando en la provincia hay reglas por localidad. */
+export const TEXTO_SIN_LOCALIDAD = "Indique su localidad para saber si el envío es gratis";
+/** Ficha sin ubicación con varias reglas o con reglas por localidad. */
+export const TEXTO_GRATIS_ALGUNAS_LOCALIDADES = "Envío gratis en algunas localidades · Indique su localidad";
+
 /**
  * Texto de la fila "Envío a domicilio" de la ficha del producto. null = sin fila (envío inactivo).
- * `provincia` es la del visitante si se conoce (clave o nombre); `localidad` sólo adorna el
- * "Gratis a <localidad>". Sin provincia y con alcance por provincias se muestra la regla general,
- * sin pedir un dato que el visitante todavía no puede dar.
+ * `provincia` es la del visitante si se conoce (clave o nombre); `localidad` (y su `georefId`, elegido de
+ * la lista) eligen la regla por localidad. Sin provincia, con una sola regla de país o provincias, se
+ * muestra la regla general; con varias o con reglas por localidad, se invita a indicar la localidad.
  */
 export function textoEnvioFicha(
   config: ConfigEnvio,
   provincia?: string | null,
   localidad?: string | null,
+  georefId?: string | null,
 ): string | null {
   if (!config.domicilioActivo) return null;
-  const g = config.gratis;
+  const reglas = config.gratisReglas.filter((r) => r.activo !== false && r.destinos.length > 0);
   const sinGratis = "Costo de envío a coordinar";
-  if (!g || (g.alcance === "provincias" && g.provincias.length === 0)) return sinGratis;
-  const minimo = g.minimo === null ? null : `${fmtPesosEnteros(g.minimo)} sin impuestos`;
-  if (g.alcance === "provincias") {
-    const clave = claveProvincia(provincia);
-    if (!clave) {
-      const donde = listar(g.provincias.map(nombreProvincia));
+  if (reglas.length === 0) return sinGratis;
+  const clave = claveProvincia(provincia);
+  if (!clave) {
+    const unica = reglas.length === 1 ? reglas[0] : null;
+    if (!unica || hayReglasPorLocalidad(reglas)) return TEXTO_GRATIS_ALGUNAS_LOCALIDADES;
+    const minimo = unica.minimo === null ? null : `${fmtPesosEnteros(unica.minimo)} sin impuestos`;
+    const provs = unica.destinos.filter((d) => d.tipo === "provincia" && d.provinciaClave);
+    if (provs.length > 0) {
+      const donde = listar(provs.map((d) => nombreProvincia(d.provinciaClave!)));
       return `Gratis en ${donde}${minimo ? ` desde ${minimo}` : ""} · si no, costo de envío a coordinar`;
     }
-    if (!g.provincias.includes(clave)) return sinGratis;
+    if (minimo) return `Gratis desde ${minimo} · si no, costo a coordinar`;
+    return localidad ? `Gratis a ${localidad}` : "Envío gratis";
+  }
+  const r = resolverReglaGratis(reglas, { provinciaClave: clave, localidad, georefId });
+  if ("motivo" in r) return r.motivo === "sin_localidad" ? TEXTO_SIN_LOCALIDAD : sinGratis;
+  const minimo = r.regla.minimo === null ? null : `${fmtPesosEnteros(r.regla.minimo)} sin impuestos`;
+  if (r.aplicada.alcance === "localidad") {
+    return minimo ? `Gratis a ${r.aplicada.destino} desde ${minimo} · si no, costo a coordinar` : `Gratis a ${r.aplicada.destino}`;
   }
   if (minimo) return `Gratis desde ${minimo} · si no, costo a coordinar`;
   return localidad ? `Gratis a ${localidad}` : "Envío gratis";

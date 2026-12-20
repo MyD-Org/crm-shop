@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "@/lib/envio-gratis";
 import type { Cotizacion } from "@/lib/cotizacion";
 import type { ConfigEnvio } from "@/lib/envio";
 import type { PromocionCupon } from "@/lib/cupones/tipos";
@@ -21,7 +22,7 @@ vi.mock("@/lib/marca", async () => {
 const crearPedido = vi.fn();
 const resolverCupon = vi.fn();
 let precio = 1000;
-let config: ConfigEnvio = { domicilioActivo: true, gratis: null };
+let config: ConfigEnvio = { domicilioActivo: true, gratisReglas: [] };
 
 let cuponesPermitidos = true;
 const clavesLimite: string[] = [];
@@ -94,7 +95,7 @@ beforeEach(() => {
   cuponesPermitidos = true;
   clavesLimite.length = 0;
   precio = 1000;
-  config = { domicilioActivo: true, gratis: null };
+  config = { domicilioActivo: true, gratisReglas: [] };
   crearPedido.mockReset();
   crearPedido.mockImplementation(async () => ({ id: "p1", numero: "PED-1", repetido: false, cuotas: null }));
   resolverCupon.mockReset();
@@ -181,7 +182,7 @@ describe("POST /api/pedidos con cupón", () => {
   });
 
   it("envío gratis de la tienda sobre el subtotal ANTES del cupón", async () => {
-    config = { domicilioActivo: true, gratis: { alcance: "pais", provincias: [], minimo: 1000 } };
+    config = { domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "pais", provincias: [], minimo: 1000 }) };
     expect((await post({ ...conEnvio, cupon: "LUZ-7KQ2M", totalVisto: 900 })).status).toBe(201);
     expect(crearPedido.mock.calls[0][1]).toMatchObject({ envioGratis: true });
   });

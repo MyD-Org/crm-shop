@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reglaLegada } from "./envio-gratis";
 import { claveProvincia } from "./sucursales";
 import type { ConfigEnvio } from "./envio";
 import {
@@ -89,12 +90,12 @@ describe("textoUbicacion", () => {
 describe("envioFichaSegunUbicacion (fila de envío de la ficha)", () => {
   const gratisMisiones = (minimo: number | null): ConfigEnvio => ({
     domicilioActivo: true,
-    gratis: { alcance: "provincias", provincias: [MISIONES.provincia], minimo },
+    gratisReglas: reglaLegada({ alcance: "provincias", provincias: [MISIONES.provincia], minimo }),
   });
   const texto = (r: ReturnType<typeof envioFichaSegunUbicacion>) => (r && r.tipo === "texto" ? r.texto : r);
 
   it("envío desactivado: sin fila", () => {
-    expect(envioFichaSegunUbicacion({ domicilioActivo: false, gratis: null }, MISIONES)).toBeNull();
+    expect(envioFichaSegunUbicacion({ domicilioActivo: false, gratisReglas: [] }, MISIONES)).toBeNull();
   });
 
   it("sin ubicación y gratis por provincias: invita a ingresar la localidad", () => {
@@ -103,9 +104,9 @@ describe("envioFichaSegunUbicacion (fila de envío de la ficha)", () => {
   });
 
   it("sin ubicación pero la ubicación no cambia nada: la regla general", () => {
-    expect(envioFichaSegunUbicacion({ domicilioActivo: true, gratis: null }, null)).toEqual({ tipo: "pedir" });
+    expect(envioFichaSegunUbicacion({ domicilioActivo: true, gratisReglas: [] }, null)).toEqual({ tipo: "pedir" });
     expect(
-      envioFichaSegunUbicacion({ domicilioActivo: true, gratis: { alcance: "pais", provincias: [], minimo: null } }, null),
+      envioFichaSegunUbicacion({ domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "pais", provincias: [], minimo: null }) }, null),
     ).toEqual({ tipo: "pedir" });
   });
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "@/lib/envio-gratis";
 import { CONFIG_ENVIO_DEFAULT, type ConfigEnvio } from "@/lib/envio";
 
 // Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
@@ -96,7 +97,7 @@ const datosGuardados = () => crearPedido.mock.calls[0][1];
 
 const GRATIS_MISIONES: ConfigEnvio = {
   domicilioActivo: true,
-  gratis: { alcance: "provincias", provincias: ["misiones"], minimo: 100_000 },
+  gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones"], minimo: 100_000 }),
 };
 
 beforeEach(() => {
@@ -132,7 +133,7 @@ describe("POST /api/pedidos — envío a domicilio configurable", () => {
   });
 
   it("si el admin lo desactivó entre cotizar y pedir: 409 envio_inactivo y retiro sigue andando", async () => {
-    config = { domicilioActivo: false, gratis: null };
+    config = { domicilioActivo: false, gratisReglas: [] };
     const r = await post(conEnvio);
     expect(r.status).toBe(409);
     const json = await r.json();

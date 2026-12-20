@@ -575,7 +575,7 @@ export async function POST(req: Request) {
       : { provinciaClave: claveProvincia(entregaProvincia) || null };
     const origenEnvio = origenDeEnvio(disp, disponibilidad);
     const planBase = planEnvio({
-      config: configEnvio ?? { domicilioActivo: true, gratis: null },
+      config: configEnvio ?? { domicilioActivo: true, gratisReglas: [] },
       provincia: entregaProvincia,
       entregaTipo,
       destino: destinoEnvio,
@@ -596,7 +596,7 @@ export async function POST(req: Request) {
     // "Envío a coordinar" explícito: se evalúa como si no hubiera métodos (costo 0, sin método ni snapshot).
     const configEfectiva = envioACoordinar && configEnvio ? { ...configEnvio, metodos: [] } : configEnvio;
     const plan = envioACoordinar
-      ? planEnvio({ config: configEfectiva ?? { domicilioActivo: true, gratis: null }, provincia: entregaProvincia, entregaTipo, destino: destinoEnvio, origen: origenEnvio })
+      ? planEnvio({ config: configEfectiva ?? { domicilioActivo: true, gratisReglas: [] }, provincia: entregaProvincia, entregaTipo, destino: destinoEnvio, origen: origenEnvio })
       : planBase;
     // Cupón: se vuelve a validar acá con la cuenta (la validación del carrito no vale de nada) y se
     // aplica con las mismas reglas y el mismo contexto que `/api/carrito/cotizar`. Uno que no aplica
@@ -869,7 +869,7 @@ export async function POST(req: Request) {
         // La sucursal que despacha (o las líneas a traer) cambió entre la cotización y el pedido: el método
         // ya no aplica con ese origen. Nada se creó; se recotiza con el origen real para mostrar el total nuevo.
         const planNuevo = planEnvio({
-          config: configEfectiva ?? { domicilioActivo: true, gratis: null },
+          config: configEfectiva ?? { domicilioActivo: true, gratisReglas: [] },
           provincia: entregaProvincia,
           entregaTipo,
           destino: destinoEnvio,

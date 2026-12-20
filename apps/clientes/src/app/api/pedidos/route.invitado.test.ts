@@ -32,7 +32,7 @@ const permitirAsync = vi.fn();
 const identidadActual = vi.fn();
 const avisarPedidoSiFalta = vi.fn(async () => true);
 const despues: (() => unknown)[] = [];
-let config: ConfigEnvio = { domicilioActivo: true, gratis: null };
+let config: ConfigEnvio = { domicilioActivo: true, gratisReglas: [] };
 
 vi.mock("@/lib/rate-limit", () => ({ permitirAsync: (...a: unknown[]) => permitirAsync(...a) }));
 vi.mock("@/lib/auth", () => ({ identidadActual: () => identidadActual() }));
@@ -134,7 +134,7 @@ beforeEach(() => {
   vi.stubEnv("SHOP_TENANT_ID", "tenant-a.example");
   vi.stubEnv("TURNSTILE_SECRET_KEY", "clave-turnstile-de-prueba");
   setFlag("compra-invitado", true);
-  config = { domicilioActivo: true, gratis: null };
+  config = { domicilioActivo: true, gratisReglas: [] };
   despues.length = 0;
   for (const f of [crearPedido, getPedidoInvitadoPorClave, contarPendientesInvitado, verificarTurnstile, contactoExistenteEnAlegra, resolverCupon, permitirAsync, identidadActual, avisarPedidoSiFalta]) f.mockReset();
   identidadActual.mockResolvedValue(ANONIMO);

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "@/lib/envio-gratis";
 
 /**
  * Sin sesión el carrito también cotiza, con la lista principal (L1): el
@@ -118,9 +119,9 @@ describe("POST /api/carrito/cotizar — envío evaluado con la config releída",
   });
 
   it("en alcance con el mínimo cumplido: gratis; bajo el mínimo: dice cuánto falta", async () => {
-    configEnvio = { domicilioActivo: true, gratis: { alcance: "provincias", provincias: ["misiones"], minimo: 1000 } };
+    configEnvio = { domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones"], minimo: 1000 }) };
     expect((await (await POST(conProvincia("Misiones"))).json()).envio).toMatchObject({ gratis: true, motivo: null });
-    configEnvio = { domicilioActivo: true, gratis: { alcance: "provincias", provincias: ["misiones"], minimo: 1500 } };
+    configEnvio = { domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones"], minimo: 1500 }) };
     expect((await (await POST(conProvincia("misiones"))).json()).envio).toMatchObject({
       gratis: false,
       motivo: "bajo_minimo",
@@ -129,9 +130,9 @@ describe("POST /api/carrito/cotizar — envío evaluado con la config releída",
   });
 
   it("sin provincia y alcance por provincias: sin_ubicacion; con el envío inactivo: no disponible", async () => {
-    configEnvio = { domicilioActivo: true, gratis: { alcance: "provincias", provincias: ["misiones"], minimo: null } };
+    configEnvio = { domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones"], minimo: null }) };
     expect((await (await POST(conProvincia())).json()).envio.motivo).toBe("sin_ubicacion");
-    configEnvio = { domicilioActivo: false, gratis: null };
+    configEnvio = { domicilioActivo: false, gratisReglas: [] };
     expect((await (await POST(conProvincia("Misiones"))).json()).envio).toMatchObject({ disponible: false, motivo: "inactivo" });
   });
 });

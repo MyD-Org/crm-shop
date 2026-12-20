@@ -186,4 +186,26 @@ describe("POST /api/pedidos con cupón", () => {
     expect((await post({ ...conEnvio, cupon: "LUZ-7KQ2M", totalVisto: 900 })).status).toBe(201);
     expect(crearPedido.mock.calls[0][1]).toMatchObject({ envioGratis: true });
   });
+
+  it("cupón de envío gratis fuera de las reglas de la tienda (sólo Mar del Plata): gratis por cupón, sin regla congelada", async () => {
+    config = {
+      domicilioActivo: true,
+      gratisReglas: [
+        {
+          id: "r-mdp",
+          nombre: "Mar del Plata",
+          minimo: 1,
+          orden: 0,
+          destinos: [
+            { tipo: "localidad", provinciaClave: "buenosaires", georefId: "0642", etiqueta: "Mar del Plata — Buenos Aires", nombreNorm: "mardelplata", abreviaturas: [] },
+          ],
+        },
+      ],
+    };
+    resolverCupon.mockResolvedValue(valido(promo({ pct: null, envioGratis: true, provinciasEnvio: ["buenosaires"] })));
+    expect((await post({ ...conEnvio, entregaCiudad: "Bahía Blanca", cupon: "LUZ-7KQ2M", totalVisto: 1000 })).status).toBe(201);
+    const datos = crearPedido.mock.calls[0][1] as { envioGratis: boolean; envioGratisRegla?: unknown };
+    expect(datos.envioGratis).toBe(true);
+    expect(datos.envioGratisRegla).toBeUndefined();
+  });
 });

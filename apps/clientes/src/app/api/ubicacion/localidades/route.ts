@@ -8,6 +8,7 @@ import { demasiadasConsultas, errorUbicacion, ipDe } from "@/lib/ubicacion-api";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { localesAtendidas, priorizarLocalidades, type LocalAtendida } from "@/lib/localidades-busqueda";
 import { reglasVentaCacheadas, sucursalesCacheadas } from "@/lib/sucursales-datos";
+import { hayReglasPorLocalidad } from "@/lib/envio-gratis";
 
 /**
  * Autocompletado de localidades (Georef /localidades) desde el servidor: el navegador nunca llama
@@ -22,12 +23,19 @@ import { reglasVentaCacheadas, sucursalesCacheadas } from "@/lib/sucursales-dato
 const MAX_POR_MINUTO = 30;
 const MAX_LARGO = 60;
 
-/** Las localidades del comercio; [] con el flag apagado o si la lectura falla. */
+/**
+ * Las localidades del comercio. Con el flag: las de los métodos, las sucursales y las reglas de envío gratis por
+ * localidad. Sin el flag: sólo las de las reglas de envío gratis por localidad (change `envio-gratis-por-zona`).
+ * [] si no hay ninguna o si la lectura falla.
+ */
 async function localesDelComercio(): Promise<LocalAtendida[]> {
   try {
-    if (!(await envioPorZonaHabilitado())) return [];
-    const [reglas, datos] = await Promise.all([reglasVentaCacheadas(true), sucursalesCacheadas()]);
-    return localesAtendidas(reglas.envio?.metodos ?? [], datos.sucursales);
+    const zona = await envioPorZonaHabilitado();
+    const reglas = await reglasVentaCacheadas(zona);
+    const gratis = reglas.envio?.gratisReglas ?? [];
+    if (!zona) return hayReglasPorLocalidad(gratis) ? localesAtendidas([], [], gratis) : [];
+    const datos = await sucursalesCacheadas();
+    return localesAtendidas(reglas.envio?.metodos ?? [], datos.sucursales, gratis);
   } catch {
     return [];
   }

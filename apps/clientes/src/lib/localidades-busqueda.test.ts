@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SugerenciaLocalidad } from "./georef";
-import { priorizarLocalidades, type LocalAtendida } from "./localidades-busqueda";
+import { localesAtendidas, priorizarLocalidades, type LocalAtendida } from "./localidades-busqueda";
 
 const g = (id: string, localidad: string, provincia = "buenosaires", provinciaNombre = "Buenos Aires"): SugerenciaLocalidad => ({
   id,
@@ -53,5 +53,25 @@ describe("priorizarLocalidades", () => {
   it("sin locales respeta el orden de Georef", () => {
     const r = priorizarLocalidades("pueb", [g("1", "Puerto"), g("2", "Pueblo")], []);
     expect(r.map((o) => o.id)).toEqual(["2", "1"]);
+  });
+});
+
+describe("localesAtendidas con reglas de envío gratis por localidad", () => {
+  it("suma las localidades de las reglas activas, con su id y abreviaturas", () => {
+    const locales = localesAtendidas([], [], [
+      {
+        id: "r",
+        nombre: "Mar del Plata",
+        minimo: null,
+        orden: 0,
+        destinos: [
+          { tipo: "localidad", provinciaClave: "buenosaires", georefId: "0642", etiqueta: "Mar del Plata — Buenos Aires", nombreNorm: "mardelplata", abreviaturas: ["mdp"] },
+          { tipo: "provincia", provinciaClave: "cordoba", georefId: null, etiqueta: null, nombreNorm: null, abreviaturas: [] },
+        ],
+      },
+      { id: "x", nombre: "Inactiva", minimo: null, orden: 1, activo: false, destinos: [{ tipo: "localidad", provinciaClave: "buenosaires", georefId: "1", etiqueta: "Batán", nombreNorm: "batan", abreviaturas: [] }] },
+    ]);
+    expect(locales).toEqual([{ id: "0642", nombre: "Mar del Plata", provincia: "buenosaires", provinciaNombre: "Buenos Aires", abreviaturas: ["mdp"] }]);
+    expect(priorizarLocalidades("mdp", [], locales)).toEqual([{ id: "0642", etiqueta: "Mar del Plata — Buenos Aires" }]);
   });
 });

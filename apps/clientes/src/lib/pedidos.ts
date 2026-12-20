@@ -7,6 +7,7 @@
  */
 
 import { canjeSigueVigenteEnTx, liberarCanjeEnTx, reservarCanjeEnTx, type QuienCupon } from "./cupones/repo";
+import type { ReglaGratisSnapshot } from "./envio-gratis";
 import { bloquearItems, faltantesDelPedidoEnTx, pedidoReservandoEnTx, revalidarCobroEnTx } from "./pedido-stock";
 import { cuponPedidoDesde } from "./cupones/reglas";
 import { cuponParaResumen } from "./cupones/ui";
@@ -128,6 +129,11 @@ export interface DatosPedido {
   entregaDireccion?: string;
   /** true/false si es envío a domicilio (gratis / a coordinar); null o ausente = retiro. */
   envioGratis?: boolean | null;
+  /**
+   * La regla de envío gratis de la tienda que dio el gratis (change `envio-gratis-por-zona`, 0053). Ausente =
+   * NULL: retiro, sin gratis por regla o gratis sólo por cupón. `cambiarMedioPedido` no la toca.
+   */
+  envioGratisRegla?: ReglaGratisSnapshot | null;
   /**
    * Método fijo de `envio.ts` o el `slug` de un medio de
    * `medios_pago_shop`. Sin CHECK en la base: es texto.
@@ -418,6 +424,7 @@ export async function crearPedido(
         entregaCiudad: datos.entregaCiudad ?? null,
         entregaDireccion: datos.entregaDireccion ?? null,
         envioGratis: datos.envioGratis ?? null,
+        envioGratisRegla: datos.envioGratisRegla ?? null,
         pagoMetodo: datos.pagoMetodo,
         pagoCuenta: cuentaPago,
         notas: datos.notas ?? null,

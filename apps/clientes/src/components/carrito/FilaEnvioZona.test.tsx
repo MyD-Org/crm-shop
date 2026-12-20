@@ -61,7 +61,7 @@ describe("configEnvioPublica", () => {
     expect(pub).not.toHaveProperty("metodos");
     expect(pub.domicilioActivo).toBe(true);
   });
-  it("sin métodos devuelve la misma config", () => {
-    expect(configEnvioPublica(CONFIG_ENVIO_DEFAULT)).toBe(CONFIG_ENVIO_DEFAULT);
+  it("sin métodos devuelve una config igual", () => {
+    expect(configEnvioPublica(CONFIG_ENVIO_DEFAULT)).toEqual(CONFIG_ENVIO_DEFAULT);
   });
 });

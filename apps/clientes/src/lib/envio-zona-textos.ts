@@ -128,6 +128,27 @@ export function textoLineaLlegada(llegada: string, horarioEntrega?: string, prec
   return [llegada, h, precio === undefined ? null : `por ${fmtPesosEnteros(precio)}`].filter(Boolean).join(" ");
 }
 
+/**
+ * Mínimo de una regla de envío gratis (sin impuestos) en precio FINAL con IVA, para mostrar («Gratis desde
+ * $ 100.000»). Mismo factor que la ayuda del admin (× 1,21), redondeado a pesos enteros.
+ */
+export function gratisDesdeConIva(minimoSinIva: number): number {
+  return Math.round(minimoSinIva * 1.21);
+}
+
+/** Línea verde debajo del cartel del envío por zona cuando la localidad tiene envío gratis desde un monto. */
+export function textoGratisDesde(precioFinal: number): string {
+  return `Gratis desde ${fmtPesosEnteros(precioFinal)}`;
+}
+
+/** Con el mínimo alcanzado, la llegada sin precio y «Gratis» aparte (va en color de éxito). */
+export const TEXTO_GRATIS = "Gratis";
+
+/** «Llega hoy antes de las 21 hs · » (el «Gratis» que sigue se dibuja aparte, en color de éxito). */
+export function textoLlegadaAntesDeGratis(llegada: string, horarioEntrega?: string): string {
+  return `${textoLineaLlegada(llegada, horarioEntrega)} · `;
+}
+
 export interface LlegadaEstimada {
   /** "Llega hoy antes de las 21 hs" / "Llega mañana" / "Llega el lunes 16/11 antes de las 21 hs". */
   texto: string;

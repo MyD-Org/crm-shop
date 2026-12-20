@@ -55,6 +55,7 @@ const ETIQUETA_TONO: Record<(typeof TONOS)[number], string> = {
   calido: "Cálida",
   neutro: "Neutra",
   frio: "Fría",
+  cct: "Cálida, neutra y fría",
   rojo: "Roja",
   verde: "Verde",
   azul: "Azul",

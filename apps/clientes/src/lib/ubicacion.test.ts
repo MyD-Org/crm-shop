@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reglaLegada } from "./envio-gratis";
 import { claveProvincia } from "./sucursales";
 import type { ConfigEnvio } from "./envio";
 import {
@@ -89,12 +90,12 @@ describe("textoUbicacion", () => {
 describe("envioFichaSegunUbicacion (fila de envío de la ficha)", () => {
   const gratisMisiones = (minimo: number | null): ConfigEnvio => ({
     domicilioActivo: true,
-    gratis: { alcance: "provincias", provincias: [MISIONES.provincia], minimo },
+    gratisReglas: reglaLegada({ alcance: "provincias", provincias: [MISIONES.provincia], minimo }),
   });
   const texto = (r: ReturnType<typeof envioFichaSegunUbicacion>) => (r && r.tipo === "texto" ? r.texto : r);
 
   it("envío desactivado: sin fila", () => {
-    expect(envioFichaSegunUbicacion({ domicilioActivo: false, gratis: null }, MISIONES)).toBeNull();
+    expect(envioFichaSegunUbicacion({ domicilioActivo: false, gratisReglas: [] }, MISIONES)).toBeNull();
   });
 
   it("sin ubicación y gratis por provincias: invita a ingresar la localidad", () => {
@@ -103,9 +104,9 @@ describe("envioFichaSegunUbicacion (fila de envío de la ficha)", () => {
   });
 
   it("sin ubicación pero la ubicación no cambia nada: la regla general", () => {
-    expect(envioFichaSegunUbicacion({ domicilioActivo: true, gratis: null }, null)).toEqual({ tipo: "pedir" });
+    expect(envioFichaSegunUbicacion({ domicilioActivo: true, gratisReglas: [] }, null)).toEqual({ tipo: "pedir" });
     expect(
-      envioFichaSegunUbicacion({ domicilioActivo: true, gratis: { alcance: "pais", provincias: [], minimo: null } }, null),
+      envioFichaSegunUbicacion({ domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "pais", provincias: [], minimo: null }) }, null),
     ).toEqual({ tipo: "pedir" });
   });
 
@@ -231,5 +232,34 @@ describe("TEXTOS_UBICACION: registro de usted", () => {
     expect(TEXTOS_UBICACION.cpInvalido).toBe(
       "Ingrese un código postal válido: 4 dígitos o formato CPA, por ejemplo 5000 o C1425ABC.",
     );
+  });
+});
+
+describe("envioFichaSegunUbicacion con reglas de envío gratis por localidad", () => {
+  const MDP = {
+    domicilioActivo: true,
+    gratisReglas: [
+      {
+        id: "r",
+        nombre: "Mar del Plata",
+        minimo: null,
+        orden: 0,
+        destinos: [
+          { tipo: "localidad" as const, provinciaClave: "buenosaires", georefId: "0642", etiqueta: "Mar del Plata — Buenos Aires", nombreNorm: "mardelplata", abreviaturas: ["mdp"] },
+        ],
+      },
+    ],
+  };
+
+  it("con la localidad de la regla: «Gratis a Mar del Plata»; sin localidad en la provincia: pide la localidad", () => {
+    expect(envioFichaSegunUbicacion(MDP, { localidad: "Mar del Plata", provincia: "buenosaires", id: "0642" })).toEqual({
+      tipo: "texto",
+      texto: "Gratis a Mar del Plata",
+    });
+    expect(envioFichaSegunUbicacion(MDP, { localidad: "", provincia: "buenosaires" })).toEqual({ tipo: "pedir" });
+    expect(envioFichaSegunUbicacion(MDP, { localidad: "Bahía Blanca", provincia: "buenosaires" })).toEqual({
+      tipo: "texto",
+      texto: "Costo de envío a coordinar",
+    });
   });
 });

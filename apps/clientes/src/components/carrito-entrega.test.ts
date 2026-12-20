@@ -34,8 +34,8 @@ describe("carrito según la elección", () => {
     expect(regla).toContain("esCompradorCuentaCorriente(cliente) || (cliente ? Boolean(await listaPrivadaDelComprador()");
   });
 
-  it("la barra de envío gratis usa la provincia recibida (null con retiro)", () => {
-    expect(cliente).toContain("progresoEnvioGratis(subtotal, provincia, configEnvio)");
+  it("la barra de envío gratis usa la provincia recibida (null con retiro) y la localidad del destino", () => {
+    expect(cliente).toMatch(/progresoEnvioGratis\(\s*subtotal,\s*\{ provinciaClave: provincia, localidad: destinoEnvio\?\.localidad/);
   });
 
   it("la page deriva entregaTipo/provincia de la elección con entregaDelCarrito", () => {

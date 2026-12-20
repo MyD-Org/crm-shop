@@ -12,7 +12,7 @@
  */
 import { PROVINCIAS_AR } from "./provincias";
 import { claveProvincia } from "./sucursales";
-import { nombreProvincia, textoEnvioFicha, type ConfigEnvio } from "./envio";
+import { TEXTO_SIN_LOCALIDAD, nombreProvincia, textoEnvioFicha, type ConfigEnvio } from "./envio";
 import { textosDe, type ElegirTexto } from "./registro";
 
 export const COOKIE_UBICACION = "shop_ubicacion";
@@ -233,7 +233,10 @@ export function envioFichaSegunUbicacion(
   if (!config.domicilioActivo) return null;
   // Sin ubicación no se promete plazo ni costo: se le pide la localidad.
   if (!ubicacion) return { tipo: "pedir" };
-  const texto = textoEnvioFicha(config, ubicacion?.provincia, ubicacion?.localidad);
+  // La localidad (y su id Georef, elegido de la lista) elige la regla de envío gratis por localidad.
+  const texto = textoEnvioFicha(config, ubicacion?.provincia, ubicacion?.localidad, ubicacion?.id);
+  // En la provincia hay reglas por localidad y falta la localidad: se la pide en vez de prometer.
+  if (texto === TEXTO_SIN_LOCALIDAD) return { tipo: "pedir" };
   return texto ? { tipo: "texto", texto } : null;
 }
 

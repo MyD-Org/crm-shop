@@ -15,6 +15,7 @@
 import { claveProvincia } from "./sucursales";
 import { evaluarEnvio, type ConfigEnvio, type EnvioEvaluado, type EntregaTipo } from "./envio";
 import type { DestinoEnvio } from "./envio-zona";
+import { hayReglasPorLocalidad } from "./envio-gratis";
 import { verificarGeo } from "./geo-token";
 import type { ContextoDisponibilidad } from "./disponibilidad-contexto";
 import type { DisponibilidadParaMostrar } from "./disponibilidad-vista";
@@ -152,6 +153,15 @@ export function origenDeEnvioProducto(
   return { sucursal: disp.zona, conTraslado: envio.estado !== "disponible" && envio.estado !== "por_pedido" };
 }
 
+/**
+ * ¿Hace falta resolver el destino completo (localidad, dirección guardada, token)? Sí si hay métodos por
+ * zona o alguna regla de envío gratis por localidad (change `envio-gratis-por-zona`); si no, alcanza con la
+ * provincia, como siempre.
+ */
+export function necesitaDestino(config: ConfigEnvio): boolean {
+  return (config.metodos?.length ?? 0) > 0 || hayReglasPorLocalidad(config.gratisReglas);
+}
+
 export interface PlanEnvio {
   /** Costo del envío (con IVA) para `cotizar`; undefined = el envío no se cobra online (como siempre). */
   costoEnvioPara?: (subtotalSinIva: number) => number;
@@ -171,7 +181,9 @@ export function planEnvio(a: {
   origen: { sucursal: string | null; conTraslado: boolean } | null;
 }): PlanEnvio {
   const evaluar = (subtotalSinIva: number, gratisCupon = false) =>
-    evaluarEnvio(subtotalSinIva, a.provincia, a.config, { destino: a.destino, origen: a.origen, gratisCupon });
+    // El georefId del destino llega del body: en el servidor no es confiable (decide la ciudad persistida o
+    // firmada y el punto verificado).
+    evaluarEnvio(subtotalSinIva, a.provincia, a.config, { destino: a.destino, origen: a.origen, gratisCupon, confiarGeorefId: false });
   const conMetodos = a.entregaTipo === "envio" && (a.config.metodos?.length ?? 0) > 0;
   if (!conMetodos) return { envioGratisAplica: true, sinUbicar: false, evaluar };
   const base = evaluar(0);

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "@/lib/envio-gratis";
 import { CONFIG_ENVIO_DEFAULT, type ConfigEnvio } from "@/lib/envio";
 
 // Los textos de siempre son los de usted: la marca de estos tests trata de usted (el trato de vos se
@@ -96,7 +97,7 @@ const datosGuardados = () => crearPedido.mock.calls[0][1];
 
 const GRATIS_MISIONES: ConfigEnvio = {
   domicilioActivo: true,
-  gratis: { alcance: "provincias", provincias: ["misiones"], minimo: 100_000 },
+  gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones"], minimo: 100_000 }),
 };
 
 beforeEach(() => {
@@ -132,7 +133,7 @@ describe("POST /api/pedidos — envío a domicilio configurable", () => {
   });
 
   it("si el admin lo desactivó entre cotizar y pedir: 409 envio_inactivo y retiro sigue andando", async () => {
-    config = { domicilioActivo: false, gratis: null };
+    config = { domicilioActivo: false, gratisReglas: [] };
     const r = await post(conEnvio);
     expect(r.status).toBe(409);
     const json = await r.json();
@@ -191,3 +192,59 @@ describe("POST /api/pedidos — precio cambiado desde que el comprador lo vio", 
   });
 });
 
+
+describe("POST /api/pedidos — envío gratis por localidad (change `envio-gratis-por-zona`)", () => {
+  const MDP: ConfigEnvio = {
+    domicilioActivo: true,
+    gratisReglas: [
+      {
+        id: "r-mdp",
+        nombre: "Mar del Plata",
+        minimo: 82_644.63,
+        orden: 0,
+        destinos: [
+          {
+            tipo: "localidad",
+            provinciaClave: "buenosaires",
+            georefId: "0642",
+            etiqueta: "Mar del Plata — Buenos Aires",
+            nombreNorm: "mardelplata",
+            abreviaturas: ["mdp"],
+          },
+        ],
+      },
+    ],
+  };
+  const aMdp = { ...conEnvio, entregaCiudad: "Mar del Plata", entregaProvincia: "Buenos Aires" };
+
+  it("Mar del Plata sobre el mínimo: gratis y la regla congelada en el pedido", async () => {
+    config = MDP;
+    subtotal = 82_644.63;
+    expect((await post(aMdp)).status).toBeLessThan(300);
+    expect(datosGuardados()).toMatchObject({
+      envioGratis: true,
+      envioGratisRegla: { v: 1, id: "r-mdp", nombre: "Mar del Plata", alcance: "localidad", destino: "Mar del Plata", minimo: 82_644.63 },
+    });
+  });
+
+  it("bajo el mínimo: a coordinar, sin regla congelada", async () => {
+    config = MDP;
+    subtotal = 74_380.17;
+    expect((await post(aMdp)).status).toBeLessThan(300);
+    expect(datosGuardados().envioGratis).toBe(false);
+    expect(datosGuardados().envioGratisRegla).toBeUndefined();
+  });
+
+  it("Bahía Blanca con el georefId de Mar del Plata en el body: no aplica (decide la ciudad)", async () => {
+    config = MDP;
+    subtotal = 500_000;
+    expect((await post({ ...aMdp, entregaCiudad: "Bahía Blanca", destino: { georefId: "0642" } })).status).toBeLessThan(300);
+    expect(datosGuardados().envioGratis).toBe(false);
+  });
+
+  it("regla legada de provincia: congela la regla «legacy»", async () => {
+    config = GRATIS_MISIONES;
+    expect((await post(conEnvio)).status).toBeLessThan(300);
+    expect(datosGuardados().envioGratisRegla).toMatchObject({ v: 1, id: "legacy", alcance: "provincia", destino: "Misiones" });
+  });
+});

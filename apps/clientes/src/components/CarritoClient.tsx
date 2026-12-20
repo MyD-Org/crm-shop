@@ -340,8 +340,13 @@ export function CarritoClient({
 
   // Progreso al envío gratis: el mínimo es sin impuestos, igual que el subtotal. La barra sólo
   // aparece si el envío está activo, el gratis está encendido con un mínimo, y la provincia
-  // conocida está en el alcance (sin ubicación o fuera de alcance no se promete nada).
-  const progresoEnvio = progresoEnvioGratis(subtotal, provincia, configEnvio);
+  // conocida está en el alcance (sin ubicación o fuera de alcance no se promete nada). Con reglas por
+  // localidad, el mínimo es el de la regla de la localidad del visitante (sin localidad, sin barra).
+  const progresoEnvio = progresoEnvioGratis(
+    subtotal,
+    { provinciaClave: provincia, localidad: destinoEnvio?.localidad ?? null, georefId: destinoEnvio?.georefId ?? null },
+    configEnvio,
+  );
   // Metas apiladas en un solo bloque, la más cercana primero (envío gratis y más cuotas sin interés).
   // Las metas del comercio miden los productos con impuestos (sin envío ni cupón), como el resumen.
   const productosConImpuestos = subtotal !== null && iva !== null ? subtotal + iva : null;
@@ -645,7 +650,13 @@ export function CarritoClient({
               </div>
               {confirmado && cotizacion.cupon && <LineaCupon cupon={cotizacion.cupon} onQuitar={() => setCupon(null)} />}
               {confirmado && entregaTipo === "envio" && (
-                <FilaEnvioZona costo={cotizacion.envio.costo} gratis={cotizacion.envio.gratis} estimado={cotizacion.envioEstimado} metodo={cotizacion.envio.metodo} />
+                <FilaEnvioZona
+                  costo={cotizacion.envio.costo}
+                  gratis={cotizacion.envio.gratis}
+                  estimado={cotizacion.envioEstimado}
+                  metodo={cotizacion.envio.metodo}
+                  gratisDesde={cotizacion.envio.gratisDesde}
+                />
               )}
             </dl>
             <CampoCupon
@@ -710,6 +721,8 @@ export function CarritoClient({
             <EntregaProducto
               configEnvio={configEnvio}
               provincia={provincia}
+              localidad={destinoEnvio?.localidad ?? null}
+              georefId={destinoEnvio?.georefId ?? null}
               disponibilidad={resumenEntrega ? { producto: resumenEntrega.producto, locales: cotizacion!.disponibilidad!.locales } : undefined}
               detallePorLocal={resumenEntrega?.detallePorLocal}
               ubicacionConocida={ubicacionConocida ?? provincia !== null}

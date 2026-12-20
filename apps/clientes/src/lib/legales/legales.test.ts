@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reglaLegada } from "../envio-gratis";
 import type { DatosLegales } from "@/data/home-defaults";
 import { CONFIG_ENVIO_DEFAULT, type ConfigEnvio } from "@/lib/envio";
 import { URL_DEFENSA_CONSUMIDOR, identificacionComercio, type Bloque } from "./comun";
@@ -164,10 +165,10 @@ describe("política de privacidad", () => {
   });
 });
 
-const ENVIO_INACTIVO: ConfigEnvio = { domicilioActivo: false, gratis: null };
+const ENVIO_INACTIVO: ConfigEnvio = { domicilioActivo: false, gratisReglas: [] };
 const ENVIO_GRATIS: ConfigEnvio = {
   domicilioActivo: true,
-  gratis: { alcance: "provincias", provincias: ["misiones"], minimo: 100_000 },
+  gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones"], minimo: 100_000 }),
 };
 
 describe("envíos y pagos", () => {
@@ -190,7 +191,7 @@ describe("envíos y pagos", () => {
   });
 
   it("cambia el mínimo, cambia la página (sin tocar código)", () => {
-    const cfg: ConfigEnvio = { ...ENVIO_GRATIS, gratis: { ...ENVIO_GRATIS.gratis!, minimo: 150_000 } };
+    const cfg: ConfigEnvio = { ...ENVIO_GRATIS, gratisReglas: [{ ...ENVIO_GRATIS.gratisReglas[0], minimo: 150_000 }] };
     const t = texto(bloquesEnviosYPagos({ envio: cfg, medios: [], cuotas: false }));
     expect(t).toContain("150.000");
     expect(t).not.toContain("100.000");

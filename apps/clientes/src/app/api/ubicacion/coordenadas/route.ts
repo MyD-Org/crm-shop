@@ -6,7 +6,8 @@ import { textosDe } from "@/lib/registro";
 import { TEXTOS_UBICACION, textosUbicacion, armarEleccion, armarUbicacion } from "@/lib/ubicacion";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
-import { localidadAtendidaEn, zonaDelPunto } from "@/lib/ubicacion-zona";
+import { localidadConocidaEn, zonaDelPunto } from "@/lib/ubicacion-zona";
+import { hayReglasPorLocalidad } from "@/lib/envio-gratis";
 import { demasiadasConsultas, errorUbicacion, ipDe, respuestaConEleccion } from "@/lib/ubicacion-api";
 import { calleDelPunto } from "@/lib/reverse-geocode";
 import { firmarGeo, geoFirmaConfigurada } from "@/lib/geo-token";
@@ -17,6 +18,9 @@ import { nombreProvincia } from "@/lib/envio";
  * Geolocalización con permiso del navegador: recibe {lat, lon}, consulta Georef (/ubicacion) desde
  * el servidor y guarda la cookie `shop_ubicacion`. Las coordenadas se usan en memoria y no se
  * guardan ni se loguean; la respuesta no las repite. Sin sesión (la usa cualquier visitante).
+ *
+ * Si el punto cae en una localidad con regla de envío gratis (o atendida por un método, con el flag), la
+ * cookie lleva esa localidad en vez del municipio de Georef.
  *
  * Con el flag `envio-por-zona` (y `GEOCODE_FIRMA_SECRET`) además se hace reverse geocoding con Nominatim: si
  * el punto tiene calle, la cookie suma la calle mostrable, el CP, el nombre de la zona y un `geoToken` firmado
@@ -42,16 +46,22 @@ export async function POST(req: Request) {
   try {
     let resuelta = await ubicacionPorCoordenadas(lat as number, lon as number);
     let metodos: MetodoEnvio[] = [];
-    // Envío por zona: Georef da el municipio, no la localidad; si el punto cae en una localidad atendida,
-    // se usa ésa para que la ficha y el carrito encuentren la tarifa. Best-effort: si falla, queda la de Georef.
+    // Georef da el municipio, no la localidad; si el punto cae en una localidad atendida por un método (flag
+    // `envio-por-zona`) o con regla de envío gratis por localidad (siempre, change `envio-gratis-por-zona`), se
+    // usa ésa para que la ficha y el carrito encuentren la tarifa y la regla. Best-effort: si falla, queda la
+    // de Georef.
     const porZona = Boolean(resuelta) && (await envioPorZonaHabilitado());
-    if (resuelta && porZona) {
+    if (resuelta) {
       try {
-        metodos = (await leerConfigEnvio(undefined, { conMetodos: true })).metodos ?? [];
-        const atendida = localidadAtendidaEn(metodos, resuelta.provincia, lat as number, lon as number);
-        if (atendida) resuelta = { ...resuelta, ...atendida };
+        const config = await leerConfigEnvio(undefined, { conMetodos: porZona });
+        metodos = config.metodos ?? [];
+        const reglasConLocalidad = hayReglasPorLocalidad(config.gratisReglas) ? config.gratisReglas : [];
+        if (metodos.length > 0 || reglasConLocalidad.length > 0) {
+          const conocida = localidadConocidaEn(metodos, reglasConLocalidad, resuelta.provincia, lat as number, lon as number);
+          if (conocida) resuelta = { ...resuelta, ...conocida };
+        }
       } catch (err) {
-        console.error("[ubicacion] no se pudieron leer los métodos de envío:", err instanceof Error ? err.message : "error");
+        console.error("[ubicacion] no se pudo leer la configuración de envío:", err instanceof Error ? err.message : "error");
       }
     }
     const ubicacion = resuelta && armarUbicacion(resuelta);

@@ -99,6 +99,7 @@ export function EntregaProducto({
   configEnvio,
   provincia = null,
   localidad = null,
+  georefId = null,
   envioUbicacion,
   disponibilidad,
   detallePorLocal,
@@ -113,6 +114,8 @@ export function EntregaProducto({
   configEnvio: ConfigEnvio;
   provincia?: string | null;
   localidad?: string | null;
+  /** Id Georef de la localidad (elegida de la lista): elige la regla de envío gratis por localidad. */
+  georefId?: string | null;
   /**
    * Texto del envío según la ubicación del visitante, resuelto en un componente de servidor dentro
    * de un `<Suspense>` (la cookie no se puede leer acá sin volver dinámica toda la ficha). Sin él,
@@ -156,7 +159,7 @@ export function EntregaProducto({
     : { elegido: null, otros: [] };
   const locales = elegido ? [elegido, ...otros] : otros;
   const envioDomicilio = disponibilidad?.producto.envio ? estadoEnvio(disponibilidad.producto.envio) : null;
-  const textoEnvio = textoEnvioFicha(configEnvio, provincia, localidad);
+  const textoEnvio = textoEnvioFicha(configEnvio, provincia, localidad, georefId);
   const enFicha = !detallePorLocal;
 
   if (aPedido && !disponibilidad) {

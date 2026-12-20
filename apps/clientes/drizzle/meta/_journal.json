@@ -372,6 +372,13 @@
       "when": 1797192547214,
       "tag": "0052_orders_pago_iniciado_cancelacion_automatica",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797806688309,
+      "tag": "0053_orders_envio_gratis_regla",
+      "breakpoints": true
     }
   ]
 }

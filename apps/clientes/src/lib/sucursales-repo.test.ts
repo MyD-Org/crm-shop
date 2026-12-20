@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { reglaLegada } from "./envio-gratis";
 
 vi.mock("./tenant", () => ({ shopTenantId: () => "tenant-ejemplo" }));
 vi.mock("@/db", () => ({ getDb: () => ({}) }));
@@ -188,7 +189,7 @@ describe("configEnvioDeFila (fila del CRM -> ConfigEnvio)", () => {
   it("gratis activo y completo: alcance, provincias y mínimo como número", () => {
     expect(configEnvioDeFila(FILA)).toEqual({
       domicilioActivo: true,
-      gratis: { alcance: "provincias", provincias: ["misiones", "corrientes"], minimo: 100000 },
+      gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones", "corrientes"], minimo: 100000 }),
     });
   });
 
@@ -201,14 +202,14 @@ describe("configEnvioDeFila (fila del CRM -> ConfigEnvio)", () => {
   it("sin_minimo: mínimo null; todo el país ignora la lista de provincias", () => {
     expect(
       configEnvioDeFila({ ...FILA, envioGratisAlcance: "pais", envioGratisMinimoModo: "sin_minimo", envioGratisMinimo: null }),
-    ).toEqual({ domicilioActivo: true, gratis: { alcance: "pais", provincias: [], minimo: null } });
+    ).toEqual({ domicilioActivo: true, gratisReglas: reglaLegada({ alcance: "pais", provincias: [], minimo: null }) });
   });
 
-  it("columnas incompletas con gratis activo: nunca 'todo' ni 'sin mínimo', gratis null", () => {
-    expect(configEnvioDeFila({ ...FILA, envioGratisAlcance: null }).gratis).toBeNull();
-    expect(configEnvioDeFila({ ...FILA, envioGratisMinimoModo: null }).gratis).toBeNull();
-    expect(configEnvioDeFila({ ...FILA, envioGratisMinimo: null }).gratis).toBeNull();
-    expect(configEnvioDeFila({ ...FILA, envioGratisMinimo: "0.00" }).gratis).toBeNull();
+  it("columnas incompletas con gratis activo: nunca 'todo' ni 'sin mínimo', sin reglas", () => {
+    expect(configEnvioDeFila({ ...FILA, envioGratisAlcance: null }).gratisReglas).toEqual([]);
+    expect(configEnvioDeFila({ ...FILA, envioGratisMinimoModo: null }).gratisReglas).toEqual([]);
+    expect(configEnvioDeFila({ ...FILA, envioGratisMinimo: null }).gratisReglas).toEqual([]);
+    expect(configEnvioDeFila({ ...FILA, envioGratisMinimo: "0.00" }).gratisReglas).toEqual([]);
   });
 
   it("domicilio inactivo se respeta", () => {
@@ -217,12 +218,93 @@ describe("configEnvioDeFila (fila del CRM -> ConfigEnvio)", () => {
 });
 
 describe("leerConfigEnvio", () => {
-  const dbCon = (resultado: () => Promise<unknown[]>) => ({
-    select: () => ({ from: () => ({ where: () => ({ limit: resultado }) }) }),
-  });
+  // 1er select: la fila de reglas_venta (.limit); 2do: las reglas nuevas; 3ro: sus destinos. Las
+  // reglas nuevas, por defecto, fallan como si la tabla no existiera (0120 sin aplicar).
+  const dbCon = (
+    resultado: () => Promise<unknown[]>,
+    reglas: () => Promise<unknown[]> = async () => {
+      throw new Error('relation "envio_gratis_reglas" does not exist');
+    },
+    destinos: () => Promise<unknown[]> = async () => [],
+  ) => {
+    let n = 0;
+    return {
+      select: () => {
+        n += 1;
+        const i = n;
+        return {
+          from: () => ({
+            where: () => {
+              if (i === 1) return { limit: resultado };
+              return i === 2 ? reglas() : destinos();
+            },
+          }),
+        };
+      },
+    };
+  };
 
   it("lee la fila del tenant y la mapea", async () => {
-    expect(await leerConfigEnvio(dbCon(async () => [FILA]) as never)).toMatchObject({ gratis: { alcance: "provincias" } });
+    expect(await leerConfigEnvio(dbCon(async () => [FILA]) as never)).toEqual({
+      domicilioActivo: true,
+      gratisReglas: reglaLegada({ alcance: "provincias", provincias: ["misiones", "corrientes"], minimo: 100000 }),
+    });
+  });
+
+  it("0 reglas nuevas con el envío gratis viejo encendido: rige la regla vieja", async () => {
+    const cfg = await leerConfigEnvio(dbCon(async () => [FILA], async () => []) as never);
+    expect(cfg.gratisReglas[0].id).toBe("legacy");
+  });
+
+  it("con reglas nuevas rigen ésas; las filas malas se descartan", async () => {
+    const reglas = [
+      { id: "r1", nombre: "Mar del Plata", activo: true, orden: 0, minimo: "82644.63" },
+      { id: "r2", nombre: "Sin destinos válidos", activo: true, orden: 1, minimo: null },
+      { id: "r3", nombre: "Mínimo roto", activo: true, orden: 2, minimo: "-1" },
+    ];
+    const destinos = [
+      {
+        reglaId: "r1",
+        tipo: "localidad",
+        provinciaClave: "buenosaires",
+        georefId: "0642",
+        etiqueta: "Mar del Plata — Buenos Aires",
+        nombreNorm: "mardelplata",
+        abreviaturas: ["mdp"],
+        bboxSur: "-38.2",
+        bboxOeste: "-57.8",
+        bboxNorte: "-37.9",
+        bboxEste: "-57.5",
+      },
+      { reglaId: "r2", tipo: "localidad", provinciaClave: "buenosaires", georefId: "no-numerico", etiqueta: "X", nombreNorm: "x", abreviaturas: [], bboxSur: null, bboxOeste: null, bboxNorte: null, bboxEste: null },
+      { reglaId: "r3", tipo: "pais", provinciaClave: null, georefId: null, etiqueta: null, nombreNorm: null, abreviaturas: [], bboxSur: null, bboxOeste: null, bboxNorte: null, bboxEste: null },
+    ];
+    const cfg = await leerConfigEnvio(dbCon(async () => [FILA], async () => reglas, async () => destinos) as never);
+    expect(cfg.domicilioActivo).toBe(true);
+    expect(cfg.gratisReglas).toEqual([
+      {
+        id: "r1",
+        nombre: "Mar del Plata",
+        minimo: 82644.63,
+        orden: 0,
+        destinos: [
+          {
+            tipo: "localidad",
+            provinciaClave: "buenosaires",
+            georefId: "0642",
+            etiqueta: "Mar del Plata — Buenos Aires",
+            nombreNorm: "mardelplata",
+            abreviaturas: ["mdp"],
+            bbox: { sur: -38.2, oeste: -57.8, norte: -37.9, este: -57.5 },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("con el gratis viejo apagado y sin reglas nuevas: sin envío gratis", async () => {
+    const cfg = await leerConfigEnvio(dbCon(async () => [{ ...FILA, envioGratisActivo: false }], async () => []) as never);
+    expect(cfg.gratisReglas).toEqual([]);
   });
 
   it("sin fila: el default", async () => {

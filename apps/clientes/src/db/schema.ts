@@ -21,6 +21,7 @@ import type { CuentaPagoSnapshot } from "../lib/cuentas-bancarias";
 import type { SnapshotVentaSinStock } from "../lib/venta-sin-stock";
 import type { CuponPedido } from "../lib/cupones/tipos";
 import type { EnvioDetalle } from "../lib/envio-snapshot";
+import type { ReglaGratisSnapshot } from "../lib/envio-gratis";
 
 /**
  * Todas las tablas del Shop viven en el esquema `shop` de la base del CRM.
@@ -484,6 +485,12 @@ export const orders = shop.table(
     /** Foto completa del envío (ver `EnvioDetalle` en lib/envio-snapshot.ts). Coordenadas = dato personal. */
     envioDetalle: jsonb("envio_detalle").$type<EnvioDetalle>(),
     /**
+     * La regla de envío gratis que dio el gratis, congelada al crear el pedido (migración 0053, change
+     * `envio-gratis-por-zona`). NULL = retiro, envío sin gratis por regla (o gratis sólo por cupón), o
+     * pedido anterior. Cambiar el medio de pago no la toca.
+     */
+    envioGratisRegla: jsonb("envio_gratis_regla").$type<ReglaGratisSnapshot>(),
+    /**
      * Pedido hecho como invitado, sin cuenta (migración 0045, change `compra-como-invitado`). El
      * invitado se autoriza con un token firmado (`lib/pedido-token.ts`), no con una sesión. Un pedido
      * de invitado tiene `clerk_user_id` y `cliente_codigo` NULL; al crear la cuenta con el mismo email
@@ -651,6 +658,10 @@ export const orders = shop.table(
     check(
       "orders_forma_cobro_check",
       sql`${t.formaCobro} is null or ${t.formaCobro} in ('credito','credito_1pago','debito','cuenta_mp')`,
+    ),
+    check(
+      "orders_envio_gratis_regla_check",
+      sql`${t.envioGratisRegla} is null or jsonb_typeof(${t.envioGratisRegla}) = 'object'`,
     ),
     check(
       "orders_sitio_origen_check",

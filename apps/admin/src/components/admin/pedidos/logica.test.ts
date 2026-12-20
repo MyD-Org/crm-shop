@@ -414,6 +414,25 @@ describe("textoCostoEnvio", () => {
     expect(textoCostoEnvio(false, false)).toBe("A coordinar con el cliente")
     expect(textoCostoEnvio(null, false)).toBe("A coordinar con el cliente")
   })
+
+  it("muestra la regla de envío gratis congelada en el pedido", () => {
+    const mdp = { nombre: "Mar del Plata", minimo: 82644.63 }
+    expect(textoCostoEnvio(true, false, 0, mdp)).toBe("Gratis · regla «Mar del Plata» (desde $ 82.644,63 sin impuestos)")
+    expect(textoCostoEnvio(true, false, 0, { nombre: "Todo el país", minimo: null })).toBe(
+      "Gratis · regla «Todo el país» (sin mínimo)",
+    )
+  })
+
+  it("sin regla congelada (pedido viejo) sigue con el texto de siempre", () => {
+    expect(textoCostoEnvio(true, false, 0, null)).toBe("Gratis")
+    expect(textoCostoEnvio(true, true, 0, null)).toBe("Envío gratis por cupón")
+  })
+
+  it("la regla no pisa la tarifa cobrada ni el costo a coordinar", () => {
+    const mdp = { nombre: "Mar del Plata", minimo: 82644.63 }
+    expect(textoCostoEnvio(false, false, 1210, mdp)).toContain("1.210,00")
+    expect(textoCostoEnvio(false, false, 0, mdp)).toBe("A coordinar con el cliente")
+  })
 })
 
 describe("envío por zona en el detalle", () => {

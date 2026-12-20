@@ -442,7 +442,7 @@ export function PedidoDetalle({
                 <dl className="flex flex-col gap-3">
                   <Dato label="Tipo">{envioACoordinar ? "Envío a coordinar" : entregaLabel(pedido.entrega.tipo)}</Dato>
                   {esEnvio && (pedido.envioGratis !== null || envioACoordinar || pedido.envioZona) && (
-                    <Dato label="Costo de envío">{textoCostoEnvio(pedido.envioGratis, pedido.cupon?.envioGratis ?? false, pedido.costoEnvio)}</Dato>
+                    <Dato label="Costo de envío">{textoCostoEnvio(pedido.envioGratis, pedido.cupon?.envioGratis ?? false, pedido.costoEnvio, pedido.envioGratisRegla)}</Dato>
                   )}
                   {pedido.envioZona && (
                     <>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { sitioCompraATexto, toPedidoDetalleDto, type PedidoItemRow, type PedidoRow } from "./pedidos-repo"
+import { sitioCompraATexto, toPedidoDetalleDto, toReglaEnvioGratisDto, type PedidoItemRow, type PedidoRow } from "./pedidos-repo"
 
 // El DTO del detalle arma cada ítem campo por campo. Acá se fija lo que decide el ROL:
 // `costoUnitario` sólo existe con `incluirCosto`; `stockActual` viaja siempre. Datos inventados.
@@ -179,5 +179,36 @@ describe("toPedidoDetalleDto: caja de venta de la línea (catalog_datos_envio)",
       item({ envioPesoKg: null, envioPesoOrigen: null, envioAltoCm: "10.00", envioAnchoCm: "20.00", envioLargoCm: null }),
     ]).items
     expect(dto.envio).toEqual({ pesoKg: null, pesoEstimado: false, ladosCm: null })
+  })
+})
+
+describe("toReglaEnvioGratisDto: regla de envío gratis congelada (Shop 0053)", () => {
+  const snap = { v: 1, id: "r1", nombre: "Mar del Plata", alcance: "localidad", destino: "Mar del Plata — Buenos Aires", minimo: 82644.63 }
+
+  it("lee la snapshot v1", () => {
+    expect(toReglaEnvioGratisDto(snap)).toEqual({
+      nombre: "Mar del Plata",
+      alcance: "localidad",
+      destino: "Mar del Plata — Buenos Aires",
+      minimo: 82644.63,
+    })
+    expect(toReglaEnvioGratisDto({ ...snap, minimo: null })?.minimo).toBeNull()
+  })
+
+  it("NULL o snapshot inválida → null", () => {
+    expect(toReglaEnvioGratisDto(null)).toBeNull()
+    expect(toReglaEnvioGratisDto("x")).toBeNull()
+    expect(toReglaEnvioGratisDto([snap])).toBeNull()
+    expect(toReglaEnvioGratisDto({ ...snap, v: 2 })).toBeNull()
+    expect(toReglaEnvioGratisDto({ ...snap, nombre: "  " })).toBeNull()
+    expect(toReglaEnvioGratisDto({ ...snap, minimo: "82644.63" })).toBeNull()
+    expect(toReglaEnvioGratisDto({ ...snap, minimo: 0 })).toBeNull()
+    expect(toReglaEnvioGratisDto({ ...snap, minimo: undefined })).toBeNull()
+  })
+
+  it("el detalle la expone; un pedido viejo (sin columna o NULL) da null", () => {
+    expect(toPedidoDetalleDto(pedido, []).envioGratisRegla).toBeNull()
+    const conRegla = { ...pedido, envioGratisRegla: snap } as unknown as PedidoRow
+    expect(toPedidoDetalleDto(conRegla, []).envioGratisRegla?.nombre).toBe("Mar del Plata")
   })
 })

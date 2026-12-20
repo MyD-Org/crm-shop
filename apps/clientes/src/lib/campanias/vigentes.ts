@@ -8,15 +8,20 @@
  * Las ventanas se leen de `campanias_shop` (cacheadas con el tag del catálogo, que vence con el
  * aviso del CRM al guardar una campaña). Si la lectura falla, no hay campañas: el catálogo se ve
  * con su precio normal y el cobro coincide (degrada sin romper).
+ *
+ * Campañas por tienda (0119 del CRM): cada tienda ve sólo las campañas de su cuenta de precios
+ * (`shopCuentaPrecios`) y las de todas las tiendas (`tienda` NULL). Una campaña de otra tienda no
+ * está activa acá, así que sus entradas de `campanias_online` se ignoran en el precio y el cobro.
  */
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { crmCampanias } from "@/db/crm";
 import { conRespaldoSinCache } from "../cache-respaldo";
 import { TAG_CATALOGO } from "../cache-tags";
+import { shopCuentaPrecios } from "../cuenta-alegra";
 import { shopTenantId } from "../tenant";
 import type { ContextoCampania } from "./precio";
 
@@ -60,7 +65,7 @@ export function contextoDe(activas: readonly CampaniaActiva[]): ContextoCampania
   return { activas: new Set(activas.map((c) => c.id)) };
 }
 
-async function leerCampanias(): Promise<CampaniaShop[]> {
+async function leerCampanias(cuenta: string): Promise<CampaniaShop[]> {
   const filas = await getDb()
     .select({
       id: crmCampanias.id,
@@ -71,22 +76,28 @@ async function leerCampanias(): Promise<CampaniaShop[]> {
       hastaAgotarStock: crmCampanias.hastaAgotarStock,
     })
     .from(crmCampanias)
-    .where(eq(crmCampanias.tenantId, shopTenantId()))
+    .where(and(eq(crmCampanias.tenantId, shopTenantId()), or(isNull(crmCampanias.tienda), eq(crmCampanias.tienda, cuenta))))
     .orderBy(asc(crmCampanias.inicio));
   // El driver devuelve timestamptz en formato de Postgres: se normaliza a ISO para comparar y mostrar.
   return filas.map((f) => ({ ...f, inicio: new Date(f.inicio).toISOString(), fin: new Date(f.fin).toISOString() }));
 }
 
-async function campaniasCacheadas(): Promise<CampaniaShop[]> {
+/** La cuenta viaja como argumento: entra en la clave de la caché (el entorno no entra). */
+async function campaniasCacheadas(cuenta: string): Promise<CampaniaShop[]> {
   "use cache: remote";
   cacheTag(TAG_CATALOGO);
   cacheLife("catalogo");
-  return leerCampanias();
+  return leerCampanias(cuenta);
 }
 
 async function campaniasSinFallar(): Promise<CampaniaShop[]> {
   try {
-    return await conRespaldoSinCache("campanias", campaniasCacheadas, leerCampanias);
+    const cuenta = shopCuentaPrecios();
+    return await conRespaldoSinCache(
+      "campanias",
+      () => campaniasCacheadas(cuenta),
+      () => leerCampanias(cuenta),
+    );
   } catch (err) {
     console.warn("[campanias] no se pudieron leer las campañas:", err instanceof Error ? err.message : err);
     return [];
@@ -112,7 +123,7 @@ export const campaniasVigentes = cache(async (): Promise<CampaniaActiva[]> => {
  */
 export async function campaniasActivasEn(fecha: Date): Promise<CampaniaActiva[]> {
   try {
-    return idsActivasEn(await leerCampanias(), fecha);
+    return idsActivasEn(await leerCampanias(shopCuentaPrecios()), fecha);
   } catch (err) {
     console.warn("[campanias] no se pudieron leer las campañas:", err instanceof Error ? err.message : err);
     return [];

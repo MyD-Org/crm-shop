@@ -8,14 +8,7 @@ import {
   type ReglasVenta,
   type RetiroSinStock,
 } from "@/lib/reglas-venta-validacion"
-import {
-  ENVIO_DEFAULT,
-  validarEnvio,
-  type AlcanceEnvio,
-  type ConfigEnvio,
-  type Invalido as InvalidoEnvio,
-  type ModoMinimoEnvio,
-} from "@/lib/envios-validacion"
+import { ENVIO_DEFAULT, validarEnvio, type ConfigEnvio, type Invalido as InvalidoEnvio } from "@/lib/envios-validacion"
 import {
   DESPACHO_DEFAULT,
   validarDespacho,
@@ -60,37 +53,24 @@ export async function guardarReglasVenta(tenantId: string, body: unknown): Promi
 
 // Envío configurable (change `envio-gratis-configurable`, rebanada A). Vive en la MISMA fila que
 // las reglas de venta pero con lectura y guardado propios: guardar el envío no toca las otras
-// reglas y viceversa (el upsert parcial sólo nombra sus columnas).
+// reglas y viceversa (el upsert parcial sólo nombra sus columnas). Desde `envio-gratis-por-zona`
+// (R1) sólo se edita el interruptor de domicilio: las columnas `envio_gratis_*` las escribe la
+// proyección de las reglas de envío gratis (`envio-gratis-repo`), nunca este guardado.
 
-export const toEnvioDto = (r: Fila): ConfigEnvio => ({
-  domicilioActivo: r.envioDomicilioActivo,
-  gratisActivo: r.envioGratisActivo,
-  alcance: r.envioGratisAlcance as AlcanceEnvio | null,
-  provincias: r.envioGratisProvincias,
-  minimoModo: r.envioGratisMinimoModo as ModoMinimoEnvio | null,
-  minimo: r.envioGratisMinimo === null ? null : Number(r.envioGratisMinimo),
-})
+export const toEnvioDto = (r: Fila): ConfigEnvio => ({ domicilioActivo: r.envioDomicilioActivo })
 
 export async function leerEnvio(tenantId: string): Promise<ConfigEnvio> {
   const [fila] = await getDb().select().from(reglasVenta).where(eq(reglasVenta.tenantId, tenantId))
-  return fila ? toEnvioDto(fila) : { ...ENVIO_DEFAULT, provincias: [] }
+  return fila ? toEnvioDto(fila) : { ...ENVIO_DEFAULT }
 }
 
 export type ResultadoEnvio = { kind: "ok"; envio: ConfigEnvio } | ({ kind: "invalid" } & Omit<InvalidoEnvio, "ok">)
 
-/** Upsert de la configuración de envío: no pisa las demás reglas de la fila. */
+/** Upsert del interruptor de domicilio: no pisa las demás columnas de la fila (las gratis tampoco). */
 export async function guardarEnvio(tenantId: string, body: unknown): Promise<ResultadoEnvio> {
   const v = validarEnvio(body)
   if (!v.ok) return { kind: "invalid", campo: v.campo, error: v.error }
-  const e = v.envio
-  const columnas = {
-    envioDomicilioActivo: e.domicilioActivo,
-    envioGratisActivo: e.gratisActivo,
-    envioGratisAlcance: e.alcance,
-    envioGratisProvincias: e.provincias,
-    envioGratisMinimoModo: e.minimoModo,
-    envioGratisMinimo: e.minimo === null ? null : e.minimo.toFixed(2),
-  }
+  const columnas = { envioDomicilioActivo: v.envio.domicilioActivo }
   const [fila] = await getDb()
     .insert(reglasVenta)
     .values({ tenantId, ...columnas })

@@ -24,6 +24,13 @@ afterAll(async () => {
   await truncateAll()
 })
 
+const columnasGratis = async (tenant: string) =>
+  (
+    await getDb().execute(
+      sql`select envio_gratis_activo, envio_gratis_alcance, envio_gratis_provincias, envio_gratis_minimo_modo, envio_gratis_minimo from reglas_venta where tenant_id = ${tenant}`,
+    )
+  )[0]
+
 const insertarFila = (tenant: string) => getDb().execute(sql`insert into reglas_venta (tenant_id) values (${tenant}) on conflict do nothing`)
 
 describe("0050: defaults y CHECK", () => {
@@ -85,13 +92,12 @@ describe("0050: defaults y CHECK", () => {
       sql`update reglas_venta set envio_gratis_activo = true, envio_gratis_alcance = 'provincias', envio_gratis_provincias = '{misiones}', envio_gratis_minimo_modo = 'desde', envio_gratis_minimo = 100000 where tenant_id = ${A}`,
     )
     await getDb().execute(sql`update reglas_venta set envio_gratis_activo = false where tenant_id = ${A}`)
-    expect(await leerEnvio(A)).toEqual({
-      domicilioActivo: true,
-      gratisActivo: false,
-      alcance: "provincias",
-      provincias: ["misiones"],
-      minimoModo: "desde",
-      minimo: 100000,
+    expect(await columnasGratis(A)).toEqual({
+      envio_gratis_activo: false,
+      envio_gratis_alcance: "provincias",
+      envio_gratis_provincias: ["misiones"],
+      envio_gratis_minimo_modo: "desde",
+      envio_gratis_minimo: "100000.00",
     })
   })
 })
@@ -101,40 +107,53 @@ describe("repo de envío", () => {
     expect(await leerEnvio(A)).toEqual(ENVIO_DEFAULT)
   })
 
-  it("guarda y lee la configuración completa (provincias como claves, monto numérico)", async () => {
+  it("guarda sólo el domicilio: los campos del envío gratis del cuerpo se ignoran (envio-gratis-por-zona)", async () => {
     const r = await guardarEnvio(A, {
-      domicilioActivo: true,
+      domicilioActivo: false,
       gratisActivo: true,
       alcance: "provincias",
       provincias: ["Misiones", "Corrientes"],
       minimoModo: "desde",
       minimo: "100000",
     })
-    expect(r).toEqual({
-      kind: "ok",
-      envio: { domicilioActivo: true, gratisActivo: true, alcance: "provincias", provincias: ["misiones", "corrientes"], minimoModo: "desde", minimo: 100000 },
+    expect(r).toEqual({ kind: "ok", envio: { domicilioActivo: false } })
+    expect(await leerEnvio(A)).toEqual({ domicilioActivo: false })
+    expect(await columnasGratis(A)).toEqual({
+      envio_gratis_activo: false,
+      envio_gratis_alcance: null,
+      envio_gratis_provincias: [],
+      envio_gratis_minimo_modo: null,
+      envio_gratis_minimo: null,
     })
-    expect(await leerEnvio(A)).toEqual((r as { envio: unknown }).envio)
+  })
+
+  it("guardar el domicilio no pisa la proyección del envío gratis", async () => {
+    await insertarFila(A)
+    await getDb().execute(
+      sql`update reglas_venta set envio_gratis_activo = true, envio_gratis_alcance = 'pais', envio_gratis_minimo_modo = 'sin_minimo' where tenant_id = ${A}`,
+    )
+    await guardarEnvio(A, { domicilioActivo: false })
+    expect(await columnasGratis(A)).toMatchObject({ envio_gratis_activo: true, envio_gratis_alcance: "pais" })
   })
 
   it("un cuerpo inválido no toca la base", async () => {
-    const r = await guardarEnvio(A, { domicilioActivo: true, gratisActivo: true, alcance: "pais", minimoModo: "desde", minimo: 0 })
-    expect(r).toMatchObject({ kind: "invalid", campo: "minimo" })
+    const r = await guardarEnvio(A, { domicilioActivo: "no" })
+    expect(r).toMatchObject({ kind: "invalid", campo: "domicilioActivo" })
     expect(await leerEnvio(A)).toEqual(ENVIO_DEFAULT)
   })
 
   it("guardar el envío no altera las otras reglas, y viceversa", async () => {
     await guardarReglasVenta(A, { reservaDias: 30, mensajeConfirmacion: "Gracias." })
-    await guardarEnvio(A, { domicilioActivo: false, gratisActivo: false })
+    await guardarEnvio(A, { domicilioActivo: false })
     expect(await leerReglasVenta(A)).toEqual({ ...REGLAS_VENTA_DEFAULT, reservaDias: 30, mensajeConfirmacion: "Gracias." })
 
-    await guardarEnvio(A, { domicilioActivo: true, gratisActivo: true, alcance: "pais", minimoModo: "sin_minimo" })
+    await guardarEnvio(A, { domicilioActivo: true })
     await guardarReglasVenta(A, { trasladoDias: 3 })
-    expect(await leerEnvio(A)).toMatchObject({ domicilioActivo: true, gratisActivo: true, alcance: "pais", minimoModo: "sin_minimo" })
+    expect(await leerEnvio(A)).toEqual({ domicilioActivo: true })
   })
 
   it("cada tenant tiene su envío", async () => {
-    await guardarEnvio(A, { domicilioActivo: false, gratisActivo: false })
+    await guardarEnvio(A, { domicilioActivo: false })
     expect((await leerEnvio(B)).domicilioActivo).toBe(true)
     expect((await leerEnvio(A)).domicilioActivo).toBe(false)
   })

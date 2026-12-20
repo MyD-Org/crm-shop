@@ -9,9 +9,11 @@ import { BuscadorProducto } from "./BuscadorProducto"
 import {
   ROTULO_ESTADO,
   TEXTOS_CAMPANIAS as TX,
+  TIENDA_TODAS,
   cuerpoCampania,
   deIsoArgentina,
   fmtVentana,
+  nombreTiendaCampania,
   type FormCampania,
   type FormRegla,
   type TipoRegla,
@@ -21,6 +23,12 @@ import { api, ErrorApi, type CategoriaDto } from "./tipos"
 
 interface Props {
   categorias: CategoriaDto[]
+}
+
+/** Lo que el panel usa de GET /api/admin/precios-fuente/tiendas. */
+interface TiendaOpcion {
+  cuenta: string
+  tienda: string
 }
 
 type Confirmar = { tipo: "terminar" | "eliminar"; campania: CampaniaDto } | null
@@ -40,7 +48,7 @@ const reglaVacia = (): FormRegla => ({
 })
 
 function formVacio(): FormCampania {
-  return { nombre: "", etiqueta: "", inicioFecha: "", inicioHora: "00:00", finFecha: "", finHora: "23:59", hastaAgotarStock: false, reglas: [reglaVacia()] }
+  return { nombre: "", etiqueta: "", inicioFecha: "", inicioHora: "00:00", finFecha: "", finHora: "23:59", hastaAgotarStock: false, tienda: TIENDA_TODAS, reglas: [reglaVacia()] }
 }
 
 function formDe(c: CampaniaDetalleDto): FormCampania {
@@ -54,6 +62,7 @@ function formDe(c: CampaniaDetalleDto): FormCampania {
     finFecha: f.fecha,
     finHora: f.hora,
     hastaAgotarStock: c.hastaAgotarStock,
+    tienda: c.tienda ?? TIENDA_TODAS,
     reglas: c.reglas.map((r) => ({
       clave: nuevaClave(),
       tipo: r.alcance.tipo,
@@ -75,6 +84,7 @@ function formDe(c: CampaniaDetalleDto): FormCampania {
 export function CampaniasPanel({ categorias }: Props) {
   const [campanias, setCampanias] = useState<CampaniaDto[] | null>(null)
   const [marcas, setMarcas] = useState<MarcaDto[]>([])
+  const [tiendas, setTiendas] = useState<TiendaOpcion[]>([])
   const [error, setError] = useState("")
   const [form, setForm] = useState<FormCampania | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
@@ -100,6 +110,9 @@ export function CampaniasPanel({ categorias }: Props) {
     api<{ marcas?: MarcaDto[] }>("/api/admin/precios-online/listas")
       .then((r) => setMarcas(r.marcas ?? []))
       .catch(() => setMarcas([]))
+    api<{ tiendas?: TiendaOpcion[] }>("/api/admin/precios-fuente/tiendas")
+      .then((r) => setTiendas((r.tiendas ?? []).map((t) => ({ cuenta: t.cuenta, tienda: t.tienda }))))
+      .catch(() => setTiendas([]))
   }, [cargar])
 
   const cuerpo = useMemo(() => (form ? JSON.stringify(cuerpoCampania(form)) : ""), [form])
@@ -208,6 +221,16 @@ export function CampaniasPanel({ categorias }: Props) {
         </span>
       ),
     },
+    // Con una sola tienda la columna no dice nada.
+    ...(tiendas.length > 1
+      ? [
+          {
+            key: "tienda",
+            header: TX.columnas.tienda,
+            render: (c: CampaniaDto) => <span>{nombreTiendaCampania(c.tienda, tiendas)}</span>,
+          },
+        ]
+      : []),
     {
       key: "estado",
       header: TX.columnas.estado,
@@ -313,6 +336,22 @@ export function CampaniasPanel({ categorias }: Props) {
                 {TX.hastaAgotarStock}
               </label>
             </Field>
+            {(tiendas.length > 1 || form.tienda !== TIENDA_TODAS) && (
+              <Field label={TX.tienda} hint={TX.tiendaAyuda}>
+                <Select
+                  value={form.tienda}
+                  onValueChange={(v) => setForm({ ...form, tienda: v })}
+                  options={[
+                    { value: TIENDA_TODAS, label: TX.tiendaTodas },
+                    ...tiendas.map((t) => ({ value: t.cuenta, label: t.tienda })),
+                    // Una tienda guardada que ya no está configurada sigue visible para no perderla.
+                    ...(form.tienda !== TIENDA_TODAS && !tiendas.some((t) => t.cuenta === form.tienda)
+                      ? [{ value: form.tienda, label: form.tienda }]
+                      : []),
+                  ]}
+                />
+              </Field>
+            )}
 
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>

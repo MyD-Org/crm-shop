@@ -10,6 +10,7 @@ import {
   type EstadoCampania,
   type ReglaEntrada,
 } from "./campanias-validar"
+import { leerTiendasFuente } from "./precios-fuente-tiendas"
 import { lockTenant, PreciosOnlineError, type Tx, type UsuarioActor } from "./precios-online-repo"
 
 // Campañas de precios (spec 2026-10-28-campanias-precios-design.md). El cálculo y la
@@ -25,6 +26,8 @@ export interface CampaniaDto {
   fin: string
   /** El cliente ve «Hasta agotar stock» en lugar del fin (0108). */
   hastaAgotarStock: boolean
+  /** Tienda donde rige (slug de cuenta de Alegra, 0119). null = todas. */
+  tienda: string | null
   estado: EstadoCampania
   /** Productos que la campaña alcanza hoy (entradas materializadas). */
   productos: number
@@ -69,6 +72,7 @@ async function choqueDe(
   tenantId: string,
   inicio: string,
   fin: string,
+  tienda: string | null,
   exceptoId?: string,
 ): Promise<{ id: string; nombre: string } | null> {
   const [c] = await tx
@@ -79,6 +83,8 @@ async function choqueDe(
         eq(campanias.tenantId, tenantId),
         exceptoId ? ne(campanias.id, exceptoId) : undefined,
         sql`tstzrange(${campanias.inicio}, ${campanias.fin}) && tstzrange(${inicio}::timestamptz, ${fin}::timestamptz)`,
+        // Dos campañas de tiendas distintas nunca conviven en la misma tienda.
+        tienda === null ? undefined : sql`(${campanias.tienda} IS NULL OR ${campanias.tienda} = ${tienda})`,
       ),
     )
     .orderBy(asc(campanias.inicio))
@@ -137,6 +143,15 @@ async function sincronizarReglas(tx: Tx, tenantId: string, campaniaId: string, r
   }
   const borrar = actuales.filter((r) => !quedan.has(r.id)).map((r) => r.id)
   if (borrar.length) await tx.delete(campaniaReglas).where(inArray(campaniaReglas.id, borrar))
+}
+
+/** La tienda tiene que ser una de las del tenant (la principal o una secundaria configurada). */
+async function validarTienda(tx: Tx, tenantId: string, tienda: string | null | undefined): Promise<void> {
+  if (tienda == null) return
+  const tiendas = await leerTiendasFuente(tenantId, tx)
+  if (!tiendas.some((t) => t.cuenta === tienda)) {
+    throw new PreciosOnlineError(422, "tienda_invalida", "Seleccione una tienda válida.")
+  }
 }
 
 /**
@@ -199,6 +214,7 @@ async function snapshot(tx: Tx, id: string): Promise<Record<string, unknown>> {
     inicio: c.inicio.toISOString(),
     fin: c.fin.toISOString(),
     hastaAgotarStock: c.hastaAgotarStock,
+    tienda: c.tienda,
     reglas: reglas.map((r) => ({
       id: r.id,
       alcance: alcanceDeFila(r),
@@ -248,12 +264,20 @@ export async function guardarCampania(
       antes = await snapshot(tx, id)
     }
     await validarCategorias(tx, tenantId, e.reglas)
+    await validarTienda(tx, tenantId, e.tienda)
     if (fin.getTime() <= ahora.getTime()) {
       throw new PreciosOnlineError(422, "fin_pasado", "La fecha de fin debe ser posterior al momento actual.")
     }
     // Varias campañas pueden estar activas a la vez. Si un producto queda en más de una, rige la
     // que empezó primero (orden de `campanias_online`, el mismo en el Shop y en el carrito).
-    const valores = { nombre: e.nombre, etiqueta: e.etiqueta || e.nombre, inicio, fin, hastaAgotarStock: e.hastaAgotarStock === true }
+    const valores = {
+      nombre: e.nombre,
+      etiqueta: e.etiqueta || e.nombre,
+      inicio,
+      fin,
+      hastaAgotarStock: e.hastaAgotarStock === true,
+      tienda: e.tienda ?? null,
+    }
     let campaniaId = id
     if (campaniaId) {
       await tx.update(campanias).set({ ...valores, updatedAt: sql`now()` }).where(eq(campanias.id, campaniaId))
@@ -314,10 +338,17 @@ export async function previsualizarCampania(
       await lockTenant(tx, tenantId)
       if (exceptoId) await cargar(tx, tenantId, exceptoId) // 404 si no es del tenant
       await validarCategorias(tx, tenantId, e.reglas)
-      const choque = await choqueDe(tx, tenantId, e.inicio, e.fin, exceptoId)
+      await validarTienda(tx, tenantId, e.tienda)
+      const choque = await choqueDe(tx, tenantId, e.inicio, e.fin, e.tienda ?? null, exceptoId)
       // `choque` es sólo un aviso (no bloquea): otra campaña con fechas superpuestas.
       let campaniaId = exceptoId
-      const valores = { nombre: e.nombre, etiqueta: e.etiqueta || e.nombre, inicio: new Date(e.inicio), fin: new Date(e.fin) }
+      const valores = {
+        nombre: e.nombre,
+        etiqueta: e.etiqueta || e.nombre,
+        inicio: new Date(e.inicio),
+        fin: new Date(e.fin),
+        tienda: e.tienda ?? null,
+      }
       if (campaniaId) {
         await tx.update(campanias).set(valores).where(and(eq(campanias.tenantId, tenantId), eq(campanias.id, campaniaId)))
       } else {
@@ -391,6 +422,7 @@ export async function listarCampanias(tenantId: string): Promise<CampaniaDto[]> 
       inicio: campanias.inicio,
       fin: campanias.fin,
       hastaAgotarStock: campanias.hastaAgotarStock,
+      tienda: campanias.tienda,
       productos: sql<number>`(SELECT count(*)::int FROM catalog_products p
         WHERE p.tenant_id = ${tenantId}
           AND p.campanias_online @> jsonb_build_array(jsonb_build_object('id', "campanias"."id"::text)))`,
@@ -405,6 +437,7 @@ export async function listarCampanias(tenantId: string): Promise<CampaniaDto[]> 
     inicio: c.inicio.toISOString(),
     fin: c.fin.toISOString(),
     hastaAgotarStock: c.hastaAgotarStock,
+    tienda: c.tienda,
     estado: estadoCampania(c, ahora),
     productos: Number(c.productos),
   }))

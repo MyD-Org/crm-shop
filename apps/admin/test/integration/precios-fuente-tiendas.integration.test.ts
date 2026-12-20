@@ -39,6 +39,8 @@ const { aprobarRetenidos, rechazarRetenidos } = await import("@/lib/precios-onli
 const { listarGrilla } = await import("@/lib/precios-online-grilla")
 const { listarCarritosAbandonados } = await import("@/lib/carritos-repo")
 const { MSG_CALCULO_SIN_USO } = await import("@/lib/precios-fuente-tiendas")
+const { guardarCampania, leerCampania, listarCampanias, previsualizarCampania } = await import("@/lib/campanias-repo")
+const { PreciosOnlineError } = await import("@/lib/precios-online-repo")
 
 const A = "tenant-a"
 const db = () => getDb()
@@ -297,5 +299,71 @@ describe("carritos: precio de la tienda del cliente", () => {
     expect(c.user_central).toMatchObject({ montoReferencial: 170 })
     expect(c.user_sin_sitio).toMatchObject({ montoReferencial: 170 })
     expect(c.user_luz).toMatchObject({ montoReferencial: 320 })
+  })
+})
+
+describe("campañas por tienda (0119)", () => {
+  const actor = { id: "u1", name: "Ana Admin", email: "ana.admin@cliente.example" }
+  async function ahoraDb(): Promise<Date> {
+    const [r] = (await filas(sql`SELECT now() AS n`)) as { n: Date | string }[]
+    return new Date(r.n as string)
+  }
+  const horas = (base: Date, h: number) => new Date(base.getTime() + h * 3_600_000).toISOString()
+  const entrada = (ahora: Date, tienda: string | null, nombre = "Estacas") => ({
+    nombre,
+    inicio: horas(ahora, -1),
+    fin: horas(ahora, 24),
+    tienda,
+    reglas: [{ alcance: { tipo: "producto" as const, alegraId: "A1" }, pct: 50 }],
+  })
+
+  it("se guarda, la lee el admin y campanias_shop la expone; null = todas", async () => {
+    const ahora = await ahoraDb()
+    const { id } = await guardarCampania(A, entrada(ahora, "mdp"), actor)
+    const { id: todas } = await guardarCampania(A, entrada(ahora, null, "Todas"), actor)
+    expect((await leerCampania(A, id))?.tienda).toBe("mdp")
+    expect((await listarCampanias(A)).find((c) => c.id === todas)?.tienda).toBeNull()
+    const vista = await filas(sql`SELECT id::text AS id, tienda FROM campanias_shop WHERE tenant_id = ${A} ORDER BY nombre`)
+    expect(vista).toEqual([
+      { id, tienda: "mdp" },
+      { id: todas, tienda: null },
+    ])
+  })
+
+  it("una tienda que no es del tenant se rechaza (al guardar y en la vista previa)", async () => {
+    const ahora = await ahoraDb()
+    for (const f of [() => guardarCampania(A, entrada(ahora, "otra"), actor), () => previsualizarCampania(A, entrada(ahora, "otra"))]) {
+      const e = await (f() as Promise<unknown>).then(
+        () => null,
+        (err: unknown) => err,
+      )
+      expect(e).toBeInstanceOf(PreciosOnlineError)
+      expect((e as InstanceType<typeof PreciosOnlineError>).status).toBe(422)
+    }
+    // La principal se identifica como 'principal' (como las vistas por cuenta), no por su slug.
+    await expect(guardarCampania(A, entrada(ahora, "principal"), actor)).resolves.toMatchObject({ id: expect.any(String) })
+  })
+
+  it("el choque de fechas sólo avisa entre campañas que pueden convivir en una misma tienda", async () => {
+    const ahora = await ahoraDb()
+    const { id } = await guardarCampania(A, entrada(ahora, "mdp"), actor)
+    expect((await previsualizarCampania(A, entrada(ahora, "principal", "Otra"))).choque).toBeNull()
+    expect((await previsualizarCampania(A, entrada(ahora, "mdp", "Otra"))).choque).toEqual({ id, nombre: "Estacas" })
+    expect((await previsualizarCampania(A, entrada(ahora, null, "Otra"))).choque).toEqual({ id, nombre: "Estacas" })
+  })
+
+  it("carritos: la campaña de una tienda sólo rebaja el carrito de los clientes de esa tienda", async () => {
+    const hace = (min: number) => new Date(Date.now() - min * 60_000)
+    for (const [u, sitio] of [
+      ["user_central", "https://central.cliente.example"],
+      ["user_luz", "https://luz.cliente.example"],
+    ] as const) {
+      await seedShopCliente(A, { clerkUserId: u, nombre: `Nombre ${u}`, email: `${u}@cliente.example`, sitioOrigen: sitio })
+      await seedShopCart(A, u, [{ id: "A1", qty: 1 }], { updatedAt: hace(120), conItemsDesde: hace(125) })
+    }
+    await guardarCampania(A, entrada(await ahoraDb(), "mdp"), actor)
+    const c = Object.fromEntries((await listarCarritosAbandonados(A)).items.map((i) => [i.clerkUserId, i]))
+    expect(c.user_central).toMatchObject({ montoReferencial: 160 })
+    expect(c.user_luz).toMatchObject({ montoReferencial: 80 })
   })
 })

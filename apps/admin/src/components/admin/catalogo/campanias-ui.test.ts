@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { aIsoArgentina, cuerpoCampania, deIsoArgentina, fmtVentana, ROTULO_ESTADO, type FormCampania } from "./campanias-ui"
+import {
+  aIsoArgentina,
+  cuerpoCampania,
+  deIsoArgentina,
+  fmtVentana,
+  nombreTiendaCampania,
+  ROTULO_ESTADO,
+  TIENDA_TODAS,
+  type FormCampania,
+} from "./campanias-ui"
 
 describe("fechas en hora de Argentina", () => {
   it("aIsoArgentina arma el ISO con -03:00", () => {
@@ -33,6 +42,7 @@ describe("cuerpoCampania", () => {
     finFecha: "2026-11-30",
     finHora: "23:59",
     hastaAgotarStock: false,
+    tienda: TIENDA_TODAS,
     reglas: [
       { clave: "a", tipo: "marca", marca: "acme", categoriaId: "", producto: null, pct: "20", unidades: "", minimo: "" },
       {
@@ -54,6 +64,7 @@ describe("cuerpoCampania", () => {
       inicio: "2026-11-27T00:00:00-03:00",
       fin: "2026-11-30T23:59:00-03:00",
       hastaAgotarStock: false,
+      tienda: null,
       reglas: [
         { alcance: { tipo: "marca", marca: "acme" }, pct: 20 },
         { alcance: { tipo: "producto", alegraId: "7" }, pct: 30, unidades: 5 },
@@ -70,6 +81,11 @@ describe("cuerpoCampania", () => {
     expect(cuerpoCampania({ ...form, hastaAgotarStock: true }).hastaAgotarStock).toBe(true)
   })
 
+  it("«Todas las tiendas» viaja como null y una tienda como su slug", () => {
+    expect(cuerpoCampania(form).tienda).toBeNull()
+    expect(cuerpoCampania({ ...form, tienda: "mdp" }).tienda).toBe("mdp")
+  })
+
   it("la etiqueta va sólo si se cargó", () => {
     expect(cuerpoCampania({ ...form, etiqueta: "BF" }).etiqueta).toBe("BF")
   })
@@ -77,5 +93,18 @@ describe("cuerpoCampania", () => {
   it("un % no numérico viaja tal cual para que el servidor diga qué está mal", () => {
     const c = cuerpoCampania({ ...form, reglas: [{ ...form.reglas[0], pct: "veinte" }] })
     expect(c.reglas[0].pct).toBeNaN()
+  })
+})
+
+describe("nombreTiendaCampania", () => {
+  const tiendas = [
+    { cuenta: "principal", tienda: "Central LED" },
+    { cuenta: "mdp", tienda: "Luz Atlántica" },
+  ]
+
+  it("null = todas; un slug conocido, el nombre de la tienda; uno desconocido, el slug", () => {
+    expect(nombreTiendaCampania(null, tiendas)).toBe("Todas las tiendas")
+    expect(nombreTiendaCampania("mdp", tiendas)).toBe("Luz Atlántica")
+    expect(nombreTiendaCampania("otra", tiendas)).toBe("otra")
   })
 })

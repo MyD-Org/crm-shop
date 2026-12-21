@@ -12,6 +12,7 @@ import {
   pagoEstadoLabel,
   pagoMetodoLabel,
   PAGO_REVISION_INFO,
+  PROCESADOR,
   revisionInfo,
   textoEvento,
   textoUltimoCambio,
@@ -88,6 +89,8 @@ describe("etiquetas", () => {
     expect(pagoMetodoLabel("transferencia")).toBe("Transferencia bancaria")
     expect(pagoMetodoLabel("mercadopago")).toBe("Tarjeta o Mercado Pago")
     expect(pagoMetodoLabel("payway")).toBe("Tarjeta (Payway)")
+    expect(pagoMetodoLabel("nave")).toBe("Nave")
+    expect(PROCESADOR.nave).toBe("Nave")
     expect(pagoMetodoLabel("cripto")).toBe("cripto")
     // Una clave heredada de Object.prototype no es un medio de pago.
     expect(pagoMetodoLabel("toString")).toBe("toString")

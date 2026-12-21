@@ -152,6 +152,8 @@ export const VENTANA_PAGO_MS = 24 * 60 * 60_000
 const PROCESADOR_DEVOLUCION: Readonly<Record<string, string>> = Object.freeze({
   mercadopago: "Mercado Pago",
   payway: "Payway",
+  // v1 sin devoluciones automáticas: se hacen a mano en el portal de Nave (change `cobro-nave`).
+  nave: "el portal de Nave",
 })
 
 /**
@@ -161,7 +163,7 @@ const PROCESADOR_DEVOLUCION: Readonly<Record<string, string>> = Object.freeze({
 export function avisoCancelarConDevolucion(p: {
   pagado: boolean
   facturado: boolean
-  /** `pago_metodo` del pedido; "mercadopago" y "payway" cambian el texto de la devolución. */
+  /** `pago_metodo` del pedido; "mercadopago", "payway" y "nave" cambian el texto de la devolución. */
   pagoMetodo?: string
 }): string {
   const partes: string[] = []

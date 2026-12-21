@@ -177,3 +177,50 @@ describe("fila fija payway (migración 0067)", () => {
     expect(await actualizarMedioPago(A, "payway", { cobroOnline: false })).toMatchObject({ kind: "ok", medio: { cobroOnline: true } })
   })
 })
+
+describe("fila fija nave (migración 0121)", () => {
+  const sqlMigracion = readFileSync(new URL("../../drizzle/0121_medio_pago_nave.sql", import.meta.url), "utf8")
+  const correrMigracion = async () => {
+    for (const parte of sqlMigracion.split("--> statement-breakpoint")) await getDb().execute(sql.raw(parte))
+  }
+
+  it("siembra una fila inactiva por tenant, al final del orden, y es idempotente", async () => {
+    await crearMedioPago(A, { slug: "transferencia", nombre: "Transferencia", orden: 0 })
+    await crearMedioPago(A, { slug: "efectivo", nombre: "Efectivo", orden: 5 })
+    const antes = await listarMediosPago(A)
+
+    await correrMigracion()
+    await correrMigracion()
+
+    const a = await listarMediosPago(A)
+    expect(a.filter((m) => m.slug === "nave")).toEqual([
+      { slug: "nave", nombre: "Tarjeta, QR o MODO - Nave", instrucciones: "", activo: false, aplicaRetiro: true, aplicaEnvio: true, cobroOnline: true, orden: 6, listaOnlineId: null, listaOnlineNombre: null, listaOnlineActiva: false, condicionesCuotas: [], destacarEnCatalogo: false, mostrarEnFicha: false, audiencia: "publico", chips: [], banner: null, opcionesCobro: ["credito", "debito", "cuenta_mp"], listasPorForma: [] },
+    ])
+    // Los otros medios quedan iguales.
+    expect(a.filter((m) => m.slug !== "nave")).toEqual(antes)
+    expect((await listarMediosPago(B)).filter((m) => m.slug === "nave")).toHaveLength(1)
+  })
+
+  it("no pisa una fila que ya existe (ni su activo ni su nombre)", async () => {
+    await getDb().execute(
+      sql`insert into medios_pago_shop (tenant_id, slug, nombre, activo, cobro_online, orden) values (${A}, 'nave', 'Nave', true, true, 0)`,
+    )
+    await correrMigracion()
+    expect((await listarMediosPago(A)).filter((m) => m.slug === "nave")).toEqual([
+      expect.objectContaining({ nombre: "Nave", activo: true, orden: 0 }),
+    ])
+  })
+
+  it("no se elimina, pero sí se activa, renombra y reordena; cobro_online queda fijo", async () => {
+    await correrMigracion()
+    expect(await eliminarMedioPago(A, "nave")).toEqual({
+      kind: "conflict",
+      error: "Este medio de pago no se puede eliminar; desactívelo.",
+    })
+    expect(await actualizarMedioPago(A, "nave", { activo: true, orden: 3, nombre: "Nave" })).toMatchObject({
+      kind: "ok",
+      medio: { slug: "nave", activo: true, orden: 3, nombre: "Nave", cobroOnline: true },
+    })
+    expect(await actualizarMedioPago(A, "nave", { cobroOnline: false })).toMatchObject({ kind: "ok", medio: { cobroOnline: true } })
+  })
+})

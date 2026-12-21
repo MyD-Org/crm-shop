@@ -39,6 +39,7 @@ export const OPCIONES_PROVEEDOR = [
   { value: FILTRO_TODOS, label: "Todos los medios" },
   { value: "mercadopago", label: "Mercado Pago" },
   { value: "payway", label: "Payway" },
+  { value: "nave", label: "Nave" },
   { value: "transferencia", label: "Transferencia" },
   { value: "efectivo", label: "Efectivo" },
 ]
@@ -57,6 +58,7 @@ export const OPCIONES_CLASE = [
 const NOMBRE_PROVEEDOR: Readonly<Record<string, string>> = {
   mercadopago: "Mercado Pago",
   payway: "Payway",
+  nave: "Nave",
   transferencia: "Transferencia",
   efectivo: "Efectivo",
 }

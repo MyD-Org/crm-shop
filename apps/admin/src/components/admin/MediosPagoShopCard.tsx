@@ -148,6 +148,9 @@ const nombreDeLista = (m: MedioPagoDto) => m.listaOnlineNombre
  */
 const cuotasEnElProcesador = (slug: string | null) => slug === "mercadopago"
 
+/** Nombre del procesador de cada fila fija de cobro en línea, para la nota de credenciales. */
+const NOMBRE_PROCESADOR: Readonly<Record<string, string>> = { mercadopago: "Mercado Pago", payway: "Payway", nave: "Nave" }
+
 /** Sólo Mercado Pago y Payway pueden tener una lista distinta por forma de pago. */
 const admiteListasPorForma = (slug: string | null) => slug === "mercadopago" || slug === "payway"
 
@@ -494,7 +497,7 @@ export function MediosPagoShopCard() {
                     )}
                     {esSlugCobro(m.slug) && (
                       <span className="text-xs" role="note" style={{ color: "var(--ink-soft)" }}>
-                        {m.slug === "payway" ? "Payway" : "Mercado Pago"} solo se ofrece si las credenciales están cargadas en la tienda.
+                        {NOMBRE_PROCESADOR[m.slug] ?? "Mercado Pago"} solo se ofrece si las credenciales están cargadas en la tienda.
                       </span>
                     )}
                   </div>

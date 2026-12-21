@@ -3,7 +3,7 @@ import postgres from "postgres"
 import { eq } from "drizzle-orm"
 import { tenants, notificationRules, adminUsers } from "./schema"
 import { hashPassword } from "../lib/admin-crypto"
-import { sembrarMedioMercadoPago, sembrarMedioPayway } from "./medios-pago-semilla"
+import { sembrarMedioMercadoPago, sembrarMedioNave, sembrarMedioPayway } from "./medios-pago-semilla"
 
 // Alta de un tenant en la DB — la config vive en la tabla `tenants`, no en env vars.
 // `getTenantByIdFromDb` lee esta fila y solo cae al registro de env si no existe.
@@ -71,6 +71,8 @@ async function main() {
     console.log(`medio de pago mercadopago (inactivo) para "${id}" ok`)
     await sembrarMedioPayway(db, id)
     console.log(`medio de pago payway (inactivo) para "${id}" ok`)
+    await sembrarMedioNave(db, id)
+    console.log(`medio de pago nave (inactivo) para "${id}" ok`)
 
     // Superadmin inicial — solo si ese email todavía no tiene cuenta (el índice de email es global).
     const adminEmail = arg("admin-email")

@@ -21,6 +21,12 @@ describe("avisosDeMedio: cobro en línea", () => {
     expect(a[0]).toContain("credenciales")
   })
 
+  it("nave activo avisa que depende de las credenciales de la tienda", () => {
+    const a = avisosDeMedio({ ...base, slug: "nave", nombre: "Nave" }, ctx())
+    expect(a).toEqual(["Nave solo se ofrece si las credenciales están cargadas en la tienda. Sin ellas, este medio no aparece en el checkout aunque esté activo."])
+    expect(avisosDeMedio({ ...base, slug: "nave", activo: false }, ctx())).toEqual([])
+  })
+
   it("payway inactivo no avisa", () => {
     expect(avisosDeMedio({ ...base, slug: "payway", activo: false }, ctx())).toEqual([])
   })

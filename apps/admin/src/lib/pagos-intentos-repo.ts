@@ -35,7 +35,7 @@ export const CLASES_FALLO = ["rechazo_banco", "error_proveedor", "credenciales",
 export const FILTROS_CLASE = ["todas", "aprobado", "fallos", ...CLASES_INTENTO.filter((c) => c !== "aprobado")] as const
 export type FiltroClase = (typeof FILTROS_CLASE)[number]
 
-export const FILTROS_PROVEEDOR = ["todos", "mercadopago", "payway", "transferencia", "efectivo"] as const
+export const FILTROS_PROVEEDOR = ["todos", "mercadopago", "payway", "nave", "transferencia", "efectivo"] as const
 export type FiltroProveedor = (typeof FILTROS_PROVEEDOR)[number]
 
 export const DIAS_VENTANA = [1, 7, 30] as const

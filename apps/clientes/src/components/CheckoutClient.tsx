@@ -41,6 +41,7 @@ import { hayReglasPorLocalidad } from "@/lib/envio-gratis";
 import { leerFormaCobro, tipoDeForma, type FormaPrecio } from "@/lib/pagos/opciones-cobro";
 import { contenidoDistinto, COPY_CARRITO, type CartItem } from "@/lib/carrito-cliente";
 import { PagoMercadoPago } from "@/components/PagoMercadoPago";
+import { PagoNave } from "@/components/PagoNave";
 import { PagoPayway } from "@/components/PagoPayway";
 import { SelectorDireccionEnvio } from "@/components/SelectorDireccionEnvio";
 import { DireccionAutocomplete } from "@/components/DireccionAutocomplete";
@@ -104,6 +105,7 @@ import { tarjetasPayway } from "@/lib/pagos/tarjetas-payway";
 import type { ContactoPedidoVista } from "@/lib/contacto-pedido";
 import {
   SLUG_MERCADOPAGO,
+  SLUG_NAVE,
   SLUG_PAYWAY,
   procesadorDeMedio,
   esPagoEnLinea,
@@ -304,6 +306,12 @@ interface Props {
   retornoMercadoPago?: boolean;
   /** El `payment_id` de esa vuelta: el sondeo le pide al servidor que consulte ese pago si no lo conoce. */
   pagoMercadoPagoId?: string;
+  /**
+   * Vuelve de Nave (`pago=nave`). El pedido se retoma como cualquier reintento: queda en «Estamos
+   * confirmando su pago» sólo si tiene un cobro en curso (la intención abierta), y el estado sale del sondeo.
+   * Si ya está pagado, el carrito se vacía como al volver de Mercado Pago.
+   */
+  retornoNave?: boolean;
   nombreSugerido: string;
   /**
    * Teléfono precargado: el de Alegra del vinculado (`facturacion.telefonoAlegra`,
@@ -474,6 +482,7 @@ export function CheckoutClient({
   pedidoReintento = null,
   retornoMercadoPago = false,
   pagoMercadoPagoId,
+  retornoNave = false,
   invitado = null,
 }: Props) {
   const { items, vaciarTrasPedido, ready, addItems, cupon, setCupon } = useCart();
@@ -791,7 +800,7 @@ export function CheckoutClient({
         if (data?.yaPagado) {
           setConfirmado({ ...data.yaPagado, cuotas: null, pagoEnLinea: true, procesador: SLUG_MERCADOPAGO });
           setPagado(true);
-          if (retornoMercadoPago) vaciarTrasPedido();
+          if (retornoMercadoPago || retornoNave) vaciarTrasPedido();
           setBuscandoPendiente(false);
         } else if (data?.falla) {
           setErrorReintento(data.falla);
@@ -807,7 +816,7 @@ export function CheckoutClient({
     return () => {
       cancelado = true;
     };
-    // `retornoMercadoPago` es fijo (viene de la URL) y `vaciarTrasPedido` es estable: no la vuelven a disparar.
+    // `retornoMercadoPago` y `retornoNave` son fijos (vienen de la URL) y `vaciarTrasPedido` es estable: no la vuelven a disparar.
     // `invitado` también es fijo para esta carga de la página.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedidoReintento, retornoMercadoPago, vaciarTrasPedido]);
@@ -1640,6 +1649,23 @@ export function CheckoutClient({
               onConfirmacionAgotada={alAgotarConfirmacion}
               onPagado={alPagar}
               onPendiente={alQuedarPendiente}
+              onRechazado={() => {
+                setPagoEnConfirmacion(false);
+                setCarritoDelPedido(false);
+              }}
+              iniciarEnConfirmacion={pagoEnConfirmacion}
+            />
+          ) : confirmado.procesador === "nave" ? (
+            <PagoNave
+              pedidoId={confirmado.id}
+              numero={confirmado.numero}
+              monto={confirmado.total}
+              pagoMetodo={confirmado.pagoMetodo ?? SLUG_NAVE}
+              cuotasPedido={confirmado.cuotas}
+              onEleccionCuotas={setEleccionCuotas}
+              onPedidoActualizado={alActualizarPedido}
+              onConfirmacionAgotada={alAgotarConfirmacion}
+              onPagado={alPagar}
               onRechazado={() => {
                 setPagoEnConfirmacion(false);
                 setCarritoDelPedido(false);

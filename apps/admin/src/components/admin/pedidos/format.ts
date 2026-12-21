@@ -9,6 +9,7 @@ import type { BadgeTone } from "@myd-org/ui"
 import type { EventoHistorialDto, PagoRevision } from "@/lib/pedidos-repo"
 import { ESTADO_PEDIDO_LABEL, esEstadoPedido, type EstadoPedido } from "@/lib/pedidos-transiciones"
 import { textoMedioCobrado, type FormaElegida, type PagoEnLineaDto } from "@/lib/pago-en-linea"
+import type { IntentoPedidoDto } from "@/lib/pagos-intentos-repo"
 import { fmtMonto } from "../comprobantes/format"
 
 /** 123456.7 → "$ 123.456,70". Reusa el formateador de moneda del admin (comprobantes). */
@@ -165,7 +166,7 @@ export const PAGO_REVISION_INFO: Record<PagoRevision, { label: string; detalle: 
   cuotas_distintas: {
     label: "Cuotas distintas",
     detalle:
-      "El pago se hizo en una cantidad de cuotas distinta de la que eligió el cliente. Revise el pago en el procesador de cobro antes de facturar.",
+      "El pago se hizo con una cantidad de cuotas, un plan o un banco distinto del que eligió el cliente. Revise el pago en el procesador de cobro antes de facturar.",
   },
   monto_distinto: {
     label: "Monto distinto",
@@ -349,6 +350,36 @@ export function textoEvento(evento: EventoHistorialDto): string {
 export const PROCESADOR: Readonly<Record<string, string>> = { mercadopago: "Mercado Pago", payway: "Payway", nave: "Nave" }
 
 /**
+ * "1 pago", "3 cuotas", "3 cuotas sin interés" o "6 cuotas con interés": el interés sólo se dice si
+ * el procesador lo informa (Nave, en `pago_info.conInteres`, o la intención congelada del intento).
+ */
+export function textoPlanCuotas(cuotas: number, conInteres: boolean | null): string {
+  if (cuotas === 1) return "1 pago"
+  const interes = conInteres === true ? " con interés" : conInteres === false ? " sin interés" : ""
+  return `${cuotas} cuotas${interes}`
+}
+
+/**
+ * Pedido marcado `cuotas_distintas`: lo que eligió el cliente (la intención congelada del intento
+ * aprobado más nuevo) frente al plan con el que se cobró, para que el operador decida. null si no
+ * hay cobro en línea o el intento no guardó la elección (pedidos anteriores).
+ */
+export function eleccionFrenteAlCobro(
+  pago: PagoEnLineaDto | null,
+  intentos: readonly Pick<IntentoPedidoDto, "clase" | "cuotasSolicitadas" | "conInteresSolicitado">[],
+): { eligio: string; cobrado: string } | null {
+  if (!pago) return null
+  // `intentos` viene del más nuevo al más viejo (`intentosDelPedido`).
+  const intento = intentos.find((i) => i.clase === "aprobado" && i.cuotasSolicitadas != null && i.cuotasSolicitadas >= 1)
+  if (!intento || intento.cuotasSolicitadas == null) return null
+  const plan = pago.cuotas != null && pago.cuotas >= 1 ? textoPlanCuotas(pago.cuotas, pago.info.conInteres) : "sin dato de cuotas"
+  return {
+    eligio: textoPlanCuotas(intento.cuotasSolicitadas, intento.conInteresSolicitado),
+    cobrado: pago.info.emisor ? `${plan} · ${pago.info.emisor}` : plan,
+  }
+}
+
+/**
  * Datos del cobro en línea para la tarjeta "Pago" del detalle: con qué pagó, cuotas, total con
  * interés (sólo si difiere del total del pedido), neto que recibe la tienda y lo que descontó el
  * procesador (sólo Mercado Pago lo informa), fecha y los números para buscarlo en el proveedor.
@@ -366,7 +397,8 @@ export function datosCobroEnLinea(
   if (p.formaElegida) datos.push({ label: "Forma de pago elegida", valor: rotuloFormaElegida(p.formaElegida, p.cuotas) })
   if (p.cuenta) datos.push({ label: "Cuenta de cobro", valor: nombresSucursal[p.cuenta.slug] ?? p.cuenta.slug })
   if (p.cuotas != null && p.cuotas >= 1) {
-    datos.push({ label: "Cuotas", valor: p.cuotas === 1 ? "1 pago" : `${p.cuotas} cuotas` })
+    const plan = textoPlanCuotas(p.cuotas, p.info.conInteres)
+    datos.push({ label: "Cuotas", valor: p.info.promo ? `${plan} (promo ${p.info.promo})` : plan })
   }
   if (p.totalPagado != null && Math.abs(p.totalPagado - totalPedido) > 0.01) {
     datos.push({ label: "Total pagado por el cliente", valor: fmtMoneda(p.totalPagado) })

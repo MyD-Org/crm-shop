@@ -18,6 +18,7 @@ const pago = (cuenta: PagoEnLineaDto["cuenta"], proveedor = "mercadopago"): Pago
   info: {
     tipo: null, marca: null, ultimos4: null, aprobadoEn: null, autorizacion: null, cupon: null,
     netoRecibido: null, costoProcesador: null, cuentaCobro: cuenta?.slug ?? null, cuentaCobroPrevista: cuenta?.prevista ?? null,
+    emisor: null, promo: null, conInteres: null,
   },
   cuenta,
 })

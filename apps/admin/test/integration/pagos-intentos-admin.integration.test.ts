@@ -247,6 +247,17 @@ describe("intentos de pago: repo", () => {
       expect(r[1]).toMatchObject({ clase: "error_proveedor", errorProveedor: "internal_error", errorStatus: 500 })
     })
 
+    it("expone la elección congelada del intento (cuotas solicitadas y con interés); null en intentos anteriores", async () => {
+      const o = await seedShopOrder(TENANT_A, { pagoMetodo: "nave" })
+      await seedShopPagoIntento(o.id, TENANT_A, { proveedor: "nave", createdAt: hace(30) })
+      await seedShopPagoIntento(o.id, TENANT_A, {
+        proveedor: "nave", estado: "pagado", referencia: "pr-1", cuotas: 6, cuotasSolicitadas: 1, conInteres: false, createdAt: hace(10),
+      })
+      const r = await intentosDelPedido(TENANT_A, o.id)
+      expect(r[0]).toMatchObject({ clase: "aprobado", cuotas: 6, cuotasSolicitadas: 1, conInteresSolicitado: false })
+      expect(r[1]).toMatchObject({ cuotasSolicitadas: null, conInteresSolicitado: null })
+    })
+
     it("un pedido de otro tenant, uno inexistente o un id malformado devuelven vacío", async () => {
       const ajeno = await intento(TENANT_B, { estado: "pagado", referencia: "b" })
       expect(await intentosDelPedido(TENANT_A, ajeno.o.id)).toEqual([])

@@ -34,6 +34,12 @@ export interface InfoPagoDto {
   cuentaCobro: string | null
   /** Slug de la cuenta que correspondía según la regla, sólo si el cobro se hizo con otra (fallback). */
   cuentaCobroPrevista: string | null
+  /** Banco emisor de la tarjeta, como lo informa el procesador (Nave). Otros procesadores: null. */
+  emisor: string | null
+  /** Promoción del procesador con la que se cobró (Nave). Otros procesadores: null. */
+  promo: string | null
+  /** Si las cuotas fueron con interés a cargo del cliente (Nave). null = el procesador no lo informa. */
+  conInteres: boolean | null
 }
 
 /** Con qué cuenta del procesador se cobró y si fue por fallback (la prevista no estaba o fue rechazada). */
@@ -87,6 +93,10 @@ export function parseInfoPago(raw: unknown): InfoPagoDto {
     costoProcesador: monto(o.costoProcesador),
     cuentaCobro: slug(o.cuentaCobro),
     cuentaCobroPrevista: slug(o.cuentaCobroPrevista),
+    // Aditivos de Nave (contrato de pagos, platform): ausentes en Mercado Pago, Payway y pagos anteriores.
+    emisor: texto(o.emisor, 40),
+    promo: texto(o.promo, 40),
+    conInteres: typeof o.conInteres === "boolean" ? o.conInteres : null,
   }
 }
 
@@ -105,8 +115,9 @@ const TIPO_LABEL: Record<TipoMedioPago, string> = {
 }
 
 /**
- * Con qué pagó, en una línea: "Mastercard crédito •••• 4623", "Dinero en cuenta de Mercado Pago",
- * "Tarjeta de crédito" o, sin ningún dato (pagos anteriores), "Tarjeta" / "Cuenta de Mercado Pago".
+ * Con qué pagó, en una línea: "Mastercard crédito •••• 4623", "Visa crédito · Banco Galicia" (Nave
+ * informa el emisor), "Dinero en cuenta de Mercado Pago", "Tarjeta de crédito" o, sin ningún dato
+ * (pagos anteriores), "Tarjeta" / "Cuenta de Mercado Pago".
  */
 export function textoMedioCobrado(p: Pick<PagoEnLineaDto, "medio" | "info">): string | null {
   const { tipo, marca, ultimos4 } = p.info
@@ -116,7 +127,7 @@ export function textoMedioCobrado(p: Pick<PagoEnLineaDto, "medio" | "info">): st
   if (tipo) partes.push(marca ? TIPO_LABEL[tipo] : tipo === "prepaga" ? "Tarjeta prepaga" : `Tarjeta de ${TIPO_LABEL[tipo]}`)
   if (ultimos4) partes.push(`•••• ${ultimos4}`)
   if (partes.length > 0) {
-    const linea = partes.join(" ")
+    const linea = p.info.emisor ? `${partes.join(" ")} · ${p.info.emisor}` : partes.join(" ")
     return p.medio === "cuenta_mp" ? `${linea} (desde la cuenta de Mercado Pago)` : linea
   }
   if (p.medio === "cuenta_mp") return "Cuenta de Mercado Pago"

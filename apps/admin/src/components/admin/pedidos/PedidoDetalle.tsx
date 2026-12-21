@@ -27,6 +27,7 @@ import {
   PAGO_REVISION_INFO,
   condicionIvaLabel,
   datosCobroEnLinea,
+  eleccionFrenteAlCobro,
   entregaLabel,
   fmtCantidad,
   fmtFechaPedido,
@@ -200,6 +201,9 @@ export function PedidoDetalle({
   // Envío sin ciudad ni dirección: el Shop lo ofrece como "Envío a coordinar" (lo acuerda un asesor).
   const envioACoordinar = esEnvio && !pedido.entrega.ciudad?.trim() && !pedido.entrega.direccion?.trim()
   const sinStock = lineasFaltaStock(pedido.items)
+  // Marcado por cuotas, plan o banco distinto: la elección congelada frente a lo cobrado.
+  const eleccionCuotas =
+    pedido.pagoRevision === "cuotas_distintas" ? eleccionFrenteAlCobro(pedido.pagoEnLinea, pedido.intentos) : null
   const lineasAPedido = pedido.items.filter((i) => i.ventaSinStock)
   const lineasATraer = pedido.items.filter((i) => i.aTraerDe)
   const whatsappRaw = pedido.sucursal ? whatsappsSucursal[pedido.sucursal] : undefined
@@ -359,6 +363,18 @@ export function PedidoDetalle({
       {pedido.pagoRevision && (
         <Alert tone="danger" title={PAGO_REVISION_INFO[pedido.pagoRevision].label}>
           {PAGO_REVISION_INFO[pedido.pagoRevision].detalle}
+          {eleccionCuotas && (
+            <dl className="mt-2 flex flex-col gap-0.5">
+              <div className="flex gap-2">
+                <dt>Eligió el cliente:</dt>
+                <dd className="font-medium">{eleccionCuotas.eligio}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt>Se cobró:</dt>
+                <dd className="font-medium">{eleccionCuotas.cobrado}</dd>
+              </div>
+            </dl>
+          )}
         </Alert>
       )}
 

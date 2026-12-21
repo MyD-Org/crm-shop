@@ -1,7 +1,7 @@
 // Avisos NO bloqueantes de un medio de pago con lista de precio online. Función pura: el repo
 // calcula los conjuntos y acá se arman los textos. Todo en usted. Nunca impiden guardar.
 
-import { SLUG_MERCADOPAGO } from "@/lib/medios-pago-shop-validacion"
+import { SLUG_MERCADOPAGO, SLUG_NAVE } from "@/lib/medios-pago-shop-validacion"
 import type { InteresMPCuenta } from "@/lib/mercadopago-planes-aviso"
 
 export interface MedioParaAvisos {
@@ -63,6 +63,11 @@ export function avisosDeMedio(m: MedioParaAvisos, ctx: ContextoAvisos): string[]
   if (m.slug === "payway" && m.activo) {
     avisos.push(
       "Payway solo se ofrece en la tienda si las credenciales de Payway están cargadas. Sin ellas, este medio no aparece en el checkout aunque esté activo.",
+    )
+  }
+  if (m.slug === SLUG_NAVE && m.activo) {
+    avisos.push(
+      "Nave solo se ofrece si las credenciales están cargadas en la tienda. Sin ellas, este medio no aparece en el checkout aunque esté activo.",
     )
   }
   if (m.slug === SLUG_MERCADOPAGO && m.activo && ctx.interesMP && m.condicionesCuotas?.length) {

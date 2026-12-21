@@ -224,6 +224,12 @@ describe("cancelar con devolución", () => {
     )
   })
 
+  it("pagado con Nave: la devolución se hace a mano en el portal de Nave", () => {
+    expect(avisoCancelarConDevolucion({ pagado: true, facturado: false, pagoMetodo: "nave" })).toBe(
+      "Antes de cancelarlo, gestione la devolución en el portal de Nave.",
+    )
+  })
+
   it("pagado con cualquier medio sin cobro en línea: devolución al cliente", () => {
     const otro = "Antes de cancelarlo, gestione la devolución del pago al cliente."
     for (const pagoMetodo of ["transferencia", "efectivo", "a_coordinar", "cuenta_corriente", undefined]) {

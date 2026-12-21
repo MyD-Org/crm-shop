@@ -806,6 +806,13 @@
       "when": 1795369000000,
       "tag": "0120_envio_gratis_reglas",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1795371000000,
+      "tag": "0121_medio_pago_nave",
+      "breakpoints": true
     }
   ]
 }

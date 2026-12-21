@@ -7,6 +7,7 @@ import {
   filasDeFormas,
   ROTULO_FORMA,
   opcionesAplicables,
+  OPCIONES_POR_MEDIO,
   validarOpciones,
   type OpcionCobro,
 } from "@/lib/medios-pago-shop-opciones"
@@ -32,6 +33,11 @@ describe("opcionesAplicables", () => {
   it("Payway ignora la cuenta de Mercado Pago", () => {
     expect(opcionesAplicables("payway", ["credito", "debito", "cuenta_mp"])).toEqual(["credito", "debito"])
     expect(opcionesAplicables("payway", ["cuenta_mp"])).toEqual([])
+  })
+
+  it("Nave cobra crédito y débito (sin cuenta de Mercado Pago)", () => {
+    expect(OPCIONES_POR_MEDIO.nave).toEqual(["credito", "debito"])
+    expect(opcionesAplicables("nave", ["credito", "debito", "cuenta_mp"])).toEqual(["credito", "debito"])
   })
 })
 
@@ -87,6 +93,9 @@ describe("lineaEnLaTienda", () => {
 
   it("los demás medios, con su nombre; inactivo, nada", () => {
     expect(lineaEnLaTienda(transferencia, [])).toBe("En la tienda: Transferencia")
+    // Nave muestra UNA card con el nombre del medio (el comprador elige tarjeta, QR o MODO en Nave).
+    const nave = { slug: "nave", nombre: "Tarjeta, QR o MODO - Nave", activo: true }
+    expect(lineaEnLaTienda(nave, [nave])).toBe("En la tienda: Tarjeta, QR o MODO - Nave")
     expect(lineaEnLaTienda({ ...transferencia, activo: false }, [])).toBeNull()
   })
 })

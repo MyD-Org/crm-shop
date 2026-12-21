@@ -31,6 +31,7 @@ const PERMITIDOS = [
   "app/api/pagos/payway-config/route.ts",
   "app/api/pagos/cuenta-rechazada/route.ts",
   "lib/pagos/cobrar.ts", // POST /api/pagos/mercadopago y POST /api/pagos/[proveedor]
+  "lib/pagos/cobro-redireccion.ts", // POST /api/pagos/[proveedor] con redirección (Nave)
 ].sort();
 
 function fuentes(dir: string): string[] {

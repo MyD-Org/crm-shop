@@ -19,6 +19,8 @@ const ARCHIVOS = [
   "components/CheckoutClient.tsx",
   "components/PagoMercadoPago.tsx",
   "components/PagoPayway.tsx",
+  "components/PagoNave.tsx",
+  "lib/pagos/cobro-redireccion.ts",
   "lib/pagos/payway-tarjeta.ts",
   "lib/pagos/payway-token.ts",
   "lib/pagos/payway-cobro-cliente.ts",

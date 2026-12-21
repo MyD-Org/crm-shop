@@ -20,6 +20,7 @@ import { mediosOfreciblesComprador } from "@/lib/medios-pago-datos";
 import { esCompradorCuentaCorriente, mediosVisiblesPara } from "@/lib/medios-pago";
 import { listaPrivadaDelComprador } from "@/lib/lista-cuenta-repo";
 import { idPagoDeRetorno } from "@/lib/pagos/mercadopago-preferencia";
+import { esRetornoNave } from "@/lib/pagos/retorno-nave";
 import { getTarjetasMercadoPago } from "@/lib/pagos/tarjetas-aceptadas-mp";
 import { compraInvitadoHabilitada } from "@/lib/compra-invitado-flag";
 import { resolverRetornoInvitado, type InvitadoCheckout } from "@/lib/checkout-invitado";
@@ -89,6 +90,8 @@ export default async function CheckoutPage({
   // y el checkout tiene que volver a ofrecer los medios de pago, no quedarse en "Estamos confirmando".
   const pagoMercadoPagoId = pedidoReintento !== null && pago === "mp" ? idPagoDeRetorno({ payment_id, collection_id }) : null;
   const retornoMercadoPago = pagoMercadoPagoId !== null;
+  // `pago=nave`: vuelve de Nave. Sólo dice eso: el estado del pago sale del sondeo (consulta a Nave), nunca de la URL.
+  const retornoNave = esRetornoNave(pedidoReintento, pago);
   // Las reglas y los medios de pago no dependen de la identidad: arrancan antes de esperarla para
   // que se resuelvan en paralelo con esa consulta en vez de después (misma
   // semántica, una espera menos en la cascada). `identidadActual` decide el
@@ -212,6 +215,7 @@ export default async function CheckoutPage({
         eleccionInicial={eleccion}
         pedidoReintento={pedidoReintento}
         retornoMercadoPago={retornoMercadoPago}
+        retornoNave={retornoNave}
         pagoMercadoPagoId={pagoMercadoPagoId ?? undefined}
         invitado={invitado}
       />

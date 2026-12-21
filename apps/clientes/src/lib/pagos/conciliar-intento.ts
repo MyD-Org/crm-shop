@@ -21,7 +21,10 @@ export async function conciliarIntento(
     await proveedor.consultarPago(intento.referencia),
     intento.creadoEn,
   );
-  const cambio = await registrarCobro(intento.orderId, {
+  // Una intención que venció sin que el comprador intentara pagar (redirección a Nave que no usó) no es
+  // un rechazo: se registra fallida, pero sin el mail de «pago rechazado».
+  const sinAviso = estado.estado === "fallido" && estado.sinIntentoDelComprador === true;
+  const cobro = {
     proveedor: proveedor.id,
     referencia: intento.referencia,
     estado: estado.estado,
@@ -31,6 +34,9 @@ export async function conciliarIntento(
     totalPagado: estado.totalPagado,
     moneda: estado.moneda,
     ...(estado.info ? { info: estado.info } : {}),
-  });
+  };
+  const cambio = sinAviso
+    ? await registrarCobro(intento.orderId, cobro, { avisar: false })
+    : await registrarCobro(intento.orderId, cobro);
   return { estado, cambio };
 }

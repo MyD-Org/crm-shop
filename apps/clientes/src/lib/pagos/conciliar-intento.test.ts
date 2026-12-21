@@ -48,4 +48,23 @@ describe("conciliarIntento", () => {
     await conciliarIntento(proveedor, { orderId: "p1", referencia: "r1", creadoEn: new Date() });
     expect(registrarCobro.mock.calls[0][1]).toMatchObject({ estado: "pendiente" });
   });
+
+  it("intención vencida sin ningún intento del comprador (Nave): fallido SIN mail de rechazo", async () => {
+    consultarPago.mockResolvedValue({
+      estado: "fallido",
+      referencia: "r1",
+      detalle: "nave:EXPIRED",
+      motivo: "desconocido",
+      sinIntentoDelComprador: true,
+    });
+    await conciliarIntento(proveedor, { orderId: "p1", referencia: "r1", creadoEn: new Date() });
+    expect(registrarCobro.mock.calls[0][1]).toMatchObject({ estado: "fallido" });
+    expect(registrarCobro.mock.calls[0][2]).toEqual({ avisar: false });
+  });
+
+  it("un rechazo con intento del comprador sí avisa", async () => {
+    consultarPago.mockResolvedValue({ estado: "fallido", referencia: "r1", detalle: "nave:REJECTED", motivo: "desconocido" });
+    await conciliarIntento(proveedor, { orderId: "p1", referencia: "r1", creadoEn: new Date() });
+    expect(registrarCobro.mock.calls[0][2]).toBeUndefined();
+  });
 });

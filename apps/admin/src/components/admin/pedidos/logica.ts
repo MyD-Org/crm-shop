@@ -341,11 +341,26 @@ export function textoCampaniaLinea(i: {
   return `${i.campaniaNombre ?? "Campaña"} −${pct} %`
 }
 
-/** "Costo de envío" del detalle: gratis (por la regla de la tienda o por el cupón) o a coordinar. */
-export function textoCostoEnvio(envioGratis: boolean | null, porCupon: boolean, costo = 0): string {
+/** "Costo de envío" del detalle: gratis (por la regla de la tienda o por el cupón) o a coordinar.
+ *  `regla` = regla de envío gratis congelada en el pedido (`orders.envio_gratis_regla`, Shop 0053);
+ *  null = pedido anterior o gratis sólo por cupón → texto de siempre. Mínimo sin impuestos. */
+export function textoCostoEnvio(
+  envioGratis: boolean | null,
+  porCupon: boolean,
+  costo = 0,
+  regla: { nombre: string; minimo: number | null } | null = null,
+): string {
   // Envío por zona: el comprador pagó la tarifa de su zona (IVA incluido).
   if (costo > 0) return "$" + costo.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   if (!envioGratis) return "A coordinar con el cliente"
+  // El Shop sólo congela la regla cuando fue ella la que dio el gratis: manda sobre el cupón.
+  if (regla) {
+    const minimo =
+      regla.minimo != null && regla.minimo > 0
+        ? "desde $ " + regla.minimo.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " sin impuestos"
+        : "sin mínimo"
+    return `Gratis · regla «${regla.nombre}» (${minimo})`
+  }
   return porCupon ? "Envío gratis por cupón" : "Gratis"
 }
 

@@ -1701,6 +1701,37 @@ function toCuentaPagoDto(snapshot: unknown): CuentaPagoDto | null {
   return cuenta.alias || cuenta.cbu ? cuenta : null
 }
 
+/** Regla de envío gratis congelada en el pedido (`orders.envio_gratis_regla`, Shop 0053). */
+export interface ReglaEnvioGratisDto {
+  nombre: string
+  /** "pais" | "provincia" | "localidad". */
+  alcance: string
+  /** Destino que hizo match ("Mar del Plata — Buenos Aires", "Córdoba", "Todo el país"). */
+  destino: string
+  /** Mínimo de la regla SIN impuestos; null = sin mínimo. */
+  minimo: number | null
+}
+
+/**
+ * Lee defensivo la ReglaGratisSnapshot v1 del Shop: otra versión, un nombre vacío o un mínimo que no
+ * es un número positivo (o null) → null, y el detalle muestra el texto de siempre.
+ */
+export function toReglaEnvioGratisDto(snapshot: unknown): ReglaEnvioGratisDto | null {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null
+  const s = snapshot as Record<string, unknown>
+  if (s.v !== 1) return null
+  const nombre = typeof s.nombre === "string" ? s.nombre.trim() : ""
+  if (!nombre) return null
+  const minimo = s.minimo
+  if (minimo !== null && !(typeof minimo === "number" && Number.isFinite(minimo) && minimo > 0)) return null
+  return {
+    nombre,
+    alcance: typeof s.alcance === "string" ? s.alcance : "",
+    destino: typeof s.destino === "string" ? s.destino : "",
+    minimo: minimo as number | null,
+  }
+}
+
 /** Envío por zona del pedido (foto congelada al crear; null = retiro, a coordinar o pedido anterior). */
 export interface EnvioZonaDto {
   metodo: string
@@ -1765,6 +1796,8 @@ export interface PedidoDetalleDto extends PedidoListaDto {
   costoEnvio: number
   /** Envío a domicilio: true = gratis, false = costo a coordinar; null = retiro o pedido anterior. */
   envioGratis: boolean | null
+  /** Regla de envío gratis que dio el gratis al pedir; null = pedido anterior, sin regla o sólo cupón. */
+  envioGratisRegla: ReglaEnvioGratisDto | null
   /** Método, zona, promesa y fecha de entrega del envío por zona; null = sin método. */
   envioZona: EnvioZonaDto | null
   /**
@@ -1954,6 +1987,7 @@ export function toPedidoDetalleDto(
     iva: num(row.iva),
     costoEnvio: num(row.costoEnvio),
     envioGratis: row.envioGratis ?? null,
+    envioGratisRegla: toReglaEnvioGratisDto(row.envioGratisRegla),
     envioZona: toEnvioZonaDto(row),
     cupon: cuponDelPedido(row.cupon ?? null, row.envioGratis ?? null),
     notas: row.notas,

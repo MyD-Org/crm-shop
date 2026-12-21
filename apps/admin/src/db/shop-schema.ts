@@ -155,6 +155,10 @@ export const shopOrders = shop.table("orders", {
   // Cuenta bancaria congelada al pedir por transferencia (migración Shop 0029). NULL = sin cuenta
   // aplicable u otro medio de pago. Forma: CuentaPagoSnapshot v1 del Shop.
   pagoCuenta: jsonb("pago_cuenta").$type<Record<string, unknown>>(),
+  // Regla de envío gratis que dio el gratis al pedir (migración Shop 0053, change
+  // `envio-gratis-por-zona`): ReglaGratisSnapshot v1 del Shop {v:1, id, nombre, alcance, destino, minimo}.
+  // NULL = retiro, sin gratis por regla (o gratis sólo por cupón) o pedido anterior.
+  envioGratisRegla: jsonb("envio_gratis_regla").$type<Record<string, unknown>>(),
   total: numeric("total", { precision: 14, scale: 2 }).notNull(),
 
   // --- Envío por zona (0046 del Shop, change `envio-por-zona-con-tarifa`) ---

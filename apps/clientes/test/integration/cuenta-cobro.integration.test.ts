@@ -9,6 +9,7 @@ import {
   detalleCredencialesRechazadas,
   fijarReferenciaIntento,
   intentoAbiertoDelPedido,
+  intentoPorId,
   intentosPendientesDeReconciliar,
   registrarCobro,
   registrarCuentaRechazada,
@@ -189,5 +190,35 @@ describe("evidencia de credenciales rechazadas (por pedido, en la base)", () => 
     expect((await pedidoDb(p.id)).pago_estado).toBe("pendiente");
     expect(await intentoAbiertoDelPedido(p.id, dueno)).toBeNull();
     expect(await registrarCuentaRechazada("00000000-0000-4000-8000-000000000000", "payway", "mdp", null, "cliente")).toBe(false);
+  });
+});
+
+describe("intentoPorId (webhook que avisa con el id del intento)", () => {
+  it("devuelve pedido, referencia, estado, cuenta y fecha del intento de ESTE procesador", async () => {
+    const p = await crearPedido(cliente, { ...datos, pagoMetodo: "nave" }, cotizacion);
+    const r = await reservarIntento(p.id, "nave", "redireccion", undefined, { cuenta: "mdp", cuentaPrevista: "mdp" });
+    if (!r || !("intentoId" in r)) throw new Error("sin intento");
+    expect(await intentoPorId("nave", r.intentoId)).toMatchObject({
+      id: r.intentoId,
+      orderId: p.id,
+      referencia: null,
+      estado: "pendiente",
+      cuenta: "mdp",
+      creadoEn: expect.any(Date),
+    });
+    await fijarReferenciaIntento(r.intentoId, "intencion-1");
+    expect(await intentoPorId("nave", r.intentoId)).toMatchObject({ referencia: "intencion-1" });
+    // Otro procesador, un id inexistente o que no es UUID: null (sin error de la base).
+    expect(await intentoPorId("mercadopago", r.intentoId)).toBeNull();
+    expect(await intentoPorId("nave", "00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await intentoPorId("nave", "no-es-uuid")).toBeNull();
+  });
+
+  it("no ve intentos de otro tenant", async () => {
+    const p = await crearPedido(cliente, { ...datos, pagoMetodo: "nave" }, cotizacion);
+    const r = await reservarIntento(p.id, "nave", "redireccion", undefined, { cuenta: "mdp", cuentaPrevista: "mdp" });
+    if (!r || !("intentoId" in r)) throw new Error("sin intento");
+    await getDb().execute(sql`update shop.pago_intentos set tenant_id = 'otro-tenant' where id = ${r.intentoId}`);
+    expect(await intentoPorId("nave", r.intentoId)).toBeNull();
   });
 });

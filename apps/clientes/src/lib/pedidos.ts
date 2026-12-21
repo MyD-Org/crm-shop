@@ -2181,6 +2181,52 @@ export async function cuentaDelIntentoPorReferencia(proveedor: string, referenci
   return fila?.cuenta ?? null;
 }
 
+/** Intento de cobro leído por su id (ver `intentoPorId`). */
+export interface IntentoPorId {
+  id: string;
+  orderId: string;
+  /** null = reservado, el procesador todavía no respondió (carrera entre la creación y el aviso). */
+  referencia: string | null;
+  estado: PagoEstado;
+  /** Cuenta congelada en el intento; null = anterior a la 0035 (se deriva del pedido). */
+  cuenta: string | null;
+  creadoEn: Date;
+  sucursal: string | null;
+  facturaSucursal: string | null;
+}
+
+/**
+ * Intento de cobro de ESTE tenant por su id y procesador. Lo usa el webhook de un procesador que avisa
+ * con el id de nuestro intento (Nave): la referencia sale de acá, nunca del payload. Un id que no es un
+ * UUID no llega a la base (la columna es uuid y el valor viene de afuera).
+ */
+export async function intentoPorId(proveedor: string, id: string): Promise<IntentoPorId | null> {
+  if (!UUID.test(id)) return null;
+  const [fila] = await getDb()
+    .select({
+      id: pagoIntentos.id,
+      orderId: pagoIntentos.orderId,
+      referencia: pagoIntentos.referencia,
+      estado: pagoIntentos.estado,
+      cuenta: pagoIntentos.cuenta,
+      creadoEn: pagoIntentos.createdAt,
+      sucursal: orders.sucursal,
+      sucursalRegla: orders.sucursalRegla,
+    })
+    .from(pagoIntentos)
+    .innerJoin(orders, eq(orders.id, pagoIntentos.orderId))
+    .where(and(eq(pagoIntentos.id, id), eq(pagoIntentos.proveedor, proveedor), intentoDeEsteTenant(), esDeEsteTenant()))
+    .limit(1);
+  if (!fila) return null;
+  const { sucursalRegla, ...resto } = fila;
+  return {
+    ...resto,
+    estado: resto.estado as PagoEstado,
+    sucursal: resto.sucursal ?? null,
+    facturaSucursal: facturaSucursalDe(sucursalRegla),
+  };
+}
+
 /**
  * Cierra una reserva que nunca obtuvo referencia del proveedor. Si ya la tiene
  * (el webhook la reclamó mientras tanto), no la toca: ahí hay un pago real.

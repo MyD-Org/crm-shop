@@ -13,6 +13,7 @@ import type { ProveedorPago } from "./tipos";
 import { hayCuentaConfigurada } from "./credenciales";
 import { crearMercadoPago } from "./mercadopago";
 import { crearPayway } from "./payway";
+import { crearNave } from "./nave";
 
 /** Lo que se sabe de un procesador sin elegir cuenta (la ruta lo necesita antes de leer el pedido). */
 export interface RasgosProcesador {
@@ -22,15 +23,41 @@ export interface RasgosProcesador {
   requiereAntifraude: boolean;
   /** Avisa por webhook (implementa `verificarWebhook`). */
   conWebhook: boolean;
+  /** Cobra llevando al comprador al checkout del procesador (no hay formulario de tarjeta propio). */
+  conRedireccion: boolean;
+  /**
+   * Puede avisar sin la firma por intento (a la URL del alta): ese aviso sólo dispara una consulta
+   * anticipada, nunca decide el estado.
+   */
+  avisoSinFirma: boolean;
 }
 
 const PROCESADORES: Record<string, RasgosProcesador & { crear: (cuenta: string) => ProveedorPago }> = {
-  mercadopago: { crear: crearMercadoPago, requiereBin: false, requiereAntifraude: false, conWebhook: true },
-  payway: { crear: (cuenta) => crearPayway({ cuenta }), requiereBin: true, requiereAntifraude: true, conWebhook: false },
+  mercadopago: {
+    crear: crearMercadoPago,
+    requiereBin: false,
+    requiereAntifraude: false,
+    conWebhook: true,
+    conRedireccion: false,
+    avisoSinFirma: false,
+  },
+  payway: {
+    crear: (cuenta) => crearPayway({ cuenta }),
+    requiereBin: true,
+    requiereAntifraude: true,
+    conWebhook: false,
+    conRedireccion: false,
+    avisoSinFirma: false,
+  },
+  nave: {
+    crear: (cuenta) => crearNave(cuenta),
+    requiereBin: false,
+    requiereAntifraude: false,
+    conWebhook: true,
+    conRedireccion: true,
+    avisoSinFirma: true,
+  },
 };
-
-/** Proveedor online por defecto del shop. */
-export const PROVEEDOR_ACTIVO = "mercadopago";
 
 const instancias = new Map<string, ProveedorPago>();
 
@@ -53,8 +80,8 @@ export function proveedorPago(id: string | null | undefined, cuenta: string): Pr
 /** Rasgos del procesador, o null si no está registrado. */
 export function rasgosProcesador(id: string | null | undefined): RasgosProcesador | null {
   if (!id || !Object.hasOwn(PROCESADORES, id)) return null;
-  const { requiereBin, requiereAntifraude, conWebhook } = PROCESADORES[id];
-  return { requiereBin, requiereAntifraude, conWebhook };
+  const { requiereBin, requiereAntifraude, conWebhook, conRedireccion, avisoSinFirma } = PROCESADORES[id];
+  return { requiereBin, requiereAntifraude, conWebhook, conRedireccion, avisoSinFirma };
 }
 
 /** Ids de todos los proveedores registrados. */

@@ -1,0 +1,23 @@
+{
+  "id": "pago-aprobado-0005",
+  "payment_code": "OP-0005",
+  "status": {
+    "name": "APPROVED",
+    "date": "2026-12-20T15:04:05.000Z"
+  },
+  "amount": {
+    "currency": "ARS",
+    "value": "112000.00"
+  },
+  "external_payment_id": "3f9d2c41-8e7b-4a65-b0c2-bbbbbbbb0001",
+  "payment_method": {
+    "card_type": "CREDIT",
+    "card_brand": "AMEX",
+    "issuer": "Banco Ejemplo",
+    "installment_plan": {
+      "installments": 6,
+      "promo_id": null,
+      "has_interest": true
+    }
+  }
+}

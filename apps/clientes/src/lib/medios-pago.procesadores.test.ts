@@ -67,7 +67,7 @@ describe("pie del medio y slugs en línea", () => {
   });
 
   it("slugsPagoEnLinea lista los medios con procesador", () => {
-    expect(slugsPagoEnLinea()).toEqual(["mercadopago", "payway"]);
+    expect(slugsPagoEnLinea()).toEqual(["mercadopago", "payway", "nave"]);
   });
 });
 

@@ -40,6 +40,13 @@ export interface OpcionPago {
   split?: true;
 }
 
+/**
+ * Procesadores que no se abren en cards por forma: el comprador elige tarjeta, débito, QR o MODO en el
+ * checkout del procesador (redirección). Una sola card, sin forma, con el nombre del medio; si no,
+ * saldrían «Tarjeta de débito/crédito» y además Mercado Pago las taparía.
+ */
+const SIN_CARDS_POR_FORMA: ReadonlySet<string> = new Set(["nave"]);
+
 /** Orden de las cards de un medio de cobro en línea (con o sin split). */
 const ORDEN_FORMAS: readonly FormaPrecio[] = ["debito", "credito_1pago", "credito", "cuenta_mp"];
 
@@ -64,6 +71,10 @@ export function opcionesDePago(medios: readonly MedioDeOpciones[]): OpcionPago[]
   return medios.flatMap((m): OpcionPago[] => {
     const procesador = procesadorDeMedio(m.slug);
     if (!procesador) return [{ clave: claveOpcion(m.slug, null), slug: m.slug, forma: null }];
+    if (SIN_CARDS_POR_FORMA.has(procesador)) {
+      // Sin ninguna opción habilitada por el admin, el medio no se ofrece.
+      return opcionesAplicables(procesador, m.opcionesCobro).length > 0 ? [{ clave: claveOpcion(m.slug, null), slug: m.slug, forma: null }] : [];
+    }
     const formas = formasDeCards(procesador, m);
     const split = procesador === "mercadopago" && hayCreditoEnUnPago(m);
     return ORDEN_FORMAS.filter((f) => formas.includes(f) && (procesador === "mercadopago" || !cubiertas.has(tipoDeForma(f)))).map(

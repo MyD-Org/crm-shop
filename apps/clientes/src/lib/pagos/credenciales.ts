@@ -9,6 +9,10 @@
  *   servidor por pedido) y `MP_WEBHOOK_SECRET_<S>` (firma de los webhooks de esa cuenta).
  * - Payway: `PAYWAY_API_PRIVATE_KEY_<S>` y `PAYWAY_API_PUBLIC_KEY_<S>`; la base de la API,
  *   `PAYWAY_BASE_URL`, es la única variable compartida.
+ * - Nave: `NAVE_CLIENT_ID_<S>`, `NAVE_CLIENT_SECRET_<S>`, `NAVE_POS_ID_<S>` y `NAVE_WEBHOOK_KEY_<S>` (clave
+ *   propia, aleatoria, con la que firmamos la URL de aviso de cada intento). El entorno, `NAVE_ENTORNO`
+ *   (`sandbox` | `produccion`), es compartido: ausente o con otro valor, NINGUNA cuenta está configurada
+ *   (falla cerrado: nunca se cae a un host por defecto). Los hosts viven en código (`nave-api.ts`).
  *
  * Qué cuenta usa cada pedido lo decide `cuenta-cobro.ts` (puro) con los datos de `cuentas-sucursales.ts`.
  * La guarda de `credenciales.test.ts` impide nombrar estas variables en cualquier otro archivo de `src`.
@@ -49,6 +53,27 @@ const MP_SECRETO = "MP_WEBHOOK_SECRET_";
 const PW_PRIVADA = "PAYWAY_API_PRIVATE_KEY_";
 const PW_PUBLICA = "PAYWAY_API_PUBLIC_KEY_";
 const PW_BASE = "PAYWAY_BASE_URL";
+const NV_ID = "NAVE_CLIENT_ID_";
+const NV_SECRETO = "NAVE_CLIENT_SECRET_";
+const NV_POS = "NAVE_POS_ID_";
+const NV_CLAVE_WEBHOOK = "NAVE_WEBHOOK_KEY_";
+const NV_ENTORNO = "NAVE_ENTORNO";
+
+/** Entornos de Nave. Los hosts de cada uno están en `nave-api.ts`, nunca en variables. */
+export type EntornoNave = "sandbox" | "produccion";
+
+export interface CredencialesNave {
+  cuentaId: string;
+  /** Client id del alta m2m: sólo servidor. */
+  clientId: string | null;
+  /** Client secret del alta m2m: sólo servidor. */
+  clientSecret: string | null;
+  /** Punto de venta (`seller.pos_id`) de la cuenta. */
+  posId: string | null;
+  /** Clave propia con la que se firma la URL de aviso de cada intento (no la da Nave). */
+  webhookKey: string | null;
+  entorno: EntornoNave | null;
+}
 
 /** Valor de la variable, sin espacios; vacío = ausente. */
 function leer(valor: string | undefined): string | null {
@@ -95,10 +120,32 @@ export function credencialesPayway(cuenta: string, env: Entorno = process.env): 
   };
 }
 
+/** Entorno de Nave, o null si falta o no es uno de los dos valores fijos. */
+export function naveEntorno(env: Entorno = process.env): EntornoNave | null {
+  const v = leer(env[NV_ENTORNO]);
+  return v === "sandbox" || v === "produccion" ? v : null;
+}
+
+export function credencialesNave(cuenta: string, env: Entorno = process.env): CredencialesNave {
+  const s = sufijo(cuenta);
+  return {
+    cuentaId: cuenta,
+    clientId: leer(env[NV_ID + s]),
+    clientSecret: leer(env[NV_SECRETO + s]),
+    posId: leer(env[NV_POS + s]),
+    webhookKey: leer(env[NV_CLAVE_WEBHOOK + s]),
+    entorno: naveEntorno(env),
+  };
+}
+
+function naveCompleta(c: CredencialesNave): boolean {
+  return Boolean(c.clientId && c.clientSecret && c.posId && c.webhookKey && c.entorno);
+}
+
 /**
  * ¿La cuenta tiene el juego completo para cobrar? Mercado Pago: access token y public key (el secreto
  * del webhook hace falta para validar avisos, no para cobrar). Payway: key privada, pública y base https.
- * Un procesador desconocido nunca está configurado.
+ * Nave: id, secret, pos, clave de webhook y entorno válido. Un procesador desconocido nunca está configurado.
  */
 export function cuentaConfigurada(procesador: string, cuenta: string, env: Entorno = process.env): boolean {
   if (procesador === "mercadopago") {
@@ -109,6 +156,7 @@ export function cuentaConfigurada(procesador: string, cuenta: string, env: Entor
     const c = credencialesPayway(cuenta, env);
     return Boolean(c.privateKey && c.publicKey && c.baseUrl);
   }
+  if (procesador === "nave") return naveCompleta(credencialesNave(cuenta, env));
   return false;
 }
 
@@ -131,6 +179,12 @@ export function hayCuentaConfigurada(procesador: string, env: Entorno = process.
     if (!paywayBaseUrl(env)) return false;
     return sufijosCon(PW_PRIVADA, env).some((s) => leer(env[PW_PUBLICA + s]) !== null);
   }
+  if (procesador === "nave") {
+    if (!naveEntorno(env)) return false;
+    return sufijosCon(NV_ID, env).some(
+      (s) => leer(env[NV_SECRETO + s]) !== null && leer(env[NV_POS + s]) !== null && leer(env[NV_CLAVE_WEBHOOK + s]) !== null,
+    );
+  }
   return false;
 }
 
@@ -139,9 +193,21 @@ export function cuentasConfiguradas(procesador: string, slugs: readonly string[]
   return slugs.filter((s) => cuentaConfigurada(procesador, s, env));
 }
 
-/** De los slugs conocidos, los que tienen cargado el secreto del webhook de Mercado Pago. */
-export function cuentasConSecreto(procesador: "mercadopago", slugs: readonly string[], env: Entorno = process.env): string[] {
-  void procesador;
+/**
+ * De los slugs conocidos, los que pueden validar avisos: Mercado Pago con el secreto del webhook cargado;
+ * Nave con la clave de webhook y un entorno válido.
+ */
+export function cuentasConSecreto(
+  procesador: "mercadopago" | "nave",
+  slugs: readonly string[],
+  env: Entorno = process.env,
+): string[] {
+  if (procesador === "nave") {
+    return slugs.filter((s) => {
+      const c = credencialesNave(s, env);
+      return c.webhookKey !== null && c.entorno !== null;
+    });
+  }
   return slugs.filter((s) => credencialesMercadoPago(s, env).webhookSecret !== null);
 }
 

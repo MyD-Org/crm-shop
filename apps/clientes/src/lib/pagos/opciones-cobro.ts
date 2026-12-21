@@ -34,6 +34,8 @@ export function leerFormaPrecio(v: unknown): FormaPrecio | null {
 const OPCIONES_DEL_PROCESADOR: Readonly<Record<string, readonly OpcionCobro[]>> = {
   mercadopago: ["credito", "debito", "cuenta_mp"],
   payway: ["credito", "debito"],
+  // El comprador elige tarjeta (o QR/MODO) en el checkout de Nave: el medio no se abre en cards por forma.
+  nave: ["credito", "debito"],
 };
 
 /** Opciones que sabe cobrar el procesador; uno desconocido, las tres. */

@@ -19,6 +19,7 @@ import { resumenDisponibilidadCarrito, sinEntregaPosible } from "@/lib/disponibi
 import { useCotizacion, type DestinoCotizacion } from "@/hooks/useCotizacion";
 import { FilaEnvioZona } from "@/components/carrito/FilaEnvioZona";
 import { MetasCarrito } from "@/components/carrito/MetasCarrito";
+import { RelacionadosCarrito } from "@/components/carrito/RelacionadosCarrito";
 import { metaCuotas, metaEnvio, ordenarMetas } from "@/lib/metas-carrito";
 import { metaDeCompra, type MetaCompra } from "@/lib/metas-compra";
 import { fmtPrecio } from "@/lib/format";
@@ -737,6 +738,8 @@ export function CarritoClient({
             />
           </FadeScroll>
         </div>
+
+        <RelacionadosCarrito ids={items.map((i) => i.id)} />
 
         {/* Barra de compra en mobile: sticky y última del main, acompaña el
             scroll y se detiene donde empieza el footer. */}

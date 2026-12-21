@@ -232,3 +232,78 @@ describe("intención del intento (0034): cobro con interés elegido vs. no elegi
     expect((await fila(p.id)).pago_revision).toBe("monto_distinto");
   });
 });
+
+describe("control post-cobro de Nave (cuotas sin interés sólo Galicia): acredita y marca", () => {
+  async function reservarNave(pedidoId: string, cuotas: number) {
+    const r = await reservarIntento(
+      pedidoId,
+      "nave",
+      "redireccion",
+      { cuotas, totalEsperado: 1210, conInteres: false },
+      { cuenta: "igz", cuentaPrevista: "igz" },
+    );
+    if (!r || !("intentoId" in r)) throw new Error("no se reservó el intento");
+    return r.intentoId;
+  }
+  const cobroNave = (extra: { cuotas?: number; totalPagado?: number; info?: Record<string, unknown> }) => ({
+    proveedor: "nave",
+    referencia: "pr-nave-1",
+    estado: "pagado" as const,
+    detalle: "nave:APPROVED",
+    medio: "redireccion",
+    ...extra,
+  });
+
+  it("eligió 3 sin interés y pagó con otro banco: pagado + cuotas_distintas, y pago_info con emisor", async () => {
+    const p = await crearPedido(cliente, datos({ cuotas: 3, pagoMetodo: "nave" }), cotizacion);
+    const intentoId = await reservarNave(p.id, 3);
+    const info = { tipo: "credito" as const, marca: "Visa", emisor: "Banco Santander", conInteres: false };
+    await registrarCobro(p.id, cobroNave({ cuotas: 3, totalPagado: 1210, info }), { intentoId, avisar: false });
+    const f = await fila(p.id);
+    expect(f.pago_estado).toBe("pagado");
+    expect(f.pago_revision).toBe("cuotas_distintas");
+    const [o] = (await getDb().execute(
+      sql`select pago_info from shop.orders where id = ${p.id}`,
+    )) as unknown as { pago_info: Record<string, unknown> }[];
+    expect(o.pago_info).toMatchObject({ emisor: "Banco Santander", conInteres: false });
+  });
+
+  it("eligió 3 sin interés y pagó con Galicia sin interés: pagado sin marca", async () => {
+    const p = await crearPedido(cliente, datos({ cuotas: 3, pagoMetodo: "nave" }), cotizacion);
+    const intentoId = await reservarNave(p.id, 3);
+    const info = { tipo: "credito" as const, emisor: "Banco de Galicia y Buenos Aires", conInteres: false };
+    await registrarCobro(p.id, cobroNave({ cuotas: 3, totalPagado: 1210, info }), { intentoId, avisar: false });
+    const f = await fila(p.id);
+    expect(f.pago_estado).toBe("pagado");
+    expect(f.pago_revision).toBeNull();
+  });
+
+  it("eligió 1 pago y pagó en 3 con interés: pagado sin marca", async () => {
+    const p = await crearPedido(cliente, datos({ cuotas: 1, pagoMetodo: "nave" }), cotizacion);
+    const intentoId = await reservarNave(p.id, 1);
+    const info = { tipo: "credito" as const, emisor: "Banco Santander", conInteres: true };
+    await registrarCobro(p.id, cobroNave({ cuotas: 3, totalPagado: 1400, info }), { intentoId, avisar: false });
+    const f = await fila(p.id);
+    expect(f.pago_estado).toBe("pagado");
+    expect(f.pago_revision).toBeNull();
+  });
+
+  it("monto menor que el pedido: NO acredita (monto_distinto)", async () => {
+    const p = await crearPedido(cliente, datos({ cuotas: 3, pagoMetodo: "nave" }), cotizacion);
+    const intentoId = await reservarNave(p.id, 3);
+    const info = { emisor: "Banco de Galicia y Buenos Aires", conInteres: false };
+    await registrarCobro(p.id, cobroNave({ cuotas: 3, totalPagado: 1000, info }), { intentoId, avisar: false });
+    const f = await fila(p.id);
+    expect(f.pago_estado).not.toBe("pagado");
+    expect(f.pago_revision).toBe("monto_distinto");
+  });
+
+  it("Mercado Pago con el mismo emisor de otro banco: sin regla, sin marca", async () => {
+    const p = await crearPedido(cliente, datos({ cuotas: 3 }), cotizacion);
+    const r = await reservarIntento(p.id, "mercadopago", "tarjeta", { cuotas: 3, totalEsperado: 1210, conInteres: false }, { cuenta: "igz", cuentaPrevista: "igz" });
+    if (!r || !("intentoId" in r)) throw new Error("no se reservó el intento");
+    const info = { tipo: "credito" as const, emisor: "Banco Santander" };
+    await registrarCobro(p.id, { ...cobro({ cuotas: 3, totalPagado: 1210 }), info }, { intentoId: r.intentoId, avisar: false });
+    expect((await fila(p.id)).pago_revision).toBeNull();
+  });
+});

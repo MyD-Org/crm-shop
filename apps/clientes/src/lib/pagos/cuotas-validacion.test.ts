@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   MONEDA_PEDIDO,
   motivoNoAcreditable,
+  emisorConCuotasSinInteres,
   requierePlanesMP,
   revisionDeCuotas,
   validarCuotasPago,
   type EntradaValidacionCuotas,
 } from "./cuotas-validacion";
 import type { PlanMP } from "./mercadopago-planes";
+import { REGLA_SIN_INTERES_NAVE } from "./nave-estados";
 
 const plan = (cuotas: number, conInteres = true): PlanMP => ({
   cuotas,
@@ -290,5 +292,142 @@ describe("motivoNoAcreditable (red de seguridad del cobro aprobado)", () => {
     expect(motivoNoAcreditable(pedido, {})).toBeNull();
     expect(motivoNoAcreditable(pedido, { cuotas: 3 })).toBeNull();
     expect(motivoNoAcreditable(pedido, { totalPagado: Number.NaN })).toBeNull();
+  });
+});
+
+describe("revisionDeCuotas con la regla de Nave (cuotas sin interés sólo Galicia)", () => {
+  const regla = REGLA_SIN_INTERES_NAVE;
+  const L2 = { cuotas: 1, totalEsperado: 50000, conInteres: false };
+  const L1 = (cuotas: number) => ({ cuotas, totalEsperado: 52000, conInteres: false });
+  const GALICIA = "Banco de Galicia y Buenos Aires";
+
+  it("eligió 1 pago y pagó en 6 sin interés con Galicia: la tienda absorbió la promo ⇒ cuotas_distintas", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 1, total: 50000 },
+        { cuotas: 6, totalPagado: 50000, conInteres: false, emisor: GALICIA },
+        L2,
+        regla,
+      ),
+    ).toBe("cuotas_distintas");
+  });
+
+  it("eligió 1 pago y pagó en 3 con interés (el cliente pagó el interés): sin marca", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 1, total: 50000 },
+        { cuotas: 3, totalPagado: 58000, conInteres: true, emisor: "Banco Santander" },
+        L2,
+        regla,
+      ),
+    ).toBeNull();
+  });
+
+  it("eligió 1 pago, pagó con interés pero MENOS que el total ⇒ monto_distinto", () => {
+    expect(
+      revisionDeCuotas({ cuotas: 1, total: 50000 }, { cuotas: 3, totalPagado: 40000, conInteres: true }, L2, regla),
+    ).toBe("monto_distinto");
+  });
+
+  it("eligió 1 pago y pagó por QR/MODO sin tarjeta (sin emisor ni cuotas): sin marca", () => {
+    expect(revisionDeCuotas({ cuotas: 1, total: 50000 }, { totalPagado: 50000 }, L2, regla)).toBeNull();
+  });
+
+  it("eligió 3 sin interés y pagó en 3 sin interés con Galicia: sin marca", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 3, total: 52000 },
+        { cuotas: 3, totalPagado: 52000, conInteres: false, emisor: GALICIA },
+        L1(3),
+        regla,
+      ),
+    ).toBeNull();
+  });
+
+  it("emisor con tildes y mayúsculas igual matchea", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 3, total: 52000 },
+        { cuotas: 3, totalPagado: 52000, conInteres: false, emisor: "BANCO DE GALÍCIA" },
+        L1(3),
+        regla,
+      ),
+    ).toBeNull();
+  });
+
+  it("eligió 3 sin interés y pagó con otro banco ⇒ cuotas_distintas", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 3, total: 52000 },
+        { cuotas: 3, totalPagado: 52000, conInteres: false, emisor: "Banco Santander" },
+        L1(3),
+        regla,
+      ),
+    ).toBe("cuotas_distintas");
+  });
+
+  it("eligió 3 sin interés y se cobró con interés (aunque sea Galicia) ⇒ cuotas_distintas", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 3, total: 52000 },
+        { cuotas: 3, totalPagado: 60000, conInteres: true, emisor: GALICIA },
+        L1(3),
+        regla,
+      ),
+    ).toBe("cuotas_distintas");
+  });
+
+  it("eligió 3 sin interés y pagó por QR/MODO sin datos de tarjeta ⇒ cuotas_distintas", () => {
+    expect(revisionDeCuotas({ cuotas: 3, total: 52000 }, { totalPagado: 52000 }, L1(3), regla)).toBe(
+      "cuotas_distintas",
+    );
+  });
+
+  it("eligió 6 sin interés y se cobró en 1 pago ⇒ cuotas_distintas", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 6, total: 52000 },
+        { cuotas: 1, totalPagado: 52000, conInteres: false, emisor: GALICIA },
+        L1(6),
+        regla,
+      ),
+    ).toBe("cuotas_distintas");
+  });
+
+  it("Galicia sin interés pero pagó MENOS ⇒ monto_distinto", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 3, total: 52000 },
+        { cuotas: 3, totalPagado: 50000, conInteres: false, emisor: GALICIA },
+        L1(3),
+        regla,
+      ),
+    ).toBe("monto_distinto");
+  });
+
+  it("sin regla (Mercado Pago, Payway): el emisor y el interés informados no cambian nada", () => {
+    expect(
+      revisionDeCuotas(
+        { cuotas: 3, total: 52000 },
+        { cuotas: 3, totalPagado: 52000, conInteres: false, emisor: "Banco Santander" },
+        L1(3),
+      ),
+    ).toBeNull();
+    expect(revisionDeCuotas({ cuotas: 3, total: 52000 }, { totalPagado: 52000 }, L1(3))).toBeNull();
+  });
+});
+
+describe("emisorConCuotasSinInteres", () => {
+  const regla = REGLA_SIN_INTERES_NAVE;
+  it("substring sin tildes ni mayúsculas", () => {
+    expect(emisorConCuotasSinInteres("Banco de Galicia y Buenos Aires", regla)).toBe(true);
+    expect(emisorConCuotasSinInteres("GALICIA", regla)).toBe(true);
+    expect(emisorConCuotasSinInteres("Galícia", regla)).toBe(true);
+  });
+  it("otro banco, vacío o ausente: no", () => {
+    expect(emisorConCuotasSinInteres("Banco Nación", regla)).toBe(false);
+    expect(emisorConCuotasSinInteres("", regla)).toBe(false);
+    expect(emisorConCuotasSinInteres(null, regla)).toBe(false);
+    expect(emisorConCuotasSinInteres(undefined, regla)).toBe(false);
   });
 });

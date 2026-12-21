@@ -43,6 +43,7 @@ import {
   type IntencionCobro,
   type RevisionDeCuotas,
 } from "./pagos/cuotas-validacion";
+import { REGLA_SIN_INTERES_NAVE } from "./pagos/nave-estados";
 import type { MotivoRevisionPedido } from "./motivo-revision";
 import type { InfoPago, PagoInfoOrden } from "./pagos/tipos";
 import { leerFormaPrecio, type FormaPrecio } from "./pagos/opciones-cobro";
@@ -1767,6 +1768,11 @@ async function registrarCobroTx(
     // Cobro en cuotas: lo que informó el procesador contra lo que se le pidió (la intención del intento)
     // o, sin intención, contra lo congelado en el pedido. Una discrepancia NO bloquea ni revierte el
     // cobro: lo deja marcado para que un operador lo revise.
+    // Nave (cobro-nave R4) informa además el emisor y si el plan tuvo interés: con su regla, las cuotas
+    // sin interés de la tienda cobradas con otro banco, con interés o sin datos de tarjeta también se
+    // marcan. MP y Payway no reciben regla: su control no cambia.
+    const infoDecisivo = (decisivo?.info as InfoPago | null | undefined) ?? undefined;
+    const reglaCuotas = decisivo?.proveedor === "nave" ? REGLA_SIN_INTERES_NAVE : undefined;
     const revisionCuotas =
       nuevo === "pagado" && decisivo
         ? revisionDeCuotas(
@@ -1774,12 +1780,20 @@ async function registrarCobroTx(
             {
               cuotas: decisivo.cuotas ?? undefined,
               totalPagado: decisivo.totalPagado != null ? Number(decisivo.totalPagado) : undefined,
+              ...(typeof infoDecisivo?.conInteres === "boolean" ? { conInteres: infoDecisivo.conInteres } : {}),
+              ...(typeof infoDecisivo?.emisor === "string" ? { emisor: infoDecisivo.emisor } : {}),
             },
             intencionDelIntento(decisivo),
+            reglaCuotas,
           )
         : null;
     if (revisionCuotas) {
-      console.error(`[pagos] ${revisionCuotas} pedido=${pedidoId}`);
+      console.error(
+        `[pagos] ${revisionCuotas} pedido=${pedidoId}` +
+          (reglaCuotas
+            ? ` emisor=${sanearTexto(infoDecisivo?.emisor ?? "").slice(0, 40) || "?"} conInteres=${infoDecisivo?.conInteres ?? "?"}`
+            : ""),
+      );
     }
 
     // Pago tardío (change `pedidos-abandonados`): el pedido pendiente pasa a pagado y ya no reservaba

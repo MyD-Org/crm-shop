@@ -40,6 +40,12 @@ export interface InfoPago {
   netoRecibido?: number;
   /** Lo que descontó el proveedor (comisión, costo de las cuotas sin interés, retenciones), en pesos. */
   costoProcesador?: number;
+  /** Banco emisor de la tarjeta, legible (Nave: `issuer`), hasta 40 caracteres. */
+  emisor?: string;
+  /** Promoción con la que se cobraron las cuotas (Nave: `promo_id`). */
+  promo?: string;
+  /** Las cuotas del pago llevan interés que paga el comprador (Nave: `has_interest`). */
+  conInteres?: boolean;
 }
 
 /**
@@ -268,6 +274,17 @@ export interface EstadoPago {
    * cuándo darlo por perdido (ver `RESERVA_NO_LLEGO_MS`).
    */
   noEncontrado?: boolean;
+  /**
+   * URL a la que se lleva al comprador para pagar (procesadores con redirección, como Nave). Sólo la
+   * devuelve `crearPago`; quien la usa valida antes que el host sea del procesador.
+   */
+  redireccion?: string;
+  /**
+   * La intención de pago existe pero el comprador no llegó a intentar pagar (sin intentos de pago en
+   * el procesador). Con `fallido` (intención vencida o deshabilitada) no se avisa un rechazo; con
+   * `pendiente` el checkout vuelve a ofrecer el pago.
+   */
+  sinIntentoDelComprador?: boolean;
 }
 
 /**
@@ -342,6 +359,19 @@ export interface DatosPago {
    * las credenciales y no del entorno.
    */
   urlNotificacion?: string;
+  /** Procesadores con redirección: adónde vuelve el comprador al terminar (checkout del pedido). */
+  urlRetorno?: string;
+  /** Procesadores con redirección: segundos que vive la intención de pago. */
+  venceEnSeg?: number;
+  /** Procesadores con redirección: comprador del pedido (sale del pedido congelado, nunca del navegador). */
+  comprador?: {
+    id: string;
+    nombre?: string;
+    email?: string;
+    telefono?: string;
+    tipoDoc?: "DNI" | "CUIT";
+    nroDoc?: string;
+  };
 }
 
 /**
@@ -406,7 +436,7 @@ export interface ProveedorPago {
   verificarWebhook?(
     req: Request,
     cuerpo: string,
-  ): Promise<{ valido: boolean; referencia?: string }>;
+  ): Promise<{ valido: boolean; referencia?: string; intentoId?: string }>;
 }
 
 /**

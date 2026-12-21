@@ -94,6 +94,9 @@ export const SLUG_MERCADOPAGO = "mercadopago";
 /** Slug de la fila fija de Payway (cobro en línea; el adaptador llega en otra rebanada). */
 export const SLUG_PAYWAY = "payway";
 
+/** Slug de la fila fija de Nave (cobro en línea por redirección; la siembra el CRM inactiva). */
+export const SLUG_NAVE = "nave";
+
 /**
  * Pago a coordinar con un asesor: el respaldo cuando ningún medio aplica y el medio de un pedido a
  * confirmar por modalidad de venta sin stock. Nunca es un medio cargable.
@@ -114,6 +117,9 @@ export const PROCESADOR_DE_MEDIO: Readonly<Record<string, string>> = {
   // Fila fija sembrada por la 0067 del CRM. Hasta que exista el adaptador (`pagos/payway.ts`) y las
   // credenciales, `procesadorConfigurado("payway")` es false y el medio no se ofrece.
   [SLUG_PAYWAY]: "payway",
+  // Sin credenciales de Nave (o sin entorno válido), `procesadorConfigurado("nave")` es false y el
+  // medio no se ofrece.
+  [SLUG_NAVE]: "nave",
 };
 
 /** Id del procesador que cobra este medio; null = el medio no se cobra en línea. */
@@ -167,8 +173,11 @@ function medioOfrecible(m: Pick<MedioPago, "slug" | "opcionesCobro">, opts: Opci
 /** Pie bajo "Confirmar pedido" según el medio elegido (la transferencia lo arma el checkout). */
 export const PIE_MERCADOPAGO = "Al confirmar el pedido, pasará a pagar con Mercado Pago.";
 /** Pie del medio con cobro en línea, por procesador; sin entrada propia, el genérico. */
+/** Pie de Nave: neutro (sirve igual a una tienda de vos o de usted). */
+export const PIE_NAVE = "Al confirmar el pedido, se pasa a pagar en Nave.";
 const PIE_EN_LINEA: Readonly<Record<string, string>> = {
   mercadopago: PIE_MERCADOPAGO,
+  nave: PIE_NAVE,
 };
 export const PIE_EN_LINEA_GENERICO = "Al confirmar el pedido, pasará a pagar en línea.";
 export const PIE_A_COORDINAR = "No se le cobrará nada ahora. Un asesor coordinará el pago con usted.";

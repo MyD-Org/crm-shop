@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest"
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { sembrarMedioMercadoPago, sembrarMedioPayway } from "@/db/medios-pago-semilla"
+import { sembrarMedioMercadoPago, sembrarMedioNave, sembrarMedioPayway } from "@/db/medios-pago-semilla"
 import { crearMedioPago, listarMediosPago } from "@/lib/medios-pago-shop-repo"
 import { seedTenant, truncateAll } from "./helpers"
 
@@ -57,5 +57,32 @@ describe("sembrarMedioPayway", () => {
       aplicaRetiro: true,
       aplicaEnvio: true,
     })
+  })
+})
+
+describe("sembrarMedioNave", () => {
+  it("crea nave inactivo, con cobro online, después de payway, y es idempotente", async () => {
+    await sembrarMedioMercadoPago(getDb(), A)
+    await sembrarMedioPayway(getDb(), A)
+    await sembrarMedioNave(getDb(), A)
+    await sembrarMedioNave(getDb(), A)
+    const medios = await listarMediosPago(A)
+    expect(medios.map((m) => [m.slug, m.orden])).toEqual([["mercadopago", 0], ["payway", 1], ["nave", 2]])
+    expect(medios[2]).toMatchObject({
+      nombre: "Tarjeta, QR o MODO - Nave",
+      activo: false,
+      cobroOnline: true,
+      aplicaRetiro: true,
+      aplicaEnvio: true,
+    })
+  })
+
+  it("resembrar no cambia el activo de una fila ya activada", async () => {
+    await sembrarMedioNave(getDb(), A)
+    await getDb().execute(sql`UPDATE medios_pago_shop SET activo = true WHERE tenant_id = ${A} AND slug = 'nave'`)
+    await sembrarMedioNave(getDb(), A)
+    const filas = (await listarMediosPago(A)).filter((m) => m.slug === "nave")
+    expect(filas).toHaveLength(1)
+    expect(filas[0]).toMatchObject({ activo: true })
   })
 })

@@ -12,18 +12,20 @@ export const MAX_ORDEN = 999
 export const SLUG_MERCADOPAGO = "mercadopago"
 /** Fila fija sembrada por la migración 0067 (misma regla que Mercado Pago). */
 export const SLUG_PAYWAY = "payway"
+/** Fila fija sembrada por la migración 0121 (change `cobro-nave`; misma regla que Mercado Pago). */
+export const SLUG_NAVE = "nave"
 /**
  * Filas fijas de cobro en línea: no se crean ni se eliminan desde el admin y `cobro_online` no se
  * edita. Cada una tiene su procesador (credenciales en la tienda) y sus propias condiciones de cuotas.
  */
-export const SLUGS_COBRO: readonly string[] = [SLUG_MERCADOPAGO, SLUG_PAYWAY]
+export const SLUGS_COBRO: readonly string[] = [SLUG_MERCADOPAGO, SLUG_PAYWAY, SLUG_NAVE]
 
 export function esSlugCobro(slug: string): boolean {
   return SLUGS_COBRO.includes(slug)
 }
 
 /**
- * Medios del sistema (sembrados por las migraciones 0046/0057/0067/0077): identificador fijo; no se
+ * Medios del sistema (sembrados por las migraciones 0046/0057/0067/0077/0121): identificador fijo; no se
  * crean con ese identificador ni se eliminan (se desactivan).
  */
 export const SLUGS_SISTEMA: readonly string[] = [...SLUGS_COBRO, "transferencia", "efectivo"]

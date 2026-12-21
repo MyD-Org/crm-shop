@@ -42,7 +42,7 @@ export type FiltroPedidoCarrito = (typeof FILTROS_PEDIDO)[number]
 /** Un pedido pendiente en línea sólo "pisa" al carrito dentro de esta ventana (igual que el Shop). */
 const HORAS_PEDIDO_PENDIENTE = 24
 /** Medios que se cobran en línea: el resto (transferencia, efectivo, cuenta corriente, a coordinar) no. */
-const MEDIOS_EN_LINEA = ["mercadopago", "payway"] as const
+const MEDIOS_EN_LINEA = ["mercadopago", "payway", "nave"] as const
 
 export interface ListarCarritosFiltro {
   horas?: number

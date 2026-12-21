@@ -35,7 +35,7 @@ export function pedidosUrl(
 }
 
 /** Medios que se cobran en línea (`pago_metodo`); los mismos que `PROCESADOR_DE_MEDIO` del Shop. */
-const PAGO_METODOS_EN_LINEA = ["mercadopago", "payway"]
+const PAGO_METODOS_EN_LINEA = ["mercadopago", "payway", "nave"]
 
 /** Pedido de invitado SIN cuenta: ya reclamado (`clerk_user_id`) o con cliente vinculado, es de una cuenta. */
 export function esPedidoDeInvitado(p: Pick<PedidoRow, "compraInvitado" | "clerkUserId" | "clienteCodigo">): boolean {

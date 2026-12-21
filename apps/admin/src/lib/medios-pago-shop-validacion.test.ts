@@ -89,7 +89,7 @@ describe("fila fija Mercado Pago", () => {
 
 describe("medios del sistema", () => {
   it("incluyen cobro en línea, transferencia y efectivo", () => {
-    expect(SLUGS_SISTEMA).toEqual(["mercadopago", "payway", "transferencia", "efectivo"])
+    expect(SLUGS_SISTEMA).toEqual(["mercadopago", "payway", "nave", "transferencia", "efectivo"])
     expect(esMedioDelSistema("transferencia")).toBe(true)
     expect(esMedioDelSistema("efectivo")).toBe(true)
     expect(esMedioDelSistema("tarjeta-local")).toBe(false)
@@ -105,10 +105,15 @@ describe("medios del sistema", () => {
 })
 
 describe("filas fijas de cobro en línea", () => {
-  it("SLUGS_COBRO incluye mercadopago y payway", () => {
-    expect(SLUGS_COBRO).toEqual(["mercadopago", "payway"])
+  it("SLUGS_COBRO incluye mercadopago, payway y nave", () => {
+    expect(SLUGS_COBRO).toEqual(["mercadopago", "payway", "nave"])
     expect(esSlugCobro("payway")).toBe(true)
+    expect(esSlugCobro("nave")).toBe(true)
     expect(esSlugCobro("transferencia")).toBe(false)
+  })
+
+  it("no se puede crear un medio con el slug nave", () => {
+    expect(slugReservadoEnAlta({ slug: "nave", nombre: "Nave" })).toEqual({ ok: false, campo: "slug", error: "Ese identificador está reservado." })
   })
 
   it("no se puede crear un medio con el slug payway", () => {

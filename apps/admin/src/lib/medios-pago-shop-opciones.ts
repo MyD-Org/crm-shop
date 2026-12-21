@@ -22,7 +22,15 @@ export function tipoDeForma(f: FormaPrecio): OpcionCobro {
 export const OPCIONES_POR_MEDIO: Readonly<Record<string, readonly OpcionCobro[]>> = {
   mercadopago: ["credito", "debito", "cuenta_mp"],
   payway: ["credito", "debito"],
+  // Nave (change `cobro-nave`): el comprador elige tarjeta, QR o MODO en la página de Nave.
+  nave: ["credito", "debito"],
 }
+
+/**
+ * Procesadores con redirección: el checkout muestra UNA card con el nombre del medio (no una por
+ * forma) y el comprador elige cómo pagar en la página del procesador. Espeja `opcionesDePago` del Shop.
+ */
+const MEDIOS_CON_REDIRECCION: readonly string[] = ["nave"]
 
 export const ROTULO_OPCION: Readonly<Record<OpcionCobro, string>> = {
   credito: "Tarjeta de crédito",
@@ -130,7 +138,7 @@ export function lineaEnLaTienda(
   medios: readonly MedioDeLinea[],
 ): string | null {
   if (!medio.activo) return null
-  if (!OPCIONES_POR_MEDIO[medio.slug]) return `En la tienda: ${medio.nombre}`
+  if (!OPCIONES_POR_MEDIO[medio.slug] || MEDIOS_CON_REDIRECCION.includes(medio.slug)) return `En la tienda: ${medio.nombre}`
   const formas = opcionesAplicables(medio.slug, medio.opcionesCobro ?? OPCIONES_COBRO)
   const mp = medio.slug === "payway" ? medios.find((m) => m.slug === "mercadopago" && m.activo) : undefined
   const cubiertas = mp ? opcionesAplicables("mercadopago", mp.opcionesCobro ?? OPCIONES_COBRO) : []

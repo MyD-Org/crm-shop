@@ -6,6 +6,8 @@ import {
   fmtTasa,
   motivoIntento,
   nombreCuenta,
+  nombreProveedor,
+  OPCIONES_PROVEEDOR,
   opcionesDeCuenta,
   queryIntentos,
   queryResumen,
@@ -99,5 +101,12 @@ describe("motivoIntento", () => {
   it("aprobado y en curso sin datos no muestran motivo", () => {
     expect(motivoIntento({ ...base, clase: "aprobado", estado: "pagado" })).toBeNull()
     expect(motivoIntento({ ...base, clase: "pendiente", estado: "pendiente" })).toBeNull()
+  })
+})
+
+describe("Nave en Intentos de pago", () => {
+  it("tiene rótulo y opción de filtro", () => {
+    expect(nombreProveedor("nave")).toBe("Nave")
+    expect(OPCIONES_PROVEEDOR).toContainEqual({ value: "nave", label: "Nave" })
   })
 })

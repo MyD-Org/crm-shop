@@ -112,6 +112,7 @@ const PAGO_METODO_LABEL: Record<string, string> = {
   cuenta_corriente: "Cuenta corriente",
   mercadopago: "Tarjeta o Mercado Pago",
   payway: "Tarjeta (Payway)",
+  nave: "Nave",
 }
 
 export function pagoMetodoLabel(metodo: string): string {
@@ -345,7 +346,7 @@ export function textoEvento(evento: EventoHistorialDto): string {
   }
 }
 
-export const PROCESADOR: Readonly<Record<string, string>> = { mercadopago: "Mercado Pago", payway: "Payway" }
+export const PROCESADOR: Readonly<Record<string, string>> = { mercadopago: "Mercado Pago", payway: "Payway", nave: "Nave" }
 
 /**
  * Datos del cobro en línea para la tarjeta "Pago" del detalle: con qué pagó, cuotas, total con

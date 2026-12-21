@@ -134,6 +134,36 @@ export function motivoNoAcreditable(
 }
 
 /**
+ * Regla de las cuotas sin interés de un procesador que informa el banco emisor y si el plan tuvo
+ * interés (hoy sólo Nave, `REGLA_SIN_INTERES_NAVE`): qué emisores tienen las cuotas sin interés de la
+ * tienda. MP y Payway no la reciben.
+ */
+export interface ReglaSinInteres {
+  /** Fragmentos del nombre del emisor, en minúsculas y sin tildes (substring). */
+  emisoresSinInteres: readonly string[];
+}
+
+/** Minúsculas, sin tildes ni diacríticos. */
+function normalizarEmisor(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/**
+ * ¿El emisor del pago tiene las cuotas sin interés de la tienda? Substring normalizado (tildes y
+ * mayúsculas no cuentan): «Banco de Galicia y Buenos Aires» matchea «galicia». Aislado acá para
+ * ajustarlo con el texto exacto que informe el sandbox. Sin emisor: no.
+ */
+export function emisorConCuotasSinInteres(emisor: string | null | undefined, regla: ReglaSinInteres): boolean {
+  if (typeof emisor !== "string") return false;
+  const nombre = normalizarEmisor(emisor);
+  if (!nombre.trim()) return false;
+  return regla.emisoresSinInteres.some((e) => {
+    const fragmento = normalizarEmisor(e).trim();
+    return fragmento.length > 0 && nombre.includes(fragmento);
+  });
+}
+
+/**
  * Reconciliación: lo que informó el procesador contra lo esperado. Sólo se acusa lo que el procesador
  * informó.
  *
@@ -142,17 +172,33 @@ export function motivoNoAcreditable(
  *   tolerancia de un centavo por cuota (redondeo de cada cuota).
  * - Sin intención (intento anterior a la 0034 o recuperado por el webhook): contra lo congelado en el
  *   pedido; un pedido sin cuotas congeladas nunca se revisa por esto.
+ *
+ * Con `regla` (procesadores que informan emisor e interés, hoy Nave) y con intención:
+ * - Eligió 1 pago y el procesador cobró CON interés: legítimo (el interés lo paga el cliente); sólo se
+ *   mira que no haya pagado menos que el total.
+ * - Eligió cuotas sin interés: se cobraron con interés, o el emisor no es de la regla (otro banco, o
+ *   QR/MODO sin datos de tarjeta) ⇒ `cuotas_distintas`. Acredita igual: lo revisa un operador.
  */
 export function revisionDeCuotas(
   pedido: { cuotas: number | null; total: number },
-  cobro: { cuotas?: number; totalPagado?: number },
+  cobro: { cuotas?: number; totalPagado?: number; conInteres?: boolean; emisor?: string | null },
   intencion: IntencionCobro | null = null,
+  regla?: ReglaSinInteres,
 ): RevisionDeCuotas | null {
   if (intencion) {
-    if (typeof cobro.cuotas === "number" && cobro.cuotas !== intencion.cuotas) return "cuotas_distintas";
+    const unPagoElegido = intencion.cuotas === 1 && !intencion.conInteres;
+    const conInteresDelCliente = intencion.conInteres || (unPagoElegido && cobro.conInteres === true);
+    if (!(unPagoElegido && cobro.conInteres === true)) {
+      if (typeof cobro.cuotas === "number" && cobro.cuotas !== intencion.cuotas) return "cuotas_distintas";
+    }
+    if (regla && intencion.cuotas >= 2 && !intencion.conInteres) {
+      if (cobro.conInteres === true) return "cuotas_distintas";
+      if (!emisorConCuotasSinInteres(cobro.emisor, regla)) return "cuotas_distintas";
+    }
     if (typeof cobro.totalPagado !== "number") return null;
-    if (intencion.conInteres) {
-      const tolerancia = Math.max(TOLERANCIA_MONTO, 0.01 * intencion.cuotas);
+    if (conInteresDelCliente) {
+      const cuotas = Math.max(intencion.cuotas, typeof cobro.cuotas === "number" ? cobro.cuotas : 1);
+      const tolerancia = Math.max(TOLERANCIA_MONTO, 0.01 * cuotas);
       return cobro.totalPagado < intencion.totalEsperado - tolerancia ? "monto_distinto" : null;
     }
     return Math.abs(cobro.totalPagado - intencion.totalEsperado) > TOLERANCIA_MONTO ? "monto_distinto" : null;

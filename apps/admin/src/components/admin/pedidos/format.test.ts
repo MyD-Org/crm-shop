@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { ESTADOS_PEDIDO } from "@/lib/pedidos-transiciones"
 import type { EventoHistorialDto } from "@/lib/pedidos-repo"
+import { parseInfoPago, type PagoEnLineaDto } from "@/lib/pago-en-linea"
 import {
   condicionIvaLabel,
+  eleccionFrenteAlCobro,
   entregaLabel,
   fmtCantidad,
   fmtFechaDia,
@@ -331,5 +333,56 @@ describe("PAGO_REVISION_INFO forma_distinta", () => {
     for (const { label, detalle } of Object.values(PAGO_REVISION_INFO)) {
       expect(`${label} ${detalle}`).not.toMatch(/\b(tu|tus|vos|probá|Ojo|revisá|devolvelo)\b/i)
     }
+  })
+})
+
+describe("PAGO_REVISION_INFO cuotas_distintas (cobro-nave D1)", () => {
+  it("cubre cuotas, plan o banco distinto, en usted", () => {
+    const i = PAGO_REVISION_INFO.cuotas_distintas
+    expect(i.detalle).toBe(
+      "El pago se hizo con una cantidad de cuotas, un plan o un banco distinto del que eligió el cliente. Revise el pago en el procesador de cobro antes de facturar.",
+    )
+  })
+})
+
+describe("eleccionFrenteAlCobro", () => {
+  // Datos inventados.
+  const pago: PagoEnLineaDto = {
+    proveedor: "nave",
+    referencia: "pr-0001",
+    medio: "redireccion",
+    cuotas: 6,
+    totalPagado: 1000,
+    info: { ...parseInfoPago(null), tipo: "credito", marca: "Visa", emisor: "Banco Ejemplo", conInteres: false },
+    cuenta: null,
+  }
+  const aprobado = { clase: "aprobado" as const, cuotasSolicitadas: 1, conInteresSolicitado: false }
+
+  it("elección «1 pago» cobrada en 6 cuotas sin interés: muestra ambos", () => {
+    expect(eleccionFrenteAlCobro(pago, [aprobado])).toEqual({
+      eligio: "1 pago",
+      cobrado: "6 cuotas sin interés · Banco Ejemplo",
+    })
+  })
+
+  it("usa el intento aprobado más nuevo (la lista viene del más nuevo al más viejo)", () => {
+    const r = eleccionFrenteAlCobro({ ...pago, cuotas: 1, info: { ...pago.info, emisor: null, conInteres: null } }, [
+      { clase: "rechazo_banco", cuotasSolicitadas: 6, conInteresSolicitado: false },
+      { clase: "aprobado", cuotasSolicitadas: 3, conInteresSolicitado: false },
+      { clase: "aprobado", cuotasSolicitadas: 6, conInteresSolicitado: false },
+    ])
+    expect(r).toEqual({ eligio: "3 cuotas sin interés", cobrado: "1 pago" })
+  })
+
+  it("sin intento aprobado con elección congelada, o sin cobro en línea: null", () => {
+    expect(eleccionFrenteAlCobro(pago, [])).toBeNull()
+    expect(eleccionFrenteAlCobro(pago, [{ clase: "aprobado", cuotasSolicitadas: null, conInteresSolicitado: null }])).toBeNull()
+    expect(eleccionFrenteAlCobro(null, [aprobado])).toBeNull()
+  })
+
+  it("cobro sin dato de cuotas", () => {
+    expect(eleccionFrenteAlCobro({ ...pago, cuotas: null, info: { ...pago.info, emisor: null } }, [aprobado])?.cobrado).toBe(
+      "sin dato de cuotas",
+    )
   })
 })

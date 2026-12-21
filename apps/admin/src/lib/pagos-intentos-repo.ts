@@ -116,6 +116,10 @@ export interface IntentoPedidoDto {
   errorStatus: number | null
   medio: string | null
   cuotas: number | null
+  /** Cuotas que eligió el cliente, congeladas al abrir el intento (la intención). null = intento anterior. */
+  cuotasSolicitadas: number | null
+  /** Si la elección congelada era con interés. null = intento anterior. */
+  conInteresSolicitado: boolean | null
   monto: number | null
   fecha: string
 }
@@ -375,11 +379,15 @@ export async function intentosDelPedido(tenantId: string, orderId: string): Prom
     SELECT pi.id::text AS id, pi.proveedor, pi.cuenta, pi.cuenta_prevista,
            ${CLASE_INTENTO_SQL}::text AS clase, pi.estado, pi.detalle,
            pi.error_proveedor, pi.error_status, pi.medio, pi.cuotas,
+           pi.cuotas_solicitadas, pi.con_interes,
            coalesce(pi.total_pagado, pi.total_esperado) AS monto, pi.created_at AS fecha
     FROM shop.pago_intentos pi
     WHERE pi.tenant_id = ${tenantId} AND pi.order_id = ${orderId}
     ORDER BY pi.created_at DESC, pi.id
-  `)) as unknown as Omit<FilaLista, "fuente" | "pedido_id" | "numero" | "contacto_nombre" | "cliente_email">[]
+  `)) as unknown as (Omit<FilaLista, "fuente" | "pedido_id" | "numero" | "contacto_nombre" | "cliente_email"> & {
+    cuotas_solicitadas: number | null
+    con_interes: boolean | null
+  })[]
   return filas.map((f) => ({
     id: f.id,
     proveedor: f.proveedor,
@@ -392,6 +400,8 @@ export async function intentosDelPedido(tenantId: string, orderId: string): Prom
     errorStatus: f.error_status === null ? null : Number(f.error_status),
     medio: f.medio,
     cuotas: f.cuotas === null ? null : Number(f.cuotas),
+    cuotasSolicitadas: f.cuotas_solicitadas == null ? null : Number(f.cuotas_solicitadas),
+    conInteresSolicitado: typeof f.con_interes === "boolean" ? f.con_interes : null,
     monto: numONull(f.monto),
     fecha: iso(f.fecha),
   }))

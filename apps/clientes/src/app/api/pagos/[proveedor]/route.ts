@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cobrarPedido } from "@/lib/pagos/cobrar";
+import { iniciarCobroConRedireccion } from "@/lib/pagos/cobro-redireccion";
 import { rasgosProcesador } from "@/lib/pagos";
 
 /**
@@ -16,11 +17,15 @@ export const maxDuration = 120;
  * que existe pero no coincide con el medio del pedido responde igual que un pedido ajeno (404), y
  * uno sin credenciales, 409 (ver `cobrarPedido`). La cuenta (sucursal) la decide `cobrarPedido` con el
  * pedido, nunca la URL.
+ *
+ * Un procesador con redirección (Nave, rasgo `conRedireccion`) no cobra acá: abre la intención de pago y
+ * devuelve la URL a la que se lleva al comprador (`iniciarCobroConRedireccion`).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ proveedor: string }> }) {
   const { proveedor: id } = await ctx.params;
-  if (!rasgosProcesador(id)) {
+  const rasgos = rasgosProcesador(id);
+  if (!rasgos) {
     return NextResponse.json({ error: "Ese medio de pago no está disponible." }, { status: 404 });
   }
-  return cobrarPedido(id, req);
+  return rasgos.conRedireccion ? iniciarCobroConRedireccion(id, req) : cobrarPedido(id, req);
 }

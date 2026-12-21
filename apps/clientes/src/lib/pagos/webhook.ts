@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
 import { ErrorProveedor, type EstadoPago, type ProveedorPago } from "./tipos";
-import { cuentaDelIntentoPorReferencia, cuentaDelPedido, pedidoDelPago, registrarCobro } from "@/lib/pedidos";
+import {
+  cuentaDelIntentoPorReferencia,
+  cuentaDelPedido,
+  intentoPorId,
+  pedidoDelPago,
+  registrarCobro,
+  type IntentoPorId,
+} from "@/lib/pedidos";
+import { permitirAsync } from "@/lib/rate-limit";
+import { ipDelRequest } from "@/lib/ip-cliente";
 import { proveedorPago, rasgosProcesador } from "./index";
 import { cuentasConSecreto } from "./credenciales";
-import { cuentaPrevistaDelPedido, datosCuentas } from "./cuentas-sucursales";
+import { cuentaPrevistaDelPedido, datosCuentas, proveedorDeIntento } from "./cuentas-sucursales";
+import { conciliarIntento } from "./conciliar-intento";
+import { VENTANA_MS } from "./reconciliar";
 
 /**
  * Confirmación de cobro de un procesador con webhook. Lo comparten
@@ -35,6 +46,7 @@ export async function procesarWebhook(procesadorId: string, req: Request): Promi
   if (!rasgosProcesador(procesadorId)?.conWebhook) {
     return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   }
+  if (AVISO_POR_INTENTO.has(procesadorId)) return procesarAvisoPorIntento(procesadorId, req, cuerpo);
 
   let slugs: string[];
   try {
@@ -182,4 +194,142 @@ async function previstaDelPedido(pedidoId: string): Promise<string | null> {
     console.error(`[webhook] pedido=${pedidoId}: no se pudo leer la cuenta prevista`, err);
     return null;
   }
+}
+
+/**
+ * Procesadores cuyo aviso identifica NUESTRO intento (no su pago): la `notification_url` lleva `i` (id del
+ * intento) y `f` (HMAC de "<procesador>:<id>" con la clave de webhook de la cuenta). Hoy, Nave.
+ */
+const AVISO_POR_INTENTO: ReadonlySet<string> = new Set(["nave"]);
+
+/** Avisos por IP y minuto: todo aviso dispara consultas salientes. Nave reintenta con backoff y el cron cubre. */
+const MAX_AVISOS_POR_IP = 60;
+/** Avisos sin firma por intento y minuto. */
+const MAX_AVISOS_POR_INTENTO = 6;
+const VENTANA_AVISOS_MS = 60_000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ignorado = (motivo: string) => NextResponse.json({ ok: true, ignorado: motivo });
+
+/** `external_payment_id` del cuerpo (o null). Es lo ÚNICO que se lee del payload, y sólo como pista. */
+function idExternoDelCuerpo(cuerpo: string): string | null {
+  try {
+    const v = (JSON.parse(cuerpo) as { external_payment_id?: unknown } | null)?.external_payment_id;
+    return typeof v === "string" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Aviso de un procesador por intento (Nave). El payload NUNCA decide el estado: sólo dice qué intento
+ * mirar; la referencia sale de la base y el estado de la API del procesador (hosts fijos, desde la
+ * referencia del intento). Del payload jamás se lee, se loguea ni se sigue `payment_check_url`, ni se usa
+ * `payment_id`.
+ *
+ * - **Con `f`**: se prueba la clave de cada cuenta en tiempo constante. Ninguna valida, o la que valida no es
+ *   la cuenta del intento ⇒ 401 sin ninguna llamada saliente. Intento inexistente ⇒ 200 ignorado. Sin
+ *   referencia todavía (el aviso le ganó a la respuesta de la creación) ⇒ 500 para que reintente. Un
+ *   intento terminado se consulta igual (puede venir una reversión).
+ * - **Sin `f`** (el procesador avisó a la URL del alta): sólo dispara una conciliación anticipada. Vale si
+ *   el `external_payment_id` es el UUID de un intento pendiente, con referencia y de menos de 3 días; si no
+ *   ⇒ 200 ignorado. La autorización es la entropía del UUID + el estado abierto + el rate limit por intento.
+ *
+ * Siempre con la cuenta CONGELADA en el intento, nunca otra.
+ */
+async function procesarAvisoPorIntento(procesadorId: string, req: Request, cuerpo: string): Promise<Response> {
+  const ip = ipDelRequest(req) ?? "sin-ip";
+  if (!(await permitirAsync(`webhook:${procesadorId}:ip:${ip}`, MAX_AVISOS_POR_IP, VENTANA_AVISOS_MS))) {
+    return NextResponse.json({ error: "Demasiados avisos" }, { status: 429 });
+  }
+
+  const params = new URL(req.url).searchParams;
+  const firma = params.get("f");
+  const idExterno = idExternoDelCuerpo(cuerpo);
+
+  if (firma === null) return avisoSinFirma(procesadorId, idExterno);
+
+  let slugs: string[];
+  try {
+    slugs = (await datosCuentas()).slugs;
+  } catch (err) {
+    console.error(`[webhook ${procesadorId}] no se pudieron leer las cuentas:`, err);
+    return NextResponse.json({ error: "Error temporal" }, { status: 500 });
+  }
+
+  const validas: string[] = [];
+  let intentoId: string | undefined;
+  for (const cuenta of cuentasConSecreto("nave", slugs)) {
+    const r = await proveedorPago(procesadorId, cuenta)?.verificarWebhook?.(req, cuerpo);
+    if (r?.valido && r.intentoId) {
+      validas.push(cuenta);
+      intentoId = r.intentoId;
+    }
+  }
+  if (!intentoId) {
+    // Un solo log, sin datos del payload ni de la URL.
+    console.error(`[webhook ${procesadorId}] firma inválida (x-request-id=${req.headers.get("x-request-id") ?? "sin"})`);
+    return NextResponse.json({ error: "Firma inválida" }, { status: 401 });
+  }
+  if (idExterno !== null && idExterno !== intentoId) {
+    console.warn(`[webhook ${procesadorId}] el external_payment_id del aviso no es el intento firmado (${intentoId}); se usa el firmado`);
+  }
+
+  try {
+    const intento = await intentoPorId(procesadorId, intentoId);
+    if (!intento) return ignorado("intento desconocido");
+    const proveedor = await proveedorDeIntento({ proveedor: procesadorId, ...intento });
+    if (!proveedor || !validas.includes(proveedor.cuenta)) {
+      console.error(`[webhook ${procesadorId}] intento=${intentoId}: la firma no es de la cuenta del intento`);
+      return NextResponse.json({ error: "Firma inválida" }, { status: 401 });
+    }
+    if (!intento.referencia) {
+      console.warn(`[webhook ${procesadorId}] intento=${intentoId} todavía sin referencia; que el procesador reintente`);
+      return NextResponse.json({ error: "Error temporal" }, { status: 500 });
+    }
+    return await conciliarAviso(proveedor, intento, intento.referencia);
+  } catch (err) {
+    console.error(`[webhook ${procesadorId}] intento=${intentoId} error procesando:`, err);
+    return NextResponse.json({ error: "Error temporal" }, { status: 500 });
+  }
+}
+
+async function avisoSinFirma(procesadorId: string, idExterno: string | null): Promise<Response> {
+  if (!idExterno || !UUID.test(idExterno)) return ignorado("aviso sin firma sin intento");
+  if (!(await permitirAsync(`webhook:${procesadorId}:intento:${idExterno}`, MAX_AVISOS_POR_INTENTO, VENTANA_AVISOS_MS))) {
+    return NextResponse.json({ error: "Demasiados avisos" }, { status: 429 });
+  }
+  try {
+    const intento = await intentoPorId(procesadorId, idExterno);
+    if (
+      !intento ||
+      intento.estado !== "pendiente" ||
+      !intento.referencia ||
+      Date.now() - intento.creadoEn.getTime() >= VENTANA_MS
+    ) {
+      return ignorado("aviso sin firma sin intento abierto");
+    }
+    const proveedor = await proveedorDeIntento({ proveedor: procesadorId, ...intento });
+    // Sin credenciales de la cuenta del intento no se consulta a nadie: lo retoma la conciliación.
+    if (!proveedor?.configurado()) return ignorado("cuenta sin credenciales");
+    return await conciliarAviso(proveedor, intento, intento.referencia);
+  } catch (err) {
+    console.error(`[webhook ${procesadorId}] aviso sin firma intento=${idExterno} error procesando:`, err);
+    return NextResponse.json({ error: "Error temporal" }, { status: 500 });
+  }
+}
+
+/** Consulta el intento al procesador (desde su referencia) y registra, como la conciliación. */
+async function conciliarAviso(proveedor: ProveedorPago, intento: IntentoPorId, referencia: string): Promise<Response> {
+  const { estado, cambio } = await conciliarIntento(proveedor, {
+    orderId: intento.orderId,
+    referencia,
+    creadoEn: intento.creadoEn,
+  });
+  console.log(
+    `[webhook ${proveedor.id}] cuenta=${proveedor.cuenta} pedido=${intento.orderId} intento=${intento.id} -> ${estado.estado}` +
+      ` (${estado.detalle || "sin detalle"}) ${cambio ? "APLICADO" : "sin cambio"}`,
+  );
+  return NextResponse.json({ ok: true, cambio });
 }

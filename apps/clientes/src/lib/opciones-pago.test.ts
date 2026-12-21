@@ -22,7 +22,32 @@ const transferencia = medio({});
 const mp = medio({ slug: "mercadopago", nombre: "Mercado Pago", cobroOnline: true });
 const payway = medio({ slug: "payway", nombre: "Payway", cobroOnline: true });
 
+const nave = medio({ slug: "nave", nombre: "Tarjeta, QR o MODO - Nave", cobroOnline: true });
+
 describe("opcionesDePago", () => {
+  it("nave: UNA card sin forma con el nombre del medio (el comprador elige en Nave)", () => {
+    const opciones = opcionesDePago([transferencia, nave]);
+    expect(opciones).toEqual([
+      { clave: "transferencia", slug: "transferencia", forma: null },
+      { clave: "nave", slug: "nave", forma: null },
+    ]);
+    expect(tituloOpcion(opciones[1], nave.nombre)).toBe("Tarjeta, QR o MODO - Nave");
+    expect(textoConfirmar(opciones[1])).toBe("Confirmar pedido");
+  });
+
+  it("nave junto a Mercado Pago: las tarjetas de MP no tapan la card de Nave", () => {
+    expect(opcionesDePago([mp, nave]).map((o) => o.clave)).toEqual([
+      "mercadopago:debito",
+      "mercadopago:credito",
+      "mercadopago:cuenta_mp",
+      "nave",
+    ]);
+  });
+
+  it("nave sin ninguna forma habilitada por el admin: no aparece", () => {
+    expect(opcionesDePago([medio({ ...nave, opcionesCobro: [] })])).toEqual([]);
+  });
+
   it("abre Mercado Pago en débito, crédito y cuenta, en ese orden", () => {
     expect(opcionesDePago([transferencia, mp]).map((o) => o.clave)).toEqual([
       "transferencia",

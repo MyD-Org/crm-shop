@@ -172,6 +172,16 @@ describe("estadoPagoDelPedido: sin cobro en curso y vuelta de Mercado Pago", () 
     expect((await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO))?.sinCobro).toBeUndefined();
   });
 
+  it("intento con redirección que el comprador todavía no usó (Nave sin intentos de pago): sinCobro", async () => {
+    getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
+    conciliarIntento.mockResolvedValue({
+      estado: { estado: "pendiente", referencia: "ref1", detalle: "nave:PENDING", sinIntentoDelComprador: true },
+      cambio: false,
+    });
+    expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente", sinCobro: true });
+    expect(conciliarIntento).toHaveBeenCalledTimes(1);
+  });
+
   it("reserva sin referencia reciente: se sigue esperando, sin consultar ni descartar", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente", { pagoMetodo: "mercadopago" }));
     intentoAbiertoDelPedido.mockResolvedValue({ id: "i2", proveedor: "mercadopago", referencia: null, creadoEn: new Date() });

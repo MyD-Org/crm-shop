@@ -13,6 +13,7 @@ const NOMBRES_MEDIO: Record<string, string> = {
   efectivo: "Efectivo",
   mercadopago: "Mercado Pago",
   payway: "Payway",
+  nave: "Nave",
   a_coordinar: "A coordinar",
 };
 

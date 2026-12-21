@@ -131,6 +131,9 @@ export async function estadoPagoDelPedido(
           creadoEn: abierto.creadoEn,
         });
         if (estado.estado === "fallido" && estado.motivo) mensaje = mensajesRechazo[estado.motivo];
+        // Redirección que el comprador todavía no usó (Nave, intención sin ningún intento de pago): no hay
+        // nada que esperar, puede volver a ir a pagar. Al reintentar, `resolverIntentoAbierto` la cancela.
+        if (estado.estado === "pendiente" && estado.sinIntentoDelComprador) sinCobro = true;
         // El estado del pedido lo decide el conjunto de sus intentos: se vuelve a leer.
         pedido = (await getPedidoParaPago(id, dueno)) ?? pedido;
       } catch (err) {

@@ -3,11 +3,13 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   credencialesMercadoPago,
+  credencialesNave,
   credencialesPayway,
   cuentaConfigurada,
   cuentasConSecreto,
   cuentasConfiguradas,
   hayCuentaConfigurada,
+  naveEntorno,
   paywayBaseUrl,
   paywayParaCsp,
 } from "./credenciales";
@@ -169,6 +171,74 @@ describe("cuentas configuradas", () => {
   });
 });
 
+describe("credenciales de Nave", () => {
+  const completa = {
+    NAVE_ENTORNO: "sandbox",
+    NAVE_CLIENT_ID_MDP: "id-mdp",
+    NAVE_CLIENT_SECRET_MDP: "secreto-mdp",
+    NAVE_POS_ID_MDP: "pos-mdp",
+    NAVE_WEBHOOK_KEY_MDP: "clave-webhook-mdp",
+  };
+
+  it("lee las cuatro variables de la cuenta y el entorno compartido", () => {
+    expect(credencialesNave("mdp", completa)).toEqual({
+      cuentaId: "mdp",
+      clientId: "id-mdp",
+      clientSecret: "secreto-mdp",
+      posId: "pos-mdp",
+      webhookKey: "clave-webhook-mdp",
+      entorno: "sandbox",
+    });
+    expect(credencialesNave("mar-del-plata", { NAVE_CLIENT_ID_MAR_DEL_PLATA: "x" }).clientId).toBe("x");
+  });
+
+  it("entorno: sólo sandbox o produccion; ausente o inválido = null (falla cerrado)", () => {
+    expect(naveEntorno({ NAVE_ENTORNO: "produccion" })).toBe("produccion");
+    expect(naveEntorno({ NAVE_ENTORNO: " sandbox " })).toBe("sandbox");
+    expect(naveEntorno({ NAVE_ENTORNO: "production" })).toBeNull();
+    expect(naveEntorno({ NAVE_ENTORNO: "Produccion" })).toBeNull();
+    expect(naveEntorno({})).toBeNull();
+  });
+
+  it("cuentaConfigurada: id + secret + pos + clave de webhook + entorno válido", () => {
+    expect(cuentaConfigurada("nave", "mdp", completa)).toBe(true);
+    for (const falta of ["NAVE_CLIENT_ID_MDP", "NAVE_CLIENT_SECRET_MDP", "NAVE_POS_ID_MDP", "NAVE_WEBHOOK_KEY_MDP", "NAVE_ENTORNO"]) {
+      expect(cuentaConfigurada("nave", "mdp", { ...completa, [falta]: " " })).toBe(false);
+    }
+    expect(cuentaConfigurada("nave", "mdp", { ...completa, NAVE_ENTORNO: "prod" })).toBe(false);
+    expect(cuentaConfigurada("nave", "igz", completa)).toBe(false);
+  });
+
+  it("hayCuentaConfigurada: alguna cuenta completa y el entorno válido", () => {
+    expect(hayCuentaConfigurada("nave", completa)).toBe(true);
+    expect(hayCuentaConfigurada("nave", { ...completa, NAVE_ENTORNO: undefined })).toBe(false);
+    expect(hayCuentaConfigurada("nave", { ...completa, NAVE_POS_ID_MDP: "" })).toBe(false);
+    expect(hayCuentaConfigurada("nave", {})).toBe(false);
+    // Sin sufijo no cuenta.
+    expect(
+      hayCuentaConfigurada("nave", {
+        NAVE_ENTORNO: "sandbox",
+        NAVE_CLIENT_ID: "a",
+        NAVE_CLIENT_SECRET: "b",
+        NAVE_POS_ID: "c",
+        NAVE_WEBHOOK_KEY: "d",
+      }),
+    ).toBe(false);
+  });
+
+  it("cuentasConfiguradas y cuentasConSecreto con Nave", () => {
+    expect(cuentasConfiguradas("nave", ["mdp", "igz"], completa)).toEqual(["mdp"]);
+    expect(cuentasConSecreto("nave", ["mdp", "igz"], completa)).toEqual(["mdp"]);
+    // La clave de webhook sola no sirve sin entorno válido.
+    expect(cuentasConSecreto("nave", ["mdp"], { ...completa, NAVE_ENTORNO: "x" })).toEqual([]);
+  });
+
+  it("la cuenta es obligatoria (error de tipos si se omite)", () => {
+    // @ts-expect-error: sin cuenta no hay credenciales.
+    expect(() => credencialesNave()).toThrow();
+  });
+});
+
 /**
  * Guardas. Las credenciales de los procesadores se leen SÓLO acá: con una cuenta por sucursal, leerlas
  * en otro archivo es la forma de cobrar con la cuenta equivocada.
@@ -192,15 +262,15 @@ describe("guarda 1: nadie fuera de credenciales.ts nombra las variables de los p
 
   it.each(casos)("%s", (_, archivo) => {
     const codigo = readFileSync(archivo, "utf8");
-    expect(codigo).not.toMatch(/MP_ACCESS_TOKEN|MP_PUBLIC_KEY|MP_WEBHOOK_SECRET|PAYWAY_API_|PAYWAY_BASE_URL|NEXT_PUBLIC_MP_/);
-    expect(codigo).not.toMatch(/process\.env\[\s*[`'"](MP_|PAYWAY_|NEXT_PUBLIC_MP_)/);
+    expect(codigo).not.toMatch(/MP_ACCESS_TOKEN|MP_PUBLIC_KEY|MP_WEBHOOK_SECRET|PAYWAY_API_|PAYWAY_BASE_URL|NEXT_PUBLIC_MP_|NAVE_/);
+    expect(codigo).not.toMatch(/process\.env\[\s*[`'"](MP_|PAYWAY_|NEXT_PUBLIC_MP_|NAVE_)/);
   });
 });
 
 describe("guarda 2: ninguna llamada omite la cuenta", () => {
   it.each(casos)("%s", (_, archivo) => {
     const codigo = readFileSync(archivo, "utf8");
-    expect(codigo).not.toMatch(/credenciales(MercadoPago|Payway)\(\s*\)/);
+    expect(codigo).not.toMatch(/credenciales(MercadoPago|Payway|Nave)\(\s*\)/);
     expect(codigo).not.toMatch(/credenciales\w+\(\s*\{/);
     // `proveedorPago(id)` con un solo argumento (la cuenta es el segundo).
     expect(codigo).not.toMatch(/proveedorPago\(\s*[^,()]+\)/);

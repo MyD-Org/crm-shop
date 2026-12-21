@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as registro from "./index";
 import { idsProveedores, procesadorConfigurado, proveedorPago, rasgosProcesador } from "./index";
+import { procesadorDeMedio } from "../medios-pago";
 
 describe("registro de proveedores de pago", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -61,11 +62,42 @@ describe("registro de proveedores de pago", () => {
     expect(procesadorConfigurado("")).toBe(false);
   });
 
-  it("payway está registrado, junto a mercadopago, con sus rasgos", () => {
-    expect(idsProveedores()).toEqual(["mercadopago", "payway"]);
-    expect(rasgosProcesador("payway")).toEqual({ requiereBin: true, requiereAntifraude: true, conWebhook: false });
-    expect(rasgosProcesador("mercadopago")).toEqual({ requiereBin: false, requiereAntifraude: false, conWebhook: true });
+  it("payway y nave están registrados, junto a mercadopago, con sus rasgos", () => {
+    expect(idsProveedores()).toEqual(["mercadopago", "payway", "nave"]);
+    const sinRedireccion = { conRedireccion: false, avisoSinFirma: false };
+    expect(rasgosProcesador("payway")).toEqual({ requiereBin: true, requiereAntifraude: true, conWebhook: false, ...sinRedireccion });
+    expect(rasgosProcesador("mercadopago")).toEqual({ requiereBin: false, requiereAntifraude: false, conWebhook: true, ...sinRedireccion });
+    expect(rasgosProcesador("nave")).toEqual({
+      requiereBin: false,
+      requiereAntifraude: false,
+      conWebhook: true,
+      conRedireccion: true,
+      avisoSinFirma: true,
+    });
     expect(rasgosProcesador("desconocido")).toBeNull();
+  });
+
+  it("el medio nave cobra con el procesador nave, por redirección", () => {
+    const procesador = procesadorDeMedio("nave");
+    expect(procesador).toBe("nave");
+    expect(rasgosProcesador(procesador)?.conRedireccion).toBe(true);
+    expect(proveedorPago(procesador, "mdp")?.id).toBe("nave");
+  });
+
+  it("nave sin credenciales (o sin entorno válido) no está configurado", () => {
+    expect(procesadorConfigurado("nave")).toBe(false);
+    vi.stubEnv("NAVE_CLIENT_ID_MDP", "id");
+    vi.stubEnv("NAVE_CLIENT_SECRET_MDP", "secreto");
+    vi.stubEnv("NAVE_POS_ID_MDP", "pos");
+    vi.stubEnv("NAVE_WEBHOOK_KEY_MDP", "clave");
+    expect(procesadorConfigurado("nave")).toBe(false); // falta el entorno
+    vi.stubEnv("NAVE_ENTORNO", "sandbox");
+    expect(procesadorConfigurado("nave")).toBe(true);
+    expect(proveedorPago("nave", "mdp")!.configurado()).toBe(true);
+  });
+
+  it("ya no existe PROVEEDOR_ACTIVO: el procesador se elige por medio", () => {
+    expect("PROVEEDOR_ACTIVO" in registro).toBe(false);
   });
 
   it("procesadorConfigurado('payway') con una cuenta completa (privada + pública) y la base https", () => {

@@ -1,0 +1,23 @@
+{
+  "id": "0b6f3a52-1c7e-4d2a-9f10-aaaaaaaa0001",
+  "external_payment_id": "3f9d2c41-8e7b-4a65-b0c2-bbbbbbbb0001",
+  "status": {
+    "name": "PROCESSED"
+  },
+  "payment_attempts": {
+    "payments": [
+      {
+        "payment_id": "pago-rechazado-0001",
+        "status": {
+          "name": "REJECTED"
+        }
+      },
+      {
+        "payment_id": "pago-aprobado-0002",
+        "status": {
+          "name": "APPROVED"
+        }
+      }
+    ]
+  }
+}

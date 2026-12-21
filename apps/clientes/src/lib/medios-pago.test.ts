@@ -91,7 +91,7 @@ describe("mediosParaModalidad", () => {
     expect(esPagoEnLinea("payway")).toBe(true);
     expect(procesadorDeMedio("payway")).toBe("payway");
     expect(procesadorDeMedio("mercadopago")).toBe("mercadopago");
-    expect(slugsPagoEnLinea()).toEqual(["mercadopago", "payway"]);
+    expect(slugsPagoEnLinea()).toEqual(["mercadopago", "payway", "nave"]);
   });
 
   it("payway sin adaptador o sin credenciales no se ofrece ni se acepta aunque esté activo; mercadopago sí", () => {
@@ -115,6 +115,13 @@ describe("mediosParaModalidad", () => {
     const real = { procesadorDisponible: (id: string) => procesadorConfigurado(id) };
     const medios = [medio({ slug: "payway", cobroOnline: true })];
     expect(mediosParaModalidad(medios, "retiro", real)).toEqual([]);
+  });
+
+  it("con el registro real y sin credenciales de Nave, nave no se ofrece ni se acepta aunque esté activo", () => {
+    const real = { procesadorDisponible: (id: string) => procesadorConfigurado(id) };
+    const medios = [medio({ slug: "nave", cobroOnline: true }), medio({ slug: "efectivo", orden: 2 })];
+    expect(mediosParaModalidad(medios, "retiro", real).map((m) => m.slug)).toEqual(["efectivo"]);
+    expect(pagoValidoConMedios(medios, "retiro", "nave", real)).toBe(false);
   });
 
   it("cobro online se trata como manual: se ofrece igual que cualquier otro", () => {
@@ -209,6 +216,11 @@ describe("pieDelMedio (texto bajo Confirmar pedido)", () => {
       "Al confirmar el pedido, pasará a pagar con Mercado Pago.",
     );
     expect(pieDelMedio(medio({ slug: "mercadopago" }))).toBe(PIE_MERCADOPAGO);
+  });
+  it("nave: pie neutro", () => {
+    expect(pieDelMedio(medio({ slug: "nave" }))).toBe("Al confirmar el pedido, se pasa a pagar en Nave.");
+    expect(procesadorDeMedio("nave")).toBe("nave");
+    expect(esPagoEnLinea("nave")).toBe(true);
   });
   it("sin medio (a_coordinar): un asesor coordina el pago", () => {
     expect(pieDelMedio(null)).toBe("No se le cobrará nada ahora. Un asesor coordinará el pago con usted.");

@@ -16,6 +16,17 @@ vi.mock("./mercadopago", async (orig) => ({
     consultarPago: (...a: unknown[]) => consultarPago(cuenta, ...a),
   }),
 }));
+// Nave: un doble ligado a la cuenta, como el de Mercado Pago.
+const consultarNave = vi.fn();
+vi.mock("./nave", async (orig) => ({
+  ...(await orig<typeof import("./nave")>()),
+  crearNave: (cuenta: string) => ({
+    id: "nave",
+    cuenta,
+    configurado: () => true,
+    consultarPago: (...a: unknown[]) => consultarNave(cuenta, ...a),
+  }),
+}));
 vi.mock("@/lib/pedidos", () => ({
   intentosPendientesDeReconciliar: (...a: unknown[]) => intentosPendientesDeReconciliar(...a),
   registrarCobro: (...a: unknown[]) => registrarCobro(...a),
@@ -24,7 +35,7 @@ vi.mock("@/lib/pedidos", () => ({
 import { reconciliarPagosPendientes } from "./reconciliar";
 
 beforeEach(() => {
-  for (const f of [consultarPago, intentosPendientesDeReconciliar, registrarCobro]) f.mockReset();
+  for (const f of [consultarPago, consultarNave, intentosPendientesDeReconciliar, registrarCobro]) f.mockReset();
   intentosPendientesDeReconciliar.mockResolvedValue([]);
   vi.stubEnv("MP_ACCESS_TOKEN_IGZ", "TEST-token");
   vi.stubEnv("MP_PUBLIC_KEY_IGZ", "TEST-key");
@@ -113,5 +124,46 @@ describe("reconciliarPagosPendientes — por proveedor", () => {
     vi.stubEnv("MP_ACCESS_TOKEN_IGZ", "");
     await reconciliarPagosPendientes({ proveedor: "mercadopago" });
     expect(intentosPendientesDeReconciliar).not.toHaveBeenCalled();
+  });
+});
+
+describe("reconciliarPagosPendientes — Nave", () => {
+  const nave = () => {
+    vi.stubEnv("NAVE_ENTORNO", "sandbox");
+    vi.stubEnv("NAVE_CLIENT_ID_MDP", "id-mdp");
+    vi.stubEnv("NAVE_CLIENT_SECRET_MDP", "secreto-mdp");
+    vi.stubEnv("NAVE_POS_ID_MDP", "pos-mdp");
+    vi.stubEnv("NAVE_WEBHOOK_KEY_MDP", "clave-mdp");
+  };
+
+  it("sin credenciales de Nave no se consulta la base para nave", async () => {
+    await reconciliarPagosPendientes();
+    expect(intentosPendientesDeReconciliar.mock.calls.map((c) => c[0].proveedor)).not.toContain("nave");
+  });
+
+  it("con Nave configurado entra en el barrido y acredita un intento pagado cuyo aviso nunca llegó", async () => {
+    nave();
+    intentosPendientesDeReconciliar.mockImplementation(async ({ proveedor }: { proveedor: string }) =>
+      proveedor === "nave" ? [{ orderId: "p9", referencia: "intencion-1", cuenta: "mdp", sucursal: "mdp", facturaSucursal: null }] : [],
+    );
+    consultarNave.mockResolvedValue({ estado: "pagado", referencia: "intencion-1", detalle: "nave:APPROVED", cuotasPagadas: 3 });
+    registrarCobro.mockResolvedValue(true);
+    const r = await reconciliarPagosPendientes();
+    expect(intentosPendientesDeReconciliar.mock.calls.map((c) => c[0].proveedor)).toEqual(["mercadopago", "nave"]);
+    expect(consultarNave.mock.calls).toEqual([["mdp", "intencion-1"]]);
+    expect(registrarCobro).toHaveBeenCalledWith("p9", expect.objectContaining({ proveedor: "nave", estado: "pagado", cuotas: 3 }));
+    expect(r).toMatchObject({ actualizados: 1, errores: 0 });
+  });
+
+  it("Mercado Pago oculto en la tienda pero con credenciales sigue conciliando sus intentos", async () => {
+    nave();
+    vi.stubEnv("SHOP_MEDIOS_OCULTOS", "mercadopago");
+    intentosPendientesDeReconciliar.mockImplementation(async ({ proveedor }: { proveedor: string }) =>
+      proveedor === "mercadopago" ? [{ orderId: "p1", referencia: "r1", sucursal: "igz", facturaSucursal: null }] : [],
+    );
+    consultarPago.mockResolvedValue({ estado: "pagado", referencia: "r1", detalle: "ok" });
+    registrarCobro.mockResolvedValue(true);
+    await reconciliarPagosPendientes();
+    expect(registrarCobro).toHaveBeenCalledWith("p1", expect.objectContaining({ proveedor: "mercadopago", estado: "pagado" }));
   });
 });

@@ -22,6 +22,9 @@ describe("parseInfoPago", () => {
       costoProcesador: null,
       cuentaCobro: null,
       cuentaCobroPrevista: null,
+      emisor: null,
+      promo: null,
+      conInteres: null,
     })
     expect(parseInfoPago({ netoRecibido: 8790.35, costoProcesador: 1209.65 })).toEqual({
       ...vacio,
@@ -54,6 +57,29 @@ describe("parseInfoPago: cuenta de cobro", () => {
     expect(info).toEqual({ ...vacio, tipo: "credito", marca: "Visa" })
     expect(info.cuentaCobro).toBeNull()
     expect(info.cuentaCobroPrevista).toBeNull()
+  })
+})
+
+describe("parseInfoPago: datos de Nave (emisor, promo, conInteres; aditivos y opcionales)", () => {
+  it("lee emisor, promo y conInteres", () => {
+    const info = parseInfoPago({ tipo: "credito", marca: "Visa", emisor: " Banco Galicia ", promo: "PROMO-3", conInteres: false })
+    expect(info).toEqual({ ...vacio, tipo: "credito", marca: "Visa", emisor: "Banco Galicia", promo: "PROMO-3", conInteres: false })
+    expect(parseInfoPago({ conInteres: true }).conInteres).toBe(true)
+  })
+  it("un InfoPago de Mercado Pago o Payway (sin estos campos) se lee igual que antes", () => {
+    const viejo = { tipo: "debito", marca: "Visa", ultimos4: "1234", cupon: "1560", autorizacion: "180644" }
+    const info = parseInfoPago(viejo)
+    expect(info.emisor).toBeNull()
+    expect(info.promo).toBeNull()
+    expect(info.conInteres).toBeNull()
+    expect(info).toMatchObject({ tipo: "debito", marca: "Visa", ultimos4: "1234", cupon: "1560", autorizacion: "180644" })
+  })
+  it("descarta valores inválidos sin error y corta los textos a 40", () => {
+    expect(parseInfoPago({ emisor: 3, promo: {}, conInteres: "false" })).toEqual(vacio)
+    expect(parseInfoPago({ emisor: "   ", promo: "", conInteres: 0 })).toEqual(vacio)
+    const largo = parseInfoPago({ emisor: "B".repeat(60), promo: "P".repeat(60) })
+    expect(largo.emisor).toHaveLength(40)
+    expect(largo.promo).toHaveLength(40)
   })
 })
 
@@ -91,6 +117,13 @@ describe("textoMedioCobrado", () => {
     expect(textoMedioCobrado(p("tarjeta", {}))).toBe("Tarjeta")
     expect(textoMedioCobrado(p("cuenta_mp", {}))).toBe("Cuenta de Mercado Pago")
     expect(textoMedioCobrado(p(null, {}))).toBeNull()
+  })
+  it("con emisor (Nave): lo suma después de la tarjeta", () => {
+    expect(textoMedioCobrado(p("redireccion", { tipo: "credito", marca: "Visa", emisor: "Banco Galicia" }))).toBe(
+      "Visa crédito · Banco Galicia",
+    )
+    // Pago por QR/MODO sin datos de tarjeta: sin línea (el medio de pago ya dice Nave).
+    expect(textoMedioCobrado(p("redireccion", {}))).toBeNull()
   })
 })
 
@@ -199,5 +232,39 @@ describe("datosCobroEnLinea", () => {
       { label: "Cupón", valor: "1560" },
       { label: "Código de autorización", valor: "180644" },
     ])
+  })
+
+  describe("Nave: plan de cuotas, promo, costo y neto", () => {
+    const nave: PagoEnLineaDto = {
+      ...base,
+      proveedor: "nave",
+      referencia: "pr-0001",
+      medio: "redireccion",
+      cuotas: 3,
+      info: { ...vacio, tipo: "credito", marca: "Visa", emisor: "Banco Galicia", conInteres: false, promo: "PROMO-3" },
+    }
+    it("pago completo: medio con emisor, cuotas sin interés con la promo, neto y costo de Nave", () => {
+      const conNeto: PagoEnLineaDto = { ...nave, info: { ...nave.info, netoRecibido: 1100, costoProcesador: 110 } }
+      expect(datosCobroEnLinea(conNeto, 1210)).toEqual([
+        { label: "Pagó con", valor: "Visa crédito · Banco Galicia" },
+        { label: "Cuotas", valor: "3 cuotas sin interés (promo PROMO-3)" },
+        { label: "Recibe neto", valor: fmtMoneda(1100) },
+        { label: "Comisión y costos de Nave", valor: fmtMoneda(110) },
+      ])
+    })
+    it("neto aún no informado (llega con la liquidación): ni neto ni costo, sin error", () => {
+      const labels = datosCobroEnLinea(nave, 1210).map((d) => d.label)
+      expect(labels).not.toContain("Recibe neto")
+      expect(labels).not.toContain("Comisión y costos de Nave")
+      // Nave no muestra el número de operación de Mercado Pago.
+      expect(labels).not.toContain("N° de operación de Mercado Pago")
+    })
+    it("con interés, en 1 pago y sin dato de interés", () => {
+      const cuotas = (info: Partial<PagoEnLineaDto["info"]>, n: number | null = 6) =>
+        datosCobroEnLinea({ ...nave, cuotas: n, info: { ...nave.info, promo: null, ...info } }, 1210).find((d) => d.label === "Cuotas")?.valor
+      expect(cuotas({ conInteres: true })).toBe("6 cuotas con interés")
+      expect(cuotas({ conInteres: false }, 1)).toBe("1 pago")
+      expect(cuotas({ conInteres: null })).toBe("6 cuotas")
+    })
   })
 })

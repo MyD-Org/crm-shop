@@ -7,7 +7,7 @@ import { TarjetaProductoCarrusel } from "@/components/TarjetaProductoCarrusel";
 
 /**
  * «Productos relacionados» al pie del carrito: similares de los últimos productos agregados
- * (`/api/carrito/relacionados`). Se pide recién con el carrito cargado; si tarda, falla o no hay
+ * (`/api/shop/relacionados`). Se pide recién con el carrito cargado; si tarda, falla o no hay
  * nada, la sección no aparece.
  */
 export function RelacionadosCarrito({ ids }: { ids: string[] }) {
@@ -18,7 +18,7 @@ export function RelacionadosCarrito({ ids }: { ids: string[] }) {
   useEffect(() => {
     if (!clave) return;
     const ctrl = new AbortController();
-    fetch(`/api/carrito/relacionados?ids=${encodeURIComponent(clave)}`, { signal: ctrl.signal })
+    fetch(`/api/shop/relacionados?ids=${encodeURIComponent(clave)}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { productos?: Product[] } | null) => {
         // Al quitar un producto, lo que ya se mostraba queda hasta que llega la lista nueva.

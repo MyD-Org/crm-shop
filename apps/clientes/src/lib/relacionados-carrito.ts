@@ -1,6 +1,6 @@
 /**
  * Relacionados del carrito: reglas PURAS (sin base ni Next), compartidas por la ruta
- * `/api/carrito/relacionados` y el carrusel del carrito.
+ * `/api/shop/relacionados` y el carrusel del carrito.
  */
 
 /** Cuántos productos del carrito se usan de origen: los últimos agregados, que son los de interés más fresco. */

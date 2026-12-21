@@ -31,7 +31,7 @@ function liviano(p: Product): Product {
 }
 
 /**
- * GET /api/carrito/relacionados?ids=<id>,<id>… → `{ productos: Product[] }`.
+ * GET /api/shop/relacionados?ids=<id>,<id>… → `{ productos: Product[] }`.
  *
  * «Productos relacionados» del carrito: los similares de la ficha (`relacionadosProducto`, por parecido
  * en la misma categoría) de los últimos productos agregados, alternados y sin los que ya están en el
@@ -39,7 +39,7 @@ function liviano(p: Product): Product {
  * falla, lista vacía: el carrito no depende de esto.
  */
 export async function GET(req: Request) {
-  if (!(await permitirAsync(`carrito-relacionados:${ipDe(req)}`, USOS_POR_MINUTO, 60_000))) {
+  if (!(await permitirAsync(`shop-relacionados:${ipDe(req)}`, USOS_POR_MINUTO, 60_000))) {
     return json({ error: "Demasiadas consultas. Inténtelo de nuevo en un momento." }, 429);
   }
   const ids = (new URL(req.url).searchParams.get("ids") ?? "").split(",").filter(esIdProducto).slice(0, IDS_MAX);
@@ -74,7 +74,7 @@ export async function GET(req: Request) {
     const productos = mezclarRelacionados(listas, excluir, RELACIONADOS_CARRITO).map(liviano);
     return json({ productos }, 200, CACHE);
   } catch (err) {
-    console.error(`[carrito/relacionados] ${err instanceof Error ? err.name : "desconocido"}`);
+    console.error(`[shop/relacionados] ${err instanceof Error ? err.name : "desconocido"}`);
     return json({ productos: [] }, 200);
   }
 }

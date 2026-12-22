@@ -18,6 +18,8 @@ import { Alert, Button, Checkbox, Field, Input, PaymentLogos, Select, Spinner, S
 import { useCart } from "@/context/CartContext";
 import { useCotizacion } from "@/hooks/useCotizacion";
 import { AvisoEnvioZona, FilaEnvioResumen } from "@/components/checkout/EnvioZona";
+import { cp4 } from "@/lib/envios/cp";
+import { OpcionesEnvio } from "@/components/checkout/OpcionesEnvio";
 import { textoPrecioEstimado, textosEnvioZona } from "@/lib/envio-zona-textos";
 import { camposPedidoEnvioZona, destinoParaCotizar, precargaDeUbicacion, type UbicacionElegida } from "@/lib/envio-zona-checkout";
 import { formaInicialDelMedio, hayCreditoEnUnPago, pagoParaCotizar } from "@/lib/lista-medio";
@@ -386,6 +388,8 @@ interface Props {
    * Apagado, el checkout no manda destino ni muestra nada nuevo: es el de siempre.
    */
   envioPorZona?: boolean;
+  /** Hay transportistas activos (change `envios-multiproveedor`): se pide el código postal y se eligen opciones. */
+  conTransportistas?: boolean;
   /**
    * Compra como invitado (flag `compra-invitado`, resuelto en el server): sin sesión ni cuenta. El
    * token de la sesión de compra vive sólo en la memoria de la página. null = checkout de siempre.
@@ -471,6 +475,7 @@ export function CheckoutClient({
   admiteEnvio,
   configEnvio,
   envioPorZona = false,
+  conTransportistas = false,
   direccionesGuardadas = [],
   sugerirVincular = false,
   sucursales = null,
@@ -572,6 +577,12 @@ export function CheckoutClient({
   // eligió seguir con el envío a coordinar. La elección de coordinar vale sólo para el destino en que se hizo.
   const [ubicacionSel, setUbicacionSel] = useState<UbicacionElegida | null>(precarga?.ubicacion ?? null);
   const [coordinarPara, setCoordinarPara] = useState<string | null>(null);
+  // Transportistas: opción elegida, sucursal donde retira, y piso y depto (van separados de la calle). El código
+  // postal es el mismo dato que usa el invitado (`datosInv.cp`).
+  const [envioOpcion, setEnvioOpcion] = useState("");
+  const [envioSucursal, setEnvioSucursal] = useState("");
+  const [piso, setPiso] = useState("");
+  const [depto, setDepto] = useState("");
   // Envío a domicilio arranca con la predeterminada. `ciudad` y `direccion`
   // quedan para "otra dirección para esta compra", que no toca las guardadas.
   const [eleccionDireccion, setEleccionDireccion] = useState(inicial.eleccionDireccion);
@@ -652,6 +663,9 @@ export function CheckoutClient({
     : guardada
       ? (provinciaCanonica(guardada.provincia) ?? "")
       : (provinciaCanonica(provinciaManual) ?? "");
+
+  const fiscalCp = (seccionFacturacion ? fiscalEnCurso?.domicilioCp : facturacion.datos.domicilioCp)?.trim() ?? "";
+  const cpEntrega = (guardada && !usarFiscal ? guardada.cp : usarFiscal && fiscalCp ? fiscalCp : datosInv.cp) ?? "";
 
   // Mantiene la elección de «Enviar a» al día: sin esperar, sin avisar de errores y sin refrescar la
   // página (el encabezado se pone al día en la próxima navegación). Lo que cuenta para el pedido es
@@ -988,15 +1002,22 @@ export function CheckoutClient({
     ubicacion: !usarFiscal && !guardada ? ubicacionSel : null,
     calleActual: direccionEntrega,
     ciudad: ciudadEntrega,
+    ...(conTransportistas ? { cp: cpEntrega } : {}),
   };
   // También con reglas de envío gratis por localidad (sin el flag): el servidor elige la regla por la ciudad.
   const destinoZona =
-    (envioPorZona || hayReglasPorLocalidad(configEnvio.gratisReglas)) && aDomicilio ? destinoParaCotizar(entradaDestino) : undefined;
+    (envioPorZona || conTransportistas || hayReglasPorLocalidad(configEnvio.gratisReglas)) && aDomicilio ? destinoParaCotizar(entradaDestino) : undefined;
   const claveDestino = JSON.stringify(destinoZona ?? {});
   const envioACoordinar = coordinarPara !== null && coordinarPara === claveDestino;
 
-  const { cotizacion, estado, error, recotizar, ultimasCuotasOpciones } = useCotizacion({
+  // Una sucursal es de una provincia: al cambiar de destino se vuelve a elegir.
+  const claveSucursal = `${provinciaEntrega}|${cpEntrega}`;
+  const [sucursalPara, setSucursalPara] = useState("");
+  const sucursalEnvio = sucursalPara === claveSucursal ? envioSucursal : "";
+
+  const { cotizacion, estado, error, recotizar, ultimasCuotasOpciones, ultimasOpcionesEnvio } = useCotizacion({
     ...(destinoZona ? { destino: destinoZona } : {}),
+    ...(conTransportistas && aDomicilio ? { envioOpcion, envioSucursal: sucursalEnvio } : {}),
     entregaTipo: entrega,
     ciudad: aDomicilio ? ciudadEntrega : undefined,
     // La provincia de entrega define si el envío es gratis y, con el flag de sucursales, la zona:
@@ -1081,9 +1102,15 @@ export function CheckoutClient({
   const envioDisponible = cotizacion?.envio.disponible ?? false;
   const contactoCompleto =
     nombre.trim() !== "" && hayTelefonoParaPedido(telefono, facturacion.telefonoAlegra);
+  const opcionEnvio = aDomicilio ? cotizacion?.envio.opciones?.find((o) => o.id === cotizacion.envio.opcionId) : undefined;
+  const aSucursalEnvio = opcionEnvio?.entrega === "sucursal";
+  // Retira en una sucursal del transportista: la calle no hace falta (el invitado la necesita para facturar).
   const entregaCompleta =
     !aDomicilio ||
-    (ciudadEntrega.trim() !== "" && direccionEntrega.trim() !== "" && provinciaEntrega !== "");
+    (ciudadEntrega.trim() !== "" &&
+      (direccionEntrega.trim() !== "" || (aSucursalEnvio && !invitadoActivo)) &&
+      provinciaEntrega !== "");
+  const faltaSucursalEnvio = aSucursalEnvio && !sucursalEnvio;
   const datosCompletos = contactoCompleto && entregaCompleta;
 
   /** Lo que el servidor necesita saber de la entrega para facturar al invitado. */
@@ -1147,6 +1174,17 @@ export function CheckoutClient({
       );
       return false;
     }
+    // Los transportistas cotizan por código postal. El de una dirección guardada se corrige en Mi cuenta.
+    if (conTransportistas && aDomicilio && !guardada && !cp4(cpEntrega)) {
+      setErrorPaso(
+        r("Ingrese el código postal de entrega (por ejemplo: 7600).", "Ingresá el código postal de entrega (por ejemplo: 7600)."),
+      );
+      return false;
+    }
+    if (faltaSucursalEnvio) {
+      setErrorPaso(r("Elija la sucursal donde va a retirar el envío.", "Elegí la sucursal donde vas a retirar el envío."));
+      return false;
+    }
     if (sinUbicarPendiente) {
       setErrorPaso(TEXTOS_ENVIO_ZONA.sinUbicar);
       return false;
@@ -1173,7 +1211,7 @@ export function CheckoutClient({
     // cuentan el medio y las cuotas (ver `lib/cambiar-medio-pago.ts`).
     (pedidoACambiar !== null || (datosCompletos && facturacionCompleta && (!aDomicilio || envioDisponible))) &&
     // Envío por zona: con la dirección sin ubicar hay que elegir una de la lista o seguir a coordinar.
-    (pedidoACambiar !== null || !sinUbicarPendiente) &&
+    (pedidoACambiar !== null || (!sinUbicarPendiente && !faltaSucursalEnvio)) &&
     // Invitado: datos válidos y, sin la verificación (Turnstile), no se confirma (falla cerrada).
     !invitadoPendiente &&
     pasoActual === pasoFinal &&
@@ -1302,8 +1340,16 @@ export function CheckoutClient({
           sucursalRetiro: sucursales && entrega === "retiro" && localRetiro ? localRetiro : undefined,
           entregaProvincia: aDomicilio && provinciaEntrega ? provinciaEntrega : undefined,
           // Envío por zona: sólo con el flag (si no, el cuerpo es el de siempre).
-          ...(envioPorZona && aDomicilio
-            ? camposPedidoEnvioZona({ entrada: entradaDestino, envioACoordinar, costoEnvioVisto: cotizacion?.costoEnvio })
+          ...((envioPorZona || conTransportistas) && aDomicilio
+            ? camposPedidoEnvioZona({
+                entrada: entradaDestino,
+                envioACoordinar,
+                costoEnvioVisto: cotizacion?.costoEnvio,
+                // La que rige en la cotización: es la que se vio y se cobra.
+                envioOpcion: cotizacion?.envio.opcionId,
+                envioSucursal: sucursalEnvio,
+                ...(conTransportistas ? { piso, depto } : {}),
+              })
             : {}),
           // Sólo el invitado: correo (dos veces), facturación en línea, desafío, tiempo y campo señuelo.
           ...(invitadoActivo
@@ -1342,6 +1388,11 @@ export function CheckoutClient({
         setFaltantes409(Array.isArray(json.faltantes) ? json.faltantes : facturacion.faltantes);
         if (facturacion.vinculado) setModalFacturacion(true);
         else irAPaso("datos");
+        return;
+      }
+      if (res.status === 422 && json?.motivo === "sucursal_envio") {
+        setErrorEnvio(json.error);
+        irAPaso("entrega");
         return;
       }
       if (res.status === 409 && (json?.motivo === "direccion_sin_ubicar" || json?.motivo === "envio_cambio")) {
@@ -2155,8 +2206,28 @@ export function CheckoutClient({
                 )}
                 {/* Sin calle escrita todavía (la localidad puede venir precargada de «Enviar a») no se avisa que
                     falta elegirla de la lista: el campo vacío ya lo pide. */}
-                {envioPorZona && cotizacion && (
-                  sinCalleEscrita && cotizacion.envio.sinUbicar ? null : (
+                {conTransportistas && (
+                  <div className="mt-4 grid max-w-md grid-cols-3 gap-4">
+                    {/* El invitado carga el código postal abajo, con su domicilio. */}
+                    {!guardada && !invitadoActivo && !(usarFiscal && fiscalCp) && (
+                      <Field label="Código postal">
+                        <Input
+                          autoComplete="postal-code"
+                          maxLength={10}
+                          value={datosInv.cp}
+                          onChange={(e) => setDatosInv((d) => ({ ...d, cp: e.target.value }))}
+                        />
+                      </Field>
+                    )}
+                    <Field label="Piso (opcional)">
+                      <Input value={piso} maxLength={10} onChange={(e) => setPiso(e.target.value)} />
+                    </Field>
+                    <Field label="Depto (opcional)">
+                      <Input value={depto} maxLength={10} onChange={(e) => setDepto(e.target.value)} />
+                    </Field>
+                  </div>
+                )}
+                {envioPorZona && cotizacion && (                  sinCalleEscrita && cotizacion.envio.sinUbicar ? null : (
                     <AvisoEnvioZona
                       envio={cotizacion.envio}
                       pagaEnLinea={pagaEnLinea}
@@ -2183,6 +2254,23 @@ export function CheckoutClient({
                 errores={erroresInv}
                 onCambiar={cambiarDatosInvitado}
                 aDomicilio={aDomicilio}
+              />
+            )}
+            {aDomicilio && conTransportistas && ultimasOpcionesEnvio && ultimasOpcionesEnvio.length > 0 && (
+              <OpcionesEnvio
+                opciones={ultimasOpcionesEnvio}
+                // Mientras recotiza se marca la recién elegida.
+                elegida={cotizacion ? (cotizacion.envio.opcionId ?? null) : envioOpcion || null}
+                onElegir={setEnvioOpcion}
+                cp={cpEntrega}
+                provincia={provinciaEntrega}
+                sucursal={sucursalEnvio}
+                onSucursal={(codigo) => {
+                  // Sin haber tocado las opciones rige la primera: al elegir su sucursal queda elegida.
+                  if (cotizacion?.envio.opcionId) setEnvioOpcion(cotizacion.envio.opcionId);
+                  setEnvioSucursal(codigo);
+                  setSucursalPara(claveSucursal);
+                }}
               />
             )}
             {/* Aclaraciones de la entrega, en una línea: abajo de la dirección o del local de retiro. */}
@@ -2735,7 +2823,7 @@ export function CheckoutClient({
                 onQuitar={() => setCupon(null)}
               />
             )}
-            {entrega === "envio" && envioPorZona && cotizacion?.envio.costo !== undefined ? (
+            {entrega === "envio" && (envioPorZona || conTransportistas) && cotizacion?.envio.costo !== undefined ? (
               <FilaEnvioResumen envio={cotizacion.envio} pagaEnLinea={pagaEnLinea} />
             ) : entrega === "envio" && (
               <div className="flex justify-between">

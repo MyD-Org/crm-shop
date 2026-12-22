@@ -74,6 +74,8 @@ import {
   type EnvioDetalleTransporte,
 } from "./envio-snapshot";
 import type { TransporteElegido } from "./envios/opciones";
+import { transporteDeDetalle } from "./envios/vista-pedido";
+import { seguimientoDePedido } from "./envios/seguimiento";
 import { fechaEntrega } from "./entrega-fecha";
 import type { ResultadoMetodoTienda } from "./envio-zona-tienda";
 import { leerReglasVenta, leerSucursalesYZonas, type ReglasVentaTenant } from "./sucursales-repo";
@@ -805,6 +807,7 @@ export function armarOrder(
       ? { aConfirmar: true }
       : {}),
     ...(vistaEnvioDePedido(fila) ? { envio: vistaEnvioDePedido(fila)! } : {}),
+    ...(transporteDeDetalle(fila.envioDetalle) ? { transporte: transporteDeDetalle(fila.envioDetalle)! } : {}),
     cupon: cuponDeOrder(fila, items),
     items: items.map((i): OrderItem => {
       const producto = productos.get(i.alegraItemId);
@@ -1052,7 +1055,10 @@ const getPedidoCacheado = cache(async function getPedidoCacheado(
 
   const conComprobante = await comprobantesInformadosDe([fila]);
   const enProceso = await pagosEnProcesoDe([fila]);
-  return armarOrder(fila, items, await productosDeLineas(items), conComprobante.has(fila.id), enProceso.has(fila.id));
+  const order = armarOrder(fila, items, await productosDeLineas(items), conComprobante.has(fila.id), enProceso.has(fila.id));
+  if (!order.transporte) return order;
+  const seguimiento = await seguimientoDePedido(fila.id);
+  return seguimiento ? { ...order, transporte: { ...order.transporte, seguimiento } } : order;
 });
 
 /**

@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import { Button } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
 import type { EnvioEvaluado } from "@/lib/envio";
+import type { EnvioConOpciones } from "@/lib/envios/opciones";
+import { textoDemora } from "@/lib/envios/textos";
 import { useRegistro } from "@/components/MarcaProvider";
 import { TEXTOS_ENVIO_ZONA, llegadaEstimada, textoLineaLlegada, textosEnvioZona } from "@/lib/envio-zona-textos";
 import { CartelEnvioRapido } from "@/components/envio/CartelEnvioRapido";
@@ -25,19 +27,22 @@ function useLlegada(envio: EnvioEvaluado, pagaEnLinea: boolean) {
 }
 
 /** Fila «Envío» del resumen con el costo y cuándo llega. */
-export function FilaEnvioResumen({ envio, pagaEnLinea }: { envio: EnvioEvaluado; pagaEnLinea: boolean }) {
+export function FilaEnvioResumen({ envio, pagaEnLinea }: { envio: EnvioConOpciones; pagaEnLinea: boolean }) {
+  const elegida = envio.metodo ? undefined : envio.opciones?.find((o) => o.id === envio.opcionId);
+  const demora = elegida ? textoDemora(elegida) : null;
   const llegada = useLlegada(envio, pagaEnLinea);
   const costo = envio.costo ?? 0;
   return (
     <div data-envio-zona="resumen">
       <div className="flex justify-between">
-        <span className="text-muted">Envío{envio.metodo ? ` · ${envio.metodo.zona}` : ""}</span>
+        <span className="text-muted">Envío{envio.metodo ? ` · ${envio.metodo.zona}` : elegida ? ` · ${elegida.nombre}` : ""}</span>
         {envio.gratis || costo === 0 ? (
           <span className="font-medium text-success">Sin cargo</span>
         ) : (
           <span className="font-medium text-text">{fmtPrecio(costo)}</span>
         )}
       </div>
+      {demora && <p className="mt-0.5 text-xs text-muted">{demora}.</p>}
       {llegada && (
         <p className="mt-0.5 text-xs text-muted">
           {llegada.texto}

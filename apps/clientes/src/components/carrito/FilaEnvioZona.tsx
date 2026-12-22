@@ -1,3 +1,4 @@
+import { ENTREGA_TRANSPORTISTA } from "@/lib/envios/textos";
 import { useRegistro } from "@/components/MarcaProvider";
 import { fmtPrecio } from "@/lib/format";
 import {
@@ -28,12 +29,15 @@ export function FilaEnvioZona({
   estimado,
   metodo,
   gratisDesde,
+  opcion,
 }: {
   costo: number | undefined;
   gratis: boolean;
   estimado: EstimadoFicha | undefined;
   /** Mínimo final (con IVA) de la regla de envío gratis de la localidad; ausente = sin regla por localidad con mínimo. */
   gratisDesde?: number;
+  /** Opción de un transportista que rige: se nombra, porque se puede cambiar en el checkout. */
+  opcion?: { nombre: string; entrega: "domicilio" | "sucursal" };
   /** Método resuelto por el servidor (zona exacta de «Usar mi ubicación»): cartel con su nombre y la llegada. */
   metodo?: {
     nombre?: string;
@@ -52,6 +56,11 @@ export function FilaEnvioZona({
           <dt className="text-muted">Envío</dt>
           <dd className="font-medium tabular-nums text-text">{sinCargo ? "Sin cargo" : fmtPrecio(costo)}</dd>
         </div>
+        {opcion && (
+          <p className="mt-1 text-xs text-muted">
+            {opcion.nombre}: {ENTREGA_TRANSPORTISTA[opcion.entrega].toLowerCase()}. Las demás opciones están al finalizar la compra.
+          </p>
+        )}
         {llegada && (
           <div className="mt-1 text-xs text-muted">
             {metodo?.nombre && (

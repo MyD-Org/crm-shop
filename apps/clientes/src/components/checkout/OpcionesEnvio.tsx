@@ -5,7 +5,7 @@ import { Input, Spinner } from "@myd-org/ui";
 import { fmtPrecio } from "@/lib/format";
 import { useRegistro } from "@/components/MarcaProvider";
 import type { OpcionEnvio } from "@/lib/envios/opciones";
-import { ENTREGA_TRANSPORTISTA, textoDemora } from "@/lib/envios/textos";
+import { ENTREGA_TRANSPORTISTA, textoDemora, TITULO_ENTREGA } from "@/lib/envios/textos";
 import { sucursalesParaMostrar } from "@/lib/envios/sucursales-lista";
 import type { SucursalTransportista } from "@/lib/envios/tipos";
 
@@ -38,6 +38,9 @@ export function OpcionesEnvio({
         {opciones.map((o) => {
           const activa = o.id === elegida;
           const demora = textoDemora(o);
+          // Un transportista ofrece el mismo servicio de dos formas: el título dice cómo se recibe.
+          const [titulo, detalle] =
+            o.tipo === "transportista" ? [TITULO_ENTREGA[o.entrega], o.nombre] : [o.nombre, ENTREGA_TRANSPORTISTA[o.entrega]];
           return (
             <div
               key={o.id}
@@ -53,9 +56,9 @@ export function OpcionesEnvio({
                   className="mt-1 h-4 w-4 shrink-0 accent-primary"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-text">{o.nombre}</span>
+                  <span className="block text-sm font-semibold text-text">{titulo}</span>
                   <span className="mt-0.5 block text-xs text-muted">
-                    {ENTREGA_TRANSPORTISTA[o.entrega]}
+                    {detalle}
                     {demora ? `. ${demora}` : ""}
                   </span>
                 </span>

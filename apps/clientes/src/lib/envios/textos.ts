@@ -11,3 +11,6 @@ export function textoDemora(d: { diasMin: number | null; diasMax: number | null 
 }
 
 export const ENTREGA_TRANSPORTISTA = { domicilio: "A domicilio", sucursal: "Retiro en sucursal del correo" } as const;
+
+/** Título de cada opción en el checkout. */
+export const TITULO_ENTREGA = { domicilio: "Envío a domicilio", sucursal: ENTREGA_TRANSPORTISTA.sucursal } as const;

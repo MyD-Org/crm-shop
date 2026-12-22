@@ -4,6 +4,7 @@ import {
   MAX_DESTINOS_EXTRA,
   nombreSecretoExtra,
   parsearDestinosExtra,
+  resolverDestinoDeSitio,
   resolverDestinoShop,
   resolverDestinosShop,
   slugEnvTenant,
@@ -394,5 +395,24 @@ describe("destinosParaPantalla", () => {
   it("descarta un sitio con la misma dirección que el principal", () => {
     const raw = [{ etiqueta: "tiendab", url: "https://cliente.example" }]
     expect(destinosParaPantalla(raw, "https://cliente.example", null)).toEqual([])
+  })
+})
+
+describe("resolverDestinoDeSitio", () => {
+  const fila = { ...filaA, shopDestinosExtra: [{ etiqueta: "luz", url: "https://luz.example" }, { etiqueta: "sol", url: "https://sol.example" }] }
+  const env = { SHOP_CRM_SECRET_TENANT_A: "secreto-a", SHOP_CRM_SECRET_TENANT_A__LUZ: "secreto-luz" }
+  const secreto = (sitio: string | null, f: Parameters<typeof resolverDestinoDeSitio>[1] = fila) => resolverDestinoDeSitio("tenant-a", f, env, sitio)?.secret ?? null
+  it("cada pedido va a la tienda donde se hizo; sin sitio, a la principal", () => {
+    expect(secreto("https://luz.example")).toBe("secreto-luz")
+    expect(secreto("https://a.example")).toBe("secreto-a")
+    expect(secreto(null)).toBe("secreto-a")
+  })
+  it("sitio desconocido, inválido o sin secreto: a ninguna", () => {
+    expect(secreto("https://otra.example")).toBeNull()
+    expect(secreto("no es una url")).toBeNull()
+    expect(secreto("https://sol.example")).toBeNull()
+  })
+  it("con una sola tienda es esa", () => {
+    expect(secreto("https://www.a.example", filaA)).toBe("secreto-a")
   })
 })

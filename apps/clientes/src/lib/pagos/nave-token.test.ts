@@ -41,7 +41,7 @@ describe("tokenNave", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       client_id: "id-mdp",
       client_secret: "secreto-mdp-no-se-loguea",
-      audience: "https://naranja.com/ranty/merchants/api",
+      audience: "https://api.ranty.io/integrations",
     });
     await tokenNave(cred("mdp", "produccion"), { fetch: f, ahora: reloj });
     expect((f.mock.calls[1] as unknown as [string])[0]).toBe(AUTH_NAVE.produccion);

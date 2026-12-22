@@ -5,6 +5,8 @@ import { DespachoCard } from "@/components/admin/DespachoCard"
 import { VentaSinStockCard } from "@/components/admin/VentaSinStockCard"
 import { EnviosSucursalesCard } from "@/components/admin/EnviosSucursalesCard"
 import { MetodosEnvioCard } from "@/components/admin/envios/MetodosEnvioCard"
+import { TransportistasCard } from "@/components/admin/envios/TransportistasCard"
+import { ValoresTipicosCard } from "@/components/admin/envios/ValoresTipicosCard"
 
 export const dynamic = "force-dynamic"
 
@@ -20,12 +22,14 @@ export default async function EnviosPage() {
       <div className="mb-6 pl-10 md:pl-0">
         <h1 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Envíos</h1>
         <p className="text-sm mt-0.5" style={{ color: "var(--ink-soft)" }}>
-          Envío a domicilio, envío gratis, envío en el día por zona, plazo de despacho, modalidades de venta sin stock y qué provincias atiende cada sucursal
+          Envío a domicilio, envío gratis, envío en el día por zona, transportistas, plazo de despacho, modalidades de venta sin stock y qué provincias atiende cada sucursal
         </p>
       </div>
       <div className="flex flex-col gap-4">
         <EnviosCard />
         <MetodosEnvioCard />
+        <TransportistasCard />
+        <ValoresTipicosCard />
         <DespachoCard />
         <VentaSinStockCard />
         <EnviosSucursalesCard />

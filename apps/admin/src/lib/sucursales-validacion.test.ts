@@ -46,6 +46,7 @@ describe("validarSucursalNueva", () => {
       valor: {
         slug: "aaa",
         nombre: "Sucursal Aaa",
+        cp: null,
         direccion: "",
         ciudad: "",
         provincia: "",

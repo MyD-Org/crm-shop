@@ -1,5 +1,5 @@
 import type { AlegraInvoiceLineInput, AlegraNumberTemplate, AlegraTax } from "./alegra"
-import { envioDePedido } from "./envio-snapshot"
+import { envioDePedido, esDetalleTransporte, transporteDePedido } from "./envio-snapshot"
 import { CUENTA_CLAVE_PRINCIPAL, claveCuenta, codigoClienteEnCuenta } from "./pedido-cliente-cuenta"
 import type { PedidoItemRow, PedidoRow } from "./pedidos-repo"
 
@@ -66,6 +66,7 @@ const num = (v: string | null | undefined): number => (v == null ? 0 : Number(v)
 export interface EnvioParaFactura {
   /** Lo que pagó el comprador por el envío, con IVA incluido (`orders.costo_envio`, congelado). */
   costo: number
+  /** Zona de tarifa, o nombre del servicio del transportista: es lo que dice la línea «Envío — …». */
   zona: string
   /** Ítem de servicio «Envío» de Alegra congelado en el snapshot; null = el método no lo tenía. */
   itemId: string | null
@@ -82,6 +83,11 @@ export function envioParaFactura(
 ): EnvioParaFactura | null {
   const costo = num(pedido.costoEnvio)
   if (!(costo > 0)) return null
+  const t = transporteDePedido(pedido)
+  if (t) return { costo, zona: t.nombre, itemId: t.alegra.itemId, ivaPct: t.alegra.ivaPct }
+  // Transportista con el detalle ilegible: se cobró un envío, así que nunca se factura sin él en
+  // silencio. Sin ítem sale el aviso bloqueante de siempre.
+  if (pedido.envioMetodo && esDetalleTransporte(pedido.envioDetalle)) return { costo, zona: pedido.envioMetodo, itemId: null, ivaPct: 21 }
   const e = envioDePedido(pedido)
   if (!e) return null
   return { costo, zona: e.zona, itemId: e.alegra.itemId, ivaPct: e.alegra.ivaPct }
@@ -123,7 +129,7 @@ export function armarLineasFactura(items: PedidoItemRow[], envio?: EnvioParaFact
       avisos.push({
         motivo: "envio_sin_item_alegra",
         detalle:
-          `El método de envío de la zona "${envio.zona}" no tiene un ítem de Alegra asociado. ` +
+          `El método de envío "${envio.zona}" no tiene un ítem de Alegra asociado. ` +
           'Configure el ítem de servicio "Envío" en Configuración > Envíos antes de emitir la factura.',
       })
     } else {

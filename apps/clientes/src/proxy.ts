@@ -41,6 +41,10 @@ const RUTAS_PUBLICAS = [
   // Precios para las etiquetas de precio del CRM (Bearer SHOP_CRM_SECRET, server-to-server): con la
   // cortina el CRM recibiría HTML y no podría imprimir.
   "/api/internal/etiquetas/precios",
+  // Envíos con transportistas: el CRM carga el envío y pregunta qué transportistas tienen credenciales (Bearer
+  // SHOP_CRM_SECRET). `/api/internal/envios/<pedido>` entra por `esEnvioInterno`.
+  "/api/internal/envios",
+  "/api/internal/envios/proveedores",
   // Webhook de Clerk (espejo de usuarios en shop.clientes): Clerk/Svix no tiene cookie de gate
   // y se autentica con la firma. Sin esto la cortina responde 200 con HTML, Clerk da el evento
   // por entregado y el alta nunca llega al espejo.
@@ -70,6 +74,11 @@ const RUTAS_PUBLICAS = [
  */
 function esWebhookDePago(pathname: string): boolean {
   return /^\/api\/pagos\/[a-z0-9_-]+\/webhook$/.test(pathname);
+}
+
+/** `PATCH /api/internal/envios/<uuid>` (número de seguimiento), con el mismo Bearer que `/api/internal/envios`. */
+function esEnvioInterno(pathname: string): boolean {
+  return /^\/api\/internal\/envios\/[0-9a-f-]{36}$/.test(pathname);
 }
 
 /**
@@ -108,6 +117,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (
     RUTAS_PUBLICAS.includes(request.nextUrl.pathname) ||
     esWebhookDePago(request.nextUrl.pathname) ||
+    esEnvioInterno(request.nextUrl.pathname) ||
     esRedireccionInstagram(request.nextUrl.pathname)
   ) {
     return NextResponse.next();

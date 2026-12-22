@@ -20,6 +20,9 @@ import { verificarGeo } from "./geo-token";
 import type { ContextoDisponibilidad } from "./disponibilidad-contexto";
 import type { DisponibilidadParaMostrar } from "./disponibilidad-vista";
 import type { DisponibilidadEnvio } from "./sucursales-disponibilidad";
+import { conOpciones, type EnvioConOpciones } from "./envios/opciones";
+import type { TarifasTransportista } from "./envios/tarifas";
+import { cp4 } from "./envios/cp";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GEOREF_ID = /^\d{1,12}$/;
@@ -91,12 +94,15 @@ export async function resolverDestinoEnvio(a: {
   clerkUserId: string | null;
   leerDireccion: (clerkUserId: string, id: string) => Promise<DireccionGuardada | null>;
   ahora?: number;
-}): Promise<DestinoEnvio> {
+}): Promise<DestinoEnvio & { cpEscrito: string | null }> {
   const { destino: b } = a;
   let provinciaTexto = a.provincia;
   let localidad = b.localidad ?? null;
   let cp = b.cp ?? null;
   let punto: DestinoEnvio["punto"] = null;
+  // El CP que escribió el comprador, para los transportistas: cotizan y entregan por él, y el geocodificador puede
+  // errarlo. Las zonas siguen con el firmado (`cp`). Con una dirección guardada manda el de la dirección.
+  let cpEscrito = cp4(b.cp);
 
   if (b.direccionId && a.clerkUserId) {
     const dir = await a.leerDireccion(a.clerkUserId, b.direccionId);
@@ -104,6 +110,7 @@ export async function resolverDestinoEnvio(a: {
       provinciaTexto = provinciaTexto ?? dir.provincia;
       localidad = dir.ciudad;
       cp = dir.cp ?? cp;
+      cpEscrito = null;
       if (dir.lat !== null && dir.lon !== null) {
         punto = { lat: dir.lat, lon: dir.lon, precision: precisionDeCalle(dir.calle) };
       }
@@ -122,6 +129,7 @@ export async function resolverDestinoEnvio(a: {
     localidad,
     georefId: b.georefId ?? null,
     cp,
+    cpEscrito,
     punto,
   };
 }
@@ -155,11 +163,13 @@ export function origenDeEnvioProducto(
 
 /**
  * ¿Hace falta resolver el destino completo (localidad, dirección guardada, token)? Sí si hay métodos por
- * zona o alguna regla de envío gratis por localidad (change `envio-gratis-por-zona`); si no, alcanza con la
- * provincia, como siempre.
+ * zona, transportistas (cotizan por código postal) o alguna regla de envío gratis por localidad (change
+ * `envio-gratis-por-zona`); si no, alcanza con la provincia, como siempre.
  */
 export function necesitaDestino(config: ConfigEnvio): boolean {
-  return (config.metodos?.length ?? 0) > 0 || hayReglasPorLocalidad(config.gratisReglas);
+  return (
+    (config.metodos?.length ?? 0) > 0 || (config.transportistas?.length ?? 0) > 0 || hayReglasPorLocalidad(config.gratisReglas)
+  );
 }
 
 export interface PlanEnvio {
@@ -170,7 +180,7 @@ export interface PlanEnvio {
   /** Localidad atendida pero sin ubicación exacta (`direccion_sin_ubicar`). */
   sinUbicar: boolean;
   /** Evaluación completa del envío para la respuesta y el pedido. */
-  evaluar: (subtotalSinIva: number, gratisCupon?: boolean) => EnvioEvaluado;
+  evaluar: (subtotalSinIva: number, gratisCupon?: boolean) => EnvioConOpciones;
 }
 
 export function planEnvio(a: {
@@ -179,18 +189,37 @@ export function planEnvio(a: {
   entregaTipo: EntregaTipo;
   destino: DestinoEnvio;
   origen: { sucursal: string | null; conTraslado: boolean } | null;
+  /** Tarifas ya pedidas (`pedirTarifas`). Ausente o vacío = sin transportistas: todo como siempre. */
+  transportes?: readonly TarifasTransportista[];
+  /** La opción que eligió el comprador; sin ella (o si ya no está) rige la primera. */
+  opcionId?: string | null;
 }): PlanEnvio {
-  const evaluar = (subtotalSinIva: number, gratisCupon = false) =>
-    // El georefId del destino llega del body: en el servidor no es confiable (decide la ciudad persistida o
-    // firmada y el punto verificado).
-    evaluarEnvio(subtotalSinIva, a.provincia, a.config, { destino: a.destino, origen: a.origen, gratisCupon, confiarGeorefId: false });
+  const transportes = a.entregaTipo === "envio" ? (a.transportes ?? []) : [];
+  // El georefId del destino llega del body: en el servidor no es confiable (decide la ciudad persistida o
+  // firmada y el punto verificado).
+  const evaluarBase = (config: ConfigEnvio, subtotalSinIva: number, gratisCupon: boolean) =>
+    evaluarEnvio(subtotalSinIva, a.provincia, config, { destino: a.destino, origen: a.origen, gratisCupon, confiarGeorefId: false });
+  const evaluar = (subtotalSinIva: number, gratisCupon = false): EnvioConOpciones => {
+    const base = evaluarBase(a.config, subtotalSinIva, gratisCupon);
+    if (transportes.length === 0) return base;
+    const tienda = evaluarBase({ ...a.config, metodos: undefined }, subtotalSinIva, false);
+    return conOpciones(base, {
+      transportes,
+      opcionId: a.opcionId ?? null,
+      ordenZona: a.config.metodos?.find((m) => m.id === base.metodo?.metodoId)?.orden ?? 0,
+      gratisTienda: tienda.gratis,
+      gratisPorLocalidad: tienda.gratis && tienda.regla?.alcance === "localidad",
+      gratisCupon,
+    });
+  };
   const conMetodos = a.entregaTipo === "envio" && (a.config.metodos?.length ?? 0) > 0;
-  if (!conMetodos) return { envioGratisAplica: true, sinUbicar: false, evaluar };
+  if (!conMetodos && transportes.length === 0) return { envioGratisAplica: true, sinUbicar: false, evaluar };
   const base = evaluar(0);
   const metodo = base.metodo ? a.config.metodos!.find((m) => m.id === base.metodo!.metodoId) : undefined;
   return {
     costoEnvioPara: (subtotalSinIva) => evaluar(subtotalSinIva).costo ?? 0,
-    envioGratisAplica: metodo ? metodo.gratisAplica : true,
+    // Con transportista, el cupón anula el costo sólo si la opción elegida es la que sale gratis.
+    envioGratisAplica: base.transporte ? evaluar(0, true).gratis : metodo ? metodo.gratisAplica : true,
     sinUbicar: base.sinUbicar === true,
     evaluar,
   };

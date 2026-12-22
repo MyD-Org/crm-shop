@@ -379,6 +379,13 @@
       "when": 1797806688309,
       "tag": "0053_orders_envio_gratis_regla",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797893088309,
+      "tag": "0054_envios_transportistas",
+      "breakpoints": true
     }
   ]
 }

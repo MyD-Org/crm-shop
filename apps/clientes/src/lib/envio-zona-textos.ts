@@ -32,6 +32,10 @@ export function textosEnvioZona(r: ElegirTexto) {
     ),
     // Neutro: también lo usa Mi cuenta (`textoEntregaPedido`), que no recibe el registro.
     pagoConfirmado: "a partir de la confirmación del pago",
+    opcionNoDisponible: r(
+      "La opción de envío elegida ya no está disponible. Revise las opciones y el total antes de confirmar.",
+      "La opción de envío que elegiste ya no está disponible. Revisá las opciones y el total antes de confirmar.",
+    ),
     precioCambio: r(
       "El costo de envío cambió según su dirección. Revise el nuevo total antes de confirmar.",
       "El costo de envío cambió según tu dirección. Revisá el nuevo total antes de confirmar.",

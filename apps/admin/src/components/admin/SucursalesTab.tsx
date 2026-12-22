@@ -46,6 +46,7 @@ type SucursalForm = {
   direccion: string
   ciudad: string
   provincia: string
+  cp: string
   whatsapp: string
   emailPedidos: string
   orden: string
@@ -83,6 +84,7 @@ const sucursalVacia = (orden: number): SucursalForm => ({
   direccion: "",
   ciudad: "",
   provincia: "",
+  cp: "",
   whatsapp: "",
   emailPedidos: "",
   orden: String(orden),
@@ -99,6 +101,7 @@ const desdeDto = (s: SucursalDto): SucursalForm => ({
   direccion: s.direccion,
   ciudad: s.ciudad,
   provincia: s.provincia,
+  cp: s.cp ?? "",
   whatsapp: s.whatsapp,
   emailPedidos: s.emailPedidos ?? "",
   orden: String(s.orden),
@@ -115,6 +118,7 @@ function cuerpoSucursal(f: SucursalForm) {
     direccion: f.direccion,
     ciudad: f.ciudad,
     provincia: f.provincia,
+    cp: f.cp,
     whatsapp: f.whatsapp,
     emailPedidos: f.emailPedidos,
     orden: f.orden.trim() === "" ? 0 : Number(f.orden),
@@ -513,6 +517,13 @@ export function SucursalesTab({ initialSucursales, initialCuentas, initialReceip
                 onChange={(e) => setS({ whatsapp: e.target.value })}
                 aria-invalid={Boolean(errores.whatsapp)}
               />
+            </Field>
+            <Field
+              label="Código postal"
+              hint="4 dígitos. Desde aquí se cotizan los envíos por transportista; sin este dato, la sucursal no los ofrece."
+              error={errores.cp}
+            >
+              <Input inputMode="numeric" maxLength={4} value={sucursalForm.cp} onChange={(e) => setS({ cp: e.target.value })} aria-invalid={Boolean(errores.cp)} />
             </Field>
             <Field
               label="Email de avisos de pedidos"

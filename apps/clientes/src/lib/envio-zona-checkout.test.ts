@@ -54,3 +54,22 @@ describe("camposPedidoEnvioZona", () => {
     expect(c).not.toHaveProperty("entregaGeoToken");
   });
 });
+
+describe("transportistas", () => {
+  const entrada = { guardadaId: null, ubicacion: null, calleActual: "Calle Ejemplo 1", ciudad: "Rosario", cp: " 2000 " };
+  it("el código postal del formulario viaja en el destino; el de una guardada lo lee el servidor", () => {
+    expect(destinoParaCotizar(entrada)).toEqual({ localidad: "Rosario", cp: "2000" });
+    expect(destinoParaCotizar({ ...entrada, guardadaId: "d1" })).toEqual({ direccionId: "d1" });
+  });
+  it("el pedido lleva la opción, la sucursal, el piso y el depto sólo si los hay", () => {
+    const base = { entrada, envioACoordinar: false, costoEnvioVisto: 100 };
+    expect(camposPedidoEnvioZona({ ...base, envioOpcion: "x:CP:sucursal", envioSucursal: "S1", piso: " 2 ", depto: "" })).toEqual({
+      destino: { localidad: "Rosario", cp: "2000" },
+      envioOpcion: "x:CP:sucursal",
+      envioSucursal: "S1",
+      entregaPiso: "2",
+      costoEnvioVisto: 100,
+    });
+    expect(camposPedidoEnvioZona({ ...base, envioOpcion: null, envioSucursal: "S1" })).not.toHaveProperty("envioSucursal");
+  });
+});

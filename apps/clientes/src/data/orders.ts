@@ -9,6 +9,7 @@
 import type { ProductImage } from "./products";
 import type { CuentaPagoSnapshot } from "../lib/cuentas-bancarias";
 import type { EnvioPedidoVista } from "../lib/envio-snapshot";
+import type { TransportePedidoVista } from "../lib/envios/vista-pedido";
 
 export type OrderEstado =
   | "pendiente"
@@ -125,6 +126,8 @@ export interface Order {
   aConfirmar?: boolean;
   /** Envío por zona (flag `envio-por-zona`): zona y fechas de entrega. undefined = sin método de envío por zona. */
   envio?: EnvioPedidoVista;
+  /** Va por un transportista (change `envios-multiproveedor`). El seguimiento sólo se carga en el detalle. */
+  transporte?: TransportePedidoVista;
 }
 
 export interface OrderSummary {

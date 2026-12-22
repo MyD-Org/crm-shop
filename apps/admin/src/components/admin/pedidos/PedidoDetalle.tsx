@@ -13,6 +13,7 @@ import { ESTADO_PEDIDO_LABEL, MOTIVO_MAX, type EntregaTipo, type EstadoPedido } 
 import { AlertaCobroOtraCuenta } from "./AlertaCobroOtraCuenta"
 import { CuentaFacturaInfo } from "./CuentaFacturaInfo"
 import { ContactoControl } from "./ContactoControl"
+import { DespachoTransportista } from "./DespachoTransportista"
 import { EmitirFacturaControl } from "./EmitirFacturaControl"
 import { ReservaControl } from "./ReservaControl"
 import { IntentosPedido } from "./IntentosPedido"
@@ -457,8 +458,19 @@ export function PedidoDetalle({
                 )}
                 <dl className="flex flex-col gap-3">
                   <Dato label="Tipo">{envioACoordinar ? "Envío a coordinar" : entregaLabel(pedido.entrega.tipo)}</Dato>
-                  {esEnvio && (pedido.envioGratis !== null || envioACoordinar || pedido.envioZona) && (
+                  {esEnvio && (pedido.envioGratis !== null || envioACoordinar || pedido.envioZona || pedido.transporte) && (
                     <Dato label="Costo de envío">{textoCostoEnvio(pedido.envioGratis, pedido.cupon?.envioGratis ?? false, pedido.costoEnvio, pedido.envioGratisRegla)}</Dato>
+                  )}
+                  {pedido.transporte && (
+                    <>
+                      <Dato label="Transportista">{pedido.transporte.nombre}</Dato>
+                      <Dato label="Modalidad">{pedido.transporte.entrega === "sucursal" ? "Retira en la sucursal del transportista" : "Entrega a domicilio"}</Dato>
+                      {pedido.transporte.sucursal && (
+                        <Dato label="Sucursal del transportista">
+                          {[pedido.transporte.sucursal.nombre, pedido.transporte.sucursal.direccion].filter(Boolean).join(" — ")}
+                        </Dato>
+                      )}
+                    </>
                   )}
                   {pedido.envioZona && (
                     <>
@@ -549,6 +561,12 @@ export function PedidoDetalle({
             />
             <EstadoAcciones key={pedido.estado} puedeCancelarConDevolucion={puedeCancelarConDevolucion} pedido={pedido} onChanged={setPedido} onConflicto={() => void recargar(true)} />
           </Card>
+
+          {pedido.transporte && (
+            <Card title="Envío" className="p-4">
+              <DespachoTransportista key={pedido.estado} pedido={pedido} onChanged={setPedido} onConflicto={() => void recargar(true)} />
+            </Card>
+          )}
 
           <Card title="Pago" className="p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -788,6 +806,13 @@ function EstadoAcciones({
           </div>
         }
       >
+        {pedido.transporte && (
+          <div className="mb-3">
+            <Alert tone="warning" title="Este pedido va por un transportista">
+              Si el envío ya se cargó, anúlelo en la web del transportista: cancelar el pedido no lo anula.
+            </Alert>
+          </div>
+        )}
         <Field label="Motivo" hint={`${motivo.length}/${MOTIVO_MAX}`}>
           <Textarea
             value={motivo}
@@ -817,6 +842,13 @@ function EstadoAcciones({
           </div>
         }
       >
+        {pedido.transporte && (
+          <div className="mb-3">
+            <Alert tone="warning" title="Este pedido va por un transportista">
+              Si el envío ya se cargó, anúlelo en la web del transportista: cancelar el pedido no lo anula.
+            </Alert>
+          </div>
+        )}
         <Field label="Motivo" hint={`${motivo.length}/${MOTIVO_MAX}`}>
           <Textarea
             value={motivo}

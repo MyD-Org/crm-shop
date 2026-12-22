@@ -111,11 +111,14 @@ interface Cargado {
   localidadNombreNorm: Map<string, string>
 }
 
+/** Este repo sólo administra los métodos por zona; los transportistas viven en `transportistas-repo`. */
+const DE_ZONA = eq(metodosEnvio.tipo, "tarifa_zona")
+
 async function cargar(tenantId: string, soloActivos: boolean): Promise<Cargado[]> {
   const db = getDb()
   const where = soloActivos
-    ? and(eq(metodosEnvio.tenantId, tenantId), eq(metodosEnvio.activo, true))
-    : eq(metodosEnvio.tenantId, tenantId)
+    ? and(eq(metodosEnvio.tenantId, tenantId), DE_ZONA, eq(metodosEnvio.activo, true))
+    : and(eq(metodosEnvio.tenantId, tenantId), DE_ZONA)
   const metodos = await db.select().from(metodosEnvio).where(where).orderBy(asc(metodosEnvio.orden), asc(metodosEnvio.nombre))
   if (metodos.length === 0) return []
   const ids = metodos.map((m) => m.id)
@@ -167,8 +170,8 @@ async function cargar(tenantId: string, soloActivos: boolean): Promise<Cargado[]
         nombre: m.nombre,
         activo: m.activo,
         orden: m.orden,
-        provincia: PROVINCIAS.find((p) => claveProvinciaZona(p) === m.provinciaClave) ?? m.provinciaClave,
-        provinciaClave: m.provinciaClave,
+        provincia: PROVINCIAS.find((p) => claveProvinciaZona(p) === m.provinciaClave) ?? m.provinciaClave ?? "",
+        provinciaClave: m.provinciaClave ?? "",
         sucursalOrigen: m.sucursalOrigen,
         diasOperativos: [...m.diasOperativos].sort((a, b) => a - b),
         horaCorte: m.horaCorte.slice(0, 5),
@@ -355,7 +358,7 @@ export async function guardarMetodo(tenantId: string, id: string, m: MetodoParaG
       const [actual] = await tx
         .select({ id: metodosEnvio.id, config: metodosEnvio.config })
         .from(metodosEnvio)
-        .where(and(eq(metodosEnvio.tenantId, tenantId), eq(metodosEnvio.id, id)))
+        .where(and(eq(metodosEnvio.tenantId, tenantId), DE_ZONA, eq(metodosEnvio.id, id)))
       if (!actual) return "not_found"
       const [otro] = await tx
         .select({ id: metodosEnvio.id })
@@ -404,7 +407,7 @@ export async function eliminarMetodo(tenantId: string, id: string): Promise<Resu
     const [m] = await tx
       .select({ activo: metodosEnvio.activo })
       .from(metodosEnvio)
-      .where(and(eq(metodosEnvio.tenantId, tenantId), eq(metodosEnvio.id, id)))
+      .where(and(eq(metodosEnvio.tenantId, tenantId), DE_ZONA, eq(metodosEnvio.id, id)))
     if (!m) return { kind: "not_found" }
     if (m.activo) return { kind: "conflict", error: "Desactive el método antes de eliminarlo." }
     await tx.delete(metodosEnvio).where(eq(metodosEnvio.id, id))

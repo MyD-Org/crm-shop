@@ -7,6 +7,7 @@
  */
 
 import { canjeSigueVigenteEnTx, liberarCanjeEnTx, reservarCanjeEnTx, type QuienCupon } from "./cupones/repo";
+import type { EnvioCongelado } from "./envios/congelado";
 import type { ReglaGratisSnapshot } from "./envio-gratis";
 import { bloquearItems, faltantesDelPedidoEnTx, pedidoReservandoEnTx, revalidarCobroEnTx } from "./pedido-stock";
 import { cuponPedidoDesde } from "./cupones/reglas";
@@ -62,7 +63,20 @@ import { shopTenantId } from "./tenant";
 import { shopCuentaAlegra } from "./cuenta-alegra";
 import { sitioOrigenDeEntorno } from "./sitio-origen";
 import type { Asignacion, EntradaAsignacion } from "./sucursales";
-import { EnvioCambioError, armarEnvioPedido, horarioDeDetalle, origenCompatible, vistaEnvioDePedido, type EnvioDetalle } from "./envio-snapshot";
+import {
+  EnvioCambioError,
+  armarEnvioPedido,
+  armarTransportePedido,
+  esDetalleTransporte,
+  horarioDeDetalle,
+  origenCompatible,
+  vistaEnvioDePedido,
+  type EnvioDetalle,
+  type EnvioDetalleTransporte,
+} from "./envio-snapshot";
+import type { TransporteElegido } from "./envios/opciones";
+import { transporteDeDetalle } from "./envios/vista-pedido";
+import { seguimientoDePedido } from "./envios/seguimiento";
 import { fechaEntrega } from "./entrega-fecha";
 import type { ResultadoMetodoTienda } from "./envio-zona-tienda";
 import { leerReglasVenta, leerSucursalesYZonas, type ReglasVentaTenant } from "./sucursales-repo";
@@ -128,6 +142,11 @@ export interface DatosPedido {
   entregaTipo: EntregaTipo;
   entregaCiudad?: string;
   entregaDireccion?: string;
+  /** Código postal (4 dígitos), provincia, piso y depto de la entrega: un transportista los pide separados (0054). */
+  entregaCp?: string | null;
+  entregaProvincia?: string | null;
+  entregaPiso?: string;
+  entregaDepto?: string;
   /** true/false si es envío a domicilio (gratis / a coordinar); null o ausente = retiro. */
   envioGratis?: boolean | null;
   /**
@@ -207,6 +226,11 @@ export interface DatosPedido {
     /** Condición de origen del método (`sucursal_origen`). */
     sucursalOrigen: string | null;
   };
+  /**
+   * Transportista elegido (change `envios-multiproveedor`); excluyente con `envioZona`. Se congela como
+   * `envio_detalle` v2. Si la sucursal que despacha no es la de su cuenta, `EnvioCambioError`.
+   */
+  envioTransporte?: TransporteElegido;
 }
 
 /** "Nunca vence": se guarda como `'infinity'::timestamptz` (un NULL significa "24 h desde created_at"). */
@@ -364,6 +388,10 @@ export async function crearPedido(
       const real = { sucursal: asignacion.sucursal, conTraslado: asignacion.regla.lineasATraer.length > 0 };
       if (!origenCompatible(datos.envioZona.sucursalOrigen, real)) throw new EnvioCambioError(real);
     }
+    // Transportista: cotizó la cuenta de UNA sucursal, y despacha desde ahí. Las líneas a traer no importan.
+    if (datos.envioTransporte && asignacion && asignacion.sucursal !== datos.envioTransporte.cuenta) {
+      throw new EnvioCambioError({ sucursal: asignacion.sucursal, conTraslado: asignacion.regla.lineasATraer.length > 0 });
+    }
     // Una sola regla de reserva, con o sin sucursal y con o sin el flag: todo pedido lleva su
     // vencimiento (nunca NULL: la vista lo leería como 24 h). Sin contexto de disponibilidad se
     // leen igual las reglas, en un savepoint para que un error de lectura no aborte la
@@ -390,7 +418,9 @@ export async function crearPedido(
 
     // Snapshot del envío por zona (todo NULL sin método): CRM y Shop calculan la fecha confirmada y
     // facturan desde esto, sin releer el método.
-    const envioSnapshot = datos.envioZona
+    const envioSnapshot = datos.envioTransporte
+      ? armarTransportePedido(datos.envioTransporte, esPagoEnLinea(datos.pagoMetodo))
+      : datos.envioZona
       ? armarEnvioPedido(datos.envioZona.resultado, {
           punto: datos.envioZona.punto,
           medioOnline: esPagoEnLinea(datos.pagoMetodo),
@@ -424,6 +454,10 @@ export async function crearPedido(
         entregaTipo: datos.entregaTipo,
         entregaCiudad: datos.entregaCiudad ?? null,
         entregaDireccion: datos.entregaDireccion ?? null,
+        entregaCp: datos.entregaCp || null,
+        entregaProvincia: datos.entregaProvincia || null,
+        entregaPiso: datos.entregaPiso || null,
+        entregaDepto: datos.entregaDepto || null,
         envioGratis: datos.envioGratis ?? null,
         envioGratisRegla: datos.envioGratisRegla ?? null,
         pagoMetodo: datos.pagoMetodo,
@@ -774,6 +808,7 @@ export function armarOrder(
       ? { aConfirmar: true }
       : {}),
     ...(vistaEnvioDePedido(fila) ? { envio: vistaEnvioDePedido(fila)! } : {}),
+    ...(transporteDeDetalle(fila.envioDetalle) ? { transporte: transporteDeDetalle(fila.envioDetalle)! } : {}),
     cupon: cuponDeOrder(fila, items),
     items: items.map((i): OrderItem => {
       const producto = productos.get(i.alegraItemId);
@@ -1021,7 +1056,10 @@ const getPedidoCacheado = cache(async function getPedidoCacheado(
 
   const conComprobante = await comprobantesInformadosDe([fila]);
   const enProceso = await pagosEnProcesoDe([fila]);
-  return armarOrder(fila, items, await productosDeLineas(items), conComprobante.has(fila.id), enProceso.has(fila.id));
+  const order = armarOrder(fila, items, await productosDeLineas(items), conComprobante.has(fila.id), enProceso.has(fila.id));
+  if (!order.transporte) return order;
+  const seguimiento = await seguimientoDePedido(fila.id);
+  return seguimiento ? { ...order, transporte: { ...order.transporte, seguimiento } } : order;
 });
 
 /**
@@ -1550,7 +1588,7 @@ export async function confirmarEnvioTx(
   tx: Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0],
   pedidoId: string,
   ahora: Date,
-  detalle?: EnvioDetalle | null,
+  detalle?: EnvioDetalle | EnvioDetalleTransporte | null,
 ): Promise<boolean> {
   let snapshot = detalle;
   if (snapshot === undefined) {
@@ -1561,7 +1599,8 @@ export async function confirmarEnvioTx(
       .limit(1);
     snapshot = fila?.detalle ?? null;
   }
-  if (!snapshot) return false;
+  // Con transportista no hay día de entrega propio que fijar.
+  if (!snapshot || esDetalleTransporte(snapshot)) return false;
   const horario = horarioDeDetalle(snapshot);
   if (!horario) {
     console.error(`[envio] pedido=${pedidoId}: horario del envío ilegible, no se calcula la fecha confirmada`);
@@ -2612,6 +2651,17 @@ export async function pedidoParaCambiarMedio(
     cupon: p.cupon ?? null,
     sitioOrigen: p.sitioOrigen ?? null,
   };
+}
+
+/** Costo de envío congelado de un pedido pendiente de este comprador; null = no hay o no es suyo. */
+export async function envioCongeladoDelPedido(id: string, dueno: DuenoPedidos): Promise<EnvioCongelado | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [p] = await getDb()
+    .select({ costo: orders.costoEnvio, detalle: orders.envioDetalle })
+    .from(orders)
+    .where(and(eq(orders.id, id), esDeSuDueno(dueno), eq(orders.entregaTipo, "envio"), eq(orders.estado, "pendiente")))
+    .limit(1);
+  return p ? { costo: Number(p.costo), conMetodo: p.detalle !== null } : null;
 }
 
 export type ResultadoCambioMedio =

@@ -7,6 +7,8 @@ import { cotizacionConTrato, cotizar, normalizarLineas, MAX_LINEAS, type Cotizac
 import type { EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
+import { cp4 } from "@/lib/envios/cp";
+import { leerEleccionEnvio, pedirTarifas } from "@/lib/envios/tarifas";
 import { leerDestinoBody, necesitaDestino, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
 import { snapshotRegla } from "@/lib/envio-gratis";
 import { EnvioCambioError } from "@/lib/envio-snapshot";
@@ -150,6 +152,14 @@ interface BodyPedido {
    * sin método. Sólo se respeta cuando la dirección quedó sin ubicar (`direccion_sin_ubicar`).
    */
   envioACoordinar?: unknown;
+  /**
+   * Transportistas (change `envios-multiproveedor`): id de la opción elegida (`EnvioConOpciones.opciones`) y, a
+   * sucursal, el CÓDIGO de la sucursal. Precio, dirección y paquete los vuelve a resolver el servidor.
+   */
+  envioOpcion?: unknown;
+  envioSucursal?: unknown;
+  entregaPiso?: unknown;
+  entregaDepto?: unknown;
   /** Costo de envío que el comprador vio: si cambia, el 409 es `envio_cambio` y no `precio_cambio`. */
   costoEnvioVisto?: unknown;
   /**
@@ -334,7 +344,19 @@ export async function POST(req: Request) {
       { status: 409 },
     );
   }
-  if (aDomicilio && (!entregaCiudad || !entregaDireccion)) {
+  const eleccionEnvio = leerEleccionEnvio(body.envioOpcion, body.envioSucursal);
+  // Retira en una sucursal del transportista: no hay calle que pedir (el pedido guarda la de la sucursal).
+  const aSucursal = aDomicilio && Boolean(eleccionEnvio.opcionId?.endsWith(":sucursal"));
+  if (aSucursal && !eleccionEnvio.sucursal) {
+    return NextResponse.json(
+      {
+        error: await rv("Elija la sucursal donde va a retirar el envío.", "Elegí la sucursal donde vas a retirar el envío."),
+        motivo: "sucursal_envio",
+      },
+      { status: 422 },
+    );
+  }
+  if (aDomicilio && (!entregaCiudad || (!entregaDireccion && !aSucursal))) {
     return NextResponse.json(
       { error: "Para envío a domicilio hacen falta ciudad y dirección." },
       { status: 400 },
@@ -575,18 +597,32 @@ export async function POST(req: Request) {
           clerkUserId: clerkUserId ?? null,
           leerDireccion: direccionParaEnvio,
         })
-      : { provinciaClave: claveProvincia(entregaProvincia) || null };
+      : { provinciaClave: claveProvincia(entregaProvincia) || null, cp: null };
     const origenEnvio = origenDeEnvio(disp, disponibilidad);
+    // Transportistas: se vuelve a cotizar en el servidor (con caché). Nunca lanza: si no contestan, no hay opciones.
+    const tarifasDesde = (sucursalOrigen: string | null) =>
+      aDomicilio && configEnvio?.transportistas?.length
+        ? pedirTarifas({
+            transportistas: configEnvio.transportistas,
+            sucursalOrigen,
+            cp: destinoEnvio.cp,
+            provinciaClave: destinoEnvio.provinciaClave,
+            lineas,
+            eleccion: eleccionEnvio,
+          })
+        : Promise.resolve([]);
     const planBase = planEnvio({
       config: configEnvio ?? { domicilioActivo: true, gratisReglas: [] },
       provincia: entregaProvincia,
       entregaTipo,
       destino: destinoEnvio,
       origen: origenEnvio,
+      transportes: await tarifasDesde(origenEnvio?.sucursal ?? null),
+      opcionId: eleccionEnvio.opcionId,
     });
     // La dirección es de una localidad que el método atiende pero no se pudo ubicar: hay que elegir una
     // dirección de la lista o, explícitamente, el envío a coordinar (así Nominatim caído no frena ventas).
-    const envioACoordinar = planBase.sinUbicar && body.envioACoordinar === true;
+    const envioACoordinar = planBase.sinUbicar && body.envioACoordinar === true && !aSucursal;
     if (planBase.sinUbicar && !envioACoordinar) {
       return NextResponse.json(
         {
@@ -730,6 +766,19 @@ export async function POST(req: Request) {
       return medioNoDisponible();
     }
 
+    // La opción de envío que eligió ya no está (el transportista no contestó, dejó de cubrir ese destino o cambió
+    // la sucursal que despacha): nada se crea, aunque el total coincida.
+    if (eleccionEnvio.opcionId && !envioACoordinar && plan.evaluar(0).opcionId !== eleccionEnvio.opcionId) {
+      // Sin transportistas, el plan no informa opciones: la de zona sigue valiendo si es la que resolvió.
+      const deZona = plan.evaluar(0).metodo;
+      if (!deZona || eleccionEnvio.opcionId !== `zona:${deZona.slug}`) {
+        return NextResponse.json(
+          { error: textosEnvioZona(await trato()).opcionNoDisponible, motivo: "envio_cambio", totalNuevo: cotizacion.total, cotizacion },
+          { status: 409 },
+        );
+      }
+    }
+
     // El comprador confirma lo que vio: si el total recotizado difiere (el precio
     // cambió con el checkout abierto) no se crea nada y se le muestra el nuevo.
     // Un reintento idempotente ya volvió arriba, así que no llega acá.
@@ -787,6 +836,16 @@ export async function POST(req: Request) {
     const envioGratis = envioTienda === null ? null : envioTienda || cotizacion.cupon?.envioGratis === true;
     // Envío por zona resuelto (con el cupón de envío gratis si lo anula): se congela en el pedido.
     const envioResuelto = aDomicilio && configEnvio ? plan.evaluar(subtotalAntesDelCupon, cotizacion.cupon?.envioGratis === true) : null;
+    const transporte = envioResuelto?.transporte;
+    if (transporte?.entrega === "sucursal" && !transporte.sucursal) {
+      return NextResponse.json(
+        {
+          error: await rv("Elija la sucursal donde va a retirar el envío.", "Elegí la sucursal donde vas a retirar el envío."),
+          motivo: "sucursal_envio",
+        },
+        { status: 422 },
+      );
+    }
     const metodoEnvio = envioResuelto?.metodo;
     const envioZona = metodoEnvio
       ? {
@@ -838,7 +897,14 @@ export async function POST(req: Request) {
           contactoTelefono: telefonoPedido,
           entregaTipo,
           entregaCiudad: entregaCiudad || undefined,
-          entregaDireccion: entregaDireccion || undefined,
+          entregaDireccion:
+            (transporte?.sucursal
+              ? `Sucursal ${transporte.sucursal.nombre}: ${transporte.sucursal.direccion}, ${transporte.sucursal.ciudad}`.slice(0, 200)
+              : entregaDireccion) || undefined,
+          entregaCp: aDomicilio ? cp4(destinoEnvio.cp ?? leerDestinoBody(body.destino).cp) : null,
+          entregaProvincia,
+          entregaPiso: aDomicilio && !transporte?.sucursal ? texto(body.entregaPiso, 10) : "",
+          entregaDepto: aDomicilio && !transporte?.sucursal ? texto(body.entregaDepto, 10) : "",
           envioGratis,
           ...(envioGratisRegla ? { envioGratisRegla } : {}),
           pagoMetodo,
@@ -851,7 +917,7 @@ export async function POST(req: Request) {
           requiereRevision: motivoRevision !== null,
           motivoRevision,
           idempotencyKey: idempotencyKey || undefined,
-          ...(envioZona ? { envioZona } : {}),
+          ...(transporte ? { envioTransporte: transporte } : envioZona ? { envioZona } : {}),
           sucursalEntrada,
           disponibilidadSucursal: disp !== undefined,
           soloVisibles,
@@ -882,6 +948,8 @@ export async function POST(req: Request) {
           entregaTipo,
           destino: destinoEnvio,
           origen: err.origen,
+          transportes: envioACoordinar ? [] : await tarifasDesde(err.origen.sucursal),
+          opcionId: eleccionEnvio.opcionId,
         });
         const { costoEnvioPara: _viejo, ...sinCosto } = opcionesCotizar;
         void _viejo;

@@ -522,6 +522,8 @@ export const crmSucursales = publico.table("sucursales", {
   orden: integer("orden").notNull(),
   activa: boolean("activa").notNull(),
   predeterminada: boolean("predeterminada").notNull(),
+  /** Código postal de despacho (4 dígitos, 0122 del CRM); null = no se cotiza con transportistas desde ahí. */
+  cp: text("cp"),
 });
 
 /**
@@ -773,12 +775,18 @@ export const crmMetodosEnvio = publico.table("metodos_envio", {
   tenantId: text("tenant_id").notNull(),
   slug: text("slug").notNull(),
   nombre: text("nombre").notNull(),
-  /** Hoy sólo `tarifa_zona`. */
+  /** `tarifa_zona` | `transportista` (0122). */
   tipo: text("tipo").notNull(),
   activo: boolean("activo").notNull(),
   orden: smallint("orden").notNull(),
-  /** `claveProvincia` (ej. `buenosaires`): el método sólo aplica en esa provincia. */
-  provinciaClave: text("provincia_clave").notNull(),
+  /** `claveProvincia` (ej. `buenosaires`): el método sólo aplica en esa provincia. NULL sólo en un transportista. */
+  provinciaClave: text("provincia_clave"),
+  /**
+   * Id del transportista (`lib/envios`), sólo con `tipo = 'transportista'` (0122 del CRM). La leen sólo las
+   * consultas de `lib/envios/repo.ts`: nombrarla en `leerMetodosEnvio` dejaría sin «Envío rápido» a una base
+   * sin la 0122.
+   */
+  proveedor: text("proveedor"),
   /** Slug de `sucursales`; null = sin condición de origen. */
   sucursalOrigen: text("sucursal_origen"),
   /** Días operativos ISO (1 = lunes … 5 = viernes). */
@@ -809,6 +817,29 @@ export const crmMetodosEnvioZonas = publico.table("metodos_envio_zonas", {
   orden: smallint("orden").notNull(),
   activa: boolean("activa").notNull(),
   geometria: jsonb("geometria").$type<number[][][][]>().notNull(),
+});
+
+/**
+ * Peso y medidas de cada producto (`public.catalog_datos_envio`). SELECT por COLUMNA (0122 del CRM): peso en kg y
+ * lados en cm, cualquiera puede faltar.
+ */
+export const crmCatalogDatosEnvio = publico.table("catalog_datos_envio", {
+  tenantId: text("tenant_id").notNull(),
+  alegraId: text("alegra_id").notNull(),
+  pesoKg: numeric("peso_kg", { precision: 10, scale: 3 }),
+  altoCm: numeric("alto_cm", { precision: 8, scale: 2 }),
+  anchoCm: numeric("ancho_cm", { precision: 8, scale: 2 }),
+  largoCm: numeric("largo_cm", { precision: 8, scale: 2 }),
+});
+
+/** Peso y medidas típicos de una categoría de la tienda (`public.categoria_datos_envio`, 0122 del CRM). */
+export const crmCategoriaDatosEnvio = publico.table("categoria_datos_envio", {
+  tenantId: text("tenant_id").notNull(),
+  categoriaId: uuid("categoria_id").notNull(),
+  pesoKg: numeric("peso_kg", { precision: 10, scale: 3 }).notNull(),
+  altoCm: numeric("alto_cm", { precision: 8, scale: 2 }).notNull(),
+  anchoCm: numeric("ancho_cm", { precision: 8, scale: 2 }).notNull(),
+  largoCm: numeric("largo_cm", { precision: 8, scale: 2 }).notNull(),
 });
 
 /** Respaldo de una zona por localidad Georef o CP (`public.metodos_envio_zona_entradas`, 0101 del CRM). */

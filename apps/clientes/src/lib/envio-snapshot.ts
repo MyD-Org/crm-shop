@@ -7,6 +7,8 @@
  */
 import { TZ_ENVIO, fechaEntrega, type FechaEntrega, type HorarioEnvio } from "./entrega-fecha";
 import { fechasFeriadas, type ResultadoMetodoTienda } from "./envio-zona-tienda";
+import type { TransporteElegido } from "./envios/opciones";
+import type { Bulto, EntregaTransportista } from "./envios/tipos";
 
 export interface EnvioDetalle {
   v: 1;
@@ -28,6 +30,66 @@ export interface EnvioDetalle {
   medioOnline: boolean;
   /** Envío a coordinar elegido explícitamente por no poder ubicar la dirección (hoy no se guarda: sin método no hay snapshot). */
   sinUbicar?: true;
+}
+
+/**
+ * `envio_detalle` v2: el pedido va por un transportista (change `envios-multiproveedor`). El CRM lo lee para
+ * facturar y despachar (`transporteDePedido` en apps/admin). Sin zona ni fechas: la llegada son días estimados.
+ */
+export interface EnvioDetalleTransporte {
+  v: 2;
+  tipo: "transportista";
+  metodoId: string;
+  slug: string;
+  proveedor: string;
+  /** Sucursal del comercio cuya cuenta del transportista cotizó y despacha. */
+  cuenta: string;
+  servicio: string;
+  entrega: EntregaTransportista;
+  nombre: string;
+  /** Lo que informó el transportista. */
+  tarifa: number;
+  /** Con el recargo del comercio, con IVA, aunque el envío haya salido gratis. */
+  precio: number;
+  diasMin: number | null;
+  diasMax: number | null;
+  /** Sucursal del transportista donde retira; null = a domicilio. */
+  sucursal: { codigo: string; nombre: string; direccion: string } | null;
+  bulto: Bulto;
+  alegra: { itemId: string | null; ivaPct: number };
+  medioOnline: boolean;
+}
+
+export const esDetalleTransporte = (d: unknown): d is EnvioDetalleTransporte =>
+  typeof d === "object" && d !== null && (d as { v?: unknown }).v === 2;
+
+/** El transportista elegido → lo que congela el pedido (`envio_metodo` y `envio_detalle` v2). */
+export function armarTransportePedido(
+  t: TransporteElegido,
+  medioOnline: boolean,
+): { columnas: { envioMetodo: string }; detalle: EnvioDetalleTransporte } {
+  return {
+    columnas: { envioMetodo: t.slug },
+    detalle: {
+      v: 2,
+      tipo: "transportista",
+      metodoId: t.metodoId,
+      slug: t.slug,
+      proveedor: t.proveedor,
+      cuenta: t.cuenta,
+      servicio: t.servicio,
+      entrega: t.entrega,
+      nombre: t.nombre,
+      tarifa: t.tarifa,
+      precio: t.precio,
+      diasMin: t.diasMin,
+      diasMax: t.diasMax,
+      sucursal: t.sucursal ? { codigo: t.sucursal.codigo, nombre: t.sucursal.nombre, direccion: t.sucursal.direccion } : null,
+      bulto: t.bulto,
+      alegra: t.alegra,
+      medioOnline,
+    },
+  };
 }
 
 /** Columnas planas de `orders` que acompañan al detalle. */

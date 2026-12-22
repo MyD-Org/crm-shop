@@ -8,6 +8,8 @@ import { evaluarEnvio, type EntregaTipo } from "@/lib/envio";
 import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { estimarEnvioPorLocalidad, gratisDesdeConIva } from "@/lib/envio-zona-textos";
+import { leerEleccionEnvio, pedirTarifas } from "@/lib/envios/tarifas";
+import type { EnvioConOpciones } from "@/lib/envios/opciones";
 import { leerDestinoBody, necesitaDestino, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
 import { direccionParaEnvio } from "@/lib/direcciones-envio-db";
 import { permitirAsync } from "@/lib/rate-limit";
@@ -154,6 +156,9 @@ export async function POST(req: Request) {
     cupon?: unknown;
     pedidoId?: unknown;
     destino?: unknown;
+    /** Opción de envío elegida (`EnvioConOpciones.opciones`) y código de la sucursal del transportista. */
+    envioOpcion?: unknown;
+    envioSucursal?: unknown;
     /** Compra de invitado: su email, para aplicar las reglas por cuenta del cupón. Sólo sin sesión y con el flag. */
     invitadoEmail?: unknown;
   };
@@ -277,12 +282,27 @@ export async function POST(req: Request) {
         })
       : { provinciaClave: provincia || null };
     const origen = origenDeEnvio(disp, disponibilidad);
+    // Transportistas: las tarifas se piden acá (con caché y tiempo máximo) y entran como dato. Nunca lanza.
+    const eleccionEnvio = leerEleccionEnvio(body.envioOpcion, body.envioSucursal);
+    const transportes =
+      entregaTipo === "envio" && configEnvio.domicilioActivo && configEnvio.transportistas?.length
+        ? await pedirTarifas({
+            transportistas: configEnvio.transportistas,
+            sucursalOrigen: origen?.sucursal ?? null,
+            cp: destinoEnvio.cp,
+            provinciaClave: destinoEnvio.provinciaClave,
+            lineas,
+            eleccion: eleccionEnvio,
+          })
+        : [];
     const plan = planEnvio({
       config: configEnvio,
       provincia: provinciaTexto,
       entregaTipo,
       destino: destinoEnvio,
       origen,
+      transportes,
+      opcionId: eleccionEnvio.opcionId,
     });
     const opcionesCotizar = {
       soloVisibles,
@@ -556,7 +576,7 @@ export async function POST(req: Request) {
 }
 
 /** El envío gratis del cupón (ya validado para esta entrega y zona) fuerza el gratis. */
-function envioConCupon(envio: ReturnType<typeof evaluarEnvio>, gratisPorCupon: boolean): ReturnType<typeof evaluarEnvio> {
+function envioConCupon(envio: EnvioConOpciones, gratisPorCupon: boolean): EnvioConOpciones {
   if (!gratisPorCupon || !envio.disponible) return envio;
   return { ...envio, gratis: true, aCoordinar: false, motivo: null, faltante: 0 };
 }
@@ -564,10 +584,12 @@ function envioConCupon(envio: ReturnType<typeof evaluarEnvio>, gratisPorCupon: b
 /**
  * El envío evaluado tal como viaja al navegador: de la regla de envío gratis sólo sale el mínimo, y sólo si es
  * de una regla por LOCALIDAD (cartel «Gratis desde $Y» del envío por zona, en precio final con IVA). Ni el id
- * ni el nombre de la regla ni la geometría salen del servidor.
+ * ni el nombre de la regla ni la geometría salen del servidor. Tampoco el detalle del transportista (cuenta, tarifa
+ * sin recargo, ítem de Alegra): el navegador recibe `opciones` y `opcionId`.
  */
-function envioParaNavegador(envio: ReturnType<typeof evaluarEnvio>) {
-  const { regla, ...resto } = envio;
+function envioParaNavegador(envio: EnvioConOpciones) {
+  const { regla, transporte: _transporte, ...resto } = envio;
+  void _transporte;
   const gratisDesde = regla?.alcance === "localidad" && regla.minimo !== null ? gratisDesdeConIva(regla.minimo) : undefined;
   return gratisDesde === undefined ? resto : { ...resto, gratisDesde };
 }

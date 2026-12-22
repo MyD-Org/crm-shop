@@ -251,3 +251,40 @@ export async function permitirAsync(
 
   return usos <= maxUsos;
 }
+
+/**
+ * Caché chica en el mismo Redis, para respuestas de terceros que valen lo mismo para todos (tarifas y sucursales
+ * de un transportista). Comparte cliente, tiempo máximo y pausa tras un fallo con el contador. Sin Redis no hay
+ * caché: `null` al leer y nada al guardar, nunca un error.
+ */
+async function conRedis<T>(hacer: (cliente: ClienteRedis) => Promise<T>): Promise<T | null> {
+  const url = urlRedis();
+  if (!url || (globalForRedis.shopRateLimitRedis?.pausadoHasta ?? 0) > Date.now()) return null;
+  let estado: EstadoRedis | undefined;
+  try {
+    estado = estadoRedis(url);
+    await conTimeout(estado.conexion);
+    return await conTimeout(hacer(estado.cliente));
+  } catch (err) {
+    avisarFallo(err instanceof Error ? err.message : "error desconocido");
+    const e = estado ?? globalForRedis.shopRateLimitRedis;
+    if (e) e.pausadoHasta = Date.now() + REDIS_PAUSA_TRAS_FALLO_MS;
+    return null;
+  }
+}
+
+/** Valor JSON guardado con `guardarEnRedis`; null = no está, venció o no hay Redis. */
+export async function leerDeRedis(clave: string): Promise<unknown> {
+  const crudo = await conRedis((c) => c.get(clave));
+  if (typeof crudo !== "string") return null;
+  try {
+    return JSON.parse(crudo);
+  } catch {
+    return null;
+  }
+}
+
+export async function guardarEnRedis(clave: string, valor: unknown, ttlMs: number): Promise<void> {
+  if (ttlMs < 1000) return;
+  await conRedis((c) => c.set(clave, JSON.stringify(valor), { PX: Math.floor(ttlMs) }));
+}

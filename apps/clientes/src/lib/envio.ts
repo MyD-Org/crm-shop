@@ -10,6 +10,7 @@
  * en `public.envio_gratis_reglas*`, change `envio-gratis-por-zona`) vive en el CRM y llega INYECTADA
  * como `ConfigEnvio`: este módulo no sabe de dónde sale.
  */
+import type { TransportistaTienda } from "./envios/repo";
 import { PROVINCIAS_AR } from "./provincias";
 import { claveProvincia } from "./sucursales";
 import { fmtPesosEnteros } from "./format";
@@ -109,6 +110,11 @@ export interface ConfigEnvio {
    * siempre, con costo a coordinar o gratis.
    */
   metodos?: MetodoEnvioTienda[];
+  /**
+   * Transportistas activos (change `envios-multiproveedor`), con el mismo flag. Sus tarifas se piden aparte
+   * (`lib/envios/tarifas.ts`) y entran en `planEnvio`. Ausente o vacío = no hay.
+   */
+  transportistas?: TransportistaTienda[];
 }
 
 /**
@@ -118,13 +124,15 @@ export interface ConfigEnvio {
 export const CONFIG_ENVIO_DEFAULT: ConfigEnvio = { domicilioActivo: true, gratisReglas: [] };
 
 /**
- * La config que puede viajar al navegador: sin los métodos por zona (traen los polígonos de las zonas) ni
+ * La config que puede viajar al navegador: sin los métodos por zona (traen los polígonos de las zonas), sin
+ * los transportistas (traen la cuenta y el recargo del comercio) ni
  * el rectángulo de los destinos de las reglas de envío gratis. La geometría nunca sale del servidor: el
  * navegador matchea la localidad por georefId, nombre o abreviatura.
  */
 export function configEnvioPublica(config: ConfigEnvio): ConfigEnvio {
-  const { metodos: _metodos, gratisReglas, ...resto } = config;
+  const { metodos: _metodos, transportistas: _transportistas, gratisReglas, ...resto } = config;
   void _metodos;
+  void _transportistas;
   return {
     ...resto,
     gratisReglas: gratisReglas.map((r) => ({

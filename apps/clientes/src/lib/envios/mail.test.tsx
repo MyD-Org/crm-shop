@@ -19,7 +19,7 @@ describe("armarMailSeguimiento", () => {
 });
 
 describe("SeguimientoEnvio", () => {
-  const t = { nombre: "Correo Argentino Clásico", entrega: "A domicilio", demora: "Demora estimada: 5 días desde el despacho" };
+  const t = { nombre: "Correo Argentino Clásico", entrega: "A domicilio", demora: "Demora estimada: 5 días hábiles desde el despacho" };
   it("antes del número dice la demora; después, el número y los eventos", () => {
     expect(renderToStaticMarkup(<SeguimientoEnvio transporte={t} />)).toContain("Demora estimada: 5 días");
     const html = renderToStaticMarkup(

@@ -100,7 +100,7 @@ describe("crearPago", () => {
     let cuerpo: Record<string, unknown> = {};
     let headers: Record<string, string> = {};
     const f = simular({
-      [`POST ${API}/payment_request/ecommerce`]: (init) => {
+      [`POST ${API}/payment_requests/ecommerce`]: (init) => {
         cuerpo = JSON.parse(String(init.body));
         headers = init.headers as Record<string, string>;
         expect(init.redirect).toBe("error");
@@ -139,7 +139,7 @@ describe("crearPago", () => {
   it("duración: la que pide la ruta, nunca más de 1 hora", async () => {
     const duraciones: unknown[] = [];
     const f = simular({
-      [`POST ${API}/payment_request/ecommerce`]: (init) => {
+      [`POST ${API}/payment_requests/ecommerce`]: (init) => {
         duraciones.push(JSON.parse(String(init.body)).duration_time);
         return json(201, creada);
       },
@@ -154,7 +154,7 @@ describe("crearPago", () => {
   it("sin URL de aviso (local): no manda notification_url", async () => {
     let cuerpo: Record<string, unknown> = {};
     const f = simular({
-      [`POST ${API}/payment_request/ecommerce`]: (init) => {
+      [`POST ${API}/payment_requests/ecommerce`]: (init) => {
         cuerpo = JSON.parse(String(init.body));
         return json(201, creada);
       },
@@ -182,8 +182,8 @@ describe("crearPago", () => {
   it("checkout_url fuera de la allowlist ⇒ cancela la intención y error", async () => {
     const borrar = vi.fn(() => json(204, undefined));
     const f = simular({
-      [`POST ${API}/payment_request/ecommerce`]: () => json(201, { id: PR, checkout_url: "https://evil.example/pago" }),
-      [`DELETE ${API}/integrations/payment_requests/${PR}`]: borrar,
+      [`POST ${API}/payment_requests/ecommerce`]: () => json(201, { id: PR, checkout_url: "https://evil.example/pago" }),
+      [`DELETE ${API}/payment_requests/${PR}`]: borrar,
     });
     const err = await crearNave("mdp", { fetch: f }).crearPago(datos()).catch((e) => e);
     expect(err).toBeInstanceOf(ErrorProveedor);
@@ -192,25 +192,25 @@ describe("crearPago", () => {
   });
 
   it("respuesta sin id ⇒ error", async () => {
-    const f = simular({ [`POST ${API}/payment_request/ecommerce`]: () => json(201, { checkout_url: creada.checkout_url }) });
+    const f = simular({ [`POST ${API}/payment_requests/ecommerce`]: () => json(201, { checkout_url: creada.checkout_url }) });
     await expect(crearNave("mdp", { fetch: f }).crearPago(datos())).rejects.toBeInstanceOf(ErrorProveedor);
   });
 
   it("5xx ⇒ ErrorProveedor (no credencial); 401 persistente ⇒ credencial rechazada", async () => {
-    const f5 = simular({ [`POST ${API}/payment_request/ecommerce`]: () => json(503, { message: "caído" }) });
+    const f5 = simular({ [`POST ${API}/payment_requests/ecommerce`]: () => json(503, { message: "caído" }) });
     const e5 = await crearNave("mdp", { fetch: f5 }).crearPago(datos()).catch((e) => e);
     expect(e5).toBeInstanceOf(ErrorProveedor);
     expect(esCredencialRechazada(e5)).toBe(false);
 
     _reiniciarTokensNave();
-    const f401 = simular({ [`POST ${API}/payment_request/ecommerce`]: () => json(401, {}) });
+    const f401 = simular({ [`POST ${API}/payment_requests/ecommerce`]: () => json(401, {}) });
     const e401 = await crearNave("mdp", { fetch: f401 }).crearPago(datos()).catch((e) => e);
     expect(esCredencialRechazada(e401)).toBe(true);
   });
 
   it("sin respuesta ⇒ ErrorProveedor 504", async () => {
     const f = simular({
-      [`POST ${API}/payment_request/ecommerce`]: () => {
+      [`POST ${API}/payment_requests/ecommerce`]: () => {
         throw new TypeError("fetch failed");
       },
     });
@@ -223,8 +223,8 @@ describe("consultarPago: parte de la intención", () => {
   it("intención con rechazo y aprobado ⇒ pagado con los datos del aprobado (host de pagos fijo)", async () => {
     const f = simular({
       [`GET ${API}/payment_requests/${PR}`]: () => json(200, prRechazoYAprobado),
-      [`GET ${PAGOS}/payments-ms/payments/pago-rechazado-0001`]: () => json(200, rechazado),
-      [`GET ${PAGOS}/payments-ms/payments/pago-aprobado-0002`]: () => json(200, aprobadoGalicia3),
+      [`GET ${PAGOS}/payments/pago-rechazado-0001`]: () => json(200, rechazado),
+      [`GET ${PAGOS}/payments/pago-aprobado-0002`]: () => json(200, aprobadoGalicia3),
     });
     const e = await crearNave("mdp", { fetch: f }).consultarPago(PR);
     expect(e).toMatchObject({ estado: "pagado", referencia: PR, cuotasPagadas: 3, totalPagado: 100000, moneda: "ARS" });
@@ -261,9 +261,9 @@ describe("cancelarPago", () => {
     const borrar = vi.fn(() => json(204, undefined));
     const f = simular({
       [`GET ${API}/payment_requests/${PR}`]: () => json(200, prRechazoYAprobado),
-      [`GET ${PAGOS}/payments-ms/payments/pago-rechazado-0001`]: () => json(200, rechazado),
-      [`GET ${PAGOS}/payments-ms/payments/pago-aprobado-0002`]: () => json(200, aprobadoGalicia3),
-      [`DELETE ${API}/integrations/payment_requests/${PR}`]: borrar,
+      [`GET ${PAGOS}/payments/pago-rechazado-0001`]: () => json(200, rechazado),
+      [`GET ${PAGOS}/payments/pago-aprobado-0002`]: () => json(200, aprobadoGalicia3),
+      [`DELETE ${API}/payment_requests/${PR}`]: borrar,
     });
     const e = await crearNave("mdp", { fetch: f }).cancelarPago(PR);
     expect(e.estado).toBe("pagado");
@@ -274,7 +274,7 @@ describe("cancelarPago", () => {
     let borrada = false;
     const f = simular({
       [`GET ${API}/payment_requests/${PR}`]: () => json(200, borrada ? prDeshabilitada : prPendiente),
-      [`DELETE ${API}/integrations/payment_requests/${PR}`]: () => {
+      [`DELETE ${API}/payment_requests/${PR}`]: () => {
         borrada = true;
         return json(204, undefined);
       },

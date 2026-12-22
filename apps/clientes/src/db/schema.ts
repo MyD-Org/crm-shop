@@ -20,7 +20,8 @@ import type { ReglaAplicada } from "../lib/sucursales";
 import type { CuentaPagoSnapshot } from "../lib/cuentas-bancarias";
 import type { SnapshotVentaSinStock } from "../lib/venta-sin-stock";
 import type { CuponPedido } from "../lib/cupones/tipos";
-import type { EnvioDetalle } from "../lib/envio-snapshot";
+import type { EnvioDetalle, EnvioDetalleTransporte } from "../lib/envio-snapshot";
+import type { DatosDespacho, EventoEnvio } from "../lib/envios/tipos";
 import type { ReglaGratisSnapshot } from "../lib/envio-gratis";
 
 /**
@@ -483,13 +484,22 @@ export const orders = shop.table(
     /** Fecha de entrega calculada con el instante de confirmación y el horario congelado. */
     envioEntregaConfirmada: date("envio_entrega_confirmada", { mode: "string" }),
     /** Foto completa del envío (ver `EnvioDetalle` en lib/envio-snapshot.ts). Coordenadas = dato personal. */
-    envioDetalle: jsonb("envio_detalle").$type<EnvioDetalle>(),
+    envioDetalle: jsonb("envio_detalle").$type<EnvioDetalle | EnvioDetalleTransporte>(),
     /**
      * La regla de envío gratis que dio el gratis, congelada al crear el pedido (migración 0053, change
      * `envio-gratis-por-zona`). NULL = retiro, envío sin gratis por regla (o gratis sólo por cupón), o
      * pedido anterior. Cambiar el medio de pago no la toca.
      */
     envioGratisRegla: jsonb("envio_gratis_regla").$type<ReglaGratisSnapshot>(),
+    /**
+     * A dónde va el envío, en datos separados (migración 0054, change `envios-multiproveedor`): así los pide un
+     * transportista. `entregaCp` = 4 dígitos. NULL = retiro, dato no cargado o pedido anterior.
+     */
+    entregaCp: text("entrega_cp"),
+    /** Nombre canónico de la provincia (`PROVINCIAS_AR`). */
+    entregaProvincia: text("entrega_provincia"),
+    entregaPiso: text("entrega_piso"),
+    entregaDepto: text("entrega_depto"),
     /**
      * Pedido hecho como invitado, sin cuenta (migración 0045, change `compra-como-invitado`). El
      * invitado se autoriza con un token firmado (`lib/pedido-token.ts`), no con una sesión. Un pedido
@@ -740,6 +750,57 @@ export const orderEventos = shop.table(
 );
 
 export type OrderEventoRow = typeof orderEventos.$inferSelect;
+
+/**
+ * El envío de un pedido cargado en el transportista (migración 0054, change `envios-multiproveedor`). Lo escribe
+ * sólo el Shop (`lib/envios/despacho.ts`), a pedido del CRM; el CRM lo lee.
+ *
+ * - La fila se reserva ANTES de llamar al transportista: `envios_vivo_uq` deja a lo sumo un envío vivo por
+ *   pedido, así una carga doble choca en la base y no en el transportista.
+ * - `estado`: `cargando` | `cargado` | `sin_confirmar` (no contestó: pudo haber entrado) | `error` (lo rechazó: no
+ *   se creó nada) | `reemplazado` (se volvió a cargar con otra referencia).
+ * - `datos` = lo que se mandó, para repetirlo idéntico ante `sin_confirmar`. Dato personal, igual que el pedido.
+ */
+export const envios = shop.table(
+  "envios",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    intento: integer("intento").notNull(),
+    proveedor: text("proveedor").notNull(),
+    /** Sucursal cuya cuenta del transportista lo cargó. */
+    cuenta: text("cuenta").notNull(),
+    /** Id externo que se le manda: el número de pedido y, si se vuelve a cargar, `-2`, `-3`… */
+    referencia: text("referencia").notNull(),
+    estado: text("estado").notNull().default("cargando"),
+    datos: jsonb("datos").$type<DatosDespacho>().notNull(),
+    tracking: text("tracking"),
+    /** Eventos tal como los informa el transportista, sin traducir. */
+    eventos: jsonb("eventos").$type<EventoEnvio[]>().notNull().default([]),
+    error: text("error"),
+    /** Operador del CRM que lo cargó, congelado como texto. */
+    cargadoPor: text("cargado_por"),
+    cargadoEn: timestamp("cargado_en", { withTimezone: true }),
+    /** Última consulta de seguimiento (cron `envios-seguimiento`). */
+    consultadoEn: timestamp("consultado_en", { withTimezone: true }),
+    /** Cuándo salió el mail con el número de seguimiento; null = todavía no. */
+    avisadoEn: timestamp("avisado_en", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("envios_vivo_uq").on(t.orderId).where(sql`${t.estado} <> 'reemplazado'`),
+    uniqueIndex("envios_referencia_uq").on(t.proveedor, t.cuenta, t.referencia),
+    index("envios_seguimiento_idx")
+      .on(t.tenantId, t.consultadoEn)
+      .where(sql`${t.estado} = 'cargado' and ${t.tracking} is not null`),
+    check("envios_estado_check", sql`${t.estado} in ('cargando','cargado','sin_confirmar','error','reemplazado')`),
+    check("envios_intento_check", sql`${t.intento} >= 1`),
+  ],
+);
 
 /**
  * Pagos registrados a mano por el CRM en un pedido offline (migración `0030`, change

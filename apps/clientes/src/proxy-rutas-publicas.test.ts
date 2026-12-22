@@ -114,6 +114,27 @@ describe("proxy: RUTAS_PUBLICAS", () => {
       expect(clerk).not.toHaveBeenCalled();
     });
 
+    it.each([
+      "/api/internal/envios",
+      "/api/internal/envios/00000000-0000-4000-8000-0000000000f1",
+      "/api/internal/envios/proveedores",
+    ])("%s llega al handler (la llama el CRM, sin cookie)", async (ruta) => {
+      process.env.SITE_AUTH_USER = "equipo";
+      process.env.SITE_AUTH_PASSWORD = "clave-de-prueba";
+      const { proxy } = await import("./proxy");
+      const r = await proxy(post(ruta), {} as never);
+      expect(r.headers.get("x-middleware-next")).toBe("1");
+      expect(clerk).not.toHaveBeenCalled();
+    });
+
+    it("control: bajo /api/internal/envios sólo pasa un id de pedido", async () => {
+      process.env.SITE_AUTH_USER = "equipo";
+      process.env.SITE_AUTH_PASSWORD = "clave-de-prueba";
+      const { proxy } = await import("./proxy");
+      const r = await proxy(post("/api/internal/envios/otra-cosa"), {} as never);
+      expect(r.headers.get("content-type")).toContain("text/html");
+    });
+
     it("control: otra API sin cookie sí recibe la cortina", async () => {
       process.env.SITE_AUTH_USER = "equipo";
       process.env.SITE_AUTH_PASSWORD = "clave-de-prueba";

@@ -170,7 +170,7 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
     ]);
   });
 
-  it("de sucursales sólo se declaran las columnas concedidas por el GRANT (0041, 0051 y 0054 del CRM)", () => {
+  it("de sucursales sólo se declaran las columnas concedidas por el GRANT (0041, 0051, 0054 y 0122 del CRM)", () => {
     expect(Object.keys(esperado["public.sucursales"])).toEqual([
       "tenant_id",
       "slug",
@@ -189,6 +189,7 @@ describe("contrato de columnas del CRM (crm.ts ↔ crm-contrato.json)", () => {
       "orden",
       "activa",
       "predeterminada",
+      "cp",
     ]);
     for (const prohibida of ["id", "maestra", "deposito_alegra_id", "created_at", "updated_at"]) {
       expect(esperado["public.sucursales"][prohibida], prohibida).toBeUndefined();

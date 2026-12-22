@@ -205,6 +205,7 @@ export default async function CheckoutPage({
         admiteEnvio={admiteEnvio(dc.datos.pais)}
         configEnvio={configEnvioPublica(reglas.envio ?? CONFIG_ENVIO_DEFAULT)}
         envioPorZona={(reglas.envio?.metodos?.length ?? 0) > 0}
+        conTransportistas={(reglas.envio?.transportistas?.length ?? 0) > 0}
         direccionesGuardadas={direcciones}
         sugerirVincular={sugerirVincular}
         sucursales={sucursales}

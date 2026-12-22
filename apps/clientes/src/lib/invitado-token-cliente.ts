@@ -22,9 +22,9 @@ export function tokenInvitado(): string | null {
   return tokenEnMemoria;
 }
 
-/** Sólo las rutas del pedido y del cobro reciben el token. */
+/** Sólo las rutas del pedido y del cobro reciben el token (y cotizar, que recotiza un pedido al cambiar su medio). */
 function esRutaDelPedido(url: string): boolean {
-  return url.startsWith("/api/pedidos") || url.startsWith("/api/pagos");
+  return url.startsWith("/api/pedidos") || url.startsWith("/api/pagos") || url === "/api/carrito/cotizar";
 }
 
 function urlDe(input: RequestInfo | URL): string {

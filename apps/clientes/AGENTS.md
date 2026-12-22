@@ -92,3 +92,17 @@ Adaptador en `src/lib/pagos/payway.ts` (HTTP) y `payway-estados.ts` (puro: estad
 - Pago pendiente (Payway tarda): el comprador no depende del cron. `GET /api/pedidos/[id]/pago` (`estado-pago-pedido.ts`) consulta al procesador del intento abierto (sólo consulta, nunca cancela) y registra por `registrarCobro`, el mismo camino que dispara `pago_recibido` / `pago_rechazado`. El checkout (`PagoEnConfirmacion`, hook `useSondeoPago`) lo sondea ~3 min (5/10/15 s) y pasa a éxito o a rechazo sobre el mismo pedido; el detalle del pedido en Mi cuenta lo dispara al abrirse. El carrito se vacía cuando el cobro queda enviado y pendiente (`registrarCobroTx` con `intentoId`, y `vaciarTrasPedido` en el navegador); antes sólo al aprobarse.
 - Tests con `fetch` simulado y fixtures sintéticos en `src/lib/pagos/__fixtures__/payway/` (nada de keys ni llamadas reales).
 
+## Envíos con transportistas
+
+Change `envios-multiproveedor` (`docs/superpowers/specs/2026-12-21-envios-multiproveedor-design.md`). Correo Argentino (API MiCorreo) es el primero. Conviven con los métodos por zona; rige el mismo flag `envio-por-zona`.
+
+- `src/lib/envios/tipos.ts`: contrato `ProveedorEnvio`. El checkout, el despacho y el seguimiento sólo conocen ese contrato; nada específico de un transportista sale de su adaptador.
+- `credenciales.ts` es el único archivo de `src` que nombra las variables (guarda en `credenciales.test.ts`). Una cuenta por sucursal que despacha, con sufijo `_<SLUG>`: `CORREO_API_USUARIO_<S>`, `CORREO_API_CLAVE_<S>`, `CORREO_CUSTOMER_ID_<S>`; compartida `CORREO_ENTORNO` (`test` | `produccion`; ausente = apagado). El id de cuenta se obtiene una vez con `scripts/correo-customer-id.ts`.
+- Cotiza la cuenta de la sucursal que el pedido va a asignar (`envios/origen.ts`) y el código postal que escribió el comprador (`cpEscrito`). Al cambiar el medio de pago rige el envío congelado (`envios/congelado.ts`).
+- El servidor siempre vuelve a cotizar al crear el pedido; el precio del navegador no se usa. Los datos elegidos quedan congelados en `orders.envio_detalle` (`v: 2`).
+- Peso y medidas: los del producto o los valores típicos de su categoría (`categoria_datos_envio`, CRM). Sin ninguno, el transportista no se ofrece.
+- El CRM despacha por `POST /api/internal/envios`. `shop.envios` la escribe SÓLO el Shop. Una carga `sin_confirmar` se repite idéntica, nunca se edita: puede haber entrado. La salida del operador es `reemplazar` (referencia nueva), que exige la referencia que ve en pantalla.
+- Seguimiento: `/api/cron/envios-seguimiento` (GitHub Actions, cada 6 h). Los eventos se muestran como los informa el transportista; no cambian el estado del pedido.
+- Nunca se loguean credenciales, tokens, cuerpos ni datos del comprador.
+
+Sumar un transportista: (1) su adaptador en `src/lib/envios/` y una entrada en `index.ts`; (2) sus variables en `credenciales.ts`; (3) una entrada con el mismo id en `apps/admin/src/lib/transportistas.ts`; (4) tests con `fetch` simulado y datos inventados; (5) el alta en el CRM (Configuración, Envíos). No hacen falta migraciones.

@@ -27,6 +27,8 @@ export interface EntradaDestino {
   calleActual: string;
   /** Localidad de entrega. */
   ciudad: string;
+  /** Código postal cargado en el formulario (los transportistas cotizan por él); el de una guardada lo lee el servidor. */
+  cp?: string;
 }
 
 /**
@@ -42,10 +44,11 @@ export function destinoParaCotizar(e: EntradaDestino): DestinoCotizacion {
   const ciudad = e.ciudad.trim();
   if (e.guardadaId) return { direccionId: e.guardadaId };
   const u = ubicacionVigente(e.ubicacion, e.calleActual);
+  const cp = e.cp?.trim() || u?.cp;
   return {
     ...(u ? { geoToken: u.geoToken, calle: u.calle } : {}),
     ...(ciudad ? { localidad: ciudad } : {}),
-    ...(u?.cp ? { cp: u.cp } : {}),
+    ...(cp ? { cp } : {}),
   };
 }
 
@@ -56,6 +59,11 @@ export function camposPedidoEnvioZona(a: {
   envioACoordinar: boolean;
   /** Costo de envío de la cotización que vio (para distinguir `envio_cambio`). */
   costoEnvioVisto: number | undefined;
+  /** Opción de envío que rige en la cotización que vio, y la sucursal del transportista. */
+  envioOpcion?: string | null;
+  envioSucursal?: string;
+  piso?: string;
+  depto?: string;
 }): Record<string, unknown> {
   const d = destinoParaCotizar(a.entrada);
   const resto = d.localidad || d.cp ? { destino: { ...(d.localidad ? { localidad: d.localidad } : {}), ...(d.cp ? { cp: d.cp } : {}) } } : {};
@@ -64,6 +72,10 @@ export function camposPedidoEnvioZona(a: {
     ...(d.geoToken ? { entregaGeoToken: d.geoToken } : {}),
     ...resto,
     ...(a.envioACoordinar ? { envioACoordinar: true } : {}),
+    ...(a.envioOpcion ? { envioOpcion: a.envioOpcion } : {}),
+    ...(a.envioOpcion && a.envioSucursal ? { envioSucursal: a.envioSucursal } : {}),
+    ...(a.piso?.trim() ? { entregaPiso: a.piso.trim() } : {}),
+    ...(a.depto?.trim() ? { entregaDepto: a.depto.trim() } : {}),
     ...(a.costoEnvioVisto !== undefined ? { costoEnvioVisto: a.costoEnvioVisto } : {}),
   };
 }

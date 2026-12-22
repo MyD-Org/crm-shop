@@ -4,7 +4,7 @@
  * pedido (dentro de la transacción): lo cacheado sirve para mostrar, no para
  * decidir. `sucursales-datos.ts` la envuelve con caché para el selector de zona.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   crmEnvioGratisReglaDestinos,
@@ -31,6 +31,7 @@ import {
   type SucursalDato,
   type ZonaDato,
 } from "./sucursales";
+import { leerTransportistas } from "./envios/repo";
 import { CONFIG_ENVIO_DEFAULT, type ConfigEnvio } from "./envio";
 import { reglaLegada, type DestinoGratis, type ReglaGratis } from "./envio-gratis";
 import type { EntradaZona, LocalidadAtendida, ZonaEnvio } from "./envio-zona";
@@ -386,7 +387,10 @@ async function leerReglasGratis(db?: Ejecutor): Promise<ReglaGratis[] | null> {
   }
 }
 
-type FilaMetodo = typeof crmMetodosEnvio.$inferSelect;
+// Sin `proveedor` (0122 del CRM): nombrarla dejaría sin envío por zona a una base que todavía no la tiene.
+const { proveedor: _proveedor, ...COLUMNAS_METODO } = getTableColumns(crmMetodosEnvio);
+void _proveedor;
+type FilaMetodo = Omit<typeof crmMetodosEnvio.$inferSelect, "proveedor">;
 type FilaZona = typeof crmMetodosEnvioZonas.$inferSelect;
 type FilaEntrada = typeof crmMetodosEnvioEntradas.$inferSelect;
 type FilaLocalidad = typeof crmMetodosEnvioLocalidades.$inferSelect;
@@ -407,7 +411,7 @@ export function armarMetodosEnvio(
   localidades: FilaLocalidad[],
 ): MetodoEnvioTienda[] {
   return metodos
-    .filter((m) => m.tipo === "tarifa_zona")
+    .flatMap((m) => (m.tipo === "tarifa_zona" && m.provinciaClave ? [{ ...m, provinciaClave: m.provinciaClave }] : []))
     .map((m): MetodoEnvioTienda => {
       const zonasDelMetodo = zonas
         .filter((z) => z.metodoId === m.id)
@@ -481,7 +485,7 @@ export function armarMetodosEnvio(
 export async function leerMetodosEnvio(db?: Ejecutor): Promise<MetodoEnvioTienda[]> {
   try {
     const ejecutor = db ?? getDb();
-    const metodos = await ejecutor.select().from(crmMetodosEnvio).where(eq(crmMetodosEnvio.tenantId, shopTenantId()));
+    const metodos = await ejecutor.select(COLUMNAS_METODO).from(crmMetodosEnvio).where(eq(crmMetodosEnvio.tenantId, shopTenantId()));
     if (metodos.length === 0) return [];
     const ids = metodos.map((m) => m.id);
     const [zonas, entradas, localidades] = await Promise.all([
@@ -511,7 +515,10 @@ export async function leerConfigEnvio(db?: Ejecutor, opts: { conMetodos?: boolea
   // `metodos` sólo viaja con el flag `envio-por-zona` prendido (lo decide quien llama: acá no se
   // evalúa el flag, porque esta función también corre dentro de scopes cacheados). Apagado = igual que
   // siempre, sin tocar las tablas nuevas.
-  return opts.conMetodos ? { ...config, metodos: await leerMetodosEnvio(db) } : config;
+  if (!opts.conMetodos) return config;
+  const metodos = await leerMetodosEnvio(db);
+  const transportistas = await leerTransportistas(db);
+  return { ...config, metodos, ...(transportistas.length > 0 ? { transportistas } : {}) };
 }
 
 async function leerConfigEnvioTienda(db?: Ejecutor): Promise<ConfigEnvio> {

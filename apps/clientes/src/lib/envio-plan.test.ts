@@ -80,6 +80,8 @@ describe("resolverDestinoEnvio", () => {
     expect(d.provinciaClave).toBe("buenosaires");
     // Con ubicación verificada, ciudad y CP son los FIRMADOS, no los del body.
     expect(d.cp).toBe("7600");
+    // Los transportistas sí cotizan por el que escribió el comprador.
+    expect(d.cpEscrito).toBe("9999");
     expect(d.localidad).toBe("Ciudad Ejemplo");
   });
 

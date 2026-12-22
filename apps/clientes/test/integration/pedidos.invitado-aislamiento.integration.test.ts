@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   cancelarPedidoPendiente,
+  envioCongeladoDelPedido,
   esPedidoPropio,
   getPedido,
   getPedidoParaComprobante,
@@ -95,6 +96,15 @@ describe("esDeSuDueno: tercera llave", () => {
       expect(await getPedido(id, ninguna), id).toBeNull();
       expect(await esPedidoPropio(id, ninguna), id).toBe(false);
     }
+  });
+
+  it("el envío congelado se lee sólo con la llave de ese pedido", async () => {
+    await getDb().execute(sql`update shop.orders set entrega_tipo = 'envio', costo_envio = 5000 where true`);
+    expect(await envioCongeladoDelPedido(PA, invitado(PA))).toEqual({ costo: 5000, conMetodo: false });
+    for (const id of [PA, PB, PC, PD, PE, PF, PO]) expect(await envioCongeladoDelPedido(id, ninguna), id).toBeNull();
+    for (const id of [PB, PC, PD, PE, PF, PO]) expect(await envioCongeladoDelPedido(id, invitado(PA)), id).toBeNull();
+    for (const id of [PC, PD, PE, PF, PO]) expect(await envioCongeladoDelPedido(id, invitado(id)), id).toBeNull();
+    expect(await envioCongeladoDelPedido("no-es-un-id", invitado(PA))).toBeNull();
   });
 
   it("la llave de PA sobre PB => denegado, y PB no cambia", async () => {

@@ -19,6 +19,7 @@ import { InformarPagoPedido } from "./InformarPagoPedido";
 import { CancelarPedido } from "./CancelarPedido";
 import { PedidoAcciones } from "./PedidoAcciones";
 import { PedidoLinea } from "./PedidoLinea";
+import { SeguimientoEnvio } from "./SeguimientoEnvio";
 import { TEXTOS_ENVIO_ZONA, textoEntregaPedido } from "@/lib/envio-zona-textos";
 
 function Fila({ label, valor, fuerte = false }: { label: string; valor: string; fuerte?: boolean }) {
@@ -140,6 +141,7 @@ export function PedidoDetalle({
               {pedido.envio.avisoFeriados && <p className="text-xs text-muted">{pedido.envio.avisoFeriados}</p>}
             </div>
           )}
+          {pedido.transporte && <SeguimientoEnvio transporte={pedido.transporte} />}
         </Card>
       </div>
 

@@ -12,13 +12,13 @@ vi.mock("./index", () => ({
 }));
 vi.mock("../rate-limit", () => ({
   leerDeRedis: async (k: string) => guardadas.get(k) ?? null,
-  guardarEnRedis: async (k: string, v: unknown) => void guardadas.set(k, v),
+  guardarEnRedis: async (k: string, v: unknown, ttlMs: number) => void (ttlMs >= 1000 && guardadas.set(k, v)),
 }));
 
 import { leerEleccionEnvio, pedirTarifas, transportistasDeOrigen } from "./tarifas";
 import { transportistaDePrueba } from "@/test/envio-transportista";
 
-const tarifa = (entrega: Tarifa["entrega"], precio: number, servicio = "CP"): Tarifa => ({ servicio, entrega, nombre: "X", precio, diasMin: 2, diasMax: 5, validoHasta: null });
+const tarifa = (entrega: Tarifa["entrega"], precio: number, servicio = "CP"): Tarifa => ({ servicio, entrega, nombre: "X", precio, diasMin: 2, diasMax: 5 });
 const base = {
   transportistas: [transportistaDePrueba()],
   sucursalOrigen: "mdp",

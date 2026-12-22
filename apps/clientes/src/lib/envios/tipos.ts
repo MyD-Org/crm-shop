@@ -33,8 +33,6 @@ export interface Tarifa {
   precio: number;
   diasMin: number | null;
   diasMax: number | null;
-  /** Hasta cuándo vale (ISO); null = no lo informa. */
-  validoHasta: string | null;
 }
 
 /** Sucursal del transportista donde el comprador puede retirar. */

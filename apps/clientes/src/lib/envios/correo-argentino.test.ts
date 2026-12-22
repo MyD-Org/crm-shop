@@ -12,7 +12,7 @@ const TOKEN = () => json({ token: "tok", expires: "2099-01-01 00:00:00" });
 
 const RATES = {
   customerId: "0000000001",
-  validTo: "2099-06-07T10:31:27.881-03:00",
+  validTo: "2022-06-07T10:31:27.881-03:00",
   rates: [
     { deliveredType: "D", productType: "CP", productName: "Correo Argentino Clasico", price: 498.06, deliveryTimeMin: "2", deliveryTimeMax: "5" },
     { deliveredType: "S", productType: "CP", productName: "Correo Argentino Clasico", price: 398.06, deliveryTimeMin: "2", deliveryTimeMax: "5" },
@@ -57,8 +57,8 @@ describe("cotizar", () => {
       dimensions: { weight: 2500, height: 10, width: 20, length: 30 },
     });
     expect(r).toEqual([
-      { servicio: "CP", entrega: "domicilio", nombre: "Correo Argentino Clásico", precio: 498.06, diasMin: 2, diasMax: 5, validoHasta: RATES.validTo },
-      { servicio: "CP", entrega: "sucursal", nombre: "Correo Argentino Clásico", precio: 398.06, diasMin: 2, diasMax: 5, validoHasta: RATES.validTo },
+      { servicio: "CP", entrega: "domicilio", nombre: "Correo Argentino Clásico", precio: 498.06, diasMin: 2, diasMax: 5 },
+      { servicio: "CP", entrega: "sucursal", nombre: "Correo Argentino Clásico", precio: 398.06, diasMin: 2, diasMax: 5 },
     ]);
   });
 

@@ -79,11 +79,13 @@ const dias = (v: unknown): number | null => {
   return v !== null && v !== "" && Number.isInteger(n) && n >= 0 && n < 100 ? n : null;
 };
 
-/** Respuesta de `/rates` → tarifas. Una fila que no se entiende se descarta (nunca un precio inventado). */
+/**
+ * Respuesta de `/rates` → tarifas. `validTo` no se usa: en producción llega vencido o por vencer
+ * (probado el 21/12/2026). Una fila que no se entiende se descarta (nunca un precio inventado).
+ */
 export function leerTarifas(cuerpo: unknown): Tarifa[] {
   const c = objeto(cuerpo);
   if (!Array.isArray(c?.rates)) return [];
-  const validoHasta = typeof c.validTo === "string" && Number.isFinite(Date.parse(c.validTo)) ? c.validTo : null;
   return c.rates.flatMap((fila): Tarifa[] => {
     const r = objeto(fila);
     const precio = Number(r?.price);
@@ -98,7 +100,6 @@ export function leerTarifas(cuerpo: unknown): Tarifa[] {
         precio,
         diasMin: dias(r.deliveryTimeMin),
         diasMax: dias(r.deliveryTimeMax),
-        validoHasta,
       },
     ];
   });

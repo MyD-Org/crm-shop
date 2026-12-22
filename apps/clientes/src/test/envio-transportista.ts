@@ -27,7 +27,6 @@ const tarifa = (entrega: Tarifa["entrega"], precio: number): Tarifa => ({
   precio,
   diasMin: 2,
   diasMax: 5,
-  validoHasta: null,
 });
 
 /** Domicilio $ 12.000 y sucursal $ 9.800. */

@@ -287,6 +287,25 @@ export function resolverDestinosShop(tenantId: string, fila: FilaShop, env: EnvS
   return { destinos, omitidos }
 }
 
+/**
+ * El Shop donde se hizo un pedido, para pedirle algo sobre ESE pedido (cargar un envío). Con un solo Shop es ese. Con
+ * varios tiene que coincidir `sitio_origen` (NULL = pedido anterior a la columna: el principal); un sitio que ya no
+ * está configurado, o sin secreto, es null: jamás se le pide a otro.
+ */
+export function resolverDestinoDeSitio(
+  tenantId: string,
+  fila: FilaShop,
+  env: EnvShop,
+  sitioOrigen: string | null | undefined,
+): DestinoShopEtiquetado | null {
+  const { destinos } = resolverDestinosShop(tenantId, fila, env)
+  const principal = destinos.find((d) => d.etiqueta === ETIQUETA_PRINCIPAL) ?? null
+  const hayExtras = Array.isArray(fila.shopDestinosExtra) && fila.shopDestinosExtra.length > 0
+  if (!sitioOrigen || !hayExtras) return principal
+  const origen = origenSeguro(sitioOrigen)
+  return origen === null ? null : (destinos.find((d) => origenSeguro(d.urlPublica) === origen) ?? null)
+}
+
 export type TenantShopUrls = { id: string; shopUrl?: string; shopInternalUrl?: string; shopDestinosExtra?: unknown }
 
 /** Extras válidos del tenant; solo rigen si el principal tiene URL propia (igual que el ping). */

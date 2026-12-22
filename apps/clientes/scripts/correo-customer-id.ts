@@ -13,7 +13,8 @@ import { conTokenCorreo } from "../src/lib/envios/correo-token";
 import { credencialesCorreo } from "../src/lib/envios/credenciales";
 
 async function preguntar(texto: string, oculto = false): Promise<string> {
-  process.stdout.write(texto);
+  // readline limpia la línea al preguntar: el texto va en `question`, salvo que la salida esté oculta.
+  if (oculto) process.stdout.write(texto);
   const salida = new Writable({
     write(trozo, _enc, listo) {
       if (!oculto) process.stdout.write(trozo);
@@ -21,7 +22,7 @@ async function preguntar(texto: string, oculto = false): Promise<string> {
     },
   });
   const rl = createInterface({ input: process.stdin, output: salida, terminal: true });
-  const valor = await new Promise<string>((ok) => rl.question("", ok));
+  const valor = await new Promise<string>((ok) => rl.question(oculto ? "" : texto, ok));
   rl.close();
   if (oculto) process.stdout.write("\n");
   return valor;

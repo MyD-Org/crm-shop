@@ -1,6 +1,6 @@
 # Envíos con varios transportistas (primero Correo Argentino)
 
-Fecha: 2026-12-21 · Estado: propuesta, pendiente de aprobación.
+Fecha: 2026-12-21 · Estado: aprobado e implementado; falta la prueba real con Correo (entrega 0).
 Shop = `apps/clientes`. CRM = `apps/admin`. MiCorreo = plataforma de envíos de Correo Argentino, con API y con web.
 
 **[D]** = decidido por el dueño del producto. **[P]** = propuesta de este documento, corregible al aprobarlo.
@@ -145,11 +145,11 @@ Tabla nueva `shop.envios` (0054): `id`, `order_id`, `intento`, `proveedor`, `cue
 `referencia` = `extOrderId` = número de pedido en el primer intento y `<número>-2`, `-3`… en los siguientes.
 
 - **Rechazo del transportista:** `error`. No se creó nada: se corrige y se reintenta con la misma referencia.
-- **Sin respuesta:** `sin_confirmar`. «Reintentar» repite **los mismos datos** y la misma referencia; «ya fue importada» confirma que había entrado. Los datos no se editan en ese estado.
-- **Corregir un envío ya cargado:** «Volver a cargar» pide confirmar que el anterior se anuló en MiCorreo, lo marca `reemplazado` y usa una referencia nueva.
+- **Sin respuesta:** `sin_confirmar`. «Reintentar» repite **los mismos datos** y la misma referencia; «ya fue importada» confirma que había entrado; cualquier otro rechazo al repetir deja la duda, no la resuelve. Los datos no se editan en ese estado.
+- **Volver a cargar** (desde cargado, sin confirmar o error): pide confirmar que el anterior no figura o se anuló en MiCorreo, lo marca `reemplazado` y usa una referencia nueva. Viaja la referencia que vio el operador: si otro ya lo reemplazó, no se hace nada.
 
 **CRM → Shop**, con el secreto que ya comparten:
-- `POST /api/internal/envios` `{ pedidoId, accion: "cargar" | "reintentar" | "reemplazar", destinatario, direccion, bulto, valorDeclarado, operador }` → `{ estado, referencia }`. Reserva la fila antes de llamar al transportista.
+- `POST /api/internal/envios` `{ pedidoId, accion: "cargar" | "reintentar" | "reemplazar", destinatario, direccion, bulto, valorDeclarado, operador, referencia? }` → `{ estado, referencia }`. Reserva la fila antes de llamar al transportista.
 - `PATCH /api/internal/envios/[pedidoId]` `{ tracking }` → anota o corrige el número.
 - Ruteo: hace falta una función nueva en `shop-destino.ts` que devuelva URL interna y secreto de **un solo** Shop, el del `sitio_origen` del pedido; sin `sitio_origen`, el principal. Cada tienda necesita las credenciales de las sucursales desde las que vende; sin ellas, no ofrece el transportista.
 

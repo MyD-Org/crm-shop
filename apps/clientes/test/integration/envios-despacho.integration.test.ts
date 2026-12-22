@@ -110,6 +110,12 @@ describe("despacharEnvio", () => {
     expect(await pedir("reemplazar", { ...cuerpo, referencia })).toMatchObject({ estado: "cargado", referencia: `${referencia}-2` });
   });
 
+  it("un pedido bonificado al 100 % declara 0 y se despacha; un valor negativo o ausente no", async () => {
+    expect(await pedir("cargar", { ...cuerpo, valorDeclarado: -1 })).toMatchObject({ status: 400, campo: "valorDeclarado" });
+    expect(await pedir("cargar", { ...cuerpo, valorDeclarado: undefined })).toMatchObject({ status: 400, campo: "valorDeclarado" });
+    expect(await pedir("cargar", { ...cuerpo, valorDeclarado: 0 })).toMatchObject({ estado: "cargado" });
+  });
+
   it("una carga colgada se puede repetir recién a los dos minutos", async () => {
     await pedir("cargar");
     await getDb().execute(sql`update shop.envios set estado = 'cargando'`);

@@ -19,8 +19,8 @@ export const AUTH_NAVE: Readonly<Record<EntornoNave, string>> = {
   produccion: "https://services.apinaranja.com/security-ms/api/security/auth0/b2b/m2msPrivate",
 };
 
-/** Audience fija del token m2m. */
-export const AUDIENCE_NAVE = "https://naranja.com/ranty/merchants/api";
+/** Audience fija del token m2m: la que indica Nave en el alta (con la del plugin de WooCommerce, `https://naranja.com/ranty/merchants/api`, el token da 401). */
+export const AUDIENCE_NAVE = "https://api.ranty.io/integrations";
 
 /** Bases de la API por entorno. `api`: intenciones; `pagos`: consulta de un pago. */
 export const BASES_NAVE: Readonly<Record<EntornoNave, { api: string; pagos: string }>> = {

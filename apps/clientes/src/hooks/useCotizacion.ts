@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useRegistro } from "@/components/MarcaProvider";
 import type { Cotizacion } from "@/lib/cotizacion";
+import { fetchConToken } from "@/lib/invitado-token-cliente";
 import type { EntregaTipo } from "@/lib/envio";
 import type { EnvioConOpciones } from "@/lib/envios/opciones";
 import type { DisponibilidadVista, LocalDisponibilidad } from "@/lib/disponibilidad-textos";
@@ -248,7 +249,7 @@ export function useCotizacion(opts: {
     const timer = setTimeout(async () => {
       yaCotizo.current = true;
       try {
-        const r = await fetch("/api/carrito/cotizar", {
+        const r = await (pedidoId ? fetchConToken : fetch)("/api/carrito/cotizar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: ctrl.signal,

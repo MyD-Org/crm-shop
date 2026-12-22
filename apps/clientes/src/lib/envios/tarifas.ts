@@ -91,7 +91,10 @@ async function tarifasDe(
     const [tarifas, sucursal] = await Promise.all([
       cotizarConCache(t, a.cp, bulto),
       quiereSucursal && a.provinciaClave
-        ? sucursalesDe(t.proveedor, t.cuenta, a.provinciaClave).then((l) => l.find((s) => s.codigo === a.eleccion.sucursal) ?? null)
+        ? sucursalesDe(t.proveedor, t.cuenta, a.provinciaClave)
+            .then((l) => l.find((s) => s.codigo === a.eleccion.sucursal) ?? null)
+            // Sin la lista no se puede retirar en sucursal, pero a domicilio se sigue ofreciendo.
+            .catch((err: unknown) => (avisar(t.proveedor, t.cuenta, "sucursales", err), null))
         : null,
     ]);
     // Con la sucursal elegida, el precio a sucursal es el de SU código postal (el del comprador sólo lo anticipa).

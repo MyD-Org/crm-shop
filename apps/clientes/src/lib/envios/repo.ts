@@ -8,6 +8,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { crmMetodosEnvio, crmSucursales } from "@/db/crm";
 import { shopTenantId } from "../tenant";
+import { proveedorEnvio } from "./index";
 import type { EntregaTransportista } from "./tipos";
 
 export interface TransportistaTienda {
@@ -96,7 +97,8 @@ export async function leerTransportistas(db: Pick<ReturnType<typeof getDb>, "sel
       )
       .where(and(eq(crmMetodosEnvio.tenantId, shopTenantId()), eq(crmMetodosEnvio.tipo, "transportista"), eq(crmMetodosEnvio.activo, true)))
       .orderBy(asc(crmMetodosEnvio.orden), asc(crmMetodosEnvio.slug));
-    return armarTransportistas(filas);
+    // Sin credenciales en este despliegue no se ofrece: el checkout pediría el código postal para nada.
+    return armarTransportistas(filas).filter((t) => proveedorEnvio(t.proveedor, t.cuenta)?.configurado());
   } catch (err) {
     console.error("[envios] no se pudieron leer los transportistas:", (err as Error)?.message ?? err);
     return [];

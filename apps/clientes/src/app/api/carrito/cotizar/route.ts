@@ -10,6 +10,10 @@ import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { estimarEnvioPorLocalidad, gratisDesdeConIva } from "@/lib/envio-zona-textos";
 import { leerEleccionEnvio, pedirTarifas } from "@/lib/envios/tarifas";
 import type { EnvioConOpciones } from "@/lib/envios/opciones";
+import { planCongelado } from "@/lib/envios/congelado";
+import { sucursalQueDespacha } from "@/lib/envios/origen";
+import { principalDelPedido } from "@/lib/invitado-acceso";
+import { envioCongeladoDelPedido } from "@/lib/pedidos";
 import { leerDestinoBody, necesitaDestino, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
 import { direccionParaEnvio } from "@/lib/direcciones-envio-db";
 import { permitirAsync } from "@/lib/rate-limit";
@@ -116,7 +120,7 @@ function ipDe(req: Request): string | null {
  * las reglas puras (`cupones/reglas.ts`) a la cotización principal, a cada card (`totalesOpciones`,
  * más `cuponPorOpcion`: true = elegible) y a cada cantidad de cuotas. Un cupón que no aplica no
  * bloquea: vuelve `cuponError`. Con `pedidoId` (cambio de medio) rige el cupón congelado del pedido
- * de este comprador y se ignora `cupon`. El envío gratis de la tienda se evalúa sobre el subtotal
+ * de este comprador y se ignora `cupon`; también rige su costo de envío congelado. El envío gratis de la tienda se evalúa sobre el subtotal
  * ANTES del cupón; el envío gratis del cupón lo fuerza.
  *
  * Envío por zona (flag `envio-por-zona`, change `envio-por-zona-con-tarifa`): `destino` ({ direccionId?,
@@ -280,23 +284,27 @@ export async function POST(req: Request) {
           clerkUserId,
           leerDireccion: direccionParaEnvio,
         })
-      : { provinciaClave: provincia || null };
+      : { provinciaClave: provincia || null, cpEscrito: null };
     const origen = origenDeEnvio(disp, disponibilidad);
+    // Cambio de medio de un pedido ya creado: rige su envío congelado, igual que en `/api/pedidos/[id]/medio`.
+    const pedidoId = typeof body.pedidoId === "string" ? body.pedidoId.trim().slice(0, 40) : "";
+    const dueno = pedidoId && entregaTipo === "envio" ? await principalDelPedido(req, pedidoId) : null;
+    const congelado = dueno?.ok ? await envioCongeladoDelPedido(pedidoId, dueno.principal.dueno) : null;
     // Transportistas: las tarifas se piden acá (con caché y tiempo máximo) y entran como dato. Nunca lanza.
     const eleccionEnvio = leerEleccionEnvio(body.envioOpcion, body.envioSucursal);
     const transportes =
-      entregaTipo === "envio" && configEnvio.domicilioActivo && configEnvio.transportistas?.length
+      !congelado && entregaTipo === "envio" && configEnvio.domicilioActivo && configEnvio.transportistas?.length
         ? await pedirTarifas({
             transportistas: configEnvio.transportistas,
-            sucursalOrigen: origen?.sucursal ?? null,
-            cp: destinoEnvio.cp,
+            sucursalOrigen: await sucursalQueDespacha(origen, provincia || null),
+            cp: destinoEnvio.cpEscrito ?? destinoEnvio.cp,
             provinciaClave: destinoEnvio.provinciaClave,
             lineas,
             eleccion: eleccionEnvio,
           })
         : [];
-    const plan = planEnvio({
-      config: configEnvio,
+    const planDeHoy = planEnvio({
+      config: congelado ? { ...configEnvio, metodos: undefined } : configEnvio,
       provincia: provinciaTexto,
       entregaTipo,
       destino: destinoEnvio,
@@ -304,6 +312,7 @@ export async function POST(req: Request) {
       transportes,
       opcionId: eleccionEnvio.opcionId,
     });
+    const plan = congelado ? planCongelado(planDeHoy, congelado) : planDeHoy;
     const opcionesCotizar = {
       soloVisibles,
       ...(agrupar ? { agrupar: true } : {}),
@@ -358,7 +367,6 @@ export async function POST(req: Request) {
     // cotización principal, las cards y las cuotas.
     let aplicar: AplicadorCupon | null = null;
     let cuponError: CuponError | null = null;
-    const pedidoId = typeof body.pedidoId === "string" ? body.pedidoId.trim().slice(0, 40) : "";
     const cuponPedido = pedidoId && clerkUserId ? await cuponDelPedido(pedidoId, clerkUserId) : null;
     // Con límite propio de consultas (frena probar códigos al azar), compartido con POST /api/pedidos.
     // Invitado (change `compra-como-invitado`): sin sesión y con el flag encendido, su email permite las
@@ -542,7 +550,7 @@ export async function POST(req: Request) {
     // Envío por zona sin dirección exacta ni tarifa resuelta: se anticipa por la localidad («desde $X» no
     // suma al total; el checkout calcula el costo con la dirección). Sin métodos (flag apagado) no existe.
     const envioEstimado =
-      conMetodos && envio.costo === undefined && !destinoEnvio.punto
+      conMetodos && !congelado && envio.costo === undefined && !destinoEnvio.punto
         ? estimarEnvioPorLocalidad(
             configEnvio.metodos,
             destinoEnvio.localidad && provinciaTexto

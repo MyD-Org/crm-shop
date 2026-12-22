@@ -63,6 +63,13 @@ describe("pedirTarifas", () => {
     expect(r.sucursal).toBeNull();
   });
 
+  it("si falla la lista de sucursales, a domicilio se sigue ofreciendo", async () => {
+    sucursales.mockRejectedValue(new Error("x"));
+    const [r] = await pedirTarifas({ ...base, eleccion: { opcionId: "correo-argentino:CP:sucursal", sucursal: "S1" } });
+    expect(r.sucursal).toBeNull();
+    expect(r.tarifas.some((t) => t.entrega === "domicilio")).toBe(true);
+  });
+
   it.each([
     ["falla el transportista", () => cotizar.mockRejectedValue(new Error("x")), {}],
     ["falla la base", () => datos.mockRejectedValue(new Error("x")), {}],

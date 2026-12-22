@@ -40,6 +40,10 @@ export async function consultarSeguimientos(ahora = new Date()): Promise<{ revis
     try {
       const p = proveedorEnvio(f.proveedor, f.cuenta);
       if (p?.seguimiento && p.configurado()) eventos = await p.seguimiento(f.tracking!);
+      else {
+        errores++;
+        console.error(`[envios] seguimiento ${f.proveedor} cuenta=${f.cuenta}: sin credenciales en este despliegue`);
+      }
     } catch (err) {
       errores++;
       console.error(`[envios] seguimiento ${f.proveedor} envio=${f.id}:`, (err as Error)?.message ?? err);

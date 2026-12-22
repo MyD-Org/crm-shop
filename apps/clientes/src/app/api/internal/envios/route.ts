@@ -13,7 +13,7 @@ const ACCIONES: readonly unknown[] = ["cargar", "reintentar", "reemplazar"] sati
  * POST /api/internal/envios — contrato CRM → Shop: cargar el envío de un pedido en su transportista.
  *
  * Body `{ pedidoId, accion: "cargar" | "reintentar" | "reemplazar", destinatario, direccion, bulto, valorDeclarado,
- * operador }`. Responde 200 `{ estado: "cargado" | "error" | "sin_confirmar", referencia, error }`: un rechazo del
+ * operador }`; `reemplazar` exige además `referencia` (la que reemplaza; 409 `cambio` si ya no es la viva). Responde 200 `{ estado: "cargado" | "error" | "sin_confirmar", referencia, error }`: un rechazo del
  * transportista es un resultado, no una falla del endpoint. 400 (`campo`), 404 o 409 (`motivo`) si no se llegó a
  * llamar. El servicio y la sucursal salen del pedido. Autenticado con `SHOP_CRM_SECRET` (Bearer).
  */

@@ -9,6 +9,7 @@ import { leerConfigEnvio } from "@/lib/sucursales-repo";
 import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { cp4 } from "@/lib/envios/cp";
 import { leerEleccionEnvio, pedirTarifas } from "@/lib/envios/tarifas";
+import { sucursalQueDespacha } from "@/lib/envios/origen";
 import { leerDestinoBody, necesitaDestino, origenDeEnvio, planEnvio, resolverDestinoEnvio } from "@/lib/envio-plan";
 import { snapshotRegla } from "@/lib/envio-gratis";
 import { EnvioCambioError } from "@/lib/envio-snapshot";
@@ -597,15 +598,16 @@ export async function POST(req: Request) {
           clerkUserId: clerkUserId ?? null,
           leerDireccion: direccionParaEnvio,
         })
-      : { provinciaClave: claveProvincia(entregaProvincia) || null, cp: null };
+      : { provinciaClave: claveProvincia(entregaProvincia) || null, cp: null, cpEscrito: null };
     const origenEnvio = origenDeEnvio(disp, disponibilidad);
     // Transportistas: se vuelve a cotizar en el servidor (con caché). Nunca lanza: si no contestan, no hay opciones.
+    const cpEnvio = destinoEnvio.cpEscrito ?? destinoEnvio.cp;
     const tarifasDesde = (sucursalOrigen: string | null) =>
       aDomicilio && configEnvio?.transportistas?.length
         ? pedirTarifas({
             transportistas: configEnvio.transportistas,
             sucursalOrigen,
-            cp: destinoEnvio.cp,
+            cp: cpEnvio,
             provinciaClave: destinoEnvio.provinciaClave,
             lineas,
             eleccion: eleccionEnvio,
@@ -617,7 +619,7 @@ export async function POST(req: Request) {
       entregaTipo,
       destino: destinoEnvio,
       origen: origenEnvio,
-      transportes: await tarifasDesde(origenEnvio?.sucursal ?? null),
+      transportes: await tarifasDesde(await sucursalQueDespacha(origenEnvio, sucursalEntrada?.provincia ?? null)),
       opcionId: eleccionEnvio.opcionId,
     });
     // La dirección es de una localidad que el método atiende pero no se pudo ubicar: hay que elegir una
@@ -901,7 +903,7 @@ export async function POST(req: Request) {
             (transporte?.sucursal
               ? `Sucursal ${transporte.sucursal.nombre}: ${transporte.sucursal.direccion}, ${transporte.sucursal.ciudad}`.slice(0, 200)
               : entregaDireccion) || undefined,
-          entregaCp: aDomicilio ? cp4(destinoEnvio.cp ?? leerDestinoBody(body.destino).cp) : null,
+          entregaCp: aDomicilio ? cp4(cpEnvio ?? leerDestinoBody(body.destino).cp) : null,
           entregaProvincia,
           entregaPiso: aDomicilio && !transporte?.sucursal ? texto(body.entregaPiso, 10) : "",
           entregaDepto: aDomicilio && !transporte?.sucursal ? texto(body.entregaDepto, 10) : "",

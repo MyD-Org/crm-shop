@@ -22,6 +22,7 @@ import type { DisponibilidadParaMostrar } from "./disponibilidad-vista";
 import type { DisponibilidadEnvio } from "./sucursales-disponibilidad";
 import { conOpciones, type EnvioConOpciones } from "./envios/opciones";
 import type { TarifasTransportista } from "./envios/tarifas";
+import { cp4 } from "./envios/cp";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GEOREF_ID = /^\d{1,12}$/;
@@ -93,12 +94,15 @@ export async function resolverDestinoEnvio(a: {
   clerkUserId: string | null;
   leerDireccion: (clerkUserId: string, id: string) => Promise<DireccionGuardada | null>;
   ahora?: number;
-}): Promise<DestinoEnvio> {
+}): Promise<DestinoEnvio & { cpEscrito: string | null }> {
   const { destino: b } = a;
   let provinciaTexto = a.provincia;
   let localidad = b.localidad ?? null;
   let cp = b.cp ?? null;
   let punto: DestinoEnvio["punto"] = null;
+  // El CP que escribió el comprador, para los transportistas: cotizan y entregan por él, y el geocodificador puede
+  // errarlo. Las zonas siguen con el firmado (`cp`). Con una dirección guardada manda el de la dirección.
+  let cpEscrito = cp4(b.cp);
 
   if (b.direccionId && a.clerkUserId) {
     const dir = await a.leerDireccion(a.clerkUserId, b.direccionId);
@@ -106,6 +110,7 @@ export async function resolverDestinoEnvio(a: {
       provinciaTexto = provinciaTexto ?? dir.provincia;
       localidad = dir.ciudad;
       cp = dir.cp ?? cp;
+      cpEscrito = null;
       if (dir.lat !== null && dir.lon !== null) {
         punto = { lat: dir.lat, lon: dir.lon, precision: precisionDeCalle(dir.calle) };
       }
@@ -124,6 +129,7 @@ export async function resolverDestinoEnvio(a: {
     localidad,
     georefId: b.georefId ?? null,
     cp,
+    cpEscrito,
     punto,
   };
 }

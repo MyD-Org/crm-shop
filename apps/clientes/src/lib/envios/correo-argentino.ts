@@ -31,6 +31,8 @@ export const LIMITES_CORREO: Limites = { pesoMaxG: 50_000, ladoMaxCm: 200, sumaL
 
 const TIMEOUT_COTIZAR_MS = 4_000;
 const TIMEOUT_CARGAR_MS = 15_000;
+/** También corre dentro de la creación del pedido (casi siempre sale de la caché). */
+const TIMEOUT_SUCURSALES_MS = 8_000;
 
 /** Letra de provincia de Correo Argentino por `claveProvincia` (tabla del documento). */
 const LETRA_PROVINCIA: Readonly<Record<string, string>> = Object.fromEntries(
@@ -273,7 +275,7 @@ export function correoArgentino(cred: CredencialesCorreo, deps: DepsCorreo & { g
       if (!letra) return [];
       const url = `${base()}/agencies?${new URLSearchParams({ customerId: cred.customerId!, provinceCode: letra, services: "pickup_availability" })}`;
       return leerSucursales(
-        await pedir("sucursales", TIMEOUT_CARGAR_MS, (token, signal) =>
+        await pedir("sucursales", TIMEOUT_SUCURSALES_MS, (token, signal) =>
           (deps.fetch ?? fetch)(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, redirect: "error", signal }),
         ),
       );

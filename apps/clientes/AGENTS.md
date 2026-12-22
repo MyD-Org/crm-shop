@@ -98,9 +98,10 @@ Change `envios-multiproveedor` (`docs/superpowers/specs/2026-12-21-envios-multip
 
 - `src/lib/envios/tipos.ts`: contrato `ProveedorEnvio`. El checkout, el despacho y el seguimiento sólo conocen ese contrato; nada específico de un transportista sale de su adaptador.
 - `credenciales.ts` es el único archivo de `src` que nombra las variables (guarda en `credenciales.test.ts`). Una cuenta por sucursal que despacha, con sufijo `_<SLUG>`: `CORREO_API_USUARIO_<S>`, `CORREO_API_CLAVE_<S>`, `CORREO_CUSTOMER_ID_<S>`; compartida `CORREO_ENTORNO` (`test` | `produccion`; ausente = apagado). El id de cuenta se obtiene una vez con `scripts/correo-customer-id.ts`.
+- Cotiza la cuenta de la sucursal que el pedido va a asignar (`envios/origen.ts`) y el código postal que escribió el comprador (`cpEscrito`). Al cambiar el medio de pago rige el envío congelado (`envios/congelado.ts`).
 - El servidor siempre vuelve a cotizar al crear el pedido; el precio del navegador no se usa. Los datos elegidos quedan congelados en `orders.envio_detalle` (`v: 2`).
 - Peso y medidas: los del producto o los valores típicos de su categoría (`categoria_datos_envio`, CRM). Sin ninguno, el transportista no se ofrece.
-- El CRM despacha por `POST /api/internal/envios`. `shop.envios` la escribe SÓLO el Shop. Una carga `sin_confirmar` se repite idéntica, nunca se edita: puede haber entrado.
+- El CRM despacha por `POST /api/internal/envios`. `shop.envios` la escribe SÓLO el Shop. Una carga `sin_confirmar` se repite idéntica, nunca se edita: puede haber entrado. La salida del operador es `reemplazar` (referencia nueva), que exige la referencia que ve en pantalla.
 - Seguimiento: `/api/cron/envios-seguimiento` (GitHub Actions, cada 6 h). Los eventos se muestran como los informa el transportista; no cambian el estado del pedido.
 - Nunca se loguean credenciales, tokens, cuerpos ni datos del comprador.
 

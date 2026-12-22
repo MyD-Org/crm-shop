@@ -2166,9 +2166,11 @@ export function CheckoutClient({
                         setDireccion(s.calle);
                         // Solo se pisa lo que la sugerencia trae resuelto.
                         if (s.ciudad) setCiudad(s.ciudad);
-                        // El CP de la sugerencia completa el del invitado sólo si todavía está vacío.
+                        // El CP de la sugerencia completa el campo vacío o reemplaza el de la sugerencia anterior;
+                        // uno escrito a mano no se toca.
+                        const cpAnterior = cpDeSugerencia(ubicacionSel?.cp);
                         const cpSugerido = cpDeSugerencia(s.cp);
-                        if (cpSugerido) setDatosInv((d) => (d.cp.trim() ? d : { ...d, cp: cpSugerido }));
+                        if (cpSugerido) setDatosInv((d) => (d.cp.trim() && d.cp !== cpAnterior ? d : { ...d, cp: cpSugerido }));
                         const clave = claveProvincia(s.provincia);
                         if (clave) setProvinciaManual(clave);
                       }}

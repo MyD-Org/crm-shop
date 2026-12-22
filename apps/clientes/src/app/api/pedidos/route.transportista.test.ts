@@ -135,7 +135,7 @@ describe("POST /api/pedidos — transportista", () => {
       envioTransporte: { proveedor: "correo-argentino", cuenta: "mdp", entrega: "domicilio", precio: 12_000, sucursal: null },
     });
     expect(datosGuardados()).not.toHaveProperty("envioZona");
-    expect(pedirTarifas).toHaveBeenCalledWith(expect.objectContaining({ cp: "S2000ABC", provinciaClave: "santafe" }));
+    expect(pedirTarifas).toHaveBeenCalledWith(expect.objectContaining({ cp: "2000", provinciaClave: "santafe" }));
   });
 
   it("a sucursal: sin calle; la dirección del pedido es la de la sucursal que resolvió el servidor", async () => {

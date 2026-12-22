@@ -7,6 +7,7 @@
  */
 
 import { canjeSigueVigenteEnTx, liberarCanjeEnTx, reservarCanjeEnTx, type QuienCupon } from "./cupones/repo";
+import type { EnvioCongelado } from "./envios/congelado";
 import type { ReglaGratisSnapshot } from "./envio-gratis";
 import { bloquearItems, faltantesDelPedidoEnTx, pedidoReservandoEnTx, revalidarCobroEnTx } from "./pedido-stock";
 import { cuponPedidoDesde } from "./cupones/reglas";
@@ -2650,6 +2651,17 @@ export async function pedidoParaCambiarMedio(
     cupon: p.cupon ?? null,
     sitioOrigen: p.sitioOrigen ?? null,
   };
+}
+
+/** Costo de envío congelado de un pedido pendiente de este comprador; null = no hay o no es suyo. */
+export async function envioCongeladoDelPedido(id: string, dueno: DuenoPedidos): Promise<EnvioCongelado | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [p] = await getDb()
+    .select({ costo: orders.costoEnvio, detalle: orders.envioDetalle })
+    .from(orders)
+    .where(and(eq(orders.id, id), esDeSuDueno(dueno), eq(orders.entregaTipo, "envio"), eq(orders.estado, "pendiente")))
+    .limit(1);
+  return p ? { costo: Number(p.costo), conMetodo: p.detalle !== null } : null;
 }
 
 export type ResultadoCambioMedio =

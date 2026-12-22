@@ -95,6 +95,21 @@ describe("despacharEnvio", () => {
     expect(await pedir("cargar")).toMatchObject({ estado: "error" });
   });
 
+  it("al repetir, un rechazo cualquiera no afirma que la primera no entró", async () => {
+    crearEnvio.mockRejectedValueOnce(new ErrorTransportista("sin_respuesta", "x")).mockRejectedValueOnce(new ErrorTransportista("rechazo", "Demasiados pedidos"));
+    await pedir("cargar");
+    expect(await pedir("reintentar")).toMatchObject({ estado: "sin_confirmar" });
+    crearEnvio.mockRejectedValueOnce(new ErrorTransportista("duplicado", "ya fue importada"));
+    expect(await pedir("reintentar")).toMatchObject({ estado: "cargado" });
+  });
+
+  it.each(["duplicado", "sin_respuesta"] as const)("salida de «%s»: volver a cargar con otra referencia", async (motivo) => {
+    crearEnvio.mockRejectedValueOnce(new ErrorTransportista(motivo, "x"));
+    await pedir("cargar");
+    const [{ referencia }] = await filas();
+    expect(await pedir("reemplazar", { ...cuerpo, referencia })).toMatchObject({ estado: "cargado", referencia: `${referencia}-2` });
+  });
+
   it("una carga colgada se puede repetir recién a los dos minutos", async () => {
     await pedir("cargar");
     await getDb().execute(sql`update shop.envios set estado = 'cargando'`);
@@ -104,7 +119,11 @@ describe("despacharEnvio", () => {
 
   it("reemplazar: marca el anterior y usa una referencia nueva", async () => {
     await pedir("cargar");
-    expect(await pedir("reemplazar")).toMatchObject({ estado: "cargado" });
+    const [{ referencia }] = await filas();
+    expect(await pedir("reemplazar", { ...cuerpo, referencia })).toMatchObject({ estado: "cargado" });
+    // Otra pestaña que todavía ve el primero no reemplaza al segundo.
+    expect(await pedir("reemplazar", { ...cuerpo, referencia })).toMatchObject({ status: 409, motivo: "cambio" });
+    expect(crearEnvio).toHaveBeenCalledTimes(2);
     const fs = await filas();
     expect(fs.map((f) => f.estado)).toEqual(["reemplazado", "cargado"]);
     expect(fs[1].referencia).toBe(`${fs[0].referencia}-2`);

@@ -6,7 +6,10 @@
  * dos clics no cargan dos. Después:
  *   cargado        el transportista lo aceptó (o, al repetir, contestó que ya lo tenía);
  *   error          lo rechazó: no se creó nada, se corrige y se reintenta con la MISMA referencia;
- *   sin_confirmar  no se sabe si entró: sólo se puede repetir idéntico, nunca editar.
+ *   sin_confirmar  no se sabe si entró: se repite idéntico, nunca se edita. Al repetir, sólo «cargado» o «ya la
+ *                  tengo» lo resuelven; cualquier otra respuesta deja la duda donde estaba.
+ * Reemplazar usa una referencia nueva y vale desde los tres: es la salida del operador cuando ya miró en la web del
+ * transportista (el envío no está, está anulado, o ese número lo usó otro envío).
  */
 import { and, desc, eq, isNull, lt, ne } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -30,6 +33,7 @@ export type ResultadoDespacho =
 
 /** Una fila `cargando` más vieja que esto quedó de un proceso que murió: no se sabe si entró. */
 const CARGANDO_VENCIDO_MS = 2 * 60_000;
+const REEMPLAZABLES = ["cargado", "sin_confirmar", "error"];
 const ESTADOS_DESPACHABLES = ["confirmado", "preparacion"];
 const PROVINCIAS = new Set(PROVINCIAS_AR.map((p) => claveProvincia(p)));
 
@@ -83,7 +87,8 @@ export function leerEntradaDespacho(
   for (const k of ["pesoG", "altoCm", "anchoCm", "largoCm"] as const) {
     if (!Number.isInteger(datos.bulto[k]) || datos.bulto[k] <= 0) return mal(k, "Indique un número entero mayor que cero.");
   }
-  if (!Number.isFinite(datos.valorDeclarado) || datos.valorDeclarado <= 0) return mal("valorDeclarado", "Indique el valor declarado.");
+  // 0 vale: un pedido con los productos bonificados al 100 % también se despacha.
+  if (!Number.isFinite(datos.valorDeclarado) || datos.valorDeclarado < 0) return mal("valorDeclarado", "Indique el valor declarado.");
   return { ok: true, datos };
 }
 
@@ -162,8 +167,14 @@ export async function despacharEnvio(a: {
     if (a.accion === "cargar" && vivo) {
       return vivo.estado === "cargando" ? EN_CURSO() : falla(409, "ya_existe", "El pedido ya tiene un envío. Actualice la página.");
     }
-    if (a.accion === "reemplazar" && vivo?.estado !== "cargado") {
-      return falla(409, "nada_que_reemplazar", "No hay un envío cargado para reemplazar.");
+    if (a.accion === "reemplazar") {
+      if (!vivo || !REEMPLAZABLES.includes(vivo.estado)) {
+        return vivo ? EN_CURSO() : falla(409, "nada_que_reemplazar", "No hay un envío para reemplazar.");
+      }
+      // El operador anuló o revisó ESE envío. Si otro ya lo reemplazó, reemplazar el nuevo dejaría dos vivos.
+      if (vivo.referencia !== obj(a.cuerpo).referencia) {
+        return falla(409, "cambio", "Otro operador ya volvió a cargar este envío. Revise los datos nuevos.");
+      }
     }
     const intento = (ultimo?.intento ?? 0) + 1;
     const numero = numeroPedido(pedido.numero);
@@ -173,7 +184,7 @@ export async function despacharEnvio(a: {
           const [r] = await tx
             .update(envios)
             .set({ estado: "reemplazado", updatedAt: ahora })
-            .where(and(eq(envios.id, vivo.id), eq(envios.estado, "cargado")))
+            .where(and(eq(envios.id, vivo.id), eq(envios.estado, vivo.estado)))
             .returning({ id: envios.id });
           if (!r) return undefined;
         }
@@ -209,12 +220,12 @@ export async function despacharEnvio(a: {
   } catch (err) {
     const motivo = err instanceof ErrorTransportista ? err.motivo : "sin_respuesta";
     error = err instanceof ErrorTransportista ? err.detalle : "El transportista no respondió.";
-    // Al repetir una carga sin confirmar, «ya la tengo» es la confirmación que faltaba. Con credenciales
-    // rechazadas al repetir se sigue sin saber si la primera entró.
+    // Al repetir una carga sin confirmar, «ya la tengo» es la confirmación que faltaba. Con cualquier otro rechazo
+    // (credenciales, límite de pedidos, un dato) se sigue sin saber si la primera entró.
     if (repetir && motivo === "duplicado") {
       estado = "cargado";
       error = null;
-    } else if (motivo === "sin_respuesta" || (repetir && motivo === "credenciales")) estado = "sin_confirmar";
+    } else if (motivo === "sin_respuesta" || repetir) estado = "sin_confirmar";
     else estado = "error";
   }
   await db

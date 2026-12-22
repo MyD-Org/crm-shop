@@ -28,11 +28,25 @@ const dibujar = (elegida: string) =>
 describe("OpcionesEnvio", () => {
   it("cada opción con su nombre, entrega, demora y precio", () => {
     const html = dibujar(opcion({}).id);
-    expect(html).toContain("A domicilio");
+    expect(html).toContain("Envío a domicilio");
     expect(html).toContain("de 2 a 5 días hábiles desde el despacho");
     expect(html).toContain("12.000");
     expect(html).toContain("Gratis");
     expect(html).not.toContain("Buscando sucursales");
+  });
+
+  it("el título dice cómo se recibe; una por zona conserva su nombre", () => {
+    const zona = opcion({ id: "zona:rapido", tipo: "zona", proveedor: undefined, nombre: "Envío rápido", diasMin: null, diasMax: null });
+    const html = renderToStaticMarkup(
+      <OpcionesEnvio opciones={[zona, sucursal, opcion({})]} elegida={null} onElegir={vi.fn()} cp="2000" provincia="Santa Fe" sucursal="" onSucursal={vi.fn()} />,
+    );
+    const titulos = [...html.matchAll(/font-semibold text-text">([^<]+)<\/span><span class="mt-0.5[^>]*>([^<]+)/g)].map((m) => [m[1], m[2]]);
+    const demora = "Correo Argentino Clásico. Demora estimada: de 2 a 5 días hábiles desde el despacho";
+    expect(titulos).toEqual([
+      ["Envío rápido", "A domicilio"],
+      ["Retiro en sucursal del correo", demora],
+      ["Envío a domicilio", demora],
+    ]);
   });
 
   it("con una a sucursal elegida pide la sucursal", () => {

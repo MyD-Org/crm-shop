@@ -58,8 +58,8 @@ export function leerEntradaDespacho(
     direccion: {
       calle: texto(di.calle, 80),
       altura: texto(di.altura, 10),
-      piso: texto(di.piso, 3),
-      depto: texto(di.depto, 3),
+      piso: texto(di.piso, 10),
+      depto: texto(di.depto, 10),
       ciudad: texto(di.ciudad, 80),
       provincia: texto(di.provincia, 60),
       cp: cp4(di.cp) ?? "",
@@ -73,6 +73,9 @@ export function leerEntradaDespacho(
   if (entrega === "domicilio") {
     if (!datos.direccion.calle) return mal("calle", "Indique la calle.");
     if (!datos.direccion.altura) return mal("altura", "Indique la altura.");
+    // Largo que admite el transportista: se avisa en vez de recortar, una dirección cortada llega mal.
+    if (datos.direccion.piso.length > 3) return mal("piso", "El piso admite hasta 3 caracteres.");
+    if (datos.direccion.depto.length > 3) return mal("depto", "El departamento admite hasta 3 caracteres.");
     if (!datos.direccion.ciudad) return mal("ciudad", "Indique la ciudad.");
     if (!PROVINCIAS.has(datos.direccion.provincia)) return mal("provincia", "Seleccione la provincia.");
     if (!datos.direccion.cp) return mal("cp", "Indique un código postal de 4 dígitos.");

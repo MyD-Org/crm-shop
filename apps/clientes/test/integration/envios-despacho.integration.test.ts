@@ -112,6 +112,7 @@ describe("despacharEnvio", () => {
 
   it("no llama al transportista si el pedido no se puede despachar", async () => {
     expect(await pedir("cargar", { ...cuerpo, direccion: { ...cuerpo.direccion, altura: "" } })).toMatchObject({ status: 400, campo: "altura" });
+    expect(await pedir("cargar", { ...cuerpo, direccion: { ...cuerpo.direccion, depto: "FONDO" } })).toMatchObject({ status: 400, campo: "depto" });
     expect(await pedir("reemplazar")).toMatchObject({ status: 409 });
     configurado.mockReturnValue(false);
     expect(await pedir("cargar")).toMatchObject({ motivo: "sin_credenciales" });

@@ -20,6 +20,8 @@ export interface SucursalValida {
   direccion: string
   ciudad: string
   provincia: string
+  /** Código postal desde el que despachan los transportistas (4 dígitos); null = no despacha con ellos. */
+  cp: string | null
   whatsapp: string
   /** Destino del aviso de pedido nuevo; null = sin destinatario (cae al mail de la empresa). */
   emailPedidos: string | null
@@ -100,6 +102,13 @@ function validarCampos(body: Record<string, unknown>): { ok: true; cambios: Camb
     }
   }
 
+  const cp = texto(body, "cp", "El código postal", { max: 10 })
+  if (!cp.ok) return cp
+  if (cp.valor !== undefined) {
+    if (cp.valor !== "" && !/^\d{4}$/.test(cp.valor)) return invalido("cp", "Ingrese un código postal de 4 dígitos, por ejemplo 7600.")
+    cambios.cp = cp.valor === "" ? null : cp.valor
+  }
+
   const wa = texto(body, "whatsapp", "El WhatsApp", { max: 24 })
   if (!wa.ok) return wa
   if (wa.valor !== undefined) {
@@ -169,6 +178,7 @@ export function validarSucursalNueva(body: unknown): { ok: true; valor: Sucursal
       direccion: x.direccion ?? "",
       ciudad: x.ciudad ?? "",
       provincia: x.provincia ?? "",
+      cp: x.cp ?? null,
       whatsapp: x.whatsapp ?? "",
       emailPedidos: x.emailPedidos ?? null,
       aceptaRetiro: x.aceptaRetiro ?? true,

@@ -457,8 +457,19 @@ export function PedidoDetalle({
                 )}
                 <dl className="flex flex-col gap-3">
                   <Dato label="Tipo">{envioACoordinar ? "Envío a coordinar" : entregaLabel(pedido.entrega.tipo)}</Dato>
-                  {esEnvio && (pedido.envioGratis !== null || envioACoordinar || pedido.envioZona) && (
+                  {esEnvio && (pedido.envioGratis !== null || envioACoordinar || pedido.envioZona || pedido.transporte) && (
                     <Dato label="Costo de envío">{textoCostoEnvio(pedido.envioGratis, pedido.cupon?.envioGratis ?? false, pedido.costoEnvio, pedido.envioGratisRegla)}</Dato>
+                  )}
+                  {pedido.transporte && (
+                    <>
+                      <Dato label="Transportista">{pedido.transporte.nombre}</Dato>
+                      <Dato label="Modalidad">{pedido.transporte.entrega === "sucursal" ? "Retira en la sucursal del transportista" : "Entrega a domicilio"}</Dato>
+                      {pedido.transporte.sucursal && (
+                        <Dato label="Sucursal del transportista">
+                          {[pedido.transporte.sucursal.nombre, pedido.transporte.sucursal.direccion].filter(Boolean).join(" — ")}
+                        </Dato>
+                      )}
+                    </>
                   )}
                   {pedido.envioZona && (
                     <>

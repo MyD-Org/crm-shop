@@ -813,6 +813,13 @@
       "when": 1795371000000,
       "tag": "0121_medio_pago_nave",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1795457400000,
+      "tag": "0122_envios_transportistas",
+      "breakpoints": true
     }
   ]
 }

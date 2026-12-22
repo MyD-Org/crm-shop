@@ -1190,6 +1190,9 @@ export const sucursales = pgTable(
     // Destino del aviso "pedido nuevo" del Shop (0054). NULL = sin destinatario propio: el Shop
     // cae a `tenants.receipts_email`. Lo lee el Shop (GRANT por columna de 0054).
     emailPedidos: text("email_pedidos"),
+    // Código postal (4 dígitos, CHECK) desde el que despachan los transportistas (0122). NULL = no se
+    // cotiza desde esta sucursal. Lo lee el Shop (GRANT por columna de 0122).
+    cp: text("cp"),
     // Horario semanal y excepciones PROPIOS de la sucursal (0051), mismo shape que `tenants`.
     // '{}' = sin horario configurado. Los lee el Shop (GRANT por columna de 0051) y el endpoint
     // interno business-hours; los edita Admin → Horarios. `horario` (texto libre) queda deprecado.
@@ -1542,6 +1545,23 @@ export const catalogDatosEnvio = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ name: "catalog_datos_envio_pk", columns: [t.tenantId, t.alegraId] })],
+)
+
+// Peso y medidas TÍPICOS (unidad embalada) por categoría de la tienda (0122): los usa el Shop para
+// cotizar con un transportista los productos sin dato completo en `catalog_datos_envio`. Una categoría
+// sin fila hereda la de su ascendiente más cercana. CHECK de positivos y GRANT: sólo en SQL.
+export const categoriaDatosEnvio = pgTable(
+  "categoria_datos_envio",
+  {
+    tenantId: text("tenant_id").notNull().references(() => tenants.id),
+    categoriaId: uuid("categoria_id").notNull().references(() => shopCategories.id, { onDelete: "cascade" }),
+    pesoKg: numeric("peso_kg", { precision: 10, scale: 3 }).notNull(),
+    altoCm: numeric("alto_cm", { precision: 8, scale: 2 }).notNull(),
+    anchoCm: numeric("ancho_cm", { precision: 8, scale: 2 }).notNull(),
+    largoCm: numeric("largo_cm", { precision: 8, scale: 2 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: "categoria_datos_envio_pk", columns: [t.tenantId, t.categoriaId] })],
 )
 
 // Nombre que el admin le da a cada canal de entrada del inbox (un número de WhatsApp por
@@ -2073,13 +2093,16 @@ export const metodosEnvio = pgTable(
     tenantId: text("tenant_id").notNull().references(() => tenants.id),
     slug: text("slug").notNull(),
     nombre: text("nombre").notNull(),
-    // Por ahora sólo 'tarifa_zona'; el CHECK se amplía con un tipo nuevo (flash, andreani…).
+    // 'tarifa_zona' (zonas dibujadas) | 'transportista' (0122: cotiza un tercero, ver `proveedor`).
     tipo: text("tipo").notNull().default("tarifa_zona"),
+    // Id del transportista (ej. 'correo-argentino'); NULL en 'tarifa_zona' (CHECK de la 0122).
+    proveedor: text("proveedor"),
     activo: boolean("activo").notNull().default(false),
     orden: smallint("orden").notNull().default(0),
-    // claveProvincia (ej. 'buenosaires'): el método sólo aplica en esa provincia.
-    provinciaClave: text("provincia_clave").notNull(),
-    // Slug de `sucursales`; NULL = sin condición de origen.
+    // claveProvincia (ej. 'buenosaires'): el método sólo aplica en esa provincia. Obligatoria en
+    // 'tarifa_zona' (CHECK); NULL en un transportista (nacional).
+    provinciaClave: text("provincia_clave"),
+    // Slug de `sucursales`; NULL = sin condición de origen. Obligatoria en un transportista (CHECK).
     sucursalOrigen: text("sucursal_origen"),
     // Días operativos ISO (1 = lunes … 5 = viernes).
     diasOperativos: smallint("dias_operativos").array().notNull().default(sql`'{1,2,3,4,5}'::smallint[]`),
@@ -2099,6 +2122,9 @@ export const metodosEnvio = pgTable(
   (t) => [
     uniqueIndex("metodos_envio_tenant_slug_uniq").on(t.tenantId, t.slug),
     index("metodos_envio_tenant_activo_idx").on(t.tenantId, t.activo),
+    uniqueIndex("metodos_envio_proveedor_origen_uniq")
+      .on(t.tenantId, t.proveedor, t.sucursalOrigen)
+      .where(sql`${t.proveedor} is not null`),
   ],
 )
 

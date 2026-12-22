@@ -21,6 +21,7 @@ const sucursal = (over: Partial<SucursalDto>): SucursalDto => ({
   nombre: "Iguazú",
   direccion: "Calle 1",
   ciudad: "Puerto Iguazú",
+  cp: null,
   provincia: "Misiones",
   whatsapp: "",
   emailPedidos: null,

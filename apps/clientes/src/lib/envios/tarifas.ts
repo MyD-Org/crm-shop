@@ -2,7 +2,7 @@
  * Pide las tarifas de los transportistas para un carrito, ANTES de `planEnvio` (que es sincrónico). SOLO servidor.
  *
  * NUNCA lanza: si un transportista falla, tarda o el carrito no se puede cotizar, no hay opciones de ese
- * transportista y la compra sigue como siempre. Las tarifas se guardan en Redis 15 minutos (o hasta que venzan)
+ * transportista y la compra sigue como siempre. Las tarifas se guardan en Redis 15 minutos
  * por transportista, cuenta, códigos postales y bulto; un error no se guarda.
  */
 import { guardarEnRedis, leerDeRedis } from "../rate-limit";
@@ -51,8 +51,7 @@ async function cotizarConCache(t: TransportistaTienda, cpDestino: string, bulto:
   const p = proveedorEnvio(t.proveedor, t.cuenta);
   if (!p?.configurado()) return [];
   const tarifas = await p.cotizar({ cpOrigen: t.cpOrigen, cpDestino, bulto });
-  const vence = Math.min(...tarifas.map((x) => (x.validoHasta ? Date.parse(x.validoHasta) - Date.now() : TTL_TARIFAS_MS)), TTL_TARIFAS_MS);
-  if (tarifas.length > 0) await guardarEnRedis(clave, tarifas, vence);
+  if (tarifas.length > 0) await guardarEnRedis(clave, tarifas, TTL_TARIFAS_MS);
   return tarifas;
 }
 

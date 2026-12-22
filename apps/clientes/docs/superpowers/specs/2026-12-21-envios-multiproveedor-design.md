@@ -87,7 +87,7 @@ interface Tarifa {
   servicio: string;                           // "CP" | "EP" en Correo
   entrega: "domicilio" | "sucursal";
   nombre: string; precio: number;             // final, con IVA
-  diasMin: number | null; diasMax: number | null; validoHasta: string | null;
+  diasMin: number | null; diasMax: number | null;
 }
 ```
 
@@ -110,7 +110,7 @@ resolver destino y origen → pedir tarifas (async, con caché) → planEnvio({ 
 - CP de destino: a domicilio, el del comprador. A sucursal, se muestra «desde» con el CP del comprador y, al elegir la sucursal, se vuelve a cotizar con el CP de esa sucursal; ese es el precio que se cobra.
 - Precio = tarifa × (1 + `recargoPct`/100) + `recargoFijo`, redondeado hacia arriba al peso. Recargo inicial 0.
 - Envío gratis **[P]**: manda la regla de la tienda. Hoy una regla por país o provincia, o un cupón, dan gratis el envío donde no hay método por zona; el transportista no puede empezar a cobrarlo. Por eso se crea con `gratis_aplica` **encendido**. Sólo sale gratis la opción más barata; las demás se cobran enteras. Apagarlo en el CRM avisa que contradice las reglas y cupones vigentes.
-- Caché Redis de tarifas por proveedor, cuenta, CP y bulto: 15 min o `validoHasta`, lo que ocurra antes. Sin Redis, consulta directa. Los errores no se guardan.
+- Caché Redis de tarifas por proveedor, cuenta, CP y bulto: 15 min. El `validTo` de Correo no se usa: llega vencido o por vencer. Sin Redis, consulta directa. Los errores no se guardan.
 - Si falla, tarda de más o falta el CP: no hay opciones de transportista; quedan las de zona o «a coordinar».
 - `sinUbicar` (localidad con «Envío rápido» y dirección imprecisa) bloquea sólo si el comprador no eligió una opción de transportista.
 

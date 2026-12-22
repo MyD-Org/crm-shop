@@ -22,7 +22,7 @@ const opcion = (extra: Partial<OpcionEnvio>): OpcionEnvio => ({
 const sucursal = opcion({ id: "correo-argentino:CP:sucursal", entrega: "sucursal", costo: 0, gratis: true });
 const dibujar = (elegida: string) =>
   renderToStaticMarkup(
-    <OpcionesEnvio opciones={[sucursal, opcion({})]} elegida={elegida} onElegir={vi.fn()} cp="2000" provincia="santafe" sucursal="" onSucursal={vi.fn()} />,
+    <OpcionesEnvio opciones={[sucursal, opcion({})]} elegida={elegida} onElegir={vi.fn()} cp="2000" provincia="Santa Fe" sucursal="" onSucursal={vi.fn()} />,
   );
 
 describe("OpcionesEnvio", () => {

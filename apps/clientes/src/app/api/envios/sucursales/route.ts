@@ -3,12 +3,10 @@ import { envioPorZonaHabilitado } from "@/lib/envio-zona-flag";
 import { leerTransportistas } from "@/lib/envios/repo";
 import { sucursalesDe } from "@/lib/envios/tarifas";
 import { ipDelRequest } from "@/lib/ip-cliente";
-import { PROVINCIAS_AR } from "@/lib/provincias";
 import { permitirAsync } from "@/lib/rate-limit";
 import { claveProvincia } from "@/lib/sucursales";
 
 const MAX_POR_MINUTO = 30;
-const PROVINCIAS = new Set(PROVINCIAS_AR.map((p) => claveProvincia(p)));
 
 /**
  * GET /api/envios/sucursales?proveedor=&provincia= — sucursales del transportista donde el comprador puede
@@ -20,8 +18,9 @@ export async function GET(req: Request) {
   }
   const { searchParams } = new URL(req.url);
   const proveedor = searchParams.get("proveedor") ?? "";
-  const provincia = searchParams.get("provincia") ?? "";
-  if (!PROVINCIAS.has(provincia)) return NextResponse.json({ error: "Provincia no válida." }, { status: 400 });
+  // El checkout manda el nombre ("Santa Fe"); "" = no es una provincia.
+  const provincia = claveProvincia(searchParams.get("provincia"));
+  if (!provincia) return NextResponse.json({ error: "Provincia no válida." }, { status: 400 });
 
   const activo = (await envioPorZonaHabilitado())
     ? (await leerTransportistas()).find((t) => t.proveedor === proveedor && t.entregas.includes("sucursal"))

@@ -1,6 +1,6 @@
 # Envíos con varios transportistas (primero Correo Argentino)
 
-Fecha: 2026-12-21 · Estado: propuesta, pendiente de aprobación.
+Fecha: 2026-12-21 · Estado: aprobado e implementado; falta la prueba real con Correo (entrega 0).
 Shop = `apps/clientes`. CRM = `apps/admin`. MiCorreo = plataforma de envíos de Correo Argentino, con API y con web.
 
 **[D]** = decidido por el dueño del producto. **[P]** = propuesta de este documento, corregible al aprobarlo.

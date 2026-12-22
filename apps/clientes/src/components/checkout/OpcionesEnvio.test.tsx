@@ -29,7 +29,7 @@ describe("OpcionesEnvio", () => {
   it("cada opción con su nombre, entrega, demora y precio", () => {
     const html = dibujar(opcion({}).id);
     expect(html).toContain("A domicilio");
-    expect(html).toContain("de 2 a 5 días desde el despacho");
+    expect(html).toContain("de 2 a 5 días hábiles desde el despacho");
     expect(html).toContain("12.000");
     expect(html).toContain("Gratis");
     expect(html).not.toContain("Buscando sucursales");
@@ -46,8 +46,8 @@ describe("OpcionesEnvio", () => {
 });
 
 it("textoDemora", () => {
-  expect(textoDemora({ diasMin: 1, diasMax: 1 })).toBe("Demora estimada: 1 día desde el despacho");
-  expect(textoDemora({ diasMin: null, diasMax: 4 })).toBe("Demora estimada: 4 días desde el despacho");
+  expect(textoDemora({ diasMin: 1, diasMax: 1 })).toBe("Demora estimada: 1 día hábil desde el despacho");
+  expect(textoDemora({ diasMin: null, diasMax: 4 })).toBe("Demora estimada: 4 días hábiles desde el despacho");
   expect(textoDemora({ diasMin: null, diasMax: null })).toBeNull();
 });
 

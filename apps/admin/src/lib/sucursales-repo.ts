@@ -32,6 +32,7 @@ export interface SucursalDto {
   direccion: string
   ciudad: string
   provincia: string
+  cp: string | null
   whatsapp: string
   emailPedidos: string | null
   aceptaRetiro: boolean
@@ -56,6 +57,7 @@ export const toSucursalDto = (r: SucursalRow): SucursalDto => ({
   direccion: r.direccion,
   ciudad: r.ciudad,
   provincia: r.provincia,
+  cp: r.cp,
   whatsapp: r.whatsapp,
   emailPedidos: r.emailPedidos,
   aceptaRetiro: r.aceptaRetiro,

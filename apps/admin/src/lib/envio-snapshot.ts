@@ -61,7 +61,8 @@ export function envioDePedido(fila: {
 }): EnvioPedido | null {
   if (!fila.envioMetodo || !fila.envioZona) return null
   const d = typeof fila.envioDetalle === "object" && fila.envioDetalle !== null ? (fila.envioDetalle as Record<string, unknown>) : null
-  if (!d) return null
+  // v2 = transportista: se lee con `transporteDePedido`.
+  if (!d || d.v === 2) return null
   const alegra = typeof d.alegra === "object" && d.alegra !== null ? (d.alegra as Record<string, unknown>) : {}
   const itemId = typeof alegra.itemId === "string" && alegra.itemId.trim() ? alegra.itemId.trim() : null
   const regla = d.regla === "poligono" || d.regla === "cp" || d.regla === "georef" ? d.regla : null
@@ -75,5 +76,70 @@ export function envioDePedido(fila: {
     alegra: { itemId, ivaPct: esNumero(alegra.ivaPct) ? alegra.ivaPct : 21 },
     avisoFeriados: typeof d.avisoFeriados === "string" ? d.avisoFeriados.trim() : "",
     medioOnline: d.medioOnline === true,
+  }
+}
+
+/** Bulto con el que se cotizó: gramos y centímetros. `estimado` = usó valores típicos de la categoría. */
+export interface BultoEnvio {
+  pesoG: number
+  altoCm: number
+  anchoCm: number
+  largoCm: number
+  estimado: boolean
+}
+
+/** Envío por transportista de un pedido (`envio_detalle` v2, change `envios-multiproveedor`). */
+export interface TransportePedido {
+  proveedor: string
+  /** Sucursal cuya cuenta del transportista cotizó y despacha. */
+  cuenta: string
+  servicio: string
+  entrega: "domicilio" | "sucursal"
+  nombre: string
+  /** Precio con IVA (con recargo), aunque el envío haya salido gratis. */
+  precio: number
+  diasMin: number | null
+  diasMax: number | null
+  /** Sucursal del transportista donde retira el comprador; null = a domicilio. */
+  sucursal: { codigo: string; nombre: string; direccion: string } | null
+  bulto: BultoEnvio
+  alegra: { itemId: string | null; ivaPct: number }
+}
+
+const objeto = (v: unknown): Record<string, unknown> | null =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+const cadena = (v: unknown): string => (typeof v === "string" ? v.trim() : "")
+const positivo = (v: unknown): v is number => esNumero(v) && v > 0
+
+/** ¿El detalle es de un transportista? (no tiene horario propio: no hay fecha que confirmar). */
+export const esDetalleTransporte = (detalle: unknown): boolean => objeto(detalle)?.v === 2
+
+/** El transportista de un pedido, o null si no tuvo (o si el JSON no es una v2 completa: no se despacha a ciegas). */
+export function transporteDePedido(fila: { envioMetodo: string | null; envioDetalle: unknown }): TransportePedido | null {
+  const d = objeto(fila.envioDetalle)
+  if (!fila.envioMetodo || !d || d.v !== 2) return null
+  const proveedor = cadena(d.proveedor)
+  const cuenta = cadena(d.cuenta)
+  const servicio = cadena(d.servicio)
+  const nombre = cadena(d.nombre)
+  const b = objeto(d.bulto)
+  if (!proveedor || !cuenta || !servicio || !nombre || !esNumero(d.precio) || !b) return null
+  if (d.entrega !== "domicilio" && d.entrega !== "sucursal") return null
+  if (!positivo(b.pesoG) || !positivo(b.altoCm) || !positivo(b.anchoCm) || !positivo(b.largoCm)) return null
+  const s = objeto(d.sucursal)
+  if (d.entrega === "sucursal" && !cadena(s?.codigo)) return null
+  const alegra = objeto(d.alegra)
+  return {
+    proveedor,
+    cuenta,
+    servicio,
+    entrega: d.entrega,
+    nombre,
+    precio: d.precio,
+    diasMin: esNumero(d.diasMin) ? d.diasMin : null,
+    diasMax: esNumero(d.diasMax) ? d.diasMax : null,
+    sucursal: d.entrega === "sucursal" && s ? { codigo: cadena(s.codigo), nombre: cadena(s.nombre), direccion: cadena(s.direccion) } : null,
+    bulto: { pesoG: b.pesoG, altoCm: b.altoCm, anchoCm: b.anchoCm, largoCm: b.largoCm, estimado: b.estimado === true },
+    alegra: { itemId: cadena(alegra?.itemId) || null, ivaPct: esNumero(alegra?.ivaPct) ? alegra.ivaPct : 21 },
   }
 }

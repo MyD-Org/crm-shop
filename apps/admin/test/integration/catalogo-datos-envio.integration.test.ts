@@ -170,14 +170,16 @@ describe("peso_origen (0116)", () => {
     ])
   })
 
-  it("shop_app sigue sin permisos sobre la tabla ni la columna nueva", async () => {
+  // Desde la 0122 shop_app lee peso y medidas (GRANT por columna, cubierto en envios-transportistas-0122);
+  // sobre la tabla entera sigue sin permiso y ninguna columna se puede escribir.
+  it("shop_app no tiene permisos sobre la tabla ni de escritura en ninguna columna", async () => {
     const r = await getDb().execute(sql`
       SELECT coalesce(c.relacl::text, '') AS acl,
-             (SELECT count(*) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl IS NOT NULL)::int AS columnas_con_acl
+             (SELECT count(*) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl::text ~ 'shop_app=[a-zA-Z*]*[awx]')::int AS escribibles
         FROM pg_class c WHERE c.oid = 'public.catalog_datos_envio'::regclass`)
-    const [fila] = [...r] as { acl: string; columnas_con_acl: number }[]
+    const [fila] = [...r] as { acl: string; escribibles: number }[]
     expect(fila.acl).not.toContain("shop_app")
-    expect(fila.columnas_con_acl).toBe(0)
+    expect(fila.escribibles).toBe(0)
   })
 })
 

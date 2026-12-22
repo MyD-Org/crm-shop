@@ -24,7 +24,7 @@ import type { ReglaAplicada } from "@/lib/sucursales-zona"
 import { VENTANA_PAGO_MS, motivosNoCancelable, type EntregaTipo, type EstadoPedido, type MotivoNoCancelable } from "@/lib/pedidos-transiciones"
 import { leerVentaSinStock, type VentaSinStockLinea } from "@/lib/pedido-venta-sin-stock"
 import { fechaEntrega } from "@/lib/entrega-fecha"
-import { envioDePedido, horarioDeDetalle, type ReglaEnvio } from "@/lib/envio-snapshot"
+import { envioDePedido, esDetalleTransporte, horarioDeDetalle, transporteDePedido, type ReglaEnvio, type TransportePedido } from "@/lib/envio-snapshot"
 import { cuentaDeCobroDto, leerFormaElegida, parseInfoPago, type PagoEnLineaDto } from "@/lib/pago-en-linea"
 import type { EnvioLineaDto } from "@/lib/pedido-medidas"
 
@@ -374,7 +374,8 @@ export async function confirmarEnvioTx(
   ahora: Date,
   detalle: unknown,
 ): Promise<boolean> {
-  if (!detalle) return false
+  // Un transportista no promete fecha propia: no hay nada que confirmar.
+  if (!detalle || esDetalleTransporte(detalle)) return false
   const horario = horarioDeDetalle(detalle)
   if (!horario) {
     console.error(`[envio] pedido=${pedidoId}: horario del envío ilegible, no se calcula la fecha confirmada`)
@@ -1800,6 +1801,8 @@ export interface PedidoDetalleDto extends PedidoListaDto {
   envioGratisRegla: ReglaEnvioGratisDto | null
   /** Método, zona, promesa y fecha de entrega del envío por zona; null = sin método. */
   envioZona: EnvioZonaDto | null
+  /** Envío por transportista (`envio_detalle` v2); null = no tuvo. Excluyente con `envioZona`. */
+  transporte: TransportePedido | null
   /**
    * Cupón con el que se vendió (foto `orders.cupon` del Shop): la línea "Cupón LUZ-7KQ2M (10 %)",
    * el descuento con IVA (ya dentro de los unitarios) y si el envío gratis lo dio el cupón.
@@ -1989,6 +1992,7 @@ export function toPedidoDetalleDto(
     envioGratis: row.envioGratis ?? null,
     envioGratisRegla: toReglaEnvioGratisDto(row.envioGratisRegla),
     envioZona: toEnvioZonaDto(row),
+    transporte: transporteDePedido(row),
     cupon: cuponDelPedido(row.cupon ?? null, row.envioGratis ?? null),
     notas: row.notas,
     cancelacionMotivo: row.cancelacionMotivo,

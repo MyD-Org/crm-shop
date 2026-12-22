@@ -464,6 +464,22 @@ describe("envío por zona en la factura", () => {
     })
   })
 
+  it("transportista (v2): la línea lleva el nombre del servicio", () => {
+    const v2 = {
+      v: 2, proveedor: "correo-argentino", cuenta: "mdp", servicio: "CP", entrega: "domicilio", nombre: "Correo Argentino Clásico", precio: 1210,
+      bulto: { pesoG: 500, altoCm: 10, anchoCm: 10, largoCm: 10, estimado: false }, alegra: { itemId: "env-2", ivaPct: 21 },
+    }
+    expect(armarLineasFactura([item()], envioParaFactura(conEnvio("1210.00", v2))).lineas[1]).toMatchObject({
+      alegraItemId: "env-2", nombre: "Envío — Correo Argentino Clásico", precioUnitario: 1000, ivaPorcentaje: 21,
+    })
+    expect(envioParaFactura(conEnvio("0.00", v2))).toBeNull()
+  })
+
+  it("transportista con el detalle ilegible: bloquea, no factura sin el envío cobrado", () => {
+    const { avisos } = armarLineasFactura([item()], envioParaFactura(conEnvio("1210.00", { v: 2 })))
+    expect(avisos.map((a) => a.motivo)).toEqual(["envio_sin_item_alegra"])
+  })
+
   it("costo 0 (envío gratis), sin método o pedido anterior: sin línea de envío", () => {
     expect(envioParaFactura(conEnvio("0.00"))).toBeNull()
     expect(envioParaFactura(conEnvio("1500.00", null))).toBeNull()

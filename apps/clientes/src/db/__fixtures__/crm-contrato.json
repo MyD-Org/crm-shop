@@ -175,7 +175,8 @@
     "envio_ciudades": "text[]",
     "orden": "integer",
     "activa": "boolean",
-    "predeterminada": "boolean"
+    "predeterminada": "boolean",
+    "cp": "text"
   },
   "public.sucursales_cuenta_shop": {
     "tenant_id": "text",
@@ -353,7 +354,8 @@
     "item_alegra_iva": "numeric(5, 2)",
     "config": "jsonb",
     "created_at": "timestamp with time zone",
-    "updated_at": "timestamp with time zone"
+    "updated_at": "timestamp with time zone",
+    "proveedor": "text"
   },
   "public.metodos_envio_zonas": {
     "id": "uuid",
@@ -409,5 +411,21 @@
     "bbox_oeste": "numeric(9, 6)",
     "bbox_norte": "numeric(9, 6)",
     "bbox_este": "numeric(9, 6)"
+  },
+  "public.catalog_datos_envio": {
+    "tenant_id": "text",
+    "alegra_id": "text",
+    "peso_kg": "numeric(10, 3)",
+    "alto_cm": "numeric(8, 2)",
+    "ancho_cm": "numeric(8, 2)",
+    "largo_cm": "numeric(8, 2)"
+  },
+  "public.categoria_datos_envio": {
+    "tenant_id": "text",
+    "categoria_id": "uuid",
+    "peso_kg": "numeric(10, 3)",
+    "alto_cm": "numeric(8, 2)",
+    "ancho_cm": "numeric(8, 2)",
+    "largo_cm": "numeric(8, 2)"
   }
 }

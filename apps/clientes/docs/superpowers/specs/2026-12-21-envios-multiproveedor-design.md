@@ -1,6 +1,6 @@
 # Envíos con varios transportistas (primero Correo Argentino)
 
-Fecha: 2026-12-21 · Estado: propuesta, pendiente de aprobación.
+Fecha: 2026-12-21 · Estado: aprobado e implementado; falta la prueba real con Correo (entrega 0).
 Shop = `apps/clientes`. CRM = `apps/admin`. MiCorreo = plataforma de envíos de Correo Argentino, con API y con web.
 
 **[D]** = decidido por el dueño del producto. **[P]** = propuesta de este documento, corregible al aprobarlo.
@@ -87,7 +87,7 @@ interface Tarifa {
   servicio: string;                           // "CP" | "EP" en Correo
   entrega: "domicilio" | "sucursal";
   nombre: string; precio: number;             // final, con IVA
-  diasMin: number | null; diasMax: number | null; validoHasta: string | null;
+  diasMin: number | null; diasMax: number | null;
 }
 ```
 
@@ -110,7 +110,7 @@ resolver destino y origen → pedir tarifas (async, con caché) → planEnvio({ 
 - CP de destino: a domicilio, el del comprador. A sucursal, se muestra «desde» con el CP del comprador y, al elegir la sucursal, se vuelve a cotizar con el CP de esa sucursal; ese es el precio que se cobra.
 - Precio = tarifa × (1 + `recargoPct`/100) + `recargoFijo`, redondeado hacia arriba al peso. Recargo inicial 0.
 - Envío gratis **[P]**: manda la regla de la tienda. Hoy una regla por país o provincia, o un cupón, dan gratis el envío donde no hay método por zona; el transportista no puede empezar a cobrarlo. Por eso se crea con `gratis_aplica` **encendido**. Sólo sale gratis la opción más barata; las demás se cobran enteras. Apagarlo en el CRM avisa que contradice las reglas y cupones vigentes.
-- Caché Redis de tarifas por proveedor, cuenta, CP y bulto: 15 min o `validoHasta`, lo que ocurra antes. Sin Redis, consulta directa. Los errores no se guardan.
+- Caché Redis de tarifas por proveedor, cuenta, CP y bulto: 15 min. El `validTo` de Correo no se usa: llega vencido o por vencer. Sin Redis, consulta directa. Los errores no se guardan.
 - Si falla, tarda de más o falta el CP: no hay opciones de transportista; quedan las de zona o «a coordinar».
 - `sinUbicar` (localidad con «Envío rápido» y dirección imprecisa) bloquea sólo si el comprador no eligió una opción de transportista.
 
@@ -145,11 +145,11 @@ Tabla nueva `shop.envios` (0054): `id`, `order_id`, `intento`, `proveedor`, `cue
 `referencia` = `extOrderId` = número de pedido en el primer intento y `<número>-2`, `-3`… en los siguientes.
 
 - **Rechazo del transportista:** `error`. No se creó nada: se corrige y se reintenta con la misma referencia.
-- **Sin respuesta:** `sin_confirmar`. «Reintentar» repite **los mismos datos** y la misma referencia; «ya fue importada» confirma que había entrado. Los datos no se editan en ese estado.
-- **Corregir un envío ya cargado:** «Volver a cargar» pide confirmar que el anterior se anuló en MiCorreo, lo marca `reemplazado` y usa una referencia nueva.
+- **Sin respuesta:** `sin_confirmar`. «Reintentar» repite **los mismos datos** y la misma referencia; «ya fue importada» confirma que había entrado; cualquier otro rechazo al repetir deja la duda, no la resuelve. Los datos no se editan en ese estado.
+- **Volver a cargar** (desde cargado, sin confirmar o error): pide confirmar que el anterior no figura o se anuló en MiCorreo, lo marca `reemplazado` y usa una referencia nueva. Viaja la referencia que vio el operador: si otro ya lo reemplazó, no se hace nada.
 
 **CRM → Shop**, con el secreto que ya comparten:
-- `POST /api/internal/envios` `{ pedidoId, accion: "cargar" | "reintentar" | "reemplazar", destinatario, direccion, bulto, valorDeclarado, operador }` → `{ estado, referencia }`. Reserva la fila antes de llamar al transportista.
+- `POST /api/internal/envios` `{ pedidoId, accion: "cargar" | "reintentar" | "reemplazar", destinatario, direccion, bulto, valorDeclarado, operador, referencia? }` → `{ estado, referencia }`. Reserva la fila antes de llamar al transportista.
 - `PATCH /api/internal/envios/[pedidoId]` `{ tracking }` → anota o corrige el número.
 - Ruteo: hace falta una función nueva en `shop-destino.ts` que devuelva URL interna y secreto de **un solo** Shop, el del `sitio_origen` del pedido; sin `sitio_origen`, el principal. Cada tienda necesita las credenciales de las sucursales desde las que vende; sin ellas, no ofrece el transportista.
 

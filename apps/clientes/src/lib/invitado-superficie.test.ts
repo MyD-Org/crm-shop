@@ -27,6 +27,9 @@ const PERMITIDOS = [
   "app/api/pedidos/[id]/avisos/route.ts",
   "app/api/pedidos/[id]/cancelar/route.ts", // sólo para responder 403 al invitado
   "app/api/pedidos/pendiente/route.ts",
+  // Sólo con `pedidoId` (cambio de medio) y sólo para leer el costo de envío congelado de ESE pedido; su aislamiento
+  // está en cotizar/route.transportista.test.ts. Con token ajeno o sin token cotiza como un carrito cualquiera.
+  "app/api/carrito/cotizar/route.ts",
   "app/api/pagos/mercadopago/preferencia/route.ts",
   "app/api/pagos/payway-config/route.ts",
   "app/api/pagos/cuenta-rechazada/route.ts",

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterAll } from "vitest"
 import { eq, sql } from "drizzle-orm"
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core"
 import { getDb } from "@/db"
-import { shopClientes, shopClientLinks, shopCuponCanjes, shopOrderEventos, shopOrderPayments, shopOrders, shopOrderItems, shopPagoIntentos, shopCarts, shopAvisosReingreso } from "@/db/shop-schema"
+import { shopClientes, shopClientLinks, shopCuponCanjes, shopOrderEventos, shopOrderPayments, shopOrders, shopOrderItems, shopPagoIntentos, shopCarts, shopAvisosReingreso, shopEnvios, shopOrdersEntrega } from "@/db/shop-schema"
 import { seedShopOrder, seedShopOrderItem, truncateAll } from "./helpers"
 
 // Test de CONTRATO entre las dos apps (ADM-10).
@@ -41,7 +41,7 @@ async function columnasReales(schema: string, tabla: string): Promise<Map<string
   return new Map(filas.map((f) => [f.column_name, f]))
 }
 
-const TABLAS: PgTable[] = [shopOrders, shopOrderItems, shopClientes, shopClientLinks, shopOrderEventos, shopOrderPayments, shopCuponCanjes, shopPagoIntentos, shopCarts, shopAvisosReingreso]
+const TABLAS: PgTable[] = [shopOrders, shopOrderItems, shopClientes, shopClientLinks, shopOrderEventos, shopOrderPayments, shopCuponCanjes, shopPagoIntentos, shopCarts, shopAvisosReingreso, shopEnvios, shopOrdersEntrega]
 
 describe("contrato: shop-schema.ts del CRM vs. las migraciones reales del Shop", () => {
   beforeEach(async () => {
@@ -87,7 +87,9 @@ describe("contrato: shop-schema.ts del CRM vs. las migraciones reales del Shop",
         // Si el Shop agrega una columna obligatoria sin default, los inserts de los seeds de
         // este lado fallarían con un error de Postgres poco claro. Acá falla con nombre.
         const reales = await columnasReales("shop", name)
-        const declaradas = new Set(columns.map((c) => c.name))
+        // Una tabla puede declararse en partes (`shopOrders` y `shopOrdersEntrega`): cuentan juntas.
+        const partes = TABLAS.map((t) => getTableConfig(t)).filter((t) => t.schema === schema && t.name === name)
+        const declaradas = new Set(partes.flatMap((t) => t.columns.map((c) => c.name)))
         const faltantes = [...reales.values()]
           .filter((r) => r.is_nullable === "NO" && r.column_default === null && r.is_identity === "NO")
           .filter((r) => !declaradas.has(r.column_name))

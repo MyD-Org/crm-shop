@@ -14,6 +14,9 @@ import { crmSucursales, crmTenants } from "@/db/crm";
 import { orderItems, orders, pagoIntentos } from "@/db/schema";
 import { datosTenant } from "./cuenta-corriente/tenant-cc";
 import { enviarEmail } from "./email";
+import { armarMailSeguimiento } from "./envios/mail";
+import { seguimientoDePedido } from "./envios/seguimiento";
+import { transporteDeDetalle } from "./envios/vista-pedido";
 import { etiquetaEntrega } from "./envio";
 import { contactoDeSucursal } from "./contacto-pedido-repo";
 import { esMedioCuentaCorriente, esPagoEnLinea, nombreDelPago, slugsPagoEnLinea } from "./medios-pago";
@@ -232,6 +235,46 @@ async function enviarAviso(
     else if (!r.noConfigurado) console.error(`[avisos pedido] ${pedidoId} ${aviso}: ${r.error}`);
   } catch (err) {
     console.error(`[avisos pedido] ${pedidoId} ${aviso}: no se pudo enviar`, err);
+  }
+}
+
+/**
+ * «Ya puede seguir su envío», cuando el operador anota el número por primera vez (`anotarTracking` se queda con el
+ * aviso antes de llamar). Nunca lanza.
+ */
+export async function avisarSeguimiento(pedidoId: string): Promise<void> {
+  try {
+    const [pedido] = await getDb()
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, pedidoId), eq(orders.tenantId, shopTenantId())))
+      .limit(1);
+    const seguimiento = await seguimientoDePedido(pedidoId);
+    const to = pedido?.clienteEmail?.trim() ?? null;
+    if (!pedido || !seguimiento || !looksLikeEmail(to)) return;
+    const comercio = (await datosTenant().catch(() => null))?.nombre;
+    const marca = await getMarca();
+    const sitio = sitioParaMailDelPedido(pedido.sitioOrigen);
+    const r = await enviarEmail({
+      to,
+      ...armarMailSeguimiento({
+        numero: `PED-${String(pedido.numero).padStart(8, "0")}`,
+        transportista: transporteDeDetalle(pedido.envioDetalle)?.nombre ?? "correo",
+        tracking: seguimiento.numero,
+        url: seguimiento.url,
+        comercio: comercio || marca.nombre,
+        registro: marca.registro,
+        logoUrl: urlLogoMarca(marca, sitio),
+        colores: await getColoresMail(),
+        sitioUrl: urlSitioMail(sitio),
+      }),
+      tags: [{ name: "tipo", value: "pedido_seguimiento" }],
+      idempotencyKey: `pedido/${pedidoId}/seguimiento/${seguimiento.numero}`,
+    });
+    if (r.ok) console.log(`[avisos pedido] ${pedidoId} seguimiento: enviado`);
+    else if (!r.noConfigurado) console.error(`[avisos pedido] ${pedidoId} seguimiento: ${r.error}`);
+  } catch (err) {
+    console.error(`[avisos pedido] ${pedidoId} seguimiento: no se pudo enviar`, err);
   }
 }
 

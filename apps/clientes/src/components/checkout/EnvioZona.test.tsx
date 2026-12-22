@@ -114,10 +114,10 @@ describe("CheckoutClient con el flag apagado", () => {
   it("todo lo nuevo cuelga de envioPorZona (default false): ni destino, ni campos del pedido, ni avisos", () => {
     expect(fuente).toContain("envioPorZona = false");
     // El destino también viaja con reglas de envío gratis por localidad (change `envio-gratis-por-zona`).
-    expect(fuente).toContain("(envioPorZona || hayReglasPorLocalidad(configEnvio.gratisReglas)) && aDomicilio ? destinoParaCotizar");
-    expect(fuente).toContain("...(envioPorZona && aDomicilio");
+    expect(fuente).toContain("(envioPorZona || conTransportistas || hayReglasPorLocalidad(configEnvio.gratisReglas)) && aDomicilio ? destinoParaCotizar");
+    expect(fuente).toContain("...((envioPorZona || conTransportistas) && aDomicilio");
     expect(fuente).toContain("{envioPorZona && cotizacion && (");
     expect(fuente).toContain("const sinUbicarPendiente = envioPorZona &&");
-    expect(fuente).toContain("entrega === \"envio\" && envioPorZona && cotizacion?.envio.costo !== undefined");
+    expect(fuente).toContain("entrega === \"envio\" && (envioPorZona || conTransportistas) && cotizacion?.envio.costo !== undefined");
   });
 });

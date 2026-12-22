@@ -421,3 +421,38 @@ export const shopAvisosReingreso = shop.table("avisos_reingreso", {
 })
 
 export type ShopAvisoReingresoRow = typeof shopAvisosReingreso.$inferSelect
+
+/**
+ * Datos de entrega que sólo usa el despacho por transportista (0054 del Shop): columnas de `shop.orders` declaradas
+ * APARTE a propósito. Los pedidos se leen con `select()` de todo lo declarado en `shopOrders`: sumarlas ahí dejaría sin
+ * abrir TODOS los pedidos donde la 0054 no esté aplicada. NULL = pedido anterior o dato no cargado. Solo lectura.
+ */
+export const shopOrdersEntrega = shop.table("orders", {
+  id: uuid("id").primaryKey(),
+  tenantId: text("tenant_id").notNull(),
+  entregaCp: text("entrega_cp"),
+  entregaProvincia: text("entrega_provincia"),
+  entregaPiso: text("entrega_piso"),
+  entregaDepto: text("entrega_depto"),
+})
+
+/**
+ * Envíos cargados en un transportista (0054 del Shop). El CRM SÓLO los lee: los escribe el Shop, al que se le pide
+ * por `/api/internal/envios` (ver `lib/envio-despacho.ts`). A lo sumo una fila por pedido no está `reemplazado`.
+ */
+export const shopEnvios = shop.table("envios", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: text("tenant_id").notNull(),
+  orderId: uuid("order_id").notNull(),
+  intento: integer("intento").notNull(),
+  proveedor: text("proveedor").notNull(),
+  cuenta: text("cuenta").notNull(),
+  referencia: text("referencia").notNull(),
+  // 'cargando' | 'cargado' | 'sin_confirmar' | 'error' | 'reemplazado'
+  estado: text("estado").notNull().default("cargando"),
+  datos: jsonb("datos").$type<Record<string, unknown>>().notNull(),
+  tracking: text("tracking"),
+  error: text("error"),
+  cargadoPor: text("cargado_por"),
+  cargadoEn: timestamp("cargado_en", { withTimezone: true }),
+})

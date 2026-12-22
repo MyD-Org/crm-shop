@@ -10,7 +10,7 @@
 
 **Spec:** `apps/clientes/docs/superpowers/specs/2026-12-21-envios-multiproveedor-design.md`
 
-**Entrega:** dos ramas independientes desde `staging`: `feat/envios-crm` (tareas 1 a 4; se mergea primero) y `feat/envios-tienda` (tareas 5 a 10).
+**Entrega:** tres ramas apiladas: `feat/envios-crm` (base del CRM), `feat/envios-tienda` (tareas 5 a 10) y `feat/envios-despacho` (tarea 4). Se mergean en ese orden; el despacho lee tablas y endpoints que crea la tienda.
 
 ## Global Constraints
 

@@ -657,6 +657,7 @@ export function CarritoClient({
                   estimado={cotizacion.envioEstimado}
                   metodo={cotizacion.envio.metodo}
                   gratisDesde={cotizacion.envio.gratisDesde}
+                  opcion={cotizacion.envio.metodo ? undefined : cotizacion.envio.opciones?.find((o) => o.id === cotizacion.envio.opcionId)}
                 />
               )}
             </dl>

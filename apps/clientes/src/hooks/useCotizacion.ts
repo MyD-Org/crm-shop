@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useRegistro } from "@/components/MarcaProvider";
 import type { Cotizacion } from "@/lib/cotizacion";
-import type { EntregaTipo, EnvioEvaluado } from "@/lib/envio";
+import { fetchConToken } from "@/lib/invitado-token-cliente";
+import type { EntregaTipo } from "@/lib/envio";
+import type { EnvioConOpciones } from "@/lib/envios/opciones";
 import type { DisponibilidadVista, LocalDisponibilidad } from "@/lib/disponibilidad-textos";
 import type { CuentaPagoSnapshot } from "@/lib/cuentas-bancarias";
 import type { ProgresoCuotas } from "@/lib/cuotas-sin-interes";
@@ -24,9 +26,10 @@ import type { EstimadoFicha } from "@/lib/envio-zona-textos";
 export interface CotizacionResponse extends Cotizacion {
   /**
    * El envío evaluado SIN la regla de envío gratis (no viaja al navegador); `gratisDesde` = mínimo final con
-   * IVA de una regla por localidad (cartel «Gratis desde $ Y» del envío por zona).
+   * IVA de una regla por localidad (cartel «Gratis desde $ Y» del envío por zona). `opciones` y `opcionId`: sólo
+   * con transportistas (change `envios-multiproveedor`).
    */
-  envio: Omit<EnvioEvaluado, "regla"> & { gratisDesde?: number };
+  envio: Omit<EnvioConOpciones, "regla" | "transporte"> & { gratisDesde?: number };
   /**
    * Sólo con el flag `disponibilidad-sucursal`: disponibilidad por producto (envío y retiro por
    * local) y los locales con su nombre. Ausente = flag apagado.
@@ -122,6 +125,8 @@ interface Resultado {
   invitadoEmail: string;
   pedidoId: string;
   destino: string;
+  envioOpcion: string;
+  envioSucursal: string;
   data: CotizacionResponse | null;
   error: string | null;
   noAuth: boolean;
@@ -179,6 +184,9 @@ export function useCotizacion(opts: {
   pedidoId?: string;
   /** Envío por zona: a dónde va el envío (ver `DestinoCotizacion`). Cambiarlo recotiza. */
   destino?: DestinoCotizacion;
+  /** Opción de envío elegida y, a sucursal, el código de la sucursal del transportista. Cambiarlas recotiza. */
+  envioOpcion?: string;
+  envioSucursal?: string;
   /** false para no cotizar todavía (ej. el carrito aún no se hidrató). */
   activo?: boolean;
 }) {
@@ -205,6 +213,8 @@ export function useCotizacion(opts: {
   const pedidoId = opts.pedidoId ?? "";
   // Sin destino la clave es "" y el body no cambia: con el flag apagado (o sin dato) todo es como siempre.
   const destino = opts.destino && Object.values(opts.destino).some(Boolean) ? JSON.stringify(opts.destino) : "";
+  const envioOpcion = opts.envioOpcion ?? "";
+  const envioSucursal = envioOpcion ? (opts.envioSucursal ?? "") : "";
   const { entregaTipo } = opts;
 
   // Solo `id` y `qty` disparan una recotización. Sin esta clave, cualquier
@@ -233,13 +243,13 @@ export function useCotizacion(opts: {
 
     const lineas = JSON.parse(clave) as [string, number][];
     const ctrl = new AbortController();
-    const etiqueta = { clave, nonce, entregaTipo, ciudad, provincia, conCuenta, sucursalRetiro, listaKey, pagoMetodo, forma, cuotas, conCuotas, conProgresoCuotas, cupon, invitadoEmail, pedidoId, destino };
+    const etiqueta = { clave, nonce, entregaTipo, ciudad, provincia, conCuenta, sucursalRetiro, listaKey, pagoMetodo, forma, cuotas, conCuotas, conProgresoCuotas, cupon, invitadoEmail, pedidoId, destino, envioOpcion, envioSucursal };
     let reintento: ReturnType<typeof setTimeout> | undefined;
 
     const timer = setTimeout(async () => {
       yaCotizo.current = true;
       try {
-        const r = await fetch("/api/carrito/cotizar", {
+        const r = await (pedidoId ? fetchConToken : fetch)("/api/carrito/cotizar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: ctrl.signal,
@@ -260,6 +270,8 @@ export function useCotizacion(opts: {
             invitadoEmail: invitadoEmail || undefined,
             pedidoId: pedidoId || undefined,
             destino: destino ? JSON.parse(destino) : undefined,
+            envioOpcion: envioOpcion || undefined,
+            envioSucursal: envioSucursal || undefined,
           }),
         });
 
@@ -313,7 +325,7 @@ export function useCotizacion(opts: {
       clearTimeout(reintento);
       ctrl.abort();
     };
-  }, [clave, ready, activo, vacio, entregaTipo, ciudad, provincia, conCuenta, sucursalRetiro, listaKey, pagoMetodo, forma, cuotas, conCuotas, conProgresoCuotas, conTotalesOpciones, cupon, invitadoEmail, pedidoId, destino, nonce]);
+  }, [clave, ready, activo, vacio, entregaTipo, ciudad, provincia, conCuenta, sucursalRetiro, listaKey, pagoMetodo, forma, cuotas, conCuotas, conProgresoCuotas, conTotalesOpciones, cupon, invitadoEmail, pedidoId, destino, envioOpcion, envioSucursal, nonce]);
 
   // Estado DERIVADO de los inputs actuales vs. los del último resultado. Nada
   // de esto vive en useState: setear estado desde un efecto para algo que ya se
@@ -336,7 +348,9 @@ export function useCotizacion(opts: {
     res.cupon === cupon &&
     res.invitadoEmail === invitadoEmail &&
     res.pedidoId === pedidoId &&
-    res.destino === destino;
+    res.destino === destino &&
+    res.envioOpcion === envioOpcion &&
+    res.envioSucursal === envioSucursal;
 
   let estado: EstadoCotizacion;
   if (vacio) estado = "vacio";
@@ -363,6 +377,11 @@ export function useCotizacion(opts: {
     ultimasCuotasOpciones: res?.data?.cuotasOpciones ?? null,
     /** Último progreso de cuotas recibido, aunque se esté recotizando (la barra no parpadea). */
     ultimoProgresoCuotas: res?.data?.progresoCuotas ?? null,
+    /** Últimas opciones de envío del MISMO destino, aunque se esté recotizando: la lista no parpadea al elegir. */
+    ultimasOpcionesEnvio:
+      res && res.entregaTipo === entregaTipo && res.provincia === provincia && res.destino === destino
+        ? (res.data?.envio.opciones ?? null)
+        : null,
     /** Fuerza una recotización (botón "reintentar", o antes de confirmar). */
     recotizar: () => setNonce((n) => n + 1),
   };

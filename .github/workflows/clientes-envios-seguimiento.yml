@@ -1,0 +1,43 @@
+# Seguimiento de los envíos cargados en un transportista (change `envios-multiproveedor`).
+#
+# Cada 6 horas llama al endpoint que consulta los envíos con número de seguimiento. Mismo mecanismo y mismos
+# secrets que `clientes-pagos-reconciliar.yml` (ver ahí por qué no es Vercel Cron). Best-effort: una corrida
+# perdida se recupera en la siguiente.
+
+name: clientes · Seguimiento de envíos
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Si una corrida atrasa y coincide con la siguiente, no las apilamos: la nueva
+# reemplaza a la vieja. Perder una corrida no rompe nada (idempotente).
+concurrency:
+  group: clientes-envios-seguimiento
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Llamar al endpoint
+        env:
+          BASE_URL: ${{ secrets.CLIENTES_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CLIENTES_CRON_SECRET }}
+        run: |
+          if [ -z "$BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Faltan los secrets CLIENTES_BASE_URL o CLIENTES_CRON_SECRET del repo." >&2
+            exit 1
+          fi
+          # `-f` corta si el status es >= 400. `-sS` es silencioso pero muestra
+          # errores. `--max-time` cierra la puerta si el server no responde.
+          # `-o /dev/null -w` para no volcar el cuerpo de la respuesta a logs públicos,
+          # solo el código HTTP.
+          curl -fsS --max-time 300 \
+            -o /dev/null -w 'HTTP %{http_code}\n' \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$BASE_URL/api/cron/envios-seguimiento"

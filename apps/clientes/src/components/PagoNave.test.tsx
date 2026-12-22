@@ -67,7 +67,7 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("3 cuotas sin interés con Galicia");
     expect(h).toContain("6 cuotas sin interés con Galicia");
     expect(h).toContain("Cuotas sin interés solo con tarjetas de crédito del Banco Galicia. Con otra tarjeta, el pago se toma igual y el comercio lo revisa.");
-    expect(h).toMatch(/en Nave se vuelve a elegir el plan/i);
+    expect(h).toContain("Allí se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá.");
     expect(h).toContain("Ir a pagar");
   });
 
@@ -75,6 +75,8 @@ describe("PlanesNave (presentación)", () => {
     const h = html({ planes: [unPago], clave: "un_pago-1" });
     expect(h).toContain("1 pago");
     expect(h).not.toContain("Galicia");
+    expect(h).not.toContain("se eligen de nuevo");
+    expect(h).toContain("Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO).");
   });
 
   it("con error: lo muestra", () => {

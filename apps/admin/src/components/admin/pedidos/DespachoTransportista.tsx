@@ -31,6 +31,8 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
   const [campoMal, setCampoMal] = useState<{ campo: string; error: string } | null>(null)
   const [tracking, setTracking] = useState("")
   const [ocupado, setOcupado] = useState(false)
+  // El envío que se veía al abrir «Volver a cargar»: es el que el operador revisó o anuló.
+  const [reemplaza, setReemplaza] = useState("")
   const cambio = useCambiarEstado<{ id: string; estado: EstadoPedido }>({
     onChanged: (p) => onChanged(p as unknown as PedidoDetalleDto),
     onConflicto,
@@ -92,7 +94,7 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
   }
 
   async function despachar(a: AccionDespacho, formulario: FormularioDespacho) {
-    const d = await enviar("POST", { accion: a, formulario })
+    const d = await enviar("POST", { accion: a, formulario, ...(a === "reemplazar" ? { referencia: reemplaza } : {}) })
     if (!d) return
     setAccion(null)
     if (d.envio?.estado === "cargado") toast({ title: "El envío quedó cargado.", tone: "success" })
@@ -108,6 +110,7 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
   function abrir(a: AccionDespacho) {
     setForm(despacho!.formulario)
     setCampoMal(null)
+    setReemplaza(despacho!.envio?.referencia ?? "")
     setAccion(a)
   }
 
@@ -128,8 +131,10 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
       <p style={{ color: "var(--ink)" }}>{t.nombre}{aDomicilio ? " · A domicilio" : " · A sucursal"}</p>
 
       {pedido.estado === "cancelado" && envio && envio.estado !== "error" && (
-        <Alert tone="warning" title="Anule el envío en la web del transportista">
-          El pedido está cancelado, pero el envío {envio.referencia} se cargó. Cancelar el pedido no lo anula.
+        <Alert tone="warning" title={envio.estado === "cargado" ? "Anule el envío en la web del transportista" : "Revise el envío en la web del transportista"}>
+          {envio.estado === "cargado"
+            ? `El pedido está cancelado, pero el envío ${envio.referencia} se cargó. Cancelar el pedido no lo anula.`
+            : `El pedido está cancelado, pero el envío ${envio.referencia} pudo haberse cargado. Si figura, anúlelo.`}
         </Alert>
       )}
 
@@ -155,18 +160,27 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
       {envio?.estado === "error" && (
         <>
           <Alert tone="danger" title="El transportista no aceptó el envío">{envio.error ?? "Revise los datos."}</Alert>
-          {despachable && <Button onClick={() => abrir("reintentar")}>Corregir y reintentar</Button>}
+          {despachable && (
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => abrir("reintentar")}>Corregir y reintentar</Button>
+              <Button variant="ghost" onClick={() => abrir("reemplazar")}>Cargar con otro número</Button>
+            </div>
+          )}
         </>
       )}
       {envio?.estado === "sin_confirmar" && (
         <Alert tone="warning" title="No se sabe si el envío se cargó">
-          El transportista no respondió. Al reintentar se mandan los mismos datos, sin duplicar el envío {envio.referencia}.
+          {envio.error ?? "El transportista no respondió."} Al reintentar se mandan los mismos datos con el número {envio.referencia}.
+          Si sigue igual, búsquelo en la web del transportista: si no figura, o si lo anula, puede volver a cargarlo.
         </Alert>
       )}
       {(envio?.estado === "sin_confirmar" || envio?.estado === "cargando") && despachable && (
         <Button variant={envio.estado === "cargando" ? "ghost" : "primary"} loading={ocupado} onClick={() => void despachar("reintentar", despacho.formulario)}>
           Reintentar
         </Button>
+      )}
+      {envio?.estado === "sin_confirmar" && despachable && (
+        <Button variant="ghost" disabled={ocupado} onClick={() => abrir("reemplazar")}>Volver a cargar</Button>
       )}
 
       {envio?.estado === "cargado" && pedido.estado !== "cancelado" && (
@@ -212,7 +226,7 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
         title={accion === "reemplazar" ? "Volver a cargar el envío" : "Cargar envío"}
         description={
           accion === "reemplazar"
-            ? `Se crea un envío nuevo y ${envio?.referencia ?? "el anterior"} deja de seguirse. Anule antes el anterior en la web del transportista: si no, quedan los dos.`
+            ? `Se crea un envío nuevo, con otro número, y ${reemplaza} deja de seguirse. Verifique antes en la web del transportista que ${reemplaza} no figure o esté anulado: si no, quedan los dos.`
             : `Revise los datos. Se cargan en la cuenta de ${t.nombre} del comercio.`
         }
         headerBorder={false}
@@ -220,7 +234,7 @@ export function DespachoTransportista({ pedido, onChanged, onConflicto }: Props)
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAccion(null)} disabled={ocupado}>Volver</Button>
             <Button loading={ocupado} onClick={() => accion && form && void despachar(accion, form)}>
-              {accion === "reemplazar" ? "Ya lo anulé, volver a cargar" : "Cargar envío"}
+              {accion === "reemplazar" ? "Ya lo verifiqué, volver a cargar" : "Cargar envío"}
             </Button>
           </div>
         }

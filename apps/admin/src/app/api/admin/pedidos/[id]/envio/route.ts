@@ -5,7 +5,8 @@ import { getPedido } from "@/lib/pedidos-repo"
 // Despacho por transportista del detalle de pedido (change `envios-multiproveedor`).
 //
 //   GET   → DespachoDto: envío cargado (si hay) y formulario precargado.
-//   POST  { accion: "cargar" | "reintentar" | "reemplazar", formulario } → DespachoDto. Un rechazo del
+//   POST  { accion: "cargar" | "reintentar" | "reemplazar", formulario, referencia? } → DespachoDto. `referencia` = la
+//         que se reemplaza. Un rechazo del
 //         transportista es 200 con `envio.estado = "error"` y su motivo: quedó registrado.
 //   PATCH { tracking } → DespachoDto. El primer número le manda un mail al comprador (lo manda el Shop).
 //
@@ -58,9 +59,9 @@ export const GET = (req: Request, ctx: IdParams) => conPedido(req, ctx)
 
 export const POST = (req: Request, ctx: IdParams) =>
   conPedido(req, ctx, async (pedido, operador, tenantId) => {
-    const body = (await req.json().catch(() => null)) as { accion?: unknown; formulario?: unknown } | null
+    const body = (await req.json().catch(() => null)) as { accion?: unknown; formulario?: unknown; referencia?: unknown } | null
     if (!esAccionDespacho(body?.accion)) return fail(400, "invalid", "Los datos enviados no son válidos.")
-    return pedirAlShop(tenantId, pedido.sitioOrigen, "POST", "/api/internal/envios", cuerpoDespacho(pedido, body.accion, body.formulario, operador))
+    return pedirAlShop(tenantId, pedido.sitioOrigen, "POST", "/api/internal/envios", cuerpoDespacho(pedido, body.accion, body.formulario, operador, body.referencia))
   })
 
 export const PATCH = (req: Request, ctx: IdParams) =>

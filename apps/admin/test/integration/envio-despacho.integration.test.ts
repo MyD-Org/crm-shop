@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { eq, sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { shopEnvios } from "@/db/shop-schema"
+import { shopEnvios, shopOrders, shopOrdersEntrega } from "@/db/shop-schema"
 import { truncateAll, seedShopOrder, seedTenant } from "./helpers"
 
 /** Despacho por transportista desde el CRM (change `envios-multiproveedor`), con un Shop simulado. Datos inventados. */
@@ -14,11 +15,14 @@ const DETALLE = {
   v: 2, tipo: "transportista", proveedor: "correo-argentino", cuenta: "mdp", servicio: "CP", entrega: "domicilio", nombre: "Correo Argentino Clásico",
   tarifa: 100, precio: 100, sucursal: null, bulto: { pesoG: 1200, altoCm: 20, anchoCm: 20, largoCm: 30, estimado: true }, alegra: { itemId: "1", ivaPct: 21 },
 }
-const pedido = (extra = {}) =>
-  seedShopOrder(A, {
-    estado: "confirmado", entregaTipo: "envio", entregaDireccion: "Av. Ejemplo 1234", entregaCiudad: "Rosario", entregaProvincia: "Santa Fe",
-    entregaCp: "2000", costoEnvio: "100.00", total: "1310.00", envioMetodo: "correo-argentino", envioDetalle: DETALLE, ...extra,
+const pedido = async (extra = {}) => {
+  const p = await seedShopOrder(A, {
+    estado: "confirmado", entregaTipo: "envio", entregaDireccion: "Av. Ejemplo 1234", entregaCiudad: "Rosario",
+    costoEnvio: "100.00", total: "1310.00", envioMetodo: "correo-argentino", envioDetalle: DETALLE, ...extra,
   })
+  await getDb().update(shopOrdersEntrega).set({ entregaCp: "2000", entregaProvincia: "Santa Fe" }).where(eq(shopOrdersEntrega.id, p.id))
+  return p
+}
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
 const req = (method: string, body?: unknown) => new Request("http://localhost/x", { method, ...(body ? { body: JSON.stringify(body) } : {}) })
 const fetchShop = vi.fn()
@@ -31,7 +35,9 @@ beforeEach(async () => {
   vi.stubEnv("SHOP_CRM_SECRET", "placeholder-para-tests")
   vi.stubEnv("SHOP_TENANT_LEGACY", "")
   vi.stubGlobal("fetch", fetchShop)
-  fetchShop.mockReset().mockResolvedValue(Response.json({ estado: "cargado", referencia: "PED-1", error: null }))
+  fetchShop.mockReset().mockImplementation(async (_url: string, init: RequestInit) =>
+    Response.json(init.method === "PATCH" ? { ok: true, tracking: "ABC123" } : { estado: "cargado", referencia: "PED-1", error: null }),
+  )
   vi.spyOn(console, "info").mockImplementation(() => {})
   vi.spyOn(console, "error").mockImplementation(() => {})
 })
@@ -80,6 +86,37 @@ describe("/api/admin/pedidos/[id]/envio", () => {
     fetchShop.mockRejectedValue(new Error("x"))
     expect((await cargar()).status).toBe(504)
     expect((await POST(req("POST", { accion: "borrar" }), ctx(p.id))).status).toBe(400)
+  })
+
+  it("un 200 que no es del contrato no cuenta como cargado", async () => {
+    const p = await pedido()
+    fetchShop.mockImplementation(async () => new Response("<html>Próximamente</html>", { status: 200 }))
+    expect((await POST(req("POST", { accion: "cargar", formulario: {} }), ctx(p.id))).status).toBe(502)
+    expect((await PATCH(req("PATCH", { tracking: "ABC123" }), ctx(p.id))).status).toBe(502)
+  })
+
+  it("reemplazar manda el envío que vio el operador; las demás acciones no", async () => {
+    const p = await pedido()
+    await POST(req("POST", { accion: "reemplazar", formulario: {}, referencia: "PED-1" }), ctx(p.id))
+    await POST(req("POST", { accion: "cargar", formulario: {}, referencia: "PED-1" }), ctx(p.id))
+    const [a, b] = fetchShop.mock.calls.map(([, init]) => JSON.parse(init.body))
+    expect(a).toMatchObject({ accion: "reemplazar", referencia: "PED-1" })
+    expect(b).not.toHaveProperty("referencia")
+  })
+
+  it("sin la 0054 del Shop los pedidos se abren igual: sólo falla el despacho", async () => {
+    const p = await pedido()
+    const rollback = new Error("rollback")
+    await getDb()
+      .transaction(async (tx) => {
+        await tx.execute(sql`alter table shop.orders drop column entrega_cp, drop column entrega_provincia, drop column entrega_piso, drop column entrega_depto`)
+        const filas = await tx.select().from(shopOrders)
+        expect(filas.map((f) => f.id)).toEqual([p.id])
+        throw rollback
+      })
+      .catch((e) => {
+        if (e !== rollback) throw e
+      })
   })
 
   it("con un intento previo precarga esos datos; PATCH manda el número al Shop", async () => {

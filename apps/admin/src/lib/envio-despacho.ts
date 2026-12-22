@@ -1,6 +1,6 @@
 import { and, eq, ne } from "drizzle-orm"
 import { getDb } from "@/db"
-import { shopEnvios } from "@/db/shop-schema"
+import { shopEnvios, shopOrdersEntrega } from "@/db/shop-schema"
 import { separarDireccion } from "@/lib/direccion-partes"
 import { transporteDePedido } from "@/lib/envio-snapshot"
 import type { PedidoRow } from "@/lib/pedidos-repo"
@@ -68,7 +68,7 @@ function formularioDeDatos(datos: unknown): FormularioDespacho {
 type PedidoDespacho = Pick<
   PedidoRow,
   | "id" | "envioMetodo" | "envioDetalle" | "contactoNombre" | "contactoTelefono" | "clienteEmail"
-  | "entregaCiudad" | "entregaDireccion" | "entregaCp" | "entregaProvincia" | "entregaPiso" | "entregaDepto"
+  | "entregaCiudad" | "entregaDireccion"
 >
 
 /** null = el pedido no va por un transportista. */
@@ -79,6 +79,11 @@ export async function leerDespacho(tenantId: string, pedido: PedidoDespacho): Pr
     .select()
     .from(shopEnvios)
     .where(and(eq(shopEnvios.tenantId, tenantId), eq(shopEnvios.orderId, pedido.id), ne(shopEnvios.estado, "reemplazado")))
+    .limit(1)
+  const [entrega] = await getDb()
+    .select()
+    .from(shopOrdersEntrega)
+    .where(and(eq(shopOrdersEntrega.tenantId, tenantId), eq(shopOrdersEntrega.id, pedido.id)))
     .limit(1)
   const b = transporte.bulto
   return {
@@ -100,11 +105,11 @@ export async function leerDespacho(tenantId: string, pedido: PedidoDespacho): Pr
           email: pedido.clienteEmail ?? "",
           // A sucursal no hay calle del comprador: `entrega_direccion` es la de la sucursal del transportista.
           ...(transporte.entrega === "sucursal" ? { calle: "", altura: "" } : separarDireccion(pedido.entregaDireccion)),
-          piso: pedido.entregaPiso ?? "",
-          depto: pedido.entregaDepto ?? "",
+          piso: entrega?.entregaPiso ?? "",
+          depto: entrega?.entregaDepto ?? "",
           ciudad: pedido.entregaCiudad ?? "",
-          provincia: provinciaCanonica(pedido.entregaProvincia)?.clave ?? "",
-          cp: pedido.entregaCp ?? "",
+          provincia: provinciaCanonica(entrega?.entregaProvincia)?.clave ?? "",
+          cp: entrega?.entregaCp ?? "",
           pesoG: String(b.pesoG),
           altoCm: String(b.altoCm),
           anchoCm: String(b.anchoCm),
@@ -126,6 +131,8 @@ export function cuerpoDespacho(
   accion: AccionDespacho,
   formulario: unknown,
   operador: string,
+  /** Al reemplazar: el envío que el operador vio y anuló. El Shop lo rechaza si ya no es el vigente. */
+  referencia?: unknown,
 ): Record<string, unknown> {
   const f = obj(formulario)
   const n = (v: unknown) => Number(txt(v).trim() || NaN)
@@ -140,6 +147,7 @@ export function cuerpoDespacho(
     bulto: { pesoG: n(f.pesoG), altoCm: n(f.altoCm), anchoCm: n(f.anchoCm), largoCm: n(f.largoCm) },
     valorDeclarado: valorDeclarado(pedido),
     operador,
+    ...(accion === "reemplazar" ? { referencia: txt(referencia) } : {}),
   }
 }
 
@@ -176,7 +184,12 @@ export async function pedirAlShop(
     return { ok: false, status: 504, code: "sin_respuesta", error: "La tienda no respondió. Actualice la página para ver si el envío se cargó." }
   }
   const datos = obj(await res.json().catch(() => null))
-  if (res.ok) return { ok: true, cuerpo: datos }
+  // Un 2xx sin la respuesta del contrato (la portada «Próximamente», un proxy) no es un sí: no se sabe si se hizo.
+  if (res.ok) {
+    if (metodo === "POST" ? typeof datos.estado === "string" : datos.ok === true) return { ok: true, cuerpo: datos }
+    console.error(`[envio-despacho] el Shop ${destino.etiqueta} de ${tenantId} respondió ${res.status} sin el contrato`)
+    return { ok: false, status: 502, code: "respuesta_invalida", error: "La tienda no confirmó la operación. Actualice la página para ver si se registró." }
+  }
   if ((res.status === 400 || res.status === 409) && typeof datos.motivo === "string" && typeof datos.error === "string") {
     return { ok: false, status: res.status, code: datos.motivo, error: datos.error, ...(typeof datos.campo === "string" ? { campo: datos.campo } : {}) }
   }

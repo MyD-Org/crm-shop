@@ -82,8 +82,9 @@ export function PlanesNave({
       <p className="flex items-start gap-2 text-sm text-muted">
         <IconoSalida />
         <span>
-          Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO). En Nave se vuelve a elegir el plan: conviene
-          elegir el mismo. Al terminar, se vuelve a esta página con el pedido.
+          Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO).
+          {conCuotas && " Allí se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."} Al
+          terminar, se vuelve a esta página con el pedido.
         </span>
       </p>
       {error && <Alert tone="danger">{error}</Alert>}

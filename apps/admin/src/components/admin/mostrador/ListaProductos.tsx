@@ -1,3 +1,4 @@
+import { formatNombreProducto } from "@/lib/formato-nombre"
 import { esPorMetro, porcentaje, precio, stockTexto } from "@/lib/mostrador/rotulos"
 import type { ProductoMostrador } from "@/lib/mostrador/repo"
 import { Foto } from "./Foto"
@@ -21,7 +22,7 @@ function Fila({ p, elegido, onAbrir }: { p: ProductoMostrador; elegido: boolean;
       <Foto url={p.fotoUrl} lado={64} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-base font-medium leading-snug break-words">
-          {p.nombre}
+          {formatNombreProducto(p.nombre, p.marca)}
           {p.variante && <span style={SUAVE}> · {p.variante}</span>}
         </span>
         <span className="text-sm break-words" style={SUAVE}>{[p.codigo, p.marca].filter(Boolean).join(" · ")}</span>

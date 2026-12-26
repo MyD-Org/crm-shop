@@ -1382,6 +1382,9 @@ computadora. Sólo lectura.
   orden, sin tildes, con sinónimos del rubro (`lib/mostrador/busqueda.ts`). Enter con un solo resultado
   abre la ficha, como lo hace un lector USB.
 - **Precios**: con IVA. A la vista, lista y transferencia o débito; las cuatro, en «Ver listas de precios».
+- **Ficha**: nombres y descripciones en MAYÚSCULAS se muestran en formato oración (`lib/formato-nombre.ts`,
+  copia del Shop). La descripción se parte en párrafos, listas y filas «dato: valor», y las
+  características llevan su unidad (`lib/mostrador/ficha-textos.ts`). Sólo cambia cómo se ve, no el dato.
 - **Costos**: la API (`/api/admin/mostrador/productos`) no los devuelve nunca, tampoco a un administrador.
 
 ## Etiquetas (impresión por USB)

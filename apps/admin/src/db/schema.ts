@@ -22,6 +22,7 @@ import {
 import { sql } from "drizzle-orm"
 import type { WeeklySchedule, ScheduleException } from "@/lib/schedule"
 import type { ShopMarca, ShopTema } from "@/lib/tienda-online"
+import type { ListasMostrador } from "@/lib/mostrador/config"
 
 const bytea = customType<{ data: Buffer }>({
   dataType() { return "bytea" },
@@ -1781,6 +1782,10 @@ export const catalogAlegraPreciosCuenta = pgTable(
     tipo: text("tipo"),
     estado: text("estado").notNull(),
     precios: jsonb("precios").$type<{ idPriceList: string; price: number }[]>().notNull().default(sql`'[]'::jsonb`),
+    // Del ítem en ESA cuenta (0123, módulo Mostrador). `codigo_barras` va normalizado.
+    ivaPorcentaje: numeric("iva_porcentaje", { precision: 5, scale: 2 }),
+    unidad: text("unidad"),
+    codigoBarras: text("codigo_barras"),
     leidoAt: timestamp("leido_at", { withTimezone: true }).notNull(),
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1788,6 +1793,40 @@ export const catalogAlegraPreciosCuenta = pgTable(
     primaryKey({ name: "catalog_alegra_precios_cuenta_pk", columns: [t.tenantId, t.cuentaId, t.itemId] }),
     foreignKey({
       name: "catalog_alegra_precios_cuenta_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
+    }).onDelete("cascade"),
+    index("catalog_alegra_precios_cuenta_barras_idx")
+      .on(t.tenantId, t.cuentaId, t.codigoBarras)
+      .where(sql`${t.codigoBarras} is not null`),
+  ],
+)
+
+// Configuración del Mostrador por sucursal (0123, módulo `mostrador`): de qué cuenta secundaria se
+// lee y qué lista de Alegra cumple cada papel. `cuenta_id` es la de la sucursal AL GUARDAR: si
+// después difieren, la configuración no vale (sus listas son de otra cuenta). El Shop no la lee.
+//
+// Drift que vive SOLO en SQL: CHECK de `listas.lista` y REVOKE a `shop_app`.
+export const mostradorConfig = pgTable(
+  "mostrador_config",
+  {
+    tenantId: text("tenant_id").notNull().references(() => tenants.id),
+    sucursal: text("sucursal").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    activo: boolean("activo").notNull().default(false),
+    listas: jsonb("listas").$type<ListasMostrador>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedPor: text("updated_por"),
+  },
+  (t) => [
+    primaryKey({ name: "mostrador_config_pk", columns: [t.tenantId, t.sucursal] }),
+    foreignKey({
+      name: "mostrador_config_sucursal_fk",
+      columns: [t.tenantId, t.sucursal],
+      foreignColumns: [sucursales.tenantId, sucursales.slug],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "mostrador_config_cuenta_fk",
       columns: [t.tenantId, t.cuentaId],
       foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
     }).onDelete("cascade"),

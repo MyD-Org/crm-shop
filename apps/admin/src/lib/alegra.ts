@@ -70,6 +70,10 @@ export interface AlegraProduct {
   ivaPorcentaje: number | null
   /** Costo unitario SIN IVA (inventory.unitCost). null/ausente = sin costo (0 o inválido). Nunca viaja al Shop. */
   costo?: number | null
+  /** Unidad de medida (inventory.unit). Requiere `fields=inventory`. */
+  unidad?: string | null
+  /** Código de barras tal cual está cargado en Alegra (campo personalizado `barcode`), sin normalizar. */
+  codigoBarras?: string | null
   /** Variantes (change `variantes-de-producto`): 'simple' (default), 'padre' (no se vende) o 'variante'. */
   tipo?: TipoItem
   /** Id, EN LA CUENTA DE ORIGEN, del padre de una variante. La secundaria lo reescribe a sintético. */
@@ -577,6 +581,13 @@ function marcaDeCustomFields(raw: Record<string, unknown>): string | null {
   return null
 }
 
+/** Código de barras: el campo personalizado de sistema, que se identifica por `key` (el nombre varía). */
+function codigoBarrasDeCustomFields(raw: Record<string, unknown>): string | null {
+  const campos = Array.isArray(raw.customFields) ? (raw.customFields as Record<string, unknown>[]) : []
+  const campo = campos.find((c) => c?.key === "barcode")
+  return String(campo?.value ?? "").trim() || null
+}
+
 /**
  * Código (referencia) del ítem. Alegra lo manda como string o como `{ reference }` según el ítem.
  * Cualquier otra forma, o un vacío, da null (antes un `{ reference: null }` quedaba "[object Object]").
@@ -612,7 +623,7 @@ function mapRawItem(raw: Record<string, unknown>): AlegraProduct {
     price: Number(p.price ?? 0),
   }))
   const cat = raw.itemCategory as { id?: unknown } | undefined
-  const inv = raw.inventory as { availableQuantity?: unknown } | undefined
+  const inv = raw.inventory as { availableQuantity?: unknown; unit?: unknown } | undefined
   const imgs = Array.isArray(raw.images) ? (raw.images as Record<string, unknown>[]) : []
   const variante = varianteDeItem(raw)
   return {
@@ -629,6 +640,8 @@ function mapRawItem(raw: Record<string, unknown>): AlegraProduct {
     // SUMA de los impuestos (regla única: alegra-impuestos.ts = public.alegra_suma_impuestos).
     ivaPorcentaje: sumaImpuestos(raw.tax),
     costo: costoDeItem(raw),
+    unidad: typeof inv?.unit === "string" && inv.unit ? inv.unit : null,
+    codigoBarras: codigoBarrasDeCustomFields(raw),
     tipo: tipoDeItem(raw),
     padreAlegraId: padreDeItem(raw),
     variante,

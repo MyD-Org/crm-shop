@@ -820,6 +820,13 @@
       "when": 1795457400000,
       "tag": "0122_envios_transportistas",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1795543800000,
+      "tag": "0123_mostrador",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import {
   autorizaSeccion,
   primeraSeccionVisible,
   seccionesVisibles,
+  soloMostrador,
   sinCampos,
   costosPorDefecto,
   normalizarSecciones,
@@ -25,6 +26,7 @@ const TILDABLES: SeccionClave[] = [
   "pedidos",
   "comprobantes",
   "compras",
+  "mostrador",
   "catalogo",
   "clientes-tienda",
   "sucursales",
@@ -37,7 +39,7 @@ const TILDABLES: SeccionClave[] = [
 ]
 
 describe("catálogo", () => {
-  it("13 tildables y 4 fijas, claves únicas", () => {
+  it("14 tildables y 4 fijas, claves únicas", () => {
     expect(SECCIONES_TILDABLES.map((s) => s.clave)).toEqual(TILDABLES)
     expect(SECCIONES.filter((s) => !s.tildable).map((s) => s.clave)).toEqual(["plantillas", "usuarios", "seguridad", "uso"])
     expect(new Set(SECCIONES.map((s) => s.clave)).size).toBe(SECCIONES.length)
@@ -65,6 +67,8 @@ const NAV_PREVIO: { href: string; minRole?: "admin" | "superadmin"; acceso?: "co
   { href: "/admin/pedidos", minRole: "admin" },
   { href: "/admin/comprobantes", minRole: "admin" },
   { href: "/admin/compras", minRole: "admin", acceso: "compras" },
+  // Sumada después de 0106 (módulo Mostrador): mismo default que el resto de las de admin+.
+  { href: "/admin/mostrador", minRole: "admin" },
   { href: "/admin/catalogo", minRole: "admin" },
   { href: "/admin/clientes-tienda", minRole: "admin" },
   { href: "/admin/sucursales", minRole: "admin" },
@@ -238,8 +242,10 @@ describe("cambio de rol", () => {
 })
 
 describe("autorizaSeccion", () => {
-  const encendido = async () => true
-  const apagado = async () => false
+  const si = async () => true
+  const no = async () => false
+  const encendido = { compras: si, mostrador: si }
+  const apagado = { compras: no, mostrador: no }
   it("any-of, rolMin y flag de Compras", async () => {
     expect(await autorizaSeccion({ role: "admin", seccionesPermitidas: ["cuotas"] }, ["catalogo", "cuotas"], undefined, encendido)).toBe(true)
     expect(await autorizaSeccion({ role: "admin", seccionesPermitidas: ["cuotas"] }, "catalogo", undefined, encendido)).toBe(false)
@@ -247,29 +253,58 @@ describe("autorizaSeccion", () => {
     expect(await autorizaSeccion({ role: "admin" }, "compras", undefined, apagado)).toBe(false)
     expect(await autorizaSeccion({ role: "admin" }, "compras", undefined, encendido)).toBe(true)
   })
+  it("Mostrador: exige la sección y su propio flag", async () => {
+    const vendedor = { role: "operator", seccionesPermitidas: ["mostrador"] }
+    expect(await autorizaSeccion(vendedor, "mostrador", undefined, { compras: no, mostrador: si })).toBe(true)
+    expect(await autorizaSeccion(vendedor, "mostrador", undefined, { compras: si, mostrador: no })).toBe(false)
+    expect(await autorizaSeccion({ role: "operator" }, "mostrador", undefined, encendido)).toBe(false)
+    expect(await autorizaSeccion(vendedor, "inbox", undefined, encendido)).toBe(false)
+  })
   it("con varias claves alcanza una cuyo flag esté prendido", async () => {
     expect(await autorizaSeccion({ role: "admin" }, ["compras", "pedidos"], undefined, apagado)).toBe(true)
   })
-  it("el flag sólo se consulta si hace falta", async () => {
+  it("cada flag sólo se consulta si hace falta", async () => {
     let llamadas = 0
     const flag = async () => {
       llamadas++
       return true
     }
-    await autorizaSeccion({ role: "admin" }, "pedidos", undefined, flag)
-    await autorizaSeccion({ role: "operator" }, "compras", undefined, flag)
+    const flags = { compras: flag, mostrador: flag }
+    await autorizaSeccion({ role: "admin" }, "pedidos", undefined, flags)
+    await autorizaSeccion({ role: "operator" }, "compras", undefined, flags)
+    await autorizaSeccion({ role: "operator" }, "mostrador", undefined, flags)
     expect(llamadas).toBe(0)
   })
 })
 
+describe("soloMostrador", () => {
+  it("verdadero si la única sección de trabajo es Mostrador", () => {
+    expect(soloMostrador(["mostrador", "seguridad"])).toBe(true)
+    expect(soloMostrador(["mostrador", "usuarios", "seguridad"])).toBe(true)
+  })
+  it("falso con cualquier otra sección de trabajo, o sin Mostrador", () => {
+    expect(soloMostrador(["inbox", "mostrador", "seguridad"])).toBe(false)
+    expect(soloMostrador(["mostrador", "catalogo"])).toBe(false)
+    expect(soloMostrador(["seguridad"])).toBe(false)
+    expect(soloMostrador([])).toBe(false)
+  })
+})
+
 describe("seccionesVisibles (menú)", () => {
-  const todo = { compras: true, usagePanel: true }
+  const todo = { compras: true, usagePanel: true, mostrador: true }
   it("operador por defecto: Mensajes y Seguridad", () => {
     expect(seccionesVisibles({ role: "operator" }, todo)).toEqual(["inbox", "seguridad"])
   })
   it("compras: sólo Compras, y nada con el flag apagado", () => {
     expect(seccionesVisibles({ role: "compras" }, todo)).toEqual(["compras"])
     expect(seccionesVisibles({ role: "compras" }, { ...todo, compras: false })).toEqual([])
+  })
+  it("vendedor con sólo Mostrador: lo ve, y entra por ahí; con el módulo apagado cae en Seguridad", () => {
+    const u = { role: "operator", seccionesPermitidas: ["mostrador"] }
+    expect(seccionesVisibles(u, todo)).toEqual(["mostrador", "seguridad"])
+    expect(primeraSeccionVisible(seccionesVisibles(u, todo))).toBe("/admin/mostrador")
+    expect(seccionesVisibles(u, { ...todo, mostrador: false })).toEqual(["seguridad"])
+    expect(primeraSeccionVisible(seccionesVisibles(u, { ...todo, mostrador: false }))).toBe("/admin/seguridad")
   })
   it("admin con lista ['catalogo']: Catálogo, Usuarios y Seguridad", () => {
     expect(seccionesVisibles({ role: "admin", seccionesPermitidas: ["catalogo"] }, todo)).toEqual(["catalogo", "usuarios", "seguridad"])
@@ -292,7 +327,7 @@ describe("primeraSeccionVisible (landing)", () => {
   })
   it("con columnas NULL todo rol jerárquico entra por Mensajes, como antes", () => {
     for (const role of ["operator", "admin", "superadmin"]) {
-      expect(primeraSeccionVisible(seccionesVisibles({ role }, { compras: true, usagePanel: true }))).toBe("/admin/inbox")
+      expect(primeraSeccionVisible(seccionesVisibles({ role }, { compras: true, usagePanel: true, mostrador: true }))).toBe("/admin/inbox")
     }
   })
 })

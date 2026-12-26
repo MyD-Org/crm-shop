@@ -25,10 +25,29 @@ const item = (over: Partial<AlegraProduct> = {}): AlegraProduct =>
 describe("filaDePrecios", () => {
   it("guarda id de lista y precio, nunca el costo ni el nombre de la lista", () => {
     const f = filaDePrecios(item())
-    expect(f).toEqual({ itemId: "900", tipo: "simple", estado: "active", precios: [{ idPriceList: "9", price: 777.5 }] })
+    expect(f).toEqual({
+      itemId: "900",
+      tipo: "simple",
+      estado: "active",
+      precios: [{ idPriceList: "9", price: 777.5 }],
+      ivaPorcentaje: 21,
+      unidad: null,
+      codigoBarras: null,
+    })
     expect(JSON.stringify(f)).not.toContain("400")
   })
   it("un ítem inactivo en Alegra queda inactive; el tipo se conserva", () => {
     expect(filaDePrecios(item({ status: "inactive", tipo: "variante" } as Partial<AlegraProduct>))).toMatchObject({ estado: "inactive", tipo: "variante" })
+  })
+  it("guarda IVA, unidad y el código de barras normalizado", () => {
+    expect(filaDePrecios(item({ unidad: "meter", codigoBarras: "200000000004" }))).toMatchObject({
+      ivaPorcentaje: 21,
+      unidad: "meter",
+      codigoBarras: "0200000000004",
+    })
+  })
+  it("IVA 0 se conserva; sin IVA o con un código que no vale queda null", () => {
+    expect(filaDePrecios(item({ ivaPorcentaje: 0 })).ivaPorcentaje).toBe(0)
+    expect(filaDePrecios(item({ ivaPorcentaje: null, codigoBarras: "1234" }))).toMatchObject({ ivaPorcentaje: null, codigoBarras: null })
   })
 })

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import postgres from "postgres"
 import { TEST_DATABASE_URL, assertLocalTestDb } from "./db-url"
 
-// Migración 0123 contra Postgres real: la configuración del Mostrador y el espejo por ítem son sólo
+// Migraciones 0123 y 0124 contra Postgres real: la configuración, los pedidos y el espejo son sólo
 // del CRM. El rol de la tienda (`shop_app`) no lee ni escribe (42501).
 assertLocalTestDb(TEST_DATABASE_URL)
 const sql = postgres(TEST_DATABASE_URL, { max: 1, onnotice: () => {} })
@@ -22,6 +22,8 @@ describe("shop_app y las tablas del Mostrador", () => {
     "SELECT * FROM public.mostrador_config",
     "DELETE FROM public.mostrador_config",
     "UPDATE public.mostrador_config SET activo = true",
+    "SELECT * FROM public.mostrador_pedidos",
+    "DELETE FROM public.mostrador_pedidos",
     "SELECT codigo_barras, iva_porcentaje, unidad FROM public.catalog_alegra_precios_cuenta",
   ])("%s → 42501", async (consulta) => {
     await expect(comoShop(consulta)).rejects.toMatchObject({ code: "42501" })

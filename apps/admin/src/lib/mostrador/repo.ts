@@ -14,6 +14,7 @@ import { basePublicaFotos, urlPublicaFoto } from "@/lib/shop-media"
 import type { Busqueda } from "./busqueda"
 import type { ConfigActiva } from "./config-repo"
 import { fotosDeProducto, promoVigente, valorAtributo, type FotosMostrador, type PromoWeb } from "./dto"
+import { aRenglon, type ItemPedido, type RenglonPedido } from "./pedido"
 import { armarPrecios, type PreciosMostrador } from "./precios"
 
 export const LIMITE_RESULTADOS = 30
@@ -198,6 +199,7 @@ interface FilaProducto {
   precios: { idPriceList: string; price: number }[]
   iva: string | null
   unidad: string | null
+  barras: string | null
   precios_al: string | Date | null
   stock: string | null
   stock_al: string | Date | null
@@ -214,7 +216,7 @@ async function leerFilas(tx: Tx, tenantId: string, cfg: ConfigActiva, ids: strin
       coalesce(nullif(btrim(o.descripcion), ''), nullif(btrim(og.descripcion), ''), p.description) AS descripcion,
       CASE WHEN jsonb_array_length(coalesce(o.fotos, '[]'::jsonb)) > 0 THEN o.fotos ELSE og.fotos END AS fotos,
       coalesce(o.ficha_tecnica, og.ficha_tecnica) AS ficha,
-      e.precios, coalesce(e.iva_porcentaje, p.iva_porcentaje) AS iva, e.unidad, e.leido_at AS precios_al,
+      e.precios, coalesce(e.iva_porcentaje, p.iva_porcentaje) AS iva, e.unidad, e.codigo_barras AS barras, e.leido_at AS precios_al,
       CASE WHEN css.item_id_cuenta IS NOT NULL THEN css.stock END AS stock,
       CASE WHEN css.item_id_cuenta IS NOT NULL THEN css.leido_at END AS stock_al,
       (SELECT w.campanias_online
@@ -288,5 +290,26 @@ export async function leerProducto(tenantId: string, cfg: ConfigActiva, id: stri
         .map((a) => ({ clave: a.clave, etiqueta: ETIQUETA_ATRIBUTO[a.clave] ?? a.clave, valor: valorAtributo(a.valor_texto, a.valor_num) })),
       fichaPdfUrl: f.ficha?.key ? urlPublicaFoto(f.ficha.key) : null,
     }
+  })
+}
+
+/** Los renglones de un pedido con los datos y precios de este momento; `faltan`, los que ya no se venden. */
+export async function cotizarRenglones(
+  tenantId: string,
+  cfg: ConfigActiva,
+  items: ItemPedido[],
+): Promise<{ renglones: RenglonPedido[]; faltan: string[] }> {
+  return leer(async (tx) => {
+    const datos = new Map((await leerFilas(tx, tenantId, cfg, items.map((i) => i.id))).map((f) => [f.alegra_id, f]))
+    const ahora = new Date()
+    const renglones: RenglonPedido[] = []
+    const faltan: string[] = []
+    for (const { id, cantidad } of items) {
+      const f = datos.get(id)
+      const p = f && aProducto(f, cfg, ahora)
+      if (!p || p.precios.lista === null) faltan.push(id)
+      else renglones.push({ ...aRenglon(p, cantidad), barras: f.barras })
+    }
+    return { renglones, faltan }
   })
 }

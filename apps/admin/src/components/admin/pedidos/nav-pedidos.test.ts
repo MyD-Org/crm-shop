@@ -14,7 +14,7 @@ describe("menú: entrada Pedidos", () => {
   it("es admin+ por defecto y sin feature flag: el operador no la ve", () => {
     expect(entrada.rolMin).toBe("admin")
     expect(entrada.flag).toBeUndefined()
-    expect(seccionesVisibles({ role: "operator" }, { compras: true, usagePanel: true })).not.toContain("pedidos")
+    expect(seccionesVisibles({ role: "operator" }, { compras: true, usagePanel: true, mostrador: true })).not.toContain("pedidos")
   })
 
   it("va justo después de Mensajes", () => {

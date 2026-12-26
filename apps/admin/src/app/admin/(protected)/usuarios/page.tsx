@@ -4,6 +4,7 @@ import { getDb } from "@/db"
 import { adminUsers, adminPasswordTokens } from "@/db/schema"
 import { accesoSeccion } from "@/lib/secciones-acceso"
 import { comprasHabilitado } from "@/lib/compras-flag"
+import { mostradorHabilitado } from "@/lib/mostrador-flag"
 import { UserList } from "@/components/admin/UserList"
 
 export const dynamic = "force-dynamic"
@@ -14,8 +15,8 @@ export default async function UsuariosPage() {
   const acceso = await accesoSeccion("usuarios")
   if (!acceso) notFound()
 
-  // Con el flag de Compras apagado la sección no existe en el menú: no se ofrece.
-  const comprasOn = await comprasHabilitado()
+  // Con Compras o Mostrador apagados la sección no existe en el menú: no se ofrece.
+  const [comprasOn, mostradorOn] = await Promise.all([comprasHabilitado(), mostradorHabilitado(acceso.tenantId)])
 
   const users = await getDb()
     .select({
@@ -61,7 +62,7 @@ export default async function UsuariosPage() {
           seccionesPermitidas: acceso.user.seccionesPermitidas ?? null,
           verCostos: acceso.user.verCostos ?? null,
         }}
-        seccionesOcultas={comprasOn ? [] : ["compras"]}
+        seccionesOcultas={[...(comprasOn ? [] : ["compras" as const]), ...(mostradorOn ? [] : ["mostrador" as const])]}
       />
     </div>
   )

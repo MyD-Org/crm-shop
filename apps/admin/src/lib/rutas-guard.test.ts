@@ -168,6 +168,7 @@ const MAPA: Record<string, Entrada> = {
   [`${PAGINAS}pedidos`]: { secciones: ["pedidos"] },
   [`${PAGINAS}comprobantes`]: { secciones: ["comprobantes"] },
   [`${PAGINAS}compras`]: { secciones: ["compras"] },
+  [`${PAGINAS}mostrador`]: { secciones: ["mostrador"] },
   [`${PAGINAS}catalogo`]: { secciones: ["catalogo"] },
   [`${PAGINAS}clientes-tienda`]: { secciones: ["clientes-tienda"] },
   [`${PAGINAS}sucursales`]: { secciones: ["sucursales"] },

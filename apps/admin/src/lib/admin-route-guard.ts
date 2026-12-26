@@ -1,5 +1,6 @@
 import { getGuardedAdminSession } from "@/lib/admin-session"
 import { comprasHabilitado } from "@/lib/compras-flag"
+import { mostradorHabilitado } from "@/lib/mostrador-flag"
 import { isKnownAdminRole, roleRank } from "@/lib/roles"
 import { autorizaSeccion, type ClaveOAlguna, type OpcionesSeccion } from "@/lib/secciones"
 
@@ -107,7 +108,7 @@ export function configurarFlagCompras(fn: () => Promise<boolean>): void {
  * no el rango de rol. Mismo manejo que los guards de arriba:
  *  - sesión inválida/revocada/2FA pendiente -> 401 (`reason` sólo a logs);
  *  - sin ninguna de las secciones pedidas (arreglo = "cualquiera de"), `rolMin` no cumplido, o la
- *    sección es Compras con el flag apagado -> 404 con el cuerpo IDÉNTICO al de un id inexistente.
+ *    sección es Compras o Mostrador sin habilitar -> 404 con el cuerpo IDÉNTICO al de un id inexistente.
  *
  *   const guard = await requireSeccion(req, "pedidos")
  *   if (!guard.ok) return guard.response
@@ -123,7 +124,8 @@ export async function requireSeccion(
     return { ok: false, response: adminUnauthorizedResponse() }
   }
   // Fila fresca: rol y secciones de la base, nunca de la cookie.
-  if (!(await autorizaSeccion(guarded.user, clave, opts, flagCompras))) {
+  const flags = { compras: flagCompras, mostrador: () => mostradorHabilitado(guarded.tenantId) }
+  if (!(await autorizaSeccion(guarded.user, clave, opts, flags))) {
     return { ok: false, response: adminNotFoundResponse() }
   }
   return { ok: true, tenantId: guarded.tenantId, user: guarded.user }

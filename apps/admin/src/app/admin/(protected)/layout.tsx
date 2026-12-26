@@ -3,7 +3,8 @@ import { getGuardedAdminSession } from "@/lib/admin-session"
 import { getTenantByIdFromDb } from "@/lib/tenants"
 import { botUsagePanelEnabled } from "@/lib/flags"
 import { comprasHabilitado } from "@/lib/compras-flag"
-import { seccionesVisibles } from "@/lib/secciones"
+import { mostradorHabilitado } from "@/lib/mostrador-flag"
+import { puedeVerSeccion, seccionesVisibles } from "@/lib/secciones"
 import { AdminShell } from "@/components/admin/AdminShell"
 
 export default async function ProtectedAdminLayout({ children }: { children: React.ReactNode }) {
@@ -23,14 +24,16 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
   const { session, tenantId, user } = guard
 
   // Independientes entre sí: en serie sumaban un round-trip extra a cada navegación.
-  const [tenant, usagePanelEnabled, comprasEnabled] = await Promise.all([
+  const [tenant, usagePanelEnabled, comprasEnabled, mostradorEnabled] = await Promise.all([
     getTenantByIdFromDb(tenantId),
     botUsagePanelEnabled(),
     comprasHabilitado(),
+    // Consulta la base: sólo si el usuario podría ver la sección.
+    puedeVerSeccion(user, "mostrador") ? mostradorHabilitado(tenantId) : false,
   ])
   const availability = user.availability === "available" ? "available" : "away"
   // Menú: política por sección sobre la fila fresca (rol + secciones_permitidas) más los flags.
-  const visibles = seccionesVisibles(user, { compras: comprasEnabled, usagePanel: usagePanelEnabled })
+  const visibles = seccionesVisibles(user, { compras: comprasEnabled, mostrador: mostradorEnabled, usagePanel: usagePanelEnabled })
 
   return (
     <AdminShell

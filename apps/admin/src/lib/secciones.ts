@@ -17,6 +17,7 @@ export type SeccionClave =
   | "pedidos"
   | "comprobantes"
   | "compras"
+  | "mostrador"
   // Datos
   | "catalogo"
   | "clientes-tienda"
@@ -45,7 +46,7 @@ export interface Seccion {
   tildable: boolean
   /** Rol mínimo por defecto (== `minRole` del NAV previo; sin `minRole` = operator). */
   rolMin: "operator" | "admin" | "superadmin"
-  flag?: "compras" | "usagePanel"
+  flag?: "compras" | "mostrador" | "usagePanel"
   badge?: "inbox" | "pedidos" | "comprobantes"
   /** Sólo `compras`: la única sección que ve el rol lateral «compras». */
   rolCompras?: true
@@ -57,6 +58,7 @@ export const SECCIONES: readonly Seccion[] = [
   { clave: "pedidos", label: "Pedidos", href: "/admin/pedidos", grupo: "Operación", tildable: true, rolMin: "admin", badge: "pedidos" },
   { clave: "comprobantes", label: "Comprobantes", href: "/admin/comprobantes", grupo: "Operación", tildable: true, rolMin: "admin", badge: "comprobantes" },
   { clave: "compras", label: "Compras", href: "/admin/compras", grupo: "Operación", tildable: true, rolMin: "admin", flag: "compras", rolCompras: true },
+  { clave: "mostrador", label: "Mostrador", href: "/admin/mostrador", grupo: "Operación", tildable: true, rolMin: "admin", flag: "mostrador" },
   { clave: "catalogo", label: "Catálogo", href: "/admin/catalogo", grupo: "Datos", tildable: true, rolMin: "admin" },
   { clave: "clientes-tienda", label: "Clientes de la tienda", href: "/admin/clientes-tienda", grupo: "Datos", tildable: true, rolMin: "admin" },
   { clave: "sucursales", label: "Sucursales", href: "/admin/sucursales", grupo: "Datos", tildable: true, rolMin: "admin" },
@@ -198,16 +200,23 @@ export interface OpcionesSeccion {
   rolMin?: "admin" | "superadmin"
 }
 
+/** Flags que se consultan al autorizar; perezosos: sólo se llaman si la sección concedida lo pide. */
+export interface FlagsAutorizacion {
+  compras: () => Promise<boolean>
+  mostrador: () => Promise<boolean>
+}
+
 /**
- * Decisión común de `requireSeccion` (API) y `accesoSeccion` (páginas), sin I/O propio salvo el flag
- * de Compras, que se evalúa sólo si alguna de las secciones concedidas lo necesita. Orden: política
- * (`puedeVerSeccion`, any-of) -> `rolMin` -> flag. Cualquier "no" es el mismo `false` (404 arriba).
+ * Decisión común de `requireSeccion` (API) y `accesoSeccion` (páginas), sin I/O propio salvo los
+ * flags de Compras y Mostrador, que se evalúan sólo si alguna de las secciones concedidas lo
+ * necesita. Orden: política (`puedeVerSeccion`, any-of) -> `rolMin` -> flag. Cualquier "no" es el
+ * mismo `false` (404 arriba).
  */
 export async function autorizaSeccion(
   u: ActorSecciones,
   clave: ClaveOAlguna,
   opts: OpcionesSeccion | undefined,
-  flagCompras: () => Promise<boolean>,
+  flags: FlagsAutorizacion,
 ): Promise<boolean> {
   const claves: readonly SeccionClave[] = typeof clave === "string" ? [clave] : clave
   const concedidas = claves.filter((c) => puedeVerSeccion(u, c))
@@ -215,8 +224,9 @@ export async function autorizaSeccion(
   if (opts?.rolMin && !(isKnownAdminRole(u.role) && cumpleRolMin(u.role, opts.rolMin))) return false
   // Con varias claves alcanza una que pase también su flag.
   for (const c of concedidas) {
-    if (SECCION_POR_CLAVE[c].flag !== "compras") return true
-    if (await flagCompras()) return true
+    const flag = SECCION_POR_CLAVE[c].flag
+    if (flag !== "compras" && flag !== "mostrador") return true
+    if (await flags[flag]()) return true
   }
   return false
 }
@@ -224,6 +234,7 @@ export async function autorizaSeccion(
 /** Flags evaluados en el servidor que ocultan secciones enteras. */
 export interface FlagsSecciones {
   compras: boolean
+  mostrador: boolean
   usagePanel: boolean
 }
 
@@ -233,10 +244,17 @@ export interface FlagsSecciones {
  */
 export function seccionesVisibles(u: ActorSecciones, flags: FlagsSecciones): SeccionClave[] {
   return SECCIONES.filter((s) => {
-    if (s.flag === "compras" && !flags.compras) return false
-    if (s.flag === "usagePanel" && !flags.usagePanel) return false
+    if (s.flag && !flags[s.flag]) return false
     return puedeVerSeccion(u, s.clave)
   }).map((s) => s.clave)
+}
+
+/**
+ * ¿La única sección de trabajo visible es Mostrador (vendedor en el celular)? El shell no hace el
+ * sondeo de pendientes ni ofrece notificaciones: no tiene nada que avisarle y gasta datos móviles.
+ */
+export function soloMostrador(visibles: readonly SeccionClave[]): boolean {
+  return visibles.includes("mostrador") && visibles.every((c) => c === "mostrador" || c === "usuarios" || c === "seguridad")
 }
 
 /**

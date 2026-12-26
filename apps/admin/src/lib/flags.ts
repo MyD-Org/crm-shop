@@ -43,5 +43,11 @@ export const correoFlag = async (): Promise<boolean> => process.env.VERCEL_ENV =
 /** Compras en tránsito: menú, páginas y APIs del módulo Compras del admin. */
 export const comprasEnTransitoFlag = async (): Promise<boolean> => true
 
+/**
+ * Mostrador (consulta de productos en el local). En producción arranca apagado. Además pide una
+ * configuración activa del tenant: nadie lo llama directo, ver lib/mostrador-flag.ts.
+ */
+export const mostradorFlag = async (): Promise<boolean> => process.env.VERCEL_ENV !== "production"
+
 /** Compras: Recibir, Cerrar con faltante y Editar. */
 export const comprasRecepcionFlag = async (): Promise<boolean> => true

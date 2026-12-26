@@ -136,7 +136,7 @@ describe("permisosDeAlta", () => {
     expect(permisosDeAlta(adminAcotado, "compras")).toEqual({ ok: false, error: ERROR_TECHO_SECCIONES })
   })
   it("todas las tildables existen", () => {
-    expect(SECCIONES_TILDABLES.length).toBe(13)
+    expect(SECCIONES_TILDABLES.length).toBe(14)
   })
 })
 

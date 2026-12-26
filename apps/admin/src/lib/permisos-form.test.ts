@@ -92,7 +92,7 @@ describe("permisos-form", () => {
   })
 
   it("grupos del menú, sin las ocultas por flag", () => {
-    const grupos = seccionesPorGrupo(["compras"])
+    const grupos = seccionesPorGrupo(["compras", "mostrador"])
     expect(grupos.map((g) => g.grupo)).toEqual(["Operación", "Datos"])
     expect(grupos[0].secciones.map((s) => s.clave)).toEqual(["inbox", "pedidos", "comprobantes"])
   })

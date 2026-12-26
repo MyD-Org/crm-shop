@@ -19,7 +19,7 @@ describe("menú: entrada Clientes de la tienda", () => {
   it("es admin+ por defecto y sin feature flag: el operador no la ve", () => {
     expect(entrada.rolMin).toBe("admin")
     expect(entrada.flag).toBeUndefined()
-    expect(seccionesVisibles({ role: "operator" }, { compras: true, usagePanel: true })).not.toContain("clientes-tienda")
+    expect(seccionesVisibles({ role: "operator" }, { compras: true, usagePanel: true, mostrador: true })).not.toContain("clientes-tienda")
   })
 
   it("va en el grupo Datos, justo después de Catálogo", () => {

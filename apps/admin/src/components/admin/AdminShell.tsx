@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { MessageSquare, Users, LogOut, BarChart3, FileText, Package, Receipt, ShoppingBag, UserRound, Store, CreditCard, Clock, Truck, MessageCircleQuestion, Globe, ShieldCheck, PackagePlus, Printer } from "lucide-react"
+import { MessageSquare, Users, LogOut, BarChart3, FileText, Package, Receipt, ShoppingBag, UserRound, Store, CreditCard, Clock, Truck, MessageCircleQuestion, Globe, ShieldCheck, PackagePlus, Printer, ScanBarcode } from "lucide-react"
 import { SideNav, ToastProvider } from "@myd-org/ui"
 import { AvailabilityToggle, type Availability } from "./AvailabilityToggle"
 import { NotificationsPrompt } from "./NotificationsPrompt"
 import { PendingRepliesDialog, type PendingContact } from "./PendingRepliesDialog"
 import type { InboxContact } from "@/lib/inbox-api"
 import { esRolCompras, type AdminRole } from "@/lib/roles"
-import { SECCIONES, type SeccionClave } from "@/lib/secciones"
+import { SECCIONES, soloMostrador, type SeccionClave } from "@/lib/secciones"
 import { UnsavedGuardProvider, useUnsavedGuardCtx } from "@/lib/unsaved-guard"
 import { useVisiblePoll } from "@/lib/use-visible-poll"
 import { bannerText, type WaCostsSummary } from "@/lib/wa-costos"
@@ -174,6 +174,7 @@ const ICONOS: Record<SeccionClave, React.ReactNode> = {
   pedidos: <ShoppingBag size={16} strokeWidth={1.6} />,
   comprobantes: <Receipt size={16} strokeWidth={1.6} />,
   compras: <PackagePlus size={16} strokeWidth={1.6} />,
+  mostrador: <ScanBarcode size={16} strokeWidth={1.6} />,
   catalogo: <Package size={16} strokeWidth={1.6} />,
   "clientes-tienda": <UserRound size={16} strokeWidth={1.6} />,
   sucursales: <Store size={16} strokeWidth={1.6} />,
@@ -214,14 +215,16 @@ function AdminShellInner({ name, email, role, logoSrc, iconSrc, tenantName, avai
   // estado sin desincronizarse cuando el operador colapsa/expande el sidebar.
   const [availability, setAvailability] = useState<Availability>(initialAvailability)
   const esCompras = esRolCompras(role)
-  const pendingCounts = usePendingCounts(!esCompras)
+  // «compras» y quien sólo ve Mostrador no tienen inbox ni contadores: ni sondeo ni avisos.
+  const vendedor = soloMostrador(seccionesVisibles)
+  const pendingCounts = usePendingCounts(!esCompras && !vendedor)
   const waBanner = useWaCostsBanner(role === "superadmin" && !!usagePanelEnabled)
 
   // Antes de ausentarse o cerrar sesión, chequea si el operador tiene conversaciones
   // asignadas dentro de la ventana de 24hs y sin responder; si las hay, pide confirmación.
   async function guardAgainstPendingReplies(action: "away" | "logout"): Promise<boolean> {
-    // «compras» no tiene inbox ni conversaciones asignadas.
-    if (esCompras) return true
+    // «compras» y el vendedor de Mostrador no tienen inbox ni conversaciones asignadas.
+    if (esCompras || vendedor) return true
     let contacts: InboxContact[]
     try {
       const res = await fetch("/api/admin/inbox/contacts?scope=active")
@@ -381,7 +384,7 @@ function AdminShellInner({ name, email, role, logoSrc, iconSrc, tenantName, avai
       )}
       {children}
     </SideNav>
-    <NotificationsPrompt />
+    {!vendedor && <NotificationsPrompt />}
     {warning && (
       <PendingRepliesDialog
         open

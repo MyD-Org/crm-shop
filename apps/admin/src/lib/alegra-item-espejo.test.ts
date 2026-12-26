@@ -88,6 +88,28 @@ describe("getItemParaEspejo", () => {
     expect((await getItemParaEspejo(tenant, "5"))?.costo).toBeNull()
   })
 
+  it("toma la unidad de inventory.unit y el código de barras del campo con key barcode", async () => {
+    responde(
+      new Response(
+        JSON.stringify({
+          ...item,
+          inventory: { availableQuantity: 8, unit: "meter" },
+          customFields: [
+            { id: "1", key: "otro", name: "Otro", value: "x" },
+            { id: "2", key: "barcode", name: "Código de barras", value: " 2000000000015 " },
+          ],
+        }),
+        { status: 200 },
+      ),
+    )
+    expect(await getItemParaEspejo(tenant, "5")).toMatchObject({ unidad: "meter", codigoBarras: "2000000000015" })
+  })
+
+  it("sin unidad ni campo de código de barras → null", async () => {
+    responde(new Response(JSON.stringify({ ...item, customFields: [{ id: "2", key: "barcode", value: "" }] }), { status: 200 }))
+    expect(await getItemParaEspejo(tenant, "5")).toMatchObject({ unidad: null, codigoBarras: null })
+  })
+
   it("404 → null", async () => {
     responde(new Response('{"message":"no existe"}', { status: 404 }))
     expect(await getItemParaEspejo(tenant, "5")).toBeNull()

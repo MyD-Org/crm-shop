@@ -138,6 +138,7 @@ const MAPA: Record<string, Entrada> = {
   [`${API}sucursales/zonas`]: { secciones: ["sucursales", "envios"] },
   // Único consumidor del GET: SucursalesTab (S2b-i, 2b.0).
   [`${API}alegra-cuentas`]: { secciones: ["sucursales"] },
+  [`${API}mostrador`]: { secciones: ["mostrador"] },
   // ReglasVentaCard (Sucursales) y EnviosSucursalesCard (Envíos: sólo `respaldoEnvio`) (S2b-iii, 2b.0).
   [`${API}reglas-venta`]: { secciones: ["sucursales", "envios"] },
   // EnviosCard, MetodosEnvioCard/Editor, PruebaDireccionPanel, selectores de localidad y
@@ -168,6 +169,7 @@ const MAPA: Record<string, Entrada> = {
   [`${PAGINAS}pedidos`]: { secciones: ["pedidos"] },
   [`${PAGINAS}comprobantes`]: { secciones: ["comprobantes"] },
   [`${PAGINAS}compras`]: { secciones: ["compras"] },
+  [`${PAGINAS}mostrador`]: { secciones: ["mostrador"] },
   [`${PAGINAS}catalogo`]: { secciones: ["catalogo"] },
   [`${PAGINAS}clientes-tienda`]: { secciones: ["clientes-tienda"] },
   [`${PAGINAS}sucursales`]: { secciones: ["sucursales"] },

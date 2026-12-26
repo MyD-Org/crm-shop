@@ -121,6 +121,21 @@ describe("espejo de precios tras syncCuentaSecundaria", () => {
     ])
   })
 
+  it("guarda IVA, unidad y código de barras normalizado del ítem en esa cuenta", async () => {
+    items["tok-mdp"] = [
+      { ...mdp("900", "AAA", 1), ivaPorcentaje: 10.5, unidad: "meter", codigoBarras: "200000000004" },
+      { ...mdp("901", "BBB", 1), ivaPorcentaje: null, codigoBarras: "1234" },
+    ]
+    await sync()
+    expect(await fila("900")).toMatchObject({ iva_porcentaje: "10.50", unidad: "meter", codigo_barras: "0200000000004" })
+    expect(await fila("901")).toMatchObject({ iva_porcentaje: null, unidad: null, codigo_barras: null })
+
+    // Una corrida posterior refresca los tres datos, también cuando se quitan en Alegra.
+    items["tok-mdp"] = [{ ...mdp("900", "AAA", 1), ivaPorcentaje: 0 }]
+    await sync()
+    expect(await fila("900")).toMatchObject({ iva_porcentaje: "0.00", unidad: null, codigo_barras: null })
+  })
+
   it("ítems duplicados, sin código o sin precio también entran (son TODOS los leídos)", async () => {
     items["tok-mdp"] = [mdp("900", "AAA", 1, [["9", "general", 10]], null), mdp("901", null, 1), mdp("902", "DUP", 1), mdp("903", "dup", 1)]
     await sync()
@@ -218,6 +233,11 @@ describe("espejo de precios tras el refresco por webhook", () => {
     const editado = mdp("900", "AAA", 3, [["9", "general", 810.25]], 400)
     await refrescar("900", editado)
     expect(((await fila("900"))?.precios as { price: number }[])[0].price).toBe(810.25)
+  })
+
+  it("actualiza IVA, unidad y código de barras", async () => {
+    await refrescar("900", { ...mdp("900", "AAA", 3), unidad: "unit", codigoBarras: "2000000000015" })
+    expect(await fila("900")).toMatchObject({ iva_porcentaje: "21.00", unidad: "unit", codigo_barras: "2000000000015" })
   })
 
   it("un ítem nuevo (aún sin pareo) también queda en el espejo", async () => {

@@ -1370,6 +1370,36 @@ Change `envio-por-zona-con-tarifa`, rebanada A (migración `0101` del CRM). Admi
 - **Contrato con el Shop**: `shop_app` sólo LEE `metodos_envio`, `metodos_envio_zonas`, `metodos_envio_zona_entradas` y `metodos_envio_localidades` (GRANT en la 0101); el Shop las declara en `apps/clientes/src/db/crm.ts` y `__fixtures__/crm-contrato.json`.
 - **CSP**: `/admin/envios` admite `img-src https://tile.openstreetmap.org` (la CSP sigue en Report-Only).
 
+## Mostrador (consulta en el local)
+
+`/admin/mostrador`: precio, stock y ficha de los productos de una sucursal, desde el celular o la
+computadora, y pedidos para la caja. No escribe en Alegra ni emite comprobantes.
+
+- **Quién entra**: usuarios con la sección «Mostrador». Requiere el flag (apagado en producción) y una
+  configuración activa en Sucursales, donde se elige qué lista de Alegra es la de lista, la de
+  transferencia o débito, la de efectivo y la mayorista.
+- **Búsqueda**: nombre, marca, código, características y código de barras exacto; palabras en cualquier
+  orden, sin tildes, con sinónimos del rubro (`lib/mostrador/busqueda.ts`). Enter con un solo resultado
+  abre la ficha, como lo hace un lector USB.
+- **Precios**: con IVA. A la vista, lista y transferencia o débito; las cuatro, en «Ver listas de precios».
+- **Ficha**: nombres y descripciones en MAYÚSCULAS se muestran en formato oración (`lib/formato-nombre.ts`,
+  copia del Shop). La descripción se parte en párrafos, listas y filas «dato: valor», y las
+  características llevan su unidad (`lib/mostrador/ficha-textos.ts`). Sólo cambia cómo se ve, no el dato.
+- **Escanear** (celular y tablet): lee con la cámara códigos de barras y los QR de las etiquetas
+  (`<tienda>/producto/<id>`), sólo lo que entra en el visor. `GET /api/admin/mostrador/codigo` busca
+  coincidencias exactas: QR → código de barras de Alegra → referencia → referencia sin el sufijo de marca;
+  con varios productos se elige uno. Usa el lector del navegador y, donde no hay (iPhone), zxing. La cámara
+  está habilitada sólo en `/admin/mostrador` (`Permissions-Policy`): si se entró al CRM por otra sección, al
+  tocar «Escanear» la página se vuelve a cargar una vez.
+- **Pedido** (`?v=pedido`): se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
+  guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
+  `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
+  mayorista.
+- **Caja** (`?v=caja`): los pedidos por cobrar, con el código de cada producto para copiar o leer de la
+  pantalla (Code128), y el total de cada lista. «Marcar como cobrado» sólo lo saca de la lista: el cobro
+  y la factura se hacen en Alegra. Un pedido que cambió no se puede cobrar sin volver a verlo (`version`).
+- **Costos**: la API (`/api/admin/mostrador/*`) no los devuelve nunca, tampoco a un administrador.
+
 ## Etiquetas (impresión por USB)
 
 `/admin/etiquetas` (grupo Datos, admin+; operador → 404) imprime etiquetas en la impresora térmica TSPL (VID `0x0416`, PID `0x5011`) **desde el navegador, por WebUSB**: el servidor sólo entrega datos y el TSPL se arma y se envía en el cliente (`src/lib/etiquetas/`). Change `etiquetas-desde-crm`; los scripts de `scripts/etiquetas/` siguen funcionando como alternativa.
@@ -1396,6 +1426,7 @@ DB propia del CRM (Postgres). Schema en **`src/db/schema.ts`** (Drizzle):
 | `alegra_contacts_sync_log` | Bitácora de la sync de contactos (estado, conteos, requests) |
 | `alegra_item_refresh` | Cola de ítems a re-leer de Alegra por avisos de stock (ver [Stock casi en tiempo real](#stock-casi-en-tiempo-real-webhooks-de-alegra)); los ítems de una cuenta secundaria llevan el id `<slug>:<id>` |
 | `pedido_factura_cuenta` | Cuenta de Alegra elegida por el operador (con auditoría) y con la que se facturó cada pedido, y `factura_cruzada` (ver [Cuenta que factura](#cuenta-que-factura-cada-pedido-multicuenta)) |
+| `mostrador_pedidos` | Pedidos armados en el Mostrador para la caja, con foto de códigos y precios (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `alegra_documento_items` | Índice factura/compra → ids de ítems del último aviso (sin datos del documento) |
 | `alegra_stock_drenaje` | Lease del drenador de stock por tenant y último drenaje |
 | `alegra_webhook_avisos` | Avisos de stock recibidos por tenant, día y evento |

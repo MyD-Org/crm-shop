@@ -7,7 +7,7 @@ import { SECCIONES, SECCIONES_TILDABLES, SECCION_POR_CLAVE, seccionesVisibles, t
 // catálogo importado (orden, grupos, defaults por rol, flags) y, por FUENTE (esta app no tiene
 // jsdom), que AdminShell deriva NAV del catálogo y filtra con la lista calculada en el servidor.
 const fuente = readFileSync(fileURLToPath(new URL("./AdminShell.tsx", import.meta.url)), "utf8")
-const TODO = { compras: true, usagePanel: true }
+const TODO = { compras: true, usagePanel: true, mostrador: true }
 
 /** Grupos con al menos una entrada visible, en orden y sin repetir (lo que dibuja SideNav). */
 function gruposVisibles(visibles: readonly string[]): GrupoSeccion[] {
@@ -37,7 +37,7 @@ describe("menú por grupos (catálogo de secciones)", () => {
 
   it("las no tildables son exactamente Plantillas, Usuarios, Seguridad y Uso del bot", () => {
     expect(SECCIONES.filter((s) => !s.tildable).map((s) => s.clave)).toEqual(["plantillas", "usuarios", "seguridad", "uso"])
-    expect(SECCIONES_TILDABLES).toHaveLength(13)
+    expect(SECCIONES_TILDABLES).toHaveLength(14)
   })
 
   it("el operador por defecto ve sólo Mensajes y Seguridad", () => {
@@ -79,7 +79,12 @@ describe("AdminShell (fuente)", () => {
   })
 
   it("el rol «compras» no consulta contadores ni conversaciones pendientes", () => {
-    expect(fuente).toContain("usePendingCounts(!esCompras)")
-    expect(fuente).toMatch(/if \(esCompras\) return true/)
+    expect(fuente).toContain("usePendingCounts(!esCompras && !vendedor)")
+    expect(fuente).toMatch(/if \(esCompras \|\| vendedor\) return true/)
+  })
+
+  it("quien sólo ve Mostrador no sondea ni recibe el pedido de notificaciones", () => {
+    expect(fuente).toContain("soloMostrador(seccionesVisibles)")
+    expect(fuente).toContain("{!vendedor && <NotificationsPrompt />}")
   })
 })

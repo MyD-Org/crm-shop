@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { catalogAlegraPreciosCuenta } from "@/db/schema"
 import type { AlegraProduct } from "./alegra"
+import { normalizarCodigoBarras } from "./mostrador/barras"
 
 // Espejo de precios por ítem de las cuentas de Alegra SECUNDARIAS (change
 // `precios-desde-listas-alegra`, E1, migración 0111; portado de la rama 0104 sin el costo). Lo
@@ -22,6 +23,11 @@ export interface FilaPreciosCuenta {
   tipo: string | null
   estado: "active" | "inactive"
   precios: PrecioCuenta[]
+  /** Del ítem EN esta cuenta (puede diferir del de la principal). null = sin dato; 0 es válido. */
+  ivaPorcentaje: number | null
+  unidad: string | null
+  /** Normalizado (lib/mostrador/barras.ts). null si no tiene o no vale como código. */
+  codigoBarras: string | null
 }
 
 /** Fila del espejo a partir de un ítem leído de la cuenta (`alegraId` = id EN esa cuenta). */
@@ -31,6 +37,9 @@ export function filaDePrecios(item: AlegraProduct): FilaPreciosCuenta {
     tipo: item.tipo ?? "simple",
     estado: item.status === "inactive" ? "inactive" : "active",
     precios: item.prices.map((p) => ({ idPriceList: String(p.idPriceList), price: p.price })),
+    ivaPorcentaje: item.ivaPorcentaje ?? null,
+    unidad: item.unidad ?? null,
+    codigoBarras: item.codigoBarras ? (normalizarCodigoBarras(item.codigoBarras)?.codigo ?? null) : null,
   }
 }
 
@@ -64,6 +73,9 @@ export async function upsertPreciosCuenta(
           tipo: f.tipo,
           estado: f.estado,
           precios: f.precios,
+          ivaPorcentaje: f.ivaPorcentaje === null ? null : String(f.ivaPorcentaje),
+          unidad: f.unidad,
+          codigoBarras: f.codigoBarras,
           leidoAt,
           syncedAt: ahora,
         })),
@@ -74,6 +86,9 @@ export async function upsertPreciosCuenta(
           tipo: sql`excluded.tipo`,
           estado: sql`excluded.estado`,
           precios: sql`excluded.precios`,
+          ivaPorcentaje: sql`excluded.iva_porcentaje`,
+          unidad: sql`excluded.unidad`,
+          codigoBarras: sql`excluded.codigo_barras`,
           leidoAt: sql`excluded.leido_at`,
           syncedAt: sql`excluded.synced_at`,
         },

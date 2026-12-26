@@ -10,6 +10,7 @@ import { PROVINCIAS } from "@/lib/provincias"
 import { ReglasVentaCard } from "./ReglasVentaCard"
 import { ReceiptsEmailForm } from "./ReceiptsEmailForm"
 import { TiendasStockCard } from "./TiendasStockCard"
+import { MostradorSucursalCard } from "./MostradorSucursalCard"
 import type { TiendaStockDto } from "@/lib/tiendas-stock"
 import { tiendaDeSucursal } from "@/lib/tiendas-stock"
 import { DESCRIPCION_CUENTA_ALEGRA } from "@/lib/sucursales-texto"
@@ -454,6 +455,13 @@ export function SucursalesTab({ initialSucursales, initialCuentas, initialReceip
       {initialTiendas && initialTiendas.length > 0 && (
         <TiendasStockCard initialTiendas={initialTiendas} sucursales={sucursales} cuentas={cuentas} />
       )}
+
+      <MostradorSucursalCard
+        sucursales={sucursales.filter((s) => {
+          const c = cuentaDe(s.slug)
+          return c && !c.principal
+        })}
+      />
 
       <Card
         title="Avisos de comprobantes de pago"

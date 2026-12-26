@@ -83,7 +83,7 @@ const sinTiempos = (xs: Fila[]) =>
 async function foto() {
   const stock = await filas(sql`SELECT * FROM catalog_stock_sucursal WHERE tenant_id = ${A} ORDER BY sucursal, alegra_id`)
   const productos = await filas(sql`SELECT * FROM catalog_products WHERE tenant_id = ${A} ORDER BY alegra_id`)
-  const espejo = await filas(sql`SELECT item_id, tipo, estado, precios FROM catalog_alegra_precios_cuenta WHERE tenant_id = ${A} ORDER BY item_id`)
+  const espejo = await filas(sql`SELECT item_id, tipo, estado, precios, iva_porcentaje, unidad, codigo_barras FROM catalog_alegra_precios_cuenta WHERE tenant_id = ${A} ORDER BY item_id`)
   const log = await logMdp()
   return {
     stock: sinTiempos(stock),
@@ -131,7 +131,7 @@ const MDP = (): AlegraProduct[] => [
   mdp("10", "A1", 4),
   mdp("11", "A2", 0),
   mdp("12", "A3", 9),
-  mdp("13", "S1", 2),
+  mdp("13", "S1", 2, { unidad: "meter", codigoBarras: "2000000000015" }),
   mdp("14", "S2", 0),
   mdp("15", "S3", 6),
   mdp("16", "D1", 1),
@@ -198,6 +198,7 @@ describe("secundaria por tramos", () => {
     expect(r1.ok).toBe(true)
     expect(r1.continuar).toBeUndefined()
     const deUna = await foto()
+    expect(deUna.espejo.find((f) => f.item_id === "13")).toMatchObject({ iva_porcentaje: "21.00", unidad: "meter", codigo_barras: "2000000000015" })
     // Sanidad del escenario: hubo bajas y solo-secundaria.
     expect(deUna.log.status).toBe("ok")
     expect(deUna.productos.find((p) => p.alegra_id === "mdp:99")?.status).toBe("inactive")

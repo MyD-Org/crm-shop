@@ -1375,8 +1375,8 @@ Change `envio-por-zona-con-tarifa`, rebanada A (migración `0101` del CRM). Admi
 `/admin/mostrador`: precio, stock y ficha de los productos de una sucursal, desde el celular o la
 computadora, y pedidos para la caja. No escribe en Alegra ni emite comprobantes.
 
-- **Quién entra**: usuarios con la sección «Mostrador». Requiere el flag (apagado en producción) y una
-  configuración activa en Sucursales, donde se elige qué lista de Alegra es la de lista, la de
+- **Quién entra**: usuarios con la sección «Mostrador». Requiere una configuración
+  activa en Sucursales (ahí se enciende y se apaga, sin deploy), donde se elige qué lista de Alegra es la de lista, la de
   transferencia o débito, la de efectivo y la mayorista.
 - **Búsqueda**: nombre, marca, código, características y código de barras exacto; palabras en cualquier
   orden, sin tildes, con sinónimos del rubro (`lib/mostrador/busqueda.ts`). Enter con un solo resultado

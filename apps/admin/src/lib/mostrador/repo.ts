@@ -11,10 +11,12 @@ import { getDb, type Db } from "@/db"
 import { ETIQUETA_ATRIBUTO, type ClaveAtributo, CLAVES_ATRIBUTO } from "@/lib/catalogo-atributos-extraccion"
 import { nombreEfectivoSql } from "@/lib/catalogo-overlay"
 import { basePublicaFotos, urlPublicaFoto } from "@/lib/shop-media"
-import type { Busqueda } from "./busqueda"
+import { normalizarCodigoBarras } from "./barras"
+import { codigoPlano, type Busqueda } from "./busqueda"
 import type { ConfigActiva } from "./config-repo"
 import { fotosDeProducto, promoVigente, valorAtributo, type FotosMostrador, type PromoWeb } from "./dto"
 import { aRenglon, type ItemPedido, type RenglonPedido } from "./pedido"
+import type { Lectura } from "./escaneo"
 import { armarPrecios, type PreciosMostrador } from "./precios"
 
 export const LIMITE_RESULTADOS = 30
@@ -268,6 +270,60 @@ export async function buscarProductos(tenantId: string, cfg: ConfigActiva, b: Bu
     const ahora = new Date()
     const datos = await leerFilas(tx, tenantId, cfg, ids.slice(0, LIMITE_RESULTADOS))
     return { items: datos.map((f) => aProducto(f, cfg, ahora)), parcial, hayMas: ids.length > LIMITE_RESULTADOS }
+  })
+}
+
+/**
+ * Ids de lo que se escaneó, sólo coincidencias exactas y sólo las del mejor nivel.
+ * - QR del local: ese producto o el que lo reemplazó; si es el de una familia, sus variantes.
+ * - Código: el de barras de Alegra; si no, la referencia; si no, la referencia sin el sufijo que
+ *   sigue al último guion (lo que imprime el fabricante). Un EAN válido no se compara sin sufijo.
+ */
+async function idsEscaneados(tx: Tx, tenantId: string, cfg: ConfigActiva, l: Exclude<Lectura, { tipo: "invalido" }>): Promise<string[]> {
+  let nivel: SQL
+  if (l.tipo === "producto") {
+    nivel = sql`CASE
+      WHEN p.alegra_id = ${l.id} THEN 0
+      WHEN p.alegra_id = (
+        SELECT v.reemplazado_por_alegra_id FROM catalog_products v WHERE v.tenant_id = ${tenantId} AND v.alegra_id = ${l.id}
+      ) THEN 0
+      WHEN p.grupo_id = ${l.id} THEN 1
+    END`
+  } else {
+    const barras = normalizarCodigoBarras(l.codigo)
+    const sinSignos = codigoPlano(l.codigo)
+    const sufijo = sinSignos.length >= 3 && (barras === null || barras.tipo === "texto")
+    nivel = sql`CASE
+      WHEN e.codigo_barras = ${barras?.codigo ?? null}::text THEN 0
+      WHEN lower(btrim(p.code)) = lower(${l.codigo}) THEN 1
+      ${sinSignos ? sql`WHEN ${plano(sql`p.code`)} = ${sinSignos} THEN 2` : sql``}
+      ${sufijo ? sql`WHEN ${plano(sql`regexp_replace(p.code, '-[^-]*$', '')`)} = ${sinSignos} THEN 3` : sql``}
+    END`
+  }
+  const r = await tx.execute(sql`
+    WITH niveles AS MATERIALIZED (
+      SELECT p.alegra_id, ${nombre} AS nombre, ${nivel} AS nivel
+      ${desde(tenantId, cfg)}
+      WHERE ${vendibles(tenantId, cfg)}
+    )
+    SELECT alegra_id FROM niveles
+    WHERE nivel = (SELECT min(nivel) FROM niveles)
+    ORDER BY nombre, alegra_id
+    LIMIT ${LIMITE_RESULTADOS}
+  `)
+  return filas<{ alegra_id: string }>(r).map((f) => f.alegra_id)
+}
+
+/** Los productos de lo que leyó la cámara: ninguno, uno o varios (códigos repetidos, familias). */
+export async function productosEscaneados(
+  tenantId: string,
+  cfg: ConfigActiva,
+  l: Exclude<Lectura, { tipo: "invalido" }>,
+): Promise<ProductoMostrador[]> {
+  return leer(async (tx) => {
+    const ahora = new Date()
+    const datos = await leerFilas(tx, tenantId, cfg, await idsEscaneados(tx, tenantId, cfg, l))
+    return datos.map((f) => aProducto(f, cfg, ahora))
   })
 }
 

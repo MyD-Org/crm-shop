@@ -27,6 +27,7 @@ vi.mock("iron-session", () => ({ getIronSession: async () => session }))
 
 const lista = await import("@/app/api/admin/mostrador/productos/route")
 const ficha = await import("@/app/api/admin/mostrador/productos/[id]/route")
+const codigo = await import("@/app/api/admin/mostrador/codigo/route")
 
 const A = "tenant-a"
 const B = "tenant-b"
@@ -55,6 +56,12 @@ const abrir = (id: string, extra = "") =>
   ficha.GET(req(`/api/admin/mostrador/productos/${encodeURIComponent(id)}${extra}`), {
     params: Promise.resolve({ id: encodeURIComponent(id) }),
   })
+
+const escanear = async (c: string) => {
+  const res = await codigo.GET(req(`/api/admin/mostrador/codigo?c=${encodeURIComponent(c)}`))
+  expect(res.status).toBe(200)
+  return ((await res.json()).items as { id: string }[]).map((p) => p.id)
+}
 
 const producto = (p: Producto, tenant = A) => sembrarProducto(tenant, tenant === A ? cuentaA : cuentaB, p)
 
@@ -280,5 +287,61 @@ describe("acceso", () => {
     expect((await pedir("ficha", "&sucursal=norte")).status).toBe(200)
     expect((await (await abrir("1", "?sucursal=norte")).json()).stock).toBe(5)
     expect((await pedir("ficha", "&sucursal=otra")).status).toBe(404)
+  })
+})
+
+describe("escaneo", () => {
+  const QR = "https://tienda.cliente.example/producto/"
+
+  it("código de barras de Alegra, en cualquiera de sus formas; si se repite, todos", async () => {
+    await producto({ id: "1", name: "Cinta", code: "CIN-1", barras: "7791234567898" })
+    await producto({ id: "2", name: "Otro", code: "7791234567898-X" })
+    expect(await escanear("7791234567898")).toEqual(["1"])
+    expect(await escanear("07791234567898")).toEqual(["1"])
+    await producto({ id: "3", name: "Aislante", barras: "7791234567898" })
+    expect(await escanear("7791234567898")).toEqual(["3", "1"])
+  })
+
+  it("referencia: exacta, sin signos y, si no hay otra, sin el sufijo de marca", async () => {
+    await producto({ id: "1", name: "A", code: "CAB-250-AAA" })
+    await producto({ id: "2", name: "B", code: "CAB-250-BBB" })
+    await producto({ id: "3", name: "C", code: "CAB-250" })
+    expect(await escanear("cab-250-aaa")).toEqual(["1"])
+    expect(await escanear("CAB250BBB")).toEqual(["2"])
+    expect(await escanear("CAB-250")).toEqual(["3"])
+    await producto({ id: "4", name: "D", code: "RF10-AAA" })
+    await producto({ id: "5", name: "E", code: "RF10-BBB" })
+    expect(await escanear("RF10")).toEqual(["4", "5"])
+  })
+
+  it("sólo coincidencias exactas: ni parecidos ni un EAN sin sufijo", async () => {
+    await producto({ id: "1", name: "Cable CAB-250", code: "CAB-250-AAA" })
+    await producto({ id: "2", name: "B", code: "7791234567898-X" })
+    for (const c of ["CAB", "CAB-25", "cable", "7791234567898", "---", ""]) expect(await escanear(c)).toEqual([])
+  })
+
+  it("QR del local: el producto, el que lo reemplazó o las variantes de la familia", async () => {
+    await producto({ id: "1", name: "Lámpara" })
+    await producto({ id: "viejo", name: "Lámpara vieja", reemplazadoPor: "1" })
+    await producto({ id: "p", name: "Cable", tipo: "padre", grupo: "p" })
+    await producto({ id: "v1", name: "Cable azul", tipo: "variante", grupo: "p" })
+    await producto({ id: "v2", name: "Cable rojo", tipo: "variante", grupo: "p" })
+    expect(await escanear(`${QR}1`)).toEqual(["1"])
+    expect(await escanear(`${QR}viejo?utm_source=qr`)).toEqual(["1"])
+    expect(await escanear(`${QR}v2`)).toEqual(["v2"])
+    expect(await escanear(`${QR}p`)).toEqual(["v1", "v2"])
+    expect(await escanear(`${QR}no-existe`)).toEqual([])
+    expect(await escanear("https://cliente.example/otra-cosa")).toEqual([])
+  })
+
+  it("ni productos inactivos en la cuenta ni de otra empresa; sin sesión, 401", async () => {
+    await producto({ id: "1", name: "A", barras: "7791234567898", estado: "inactive" })
+    await producto({ id: "2", name: "B", barras: "7791234567898" }, B)
+    expect(await escanear("7791234567898")).toEqual([])
+    expect(await escanear(`${QR}2`)).toEqual([])
+    login(vendedorB, B)
+    expect(await escanear("7791234567898")).toEqual(["2"])
+    login(null)
+    expect((await codigo.GET(req("/api/admin/mostrador/codigo?c=1"))).status).toBe(401)
   })
 })

@@ -1385,6 +1385,12 @@ computadora, y pedidos para la caja. No escribe en Alegra ni emite comprobantes.
 - **Ficha**: nombres y descripciones en MAYÚSCULAS se muestran en formato oración (`lib/formato-nombre.ts`,
   copia del Shop). La descripción se parte en párrafos, listas y filas «dato: valor», y las
   características llevan su unidad (`lib/mostrador/ficha-textos.ts`). Sólo cambia cómo se ve, no el dato.
+- **Escanear** (celular y tablet): lee con la cámara códigos de barras y los QR de las etiquetas
+  (`<tienda>/producto/<id>`), sólo lo que entra en el visor. `GET /api/admin/mostrador/codigo` busca
+  coincidencias exactas: QR → código de barras de Alegra → referencia → referencia sin el sufijo de marca;
+  con varios productos se elige uno. Usa el lector del navegador y, donde no hay (iPhone), zxing. La cámara
+  está habilitada sólo en `/admin/mostrador` (`Permissions-Policy`): si se entró al CRM por otra sección, al
+  tocar «Escanear» la página se vuelve a cargar una vez.
 - **Pedido** (`?v=pedido`): se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
   guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
   `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio

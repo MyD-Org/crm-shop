@@ -65,6 +65,8 @@ export interface OpcionesCsp {
    * tile.openstreetmap.org. Sólo `img-src`; los marcadores son SVG/CSS (sin íconos externos).
    */
   mapa?: boolean
+  /** Mostrador (`/admin/mostrador`): escanea códigos con la cámara del dispositivo. */
+  camara?: boolean
 }
 
 /** Origen (`https://host`) de una URL, o null si no es una URL https válida. */
@@ -144,8 +146,8 @@ export function headersDeSeguridad(env: EnvCsp = process.env as EnvCsp, opciones
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "X-Frame-Options", value: "SAMEORIGIN" },
-    // Nada del CRM usa cámara, micrófono ni ubicación del navegador.
-    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    // Nada del CRM usa micrófono ni ubicación del navegador; la cámara, sólo el Mostrador.
+    { key: "Permissions-Policy", value: `camera=(${opciones.camara ? "self" : ""}), microphone=(), geolocation=()` },
     // Sin includeSubDomains ni preload: el dominio raíz tiene subdominios que no son del CRM.
     { key: "Strict-Transport-Security", value: "max-age=63072000" },
     { key: "Content-Security-Policy-Report-Only", value: politicaCsp(env, opciones) },

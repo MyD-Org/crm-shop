@@ -36,6 +36,17 @@ describe("headersDeSeguridad", () => {
   })
 })
 
+describe("cámara (/admin/mostrador)", () => {
+  it("sólo el Mostrador la habilita, y su regla viene después de la general", async () => {
+    const permiso = (headers: { key: string; value: string }[]) => headers.find((h) => h.key === "Permissions-Policy")!.value
+    const reglas = await nextConfig.headers!()
+    const conCamara = reglas.filter((r) => permiso(r.headers).includes("camera=(self)"))
+    expect(conCamara.map((r) => r.source)).toEqual(["/admin/mostrador/:path*"])
+    expect(permiso(conCamara[0].headers)).toBe("camera=(self), microphone=(), geolocation=()")
+    expect(reglas.indexOf(conCamara[0])).toBeGreaterThan(reglas.findIndex((r) => r.source === "/:path*"))
+  })
+})
+
 describe("mapa de zonas de envío (/admin/envios)", () => {
   const directiva = (csp: string, nombre: string) => csp.split("; ").find((p) => p.startsWith(`${nombre} `))
   const TILES = "https://tile.openstreetmap.org"

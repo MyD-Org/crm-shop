@@ -2,13 +2,18 @@
 
 import { useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { SegmentedControl, Select } from "@myd-org/ui"
+import { ScanBarcode } from "lucide-react"
+import { Button, SegmentedControl, Select } from "@myd-org/ui"
+import { cargadoConCamara } from "@/lib/mostrador/escaneo"
 import { useBorrador } from "./borrador"
+import { Escaner } from "./Escaner"
 import { PanelBuscar } from "./PanelBuscar"
 import { PanelCaja } from "./PanelCaja"
 import { PanelPedido } from "./PanelPedido"
 
 type Vista = "buscar" | "pedido" | "caja"
+
+const ESCANEAR = "escanear"
 
 export function MostradorClient({ sucursales }: { sucursales: { slug: string; nombre: string }[] }) {
   const params = useSearchParams()
@@ -22,9 +27,51 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
 
   function ir(destino: Vista) {
     if (destino === vista) return
+    setDesdeCero(false)
     if (vista === "buscar") busqueda.current = params.get("q") ?? ""
     const q = busqueda.current && `?${new URLSearchParams({ q: busqueda.current })}`
     window.history.pushState(null, "", destino === "buscar" ? q || window.location.pathname : `?v=${destino}`)
+  }
+
+  // El escáner va en la dirección: el botón Atrás del celular lo cierra.
+  const escaneando = params.has(ESCANEAR)
+  const abiertoAca = useRef(false)
+  // Al pasar del escáner a escribir, el buscador arranca vacío y con el cursor puesto.
+  const [vuelta, setVuelta] = useState(0)
+  const [desdeCero, setDesdeCero] = useState(false)
+
+  function escanear() {
+    if (vista === "buscar") busqueda.current = params.get("q") ?? ""
+    const p = new URLSearchParams(window.location.search)
+    p.set(ESCANEAR, "1")
+    const carga = performance.getEntriesByType("navigation")[0]?.name
+    if (!cargadoConCamara(carga)) return window.location.assign(`?${p}`)
+    abiertoAca.current = true
+    window.history.pushState(null, "", `?${p}`)
+  }
+
+  function cerrarEscaner() {
+    if (abiertoAca.current) {
+      abiertoAca.current = false
+      return window.history.back()
+    }
+    const p = new URLSearchParams(window.location.search)
+    p.delete(ESCANEAR)
+    window.history.replaceState(null, "", p.size > 0 ? `?${p}` : window.location.pathname)
+  }
+
+  function abrirEscaneado(producto: string) {
+    abiertoAca.current = false
+    const q = busqueda.current || (params.get("q") ?? "")
+    window.history.replaceState(null, "", `?${new URLSearchParams({ ...(q && { q }), p: producto })}`)
+  }
+
+  function buscarEscribiendo() {
+    abiertoAca.current = false
+    busqueda.current = ""
+    window.history.replaceState(null, "", window.location.pathname)
+    setVuelta((n) => n + 1)
+    setDesdeCero(true)
   }
 
   // pb-20 en el celular: el botón de menú flotante no tapa lo último de la pantalla.
@@ -59,11 +106,30 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
       </div>
 
       {vista === "buscar" ? (
-        <PanelBuscar key={sucursal} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} />
+        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} />
       ) : vista === "pedido" ? (
         <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; ir("buscar") }} />
       ) : (
         <PanelCaja key={sucursal} sucursal={sucursal} manejo={manejo} onModificar={() => ir("pedido")} />
+      )}
+
+      {/* Al alcance del pulgar. En la computadora se usa el lector, que escribe en el buscador. */}
+      {vista !== "caja" && (
+        <Button
+          onClick={escanear}
+          className="fixed bottom-4 left-4 z-30 h-14 rounded-full px-6 text-base shadow-lg md:right-6 md:bottom-6 md:left-auto lg:pointer-fine:hidden"
+          style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+        >
+          <ScanBarcode size={22} aria-hidden /> Escanear
+        </Button>
+      )}
+      {escaneando && (
+        <Escaner
+          sucursal={sucursal}
+          onProducto={abrirEscaneado}
+          onBuscar={buscarEscribiendo}
+          onCerrar={cerrarEscaner}
+        />
       )}
     </div>
   )

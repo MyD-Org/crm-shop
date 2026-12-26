@@ -24,6 +24,7 @@ import type { WeeklySchedule, ScheduleException } from "@/lib/schedule"
 import type { ShopMarca, ShopTema } from "@/lib/tienda-online"
 import type { ListasMostrador, PapelLista } from "@/lib/mostrador/config"
 import type { EstadoPedido, RenglonPedido } from "@/lib/mostrador/pedido"
+import type { EstadoAlegra, MotivoAlegra } from "@/lib/mostrador/codigos"
 
 const bytea = customType<{ data: Buffer }>({
   dataType() { return "bytea" },
@@ -1865,6 +1866,39 @@ export const mostradorPedidos = pgTable(
     }).onDelete("cascade"),
     foreignKey({ name: "mostrador_pedidos_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
     foreignKey({ name: "mostrador_pedidos_cerrado_por_fk", columns: [t.cerradoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
+  ],
+)
+
+// De qué producto es un código de barras, según el Mostrador (0125; el CHECK vive en la migración).
+// La fila vigente de cada código manda sobre Alegra; las reemplazadas quedan como registro.
+export const mostradorCodigos = pgTable(
+  "mostrador_codigos",
+  {
+    /** Lo genera el dispositivo: reintentar no guarda otra. */
+    id: uuid("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    codigo: text("codigo").notNull(),
+    /** Id del ítem EN la cuenta. null: el código no es de ningún producto. */
+    itemId: text("item_id"),
+    /** Ítems de la cuenta a los que hay que sacarles este código en Alegra. */
+    quitarDe: text("quitar_de").array().notNull().default(sql`'{}'::text[]`),
+    alegraEstado: text("alegra_estado").$type<EstadoAlegra>().notNull().default("pendiente"),
+    alegraMotivo: text("alegra_motivo").$type<MotivoAlegra>(),
+    alegraIntentoAt: timestamp("alegra_intento_at", { withTimezone: true }),
+    creadoPor: uuid("creado_por"),
+    creadoAt: timestamp("creado_at", { withTimezone: true }).notNull().defaultNow(),
+    reemplazadoAt: timestamp("reemplazado_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("mostrador_codigos_vigente_uniq").on(t.tenantId, t.cuentaId, t.codigo).where(sql`${t.reemplazadoAt} is null`),
+    index("mostrador_codigos_item_idx").on(t.tenantId, t.cuentaId, t.itemId),
+    foreignKey({
+      name: "mostrador_codigos_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
+    }).onDelete("cascade"),
+    foreignKey({ name: "mostrador_codigos_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
   ],
 )
 

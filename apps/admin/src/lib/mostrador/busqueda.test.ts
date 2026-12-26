@@ -103,7 +103,8 @@ describe("interpretarBusqueda", () => {
     expect(interpretarBusqueda("012345678905")!.barras).toBe("0012345678905")
     expect(interpretarBusqueda(" 7791234567898 ")!.barras).toBe("7791234567898")
     expect(interpretarBusqueda("cable celeste")!.barras).toBeNull()
-    expect(interpretarBusqueda("7791234567890")!.barras).toBeNull()
+    // Una numeración propia también puede estar asociada a un producto.
+    expect(interpretarBusqueda("123456")!.barras).toBe("123456")
   })
   it("recorta una búsqueda desmedida", () => {
     expect(interpretarBusqueda("x".repeat(500))!.tokens[0].texto).toHaveLength(100)

@@ -2,7 +2,7 @@
 // expresiones que Postgres compara contra el texto normalizado de cada producto (ver repo.ts, que
 // normaliza en SQL: minúsculas y sin tildes).
 
-import { normalizarCodigoBarras } from "./barras"
+import { codigoAsociable } from "./barras"
 
 export const MIN_CARACTERES = 2
 export const MAX_CARACTERES = 100
@@ -113,6 +113,6 @@ export function interpretarBusqueda(q: string): Busqueda | null {
   return {
     tokens: [...new Set(palabras)].slice(0, MAX_PALABRAS).map(palabra),
     plano,
-    barras: normalizarCodigoBarras(entrada)?.codigo ?? null,
+    barras: codigoAsociable(entrada)?.codigo ?? null,
   }
 }

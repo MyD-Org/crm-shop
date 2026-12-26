@@ -15,14 +15,19 @@ export const porcentaje = (n: number | null): string | null => (n === null ? nul
 
 export const esPorMetro = (unidad: string | null): boolean => unidad === "meter"
 
-/** null = sin dato: nunca se escribe como 0. */
-export function stockTexto(stock: number | null, unidad: string | null): string {
-  if (stock === null) return "—"
-  const n = NUMERO.format(stock)
+/** Detrás del precio de una unidad. */
+export const porUnidad = (unidad: string | null): string => (esPorMetro(unidad) ? "por metro" : "c/u")
+
+export function cantidadTexto(cantidad: number, unidad: string | null): string {
+  const n = NUMERO.format(cantidad)
   if (esPorMetro(unidad)) return `${n} m`
-  if (unidad === "unit") return `${n} ${stock === 1 ? "unidad" : "unidades"}`
+  if (unidad === "unit") return `${n} ${cantidad === 1 ? "unidad" : "unidades"}`
   return n
 }
+
+/** null = sin dato: nunca se escribe como 0. */
+export const stockTexto = (stock: number | null, unidad: string | null): string =>
+  stock === null ? "—" : cantidadTexto(stock, unidad)
 
 export function antiguedad(iso: string | null, ahora: Date): { texto: string; viejo: boolean } | null {
   if (iso === null) return null

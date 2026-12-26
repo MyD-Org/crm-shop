@@ -1373,7 +1373,7 @@ Change `envio-por-zona-con-tarifa`, rebanada A (migración `0101` del CRM). Admi
 ## Mostrador (consulta en el local)
 
 `/admin/mostrador`: precio, stock y ficha de los productos de una sucursal, desde el celular o la
-computadora. Sólo lectura.
+computadora, y pedidos para la caja. No escribe en Alegra ni emite comprobantes.
 
 - **Quién entra**: usuarios con la sección «Mostrador». Requiere el flag (apagado en producción) y una
   configuración activa en Sucursales, donde se elige qué lista de Alegra es la de lista, la de
@@ -1385,7 +1385,14 @@ computadora. Sólo lectura.
 - **Ficha**: nombres y descripciones en MAYÚSCULAS se muestran en formato oración (`lib/formato-nombre.ts`,
   copia del Shop). La descripción se parte en párrafos, listas y filas «dato: valor», y las
   características llevan su unidad (`lib/mostrador/ficha-textos.ts`). Sólo cambia cómo se ve, no el dato.
-- **Costos**: la API (`/api/admin/mostrador/productos`) no los devuelve nunca, tampoco a un administrador.
+- **Pedido** (`?v=pedido`): se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
+  guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
+  `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
+  mayorista.
+- **Caja** (`?v=caja`): los pedidos por cobrar, con el código de cada producto para copiar o leer de la
+  pantalla (Code128), y el total de cada lista. «Marcar como cobrado» sólo lo saca de la lista: el cobro
+  y la factura se hacen en Alegra. Un pedido que cambió no se puede cobrar sin volver a verlo (`version`).
+- **Costos**: la API (`/api/admin/mostrador/*`) no los devuelve nunca, tampoco a un administrador.
 
 ## Etiquetas (impresión por USB)
 
@@ -1413,6 +1420,7 @@ DB propia del CRM (Postgres). Schema en **`src/db/schema.ts`** (Drizzle):
 | `alegra_contacts_sync_log` | Bitácora de la sync de contactos (estado, conteos, requests) |
 | `alegra_item_refresh` | Cola de ítems a re-leer de Alegra por avisos de stock (ver [Stock casi en tiempo real](#stock-casi-en-tiempo-real-webhooks-de-alegra)); los ítems de una cuenta secundaria llevan el id `<slug>:<id>` |
 | `pedido_factura_cuenta` | Cuenta de Alegra elegida por el operador (con auditoría) y con la que se facturó cada pedido, y `factura_cruzada` (ver [Cuenta que factura](#cuenta-que-factura-cada-pedido-multicuenta)) |
+| `mostrador_pedidos` | Pedidos armados en el Mostrador para la caja, con foto de códigos y precios (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `alegra_documento_items` | Índice factura/compra → ids de ítems del último aviso (sin datos del documento) |
 | `alegra_stock_drenaje` | Lease del drenador de stock por tenant y último drenaje |
 | `alegra_webhook_avisos` | Avisos de stock recibidos por tenant, día y evento |

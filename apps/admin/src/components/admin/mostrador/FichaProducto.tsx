@@ -9,6 +9,8 @@ import { antiguedad, porcentaje, stockTexto } from "@/lib/mostrador/rotulos"
 import type { FichaMostrador } from "@/lib/mostrador/repo"
 import { leerFicha, type Respuesta } from "./api"
 import { AvisoFalla } from "./AvisoFalla"
+import { AgregarAlPedido } from "./AgregarAlPedido"
+import type { ManejoBorrador } from "./borrador"
 import { PreciosFicha } from "./PreciosFicha"
 
 const SUAVE = { color: "var(--ink-soft)" }
@@ -72,7 +74,7 @@ function Descripcion({ f }: { f: FichaMostrador }) {
   )
 }
 
-function Contenido({ f }: { f: FichaMostrador }) {
+function Contenido({ f, manejo, onVerPedido }: { f: FichaMostrador; manejo: ManejoBorrador; onVerPedido: () => void }) {
   const [ampliada, setAmpliada] = useState(false)
   const nombre = formatNombreProducto(f.nombre, f.marca)
   return (
@@ -104,6 +106,7 @@ function Contenido({ f }: { f: FichaMostrador }) {
       </div>
 
       <PreciosFicha f={f} />
+      <AgregarAlPedido f={f} manejo={manejo} onVerPedido={onVerPedido} />
 
       {f.promoWeb && (
         <p className="text-sm" style={SUAVE}>
@@ -143,8 +146,16 @@ function Contenido({ f }: { f: FichaMostrador }) {
   )
 }
 
+interface FichaProductoProps {
+  id: string
+  sucursal: string
+  onVolver: () => void
+  manejo: ManejoBorrador
+  onVerPedido: () => void
+}
+
 /** El padre la monta con `key={id}`: cada producto arranca de cero (carga y listas cerradas). */
-export function FichaProducto({ id, sucursal, onVolver }: { id: string; sucursal: string; onVolver: () => void }) {
+export function FichaProducto({ id, sucursal, onVolver, manejo, onVerPedido }: FichaProductoProps) {
   const [r, setR] = useState<Respuesta<FichaMostrador> | null>(null)
   const [intento, setIntento] = useState(0)
 
@@ -171,7 +182,7 @@ export function FichaProducto({ id, sucursal, onVolver }: { id: string; sucursal
           <Skeleton className="h-16" />
         </div>
       ) : r.ok ? (
-        <Contenido f={r.valor} />
+        <Contenido f={r.valor} manejo={manejo} onVerPedido={onVerPedido} />
       ) : (
         <AvisoFalla
           motivo={r.motivo}

@@ -22,7 +22,8 @@ import {
 import { sql } from "drizzle-orm"
 import type { WeeklySchedule, ScheduleException } from "@/lib/schedule"
 import type { ShopMarca, ShopTema } from "@/lib/tienda-online"
-import type { ListasMostrador } from "@/lib/mostrador/config"
+import type { ListasMostrador, PapelLista } from "@/lib/mostrador/config"
+import type { EstadoPedido, RenglonPedido } from "@/lib/mostrador/pedido"
 
 const bytea = customType<{ data: Buffer }>({
   dataType() { return "bytea" },
@@ -1830,6 +1831,40 @@ export const mostradorConfig = pgTable(
       columns: [t.tenantId, t.cuentaId],
       foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
     }).onDelete("cascade"),
+  ],
+)
+
+// Pedidos armados en el Mostrador para que la caja los cobre (0124; los CHECK viven en la migración).
+// `renglones` es una foto con los precios al enviarlo. Sin relación con los pedidos de la tienda.
+export const mostradorPedidos = pgTable(
+  "mostrador_pedidos",
+  {
+    /** Lo genera el dispositivo: reintentar un envío no crea otro pedido. */
+    id: uuid("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    sucursal: text("sucursal").notNull(),
+    numero: integer("numero").notNull(),
+    nombre: text("nombre"),
+    estado: text("estado").$type<EstadoPedido>().notNull().default("en_caja"),
+    medio: text("medio").$type<PapelLista>().notNull().default("lista"),
+    renglones: jsonb("renglones").$type<RenglonPedido[]>().notNull(),
+    version: integer("version").notNull().default(1),
+    creadoPor: uuid("creado_por"),
+    cerradoPor: uuid("cerrado_por"),
+    cerradoAt: timestamp("cerrado_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("mostrador_pedidos_numero_uniq").on(t.tenantId, t.sucursal, t.numero),
+    index("mostrador_pedidos_estado_idx").on(t.tenantId, t.sucursal, t.estado, t.updatedAt),
+    foreignKey({
+      name: "mostrador_pedidos_sucursal_fk",
+      columns: [t.tenantId, t.sucursal],
+      foreignColumns: [sucursales.tenantId, sucursales.slug],
+    }).onDelete("cascade"),
+    foreignKey({ name: "mostrador_pedidos_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
+    foreignKey({ name: "mostrador_pedidos_cerrado_por_fk", columns: [t.cerradoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
   ],
 )
 

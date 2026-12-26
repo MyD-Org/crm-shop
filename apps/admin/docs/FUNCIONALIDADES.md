@@ -1370,6 +1370,20 @@ Change `envio-por-zona-con-tarifa`, rebanada A (migración `0101` del CRM). Admi
 - **Contrato con el Shop**: `shop_app` sólo LEE `metodos_envio`, `metodos_envio_zonas`, `metodos_envio_zona_entradas` y `metodos_envio_localidades` (GRANT en la 0101); el Shop las declara en `apps/clientes/src/db/crm.ts` y `__fixtures__/crm-contrato.json`.
 - **CSP**: `/admin/envios` admite `img-src https://tile.openstreetmap.org` (la CSP sigue en Report-Only).
 
+## Mostrador (consulta en el local)
+
+`/admin/mostrador`: precio, stock y ficha de los productos de una sucursal, desde el celular o la
+computadora. Sólo lectura.
+
+- **Quién entra**: usuarios con la sección «Mostrador». Requiere el flag (apagado en producción) y una
+  configuración activa en Sucursales, donde se elige qué lista de Alegra es la de lista, la de
+  transferencia o débito, la de efectivo y la mayorista.
+- **Búsqueda**: nombre, marca, código, características y código de barras exacto; palabras en cualquier
+  orden, sin tildes, con sinónimos del rubro (`lib/mostrador/busqueda.ts`). Enter con un solo resultado
+  abre la ficha, como lo hace un lector USB.
+- **Precios**: con IVA. A la vista, lista y transferencia o débito; las cuatro, en «Ver listas de precios».
+- **Costos**: la API (`/api/admin/mostrador/productos`) no los devuelve nunca, tampoco a un administrador.
+
 ## Etiquetas (impresión por USB)
 
 `/admin/etiquetas` (grupo Datos, admin+; operador → 404) imprime etiquetas en la impresora térmica TSPL (VID `0x0416`, PID `0x5011`) **desde el navegador, por WebUSB**: el servidor sólo entrega datos y el TSPL se arma y se envía en el cliente (`src/lib/etiquetas/`). Change `etiquetas-desde-crm`; los scripts de `scripts/etiquetas/` siguen funcionando como alternativa.

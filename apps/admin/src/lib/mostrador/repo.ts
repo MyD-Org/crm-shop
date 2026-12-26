@@ -1,0 +1,285 @@
+// Lectura del Mostrador: productos activos de la cuenta de Alegra de la sucursal, con su stock y
+// sus precios. No lee ni devuelve costos. Todo filtra por tenant.
+//
+// Cómo se une: stock de la sucursal (`catalog_stock_sucursal`, que dice qué ítem de la cuenta es
+// cada producto) → espejo de la cuenta (precios, IVA, unidad, código de barras, estado) →
+// `catalog_products` + overlay. Un producto que vive sólo en esa cuenta también entra sin fila de
+// stock. Manda el estado del ítem en la cuenta, no `catalog_products.status`.
+
+import { sql, type SQL } from "drizzle-orm"
+import { getDb, type Db } from "@/db"
+import { ETIQUETA_ATRIBUTO, type ClaveAtributo, CLAVES_ATRIBUTO } from "@/lib/catalogo-atributos-extraccion"
+import { nombreEfectivoSql } from "@/lib/catalogo-overlay"
+import { basePublicaFotos, urlPublicaFoto } from "@/lib/shop-media"
+import type { Busqueda } from "./busqueda"
+import type { ConfigActiva } from "./config-repo"
+import { fotosDeProducto, promoVigente, valorAtributo, type FotosMostrador, type PromoWeb } from "./dto"
+import { armarPrecios, type PreciosMostrador } from "./precios"
+
+export const LIMITE_RESULTADOS = 30
+
+export interface ProductoMostrador extends FotosMostrador {
+  id: string
+  nombre: string
+  codigo: string | null
+  marca: string | null
+  variante: string | null
+  /** Unidad de Alegra tal cual (p. ej. "unit", "meter"). */
+  unidad: string | null
+  precios: PreciosMostrador
+  sinIva: boolean
+  preciosAl: string | null
+  /** null = sin dato (nunca se muestra como 0). */
+  stock: number | null
+  stockAl: string | null
+  promoWeb: PromoWeb | null
+}
+
+export interface FichaMostrador extends ProductoMostrador {
+  descripcion: string | null
+  atributos: { clave: string; etiqueta: string; valor: string }[]
+  fichaPdfUrl: string | null
+}
+
+export interface ResultadoBusqueda {
+  items: ProductoMostrador[]
+  /** true: no hubo coincidencias con todas las palabras y éstas cumplen todas menos una. */
+  parcial: boolean
+  hayMas: boolean
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
+
+const filas = <T>(r: unknown) => r as T[]
+
+// Minúsculas, sin tildes y superíndices planos, como `normalizarTexto` (busqueda.ts). Se aplica a
+// cada producto en cada búsqueda: `translate` de una lista de vocales acentuadas es varias veces más
+// lento que `unaccent`.
+const normal = (expr: SQL) => sql`unaccent(lower(replace(replace(${expr}, '²', '2'), '³', '3')))`
+const plano = (expr: SQL) => sql`regexp_replace(${normal(expr)}, '[^a-z0-9]', '', 'g')`
+
+const nombre = nombreEfectivoSql(sql`o.nombre`, sql`p.description`, sql`p.name`, sql`p.code`)
+
+function desde(tenantId: string, cfg: ConfigActiva): SQL {
+  return sql`
+    FROM catalog_products p
+    LEFT JOIN catalog_stock_sucursal css
+      ON css.tenant_id = p.tenant_id AND css.sucursal = ${cfg.sucursal} AND css.alegra_id = p.alegra_id
+    JOIN catalog_alegra_precios_cuenta e
+      ON e.tenant_id = p.tenant_id AND e.cuenta_id = ${cfg.cuentaId}::uuid AND e.estado = 'active'
+      AND e.item_id = coalesce(css.item_id_cuenta, CASE WHEN p.cuenta_id = ${cfg.cuentaId}::uuid THEN p.alegra_id_cuenta END)
+    LEFT JOIN catalog_overlay o ON o.tenant_id = p.tenant_id AND o.alegra_id = p.alegra_id
+    LEFT JOIN catalog_overlay og ON og.tenant_id = p.tenant_id AND og.alegra_id = p.grupo_id AND p.grupo_id <> p.alegra_id`
+}
+
+const vendibles = (tenantId: string, cfg: ConfigActiva) => sql`
+  p.tenant_id = ${tenantId} AND p.tipo <> 'padre' AND p.reemplazado_por_alegra_id IS NULL
+  AND (css.item_id_cuenta IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM catalog_stock_sucursal otra
+    WHERE otra.tenant_id = p.tenant_id AND otra.sucursal = ${cfg.sucursal} AND otra.item_id_cuenta = e.item_id
+  ))`
+
+// Los atributos ya cargados del catálogo, escritos como los tipea un vendedor («10w», «6500k»,
+// «ip65»). La equivalencia en watts queda afuera: «60w» traería lámparas de 9 W.
+const SUFIJO: Partial<Record<ClaveAtributo, string>> = {
+  potencia_w: "w",
+  temperatura_k: "k",
+  flujo_lm: "lm",
+  tension_v: "v",
+  corriente_a: "a",
+  seccion_mm2: "mm2",
+  poder_corte_ka: "ka",
+  sensibilidad_ma: "ma",
+  largo_m: "m",
+  angulo_grados: "°",
+  leds_m: "led/m",
+  potencia_w_m: "w/m",
+  diametro_mm: "mm",
+  ancho_mm: "mm",
+  polos: " polos",
+  modulos: " modulos",
+  vida_util_h: "h",
+}
+const PREFIJO: Partial<Record<ClaveAtributo, string>> = { ip: "ip", irc: "irc", curva: "curva " }
+
+function textoDeAtributos(tenantId: string): SQL {
+  const porClave = (mapa: Partial<Record<ClaveAtributo, string>>) =>
+    sql`CASE clave ${sql.join(
+      CLAVES_ATRIBUTO.filter((c) => mapa[c]).map((c) => sql`WHEN ${c} THEN ${mapa[c]}::text`),
+      sql` `,
+    )} ELSE '' END`
+  return sql`
+    SELECT alegra_id, string_agg(
+      CASE
+        WHEN clave = 'equivalencia_w' THEN ''
+        WHEN clave = 'dimerizable' THEN CASE WHEN valor_texto = 'si' THEN 'dimerizable' ELSE '' END
+        ELSE concat_ws(' ',
+          ${porClave(PREFIJO)} || valor_texto || ${porClave(SUFIJO)},
+          ${porClave(PREFIJO)} || trim_scale(valor_num)::text || ${porClave(SUFIJO)})
+      END, ' ') AS texto
+    FROM catalog_atributos
+    WHERE tenant_id = ${tenantId}
+    GROUP BY alegra_id`
+}
+
+/**
+ * Ids de los candidatos, ya ordenados por relevancia. Con dos o más palabras trae en la misma
+ * pasada los que cumplen todas menos una, para usarlos sólo si no hay ninguno completo.
+ */
+async function candidatos(
+  tx: Tx,
+  tenantId: string,
+  cfg: ConfigActiva,
+  b: Busqueda,
+): Promise<{ ids: string[]; parcial: boolean }> {
+  const enTexto = b.tokens.map((t) =>
+    t.patronCodigo ? sql`(b.texto ~ ${t.patron} OR b.plano ~ ${t.patronCodigo})` : sql`(b.texto ~ ${t.patron})`,
+  )
+  const aciertos = sql.join(
+    b.tokens.map((t, i) => sql`(${enTexto[i]} OR b.atributos ~ ${t.patron})::int`),
+    sql` + `,
+  )
+  const todos = (xs: SQL[]) => sql.join(xs, sql` AND `)
+  const enNombre = b.tokens.map((t) => sql`b.nombre_normal ~ ${t.patron}`)
+  const exacto = sql`(coalesce(b.codigo_barras = ${b.barras}::text, false)
+    OR b.plano = ${b.plano} OR b.plano_sin_sufijo = ${b.plano})`
+
+  const r = await tx.execute(sql`
+    WITH atr AS (${textoDeAtributos(tenantId)}),
+    base AS MATERIALIZED (
+      SELECT p.alegra_id, e.codigo_barras,
+        css.item_id_cuenta IS NOT NULL AND css.stock > 0 AS con_stock,
+        ${normal(nombre)} AS nombre_normal,
+        ${normal(sql`concat_ws(' ', ${nombre}, p.name, p.description, p.brand, p.etiqueta, og.nombre, p.code)`)} AS texto,
+        ${plano(sql`coalesce(p.code, '')`)} AS plano,
+        ${plano(sql`regexp_replace(coalesce(p.code, ''), '-[^-]*$', '')`)} AS plano_sin_sufijo,
+        ${normal(sql`coalesce(atr.texto, '')`)} AS atributos
+      ${desde(tenantId, cfg)}
+      LEFT JOIN atr ON atr.alegra_id = p.alegra_id
+      WHERE ${vendibles(tenantId, cfg)}
+    )
+    SELECT b.alegra_id, (${exacto} OR ${aciertos} >= ${b.tokens.length}) AS completo
+    FROM base b
+    WHERE ${exacto} OR ${aciertos} >= ${Math.max(b.tokens.length - 1, 1)}
+    ORDER BY
+      completo DESC,
+      CASE
+        WHEN ${exacto} THEN 0
+        WHEN starts_with(b.plano, ${b.plano}) THEN 1
+        WHEN ${todos(enNombre)} THEN 2
+        WHEN ${todos(enTexto)} THEN 3
+        ELSE 4
+      END,
+      b.con_stock DESC NULLS LAST, b.nombre_normal, b.alegra_id
+    LIMIT ${LIMITE_RESULTADOS + 1}
+  `)
+  const encontrados = filas<{ alegra_id: string; completo: boolean }>(r)
+  const completos = encontrados.filter((f) => f.completo)
+  const elegidos = completos.length > 0 ? completos : encontrados
+  return { ids: elegidos.map((f) => f.alegra_id), parcial: completos.length === 0 && elegidos.length > 0 }
+}
+
+interface FilaProducto {
+  alegra_id: string
+  nombre: string
+  code: string | null
+  brand: string | null
+  etiqueta: string | null
+  descripcion: string | null
+  fotos: { key: string; w: number }[] | null
+  ficha: { key: string } | null
+  precios: { idPriceList: string; price: number }[]
+  iva: string | null
+  unidad: string | null
+  precios_al: string | Date | null
+  stock: string | null
+  stock_al: string | Date | null
+  campanias: unknown
+}
+
+const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString())
+
+/** Los datos de los productos pedidos, en el orden en que se piden. */
+async function leerFilas(tx: Tx, tenantId: string, cfg: ConfigActiva, ids: string[]): Promise<FilaProducto[]> {
+  if (ids.length === 0) return []
+  const r = await tx.execute(sql`
+    SELECT p.alegra_id, ${nombre} AS nombre, p.code, p.brand, p.etiqueta,
+      coalesce(nullif(btrim(o.descripcion), ''), nullif(btrim(og.descripcion), ''), p.description) AS descripcion,
+      CASE WHEN jsonb_array_length(coalesce(o.fotos, '[]'::jsonb)) > 0 THEN o.fotos ELSE og.fotos END AS fotos,
+      coalesce(o.ficha_tecnica, og.ficha_tecnica) AS ficha,
+      e.precios, coalesce(e.iva_porcentaje, p.iva_porcentaje) AS iva, e.unidad, e.leido_at AS precios_al,
+      CASE WHEN css.item_id_cuenta IS NOT NULL THEN css.stock END AS stock,
+      CASE WHEN css.item_id_cuenta IS NOT NULL THEN css.leido_at END AS stock_al,
+      (SELECT w.campanias_online
+       FROM catalog_precios_web_alegra w
+       JOIN precios_fuente_cuenta f ON f.tenant_id = w.tenant_id AND f.cuenta_id = w.cuenta_id AND f.modo = 'alegra'
+       WHERE w.tenant_id = p.tenant_id AND w.cuenta_id = ${cfg.cuentaId}::uuid AND w.alegra_id = p.alegra_id) AS campanias
+    ${desde(tenantId, cfg)}
+    WHERE ${vendibles(tenantId, cfg)}
+      AND p.alegra_id IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
+  `)
+  const porId = new Map(filas<FilaProducto>(r).map((f) => [f.alegra_id, f]))
+  return ids.flatMap((id) => porId.get(id) ?? [])
+}
+
+/** Campo por campo, nunca un spread de la fila: la respuesta no puede arrastrar datos internos. */
+function aProducto(f: FilaProducto, cfg: ConfigActiva, ahora: Date): ProductoMostrador {
+  const { precios, sinIva } = armarPrecios(f.precios, cfg.listas, f.iva === null ? null : Number(f.iva))
+  const { fotoUrl, fotoGrandeUrl } = fotosDeProducto(f.fotos, basePublicaFotos())
+  return {
+    id: f.alegra_id,
+    nombre: f.nombre,
+    codigo: f.code?.trim() || null,
+    marca: f.brand?.trim() || null,
+    variante: f.etiqueta?.trim() || null,
+    fotoUrl,
+    fotoGrandeUrl,
+    unidad: f.unidad,
+    precios,
+    sinIva,
+    preciosAl: iso(f.precios_al),
+    stock: f.stock === null ? null : Number(f.stock),
+    stockAl: iso(f.stock_al),
+    promoWeb: promoVigente(f.campanias, ahora),
+  }
+}
+
+// Sin JIT: las expresiones por fila inflan el costo estimado y compilar tarda más que la consulta
+// (precedente: carritos-repo.ts).
+function leer<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL jit = off`)
+    return fn(tx)
+  })
+}
+
+export async function buscarProductos(tenantId: string, cfg: ConfigActiva, b: Busqueda): Promise<ResultadoBusqueda> {
+  return leer(async (tx) => {
+    const { ids, parcial } = await candidatos(tx, tenantId, cfg, b)
+    const ahora = new Date()
+    const datos = await leerFilas(tx, tenantId, cfg, ids.slice(0, LIMITE_RESULTADOS))
+    return { items: datos.map((f) => aProducto(f, cfg, ahora)), parcial, hayMas: ids.length > LIMITE_RESULTADOS }
+  })
+}
+
+/** La ficha, o null si el producto no está a la venta en la cuenta de la sucursal. */
+export async function leerProducto(tenantId: string, cfg: ConfigActiva, id: string): Promise<FichaMostrador | null> {
+  return leer(async (tx) => {
+    const [f] = await leerFilas(tx, tenantId, cfg, [id])
+    if (!f) return null
+    const atributos = filas<{ clave: ClaveAtributo; valor_texto: string | null; valor_num: string | null }>(
+      await tx.execute(sql`
+        SELECT clave, valor_texto, valor_num FROM catalog_atributos WHERE tenant_id = ${tenantId} AND alegra_id = ${id}
+      `),
+    )
+    const orden = (c: ClaveAtributo) => CLAVES_ATRIBUTO.indexOf(c)
+    return {
+      ...aProducto(f, cfg, new Date()),
+      descripcion: f.descripcion?.trim() || null,
+      atributos: atributos
+        .sort((a, b) => orden(a.clave) - orden(b.clave))
+        .map((a) => ({ clave: a.clave, etiqueta: ETIQUETA_ATRIBUTO[a.clave] ?? a.clave, valor: valorAtributo(a.valor_texto, a.valor_num) })),
+      fichaPdfUrl: f.ficha?.key ? urlPublicaFoto(f.ficha.key) : null,
+    }
+  })
+}

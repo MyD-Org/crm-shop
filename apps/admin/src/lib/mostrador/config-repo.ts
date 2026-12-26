@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm"
+import { and, asc, eq, ne } from "drizzle-orm"
 import { getDb } from "@/db"
 import { alegraCuentas, mostradorConfig, sucursales } from "@/db/schema"
 import { objetivosDeTenant } from "@/lib/alegra-contacts-objetivos"
@@ -39,10 +39,16 @@ export interface DepsListas {
 const MSG_SIN_CUENTA = "El Mostrador requiere una sucursal con una cuenta de Alegra propia y activa."
 const MSG_SIN_LISTAS = "No pudimos leer las listas de precios de Alegra. Inténtelo nuevamente."
 
-/** ¿El tenant tiene alguna sucursal con el Mostrador activo y con la cuenta vigente? */
-export async function hayConfigActiva(tenantId: string): Promise<boolean> {
-  const filas = await getDb()
-    .select({ sucursal: mostradorConfig.sucursal })
+export interface ConfigActiva {
+  sucursal: string
+  cuentaId: string
+  listas: ListasMostrador
+}
+
+/** Las sucursales del tenant con el Mostrador activo y la cuenta vigente (y secundaria). */
+export async function configsActivas(tenantId: string): Promise<ConfigActiva[]> {
+  return getDb()
+    .select({ sucursal: mostradorConfig.sucursal, cuentaId: mostradorConfig.cuentaId, listas: mostradorConfig.listas })
     .from(mostradorConfig)
     .innerJoin(
       sucursales,
@@ -57,8 +63,12 @@ export async function hayConfigActiva(tenantId: string): Promise<boolean> {
       and(eq(alegraCuentas.tenantId, mostradorConfig.tenantId), eq(alegraCuentas.id, mostradorConfig.cuentaId)),
     )
     .where(and(eq(mostradorConfig.tenantId, tenantId), eq(mostradorConfig.activo, true), ne(alegraCuentas.principal, true)))
-    .limit(1)
-  return filas.length > 0
+    .orderBy(asc(mostradorConfig.sucursal))
+}
+
+/** ¿El tenant tiene alguna sucursal con el Mostrador activo y con la cuenta vigente? */
+export async function hayConfigActiva(tenantId: string): Promise<boolean> {
+  return (await configsActivas(tenantId)).length > 0
 }
 
 /** La sucursal, su cuenta secundaria activa (o el motivo por el que no sirve) y lo guardado. */

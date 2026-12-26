@@ -41,6 +41,8 @@ const MSG_SIN_LISTAS = "No pudimos leer las listas de precios de Alegra. Intént
 
 export interface ConfigActiva {
   sucursal: string
+  /** Nombre de la sucursal, para mostrar. */
+  nombre: string
   cuentaId: string
   listas: ListasMostrador
 }
@@ -48,7 +50,7 @@ export interface ConfigActiva {
 /** Las sucursales del tenant con el Mostrador activo y la cuenta vigente (y secundaria). */
 export async function configsActivas(tenantId: string): Promise<ConfigActiva[]> {
   return getDb()
-    .select({ sucursal: mostradorConfig.sucursal, cuentaId: mostradorConfig.cuentaId, listas: mostradorConfig.listas })
+    .select({ sucursal: mostradorConfig.sucursal, nombre: sucursales.nombre, cuentaId: mostradorConfig.cuentaId, listas: mostradorConfig.listas })
     .from(mostradorConfig)
     .innerJoin(
       sucursales,

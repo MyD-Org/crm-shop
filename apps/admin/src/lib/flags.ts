@@ -44,10 +44,10 @@ export const correoFlag = async (): Promise<boolean> => process.env.VERCEL_ENV =
 export const comprasEnTransitoFlag = async (): Promise<boolean> => true
 
 /**
- * Mostrador (consulta de productos en el local). En producción arranca apagado. Además pide una
- * configuración activa del tenant: nadie lo llama directo, ver lib/mostrador-flag.ts.
+ * Mostrador (consulta de productos en el local). Encendido en todos los ambientes: se activa por
+ * sucursal en Sucursales, sin deploy. Nadie lo llama directo, ver lib/mostrador-flag.ts.
  */
-export const mostradorFlag = async (): Promise<boolean> => process.env.VERCEL_ENV !== "production"
+export const mostradorFlag = async (): Promise<boolean> => true
 
 /** Compras: Recibir, Cerrar con faltante y Editar. */
 export const comprasRecepcionFlag = async (): Promise<boolean> => true

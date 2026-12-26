@@ -61,6 +61,7 @@ export interface Producto {
   barras?: string
   tipo?: string
   reemplazadoPor?: string
+  grupo?: string
   atributos?: [string, number | string][]
 }
 
@@ -79,6 +80,7 @@ export async function sembrarProducto(tenant: string, cuentaId: string, p: Produ
     cuentaId: p.propio ? cuentaId : null,
     alegraIdCuenta: p.propio ? item : null,
     reemplazadoPorAlegraId: p.reemplazadoPor,
+    grupoId: p.grupo,
     // Datos internos que la API del Mostrador nunca debe devolver.
     costo: "987.6543",
     costoAplicado: "876.5432",

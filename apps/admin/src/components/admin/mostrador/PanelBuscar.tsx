@@ -32,19 +32,23 @@ interface PanelBuscarProps {
   sucursal: string
   manejo: ManejoBorrador
   onVerPedido: () => void
+  /** Se llega para escribir: no toma la búsqueda de la dirección y pone el cursor. */
+  desdeCero?: boolean
 }
 
-export function PanelBuscar({ sucursal, manejo, onVerPedido }: PanelBuscarProps) {
+export function PanelBuscar({ sucursal, manejo, onVerPedido, desdeCero = false }: PanelBuscarProps) {
   const params = useSearchParams()
   const producto = params.get("p")
   const qUrl = params.get("q") ?? ""
-  const [texto, setTexto] = useState(qUrl)
+  const escaneando = params.has("escanear")
+  const [texto, setTexto] = useState(desdeCero ? "" : qUrl)
   const [q, setQ] = useState(texto.trim())
   const [intento, setIntento] = useState(0)
   const [resultado, setResultado] = useState<Resultado | null>(null)
   // Enter con un único resultado abre la ficha (así trabaja un lector de códigos por USB).
   const abrirUnico = useRef(false)
-  const abiertoAca = useRef(false)
+  // Producto abierto desde la lista: «Volver» usa el historial. Uno escaneado vuelve a la lista igual.
+  const abiertoAca = useRef<string | null>(null)
   // Producto al que se vuelve en la lista (quien se desplaza es el contenedor del CRM, no la ventana).
   const ultimo = useRef<string | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
@@ -60,8 +64,12 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido }: PanelBuscarProps)
 
   // Recargar la página o compartir la dirección conserva la búsqueda.
   useEffect(() => {
-    if (producto === null && q !== qUrl) window.history.replaceState(null, "", url(q, null))
-  }, [producto, q, qUrl])
+    if (producto === null && !escaneando && q !== qUrl) window.history.replaceState(null, "", url(q, null))
+  }, [producto, escaneando, q, qUrl])
+
+  useEffect(() => {
+    if (desdeCero && !escaneando) raiz.current?.querySelector("input")?.focus()
+  }, [desdeCero, escaneando])
 
   useEffect(() => {
     if (!buscable) return
@@ -91,17 +99,18 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido }: PanelBuscarProps)
   function abrir(id: string) {
     ultimo.current = id
     if (producto === null) {
-      abiertoAca.current = true
+      abiertoAca.current = id
       window.history.pushState(null, "", url(q, id))
     } else {
+      if (abiertoAca.current === producto) abiertoAca.current = id
       window.history.replaceState(null, "", url(q, id))
     }
   }
 
   function volver() {
-    if (abiertoAca.current) window.history.back()
+    if (abiertoAca.current === producto) window.history.back()
     else window.history.replaceState(null, "", url(q, null))
-    abiertoAca.current = false
+    abiertoAca.current = null
   }
 
   function escribir(valor: string) {

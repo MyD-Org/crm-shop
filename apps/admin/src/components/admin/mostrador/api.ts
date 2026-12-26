@@ -2,7 +2,7 @@
 
 import type { PapelLista } from "@/lib/mostrador/config"
 import type { ItemPedido, PedidoMostrador, RenglonPedido } from "@/lib/mostrador/pedido"
-import type { FichaMostrador, ResultadoBusqueda } from "@/lib/mostrador/repo"
+import type { FichaMostrador, ProductoMostrador, ResultadoBusqueda } from "@/lib/mostrador/repo"
 
 export type Motivo = "sesion" | "no_existe" | "error"
 export type Respuesta<T> = { ok: true; valor: T } | { ok: false; motivo: Motivo }
@@ -29,6 +29,10 @@ export const buscar = (q: string, sucursal: string, signal: AbortSignal) =>
 
 export const leerFicha = (id: string, sucursal: string, signal: AbortSignal) =>
   leer<FichaMostrador>(`/api/admin/mostrador/productos/${encodeURIComponent(id)}?${new URLSearchParams({ sucursal })}`, signal)
+
+/** `leido`: el código o la dirección del QR, tal cual. Sin productos, `items` vuelve vacío. */
+export const buscarCodigo = (leido: string, sucursal: string, signal: AbortSignal) =>
+  leer<{ items: ProductoMostrador[] }>(`/api/admin/mostrador/codigo?${new URLSearchParams({ c: leido, sucursal })}`, signal)
 
 const PEDIDOS = "/api/admin/mostrador/pedidos"
 

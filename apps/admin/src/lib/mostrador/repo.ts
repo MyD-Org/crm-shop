@@ -133,44 +133,51 @@ async function candidatos(
   b: Busqueda,
 ): Promise<{ ids: string[]; parcial: boolean }> {
   const enTexto = b.tokens.map((t) =>
-    t.patronCodigo ? sql`(b.texto ~ ${t.patron} OR b.plano ~ ${t.patronCodigo})` : sql`(b.texto ~ ${t.patron})`,
+    t.patronCodigo ? sql`(c.texto ~ ${t.patron} OR c.plano ~ ${t.patronCodigo})` : sql`(c.texto ~ ${t.patron})`,
   )
   const aciertos = sql.join(
-    b.tokens.map((t, i) => sql`(${enTexto[i]} OR b.atributos ~ ${t.patron})::int`),
+    b.tokens.map((t, i) => sql`(${enTexto[i]} OR c.atributos ~ ${t.patron})::int`),
     sql` + `,
   )
   const todos = (xs: SQL[]) => sql.join(xs, sql` AND `)
-  const enNombre = b.tokens.map((t) => sql`b.nombre_normal ~ ${t.patron}`)
-  const exacto = sql`(coalesce(b.codigo_barras = ${b.barras}::text, false)
-    OR b.plano = ${b.plano} OR b.plano_sin_sufijo = ${b.plano})`
+  const enNombre = b.tokens.map((t) => sql`n.nombre_normal ~ ${t.patron}`)
 
+  // Por etapas, y cada producto se normaliza UNA vez: `texto` ya trae todos sus nombres. Lo que sólo
+  // sirve para ordenar (el nombre que se muestra) se calcula después, sobre los que coinciden.
   const r = await tx.execute(sql`
     WITH atr AS (${textoDeAtributos(tenantId)}),
-    base AS MATERIALIZED (
-      SELECT p.alegra_id, e.codigo_barras,
+    crudo AS MATERIALIZED (
+      SELECT p.alegra_id, p.code, e.codigo_barras, ${nombre} AS nombre,
         css.item_id_cuenta IS NOT NULL AND css.stock > 0 AS con_stock,
-        ${normal(nombre)} AS nombre_normal,
-        ${normal(sql`concat_ws(' ', ${nombre}, p.name, p.description, p.brand, p.etiqueta, og.nombre, p.code)`)} AS texto,
+        ${normal(sql`concat_ws(' ', o.nombre, p.name, p.description, p.brand, p.etiqueta, og.nombre, p.code)`)} AS texto,
         ${plano(sql`coalesce(p.code, '')`)} AS plano,
-        ${plano(sql`regexp_replace(coalesce(p.code, ''), '-[^-]*$', '')`)} AS plano_sin_sufijo,
-        ${normal(sql`coalesce(atr.texto, '')`)} AS atributos
+        CASE WHEN atr.texto IS NULL THEN '' ELSE ${normal(sql`atr.texto`)} END AS atributos
       ${desde(tenantId, cfg)}
       LEFT JOIN atr ON atr.alegra_id = p.alegra_id
       WHERE ${vendibles(tenantId, cfg)}
+    ),
+    contados AS MATERIALIZED (
+      SELECT c.*, ${aciertos} AS aciertos,
+        coalesce(c.codigo_barras = ${b.barras}::text, false)
+          OR (starts_with(c.plano, ${b.plano}) AND (
+            c.plano = ${b.plano} OR ${plano(sql`regexp_replace(c.code, '-[^-]*$', '')`)} = ${b.plano}
+          )) AS exacto
+      FROM crudo c
     )
-    SELECT b.alegra_id, (${exacto} OR ${aciertos} >= ${b.tokens.length}) AS completo
-    FROM base b
-    WHERE ${exacto} OR ${aciertos} >= ${Math.max(b.tokens.length - 1, 1)}
+    SELECT c.alegra_id, (c.exacto OR c.aciertos >= ${b.tokens.length}) AS completo
+    FROM contados c
+    CROSS JOIN LATERAL (SELECT ${normal(sql`c.nombre`)} AS nombre_normal OFFSET 0) n
+    WHERE c.exacto OR c.aciertos >= ${Math.max(b.tokens.length - 1, 1)}
     ORDER BY
       completo DESC,
       CASE
-        WHEN ${exacto} THEN 0
-        WHEN starts_with(b.plano, ${b.plano}) THEN 1
+        WHEN c.exacto THEN 0
+        WHEN starts_with(c.plano, ${b.plano}) THEN 1
         WHEN ${todos(enNombre)} THEN 2
         WHEN ${todos(enTexto)} THEN 3
         ELSE 4
       END,
-      b.con_stock DESC NULLS LAST, b.nombre_normal, b.alegra_id
+      c.con_stock DESC NULLS LAST, n.nombre_normal, c.alegra_id
     LIMIT ${LIMITE_RESULTADOS + 1}
   `)
   const encontrados = filas<{ alegra_id: string; completo: boolean }>(r)

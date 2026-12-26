@@ -65,6 +65,20 @@ describe("interpretarBusqueda", () => {
     expect(sinNormalizar("5 mm", "cable 2,5 mm")).toBe(false)
     expect(sinNormalizar("10w", "reflector,10w")).toBe(true)
   })
+  it("cómo lo pide el cliente encuentra cómo figura en el catálogo", () => {
+    expect(coincide("térmica 20a", "Interruptor termomagnético 2P 20A")).toBe(true)
+    expect(coincide("termicas", "Llave térmica bipolar")).toBe(true)
+    expect(coincide("disyuntor", "Interruptor diferencial 40A")).toBe(true)
+    expect(coincide("foco", "Lámpara bulbo 9W")).toBe(true)
+    expect(coincide("disyuntor", "Interruptor termomagnético")).toBe(false)
+    expect(coincide("constructor", "Cable")).toBe(false)
+  })
+  it("una medida vale pegada o separada de su unidad", () => {
+    expect(coincide("20a", "Llave 20 A")).toBe(true)
+    expect(coincide("2,5mm", "Cable 2,50 mm")).toBe(false)
+    expect(coincide("20a", "Cinta 20 amarilla")).toBe(false)
+    expect(coincide("20a", "Llave 120 A")).toBe(false)
+  })
   it("escapa los caracteres especiales de la expresión", () => {
     expect(coincide("a+b (x)", "kit a+b (x)")).toBe(true)
     expect(coincide("1.5", "cable 135")).toBe(false)

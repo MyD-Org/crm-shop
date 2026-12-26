@@ -53,10 +53,51 @@ const BORDE_TEXTO = "(^|[^0-9.,]|(^|[^0-9])[.,])"
 const BORDE_CODIGO = "(^|[^0-9])"
 const conBorde = (s: string, borde: string) => (/^[0-9]/.test(s) ? borde : "") + decimales(escapar(s))
 
+// Cómo lo pide el cliente → cómo figura en el catálogo. Sólo equivalencias completas del rubro (un
+// electricista aceptaría cualquiera de los dos); lo «relacionado» no va. Claves ya sin plural; los
+// valores son fragmentos («termomagnet» cubre termomagnético y termomagnética).
+const SINONIMOS: Readonly<Record<string, readonly string[]>> = {
+  termica: ["termomagnet"],
+  termomagnetica: ["termica", "termomagnet"],
+  disyuntor: ["diferencial"],
+  diferencial: ["disyuntor"],
+  foco: ["lampara", "bulbo"],
+  lamparita: ["lampara", "bulbo"],
+  bombita: ["lampara", "bulbo"],
+  bombilla: ["lampara", "bulbo"],
+  proyector: ["reflector"],
+  enchufe: ["tomacorriente"],
+  toma: ["tomacorriente"],
+  tecla: ["interruptor"],
+  zapatilla: ["prolongador"],
+  alargue: ["prolongador"],
+  alargador: ["prolongador"],
+  canaleta: ["cablecanal"],
+  portalampara: ["zocalo"],
+  zocalo: ["portalampara"],
+  transformador: ["trafo"],
+  trafo: ["transformador"],
+  mecha: ["broca"],
+  broca: ["mecha"],
+  pila: ["bateria"],
+  tester: ["multimetro"],
+}
+
+// «20a» también encuentra «20 A». Con el espacio, la unidad tiene que terminar ahí («20 amarillo» no).
+const MEDIDA = /^([0-9]+(?:\.[0-9]+)?)(a|w|v|k|m|ma|ka|mm|mm2|lm|kw|cm)$/
+
+function patronDeTexto(texto: string): string {
+  const medida = MEDIDA.exec(texto)
+  if (medida) return `${BORDE_TEXTO}${decimales(escapar(medida[1]))}(${medida[2]}| ${medida[2]}($|[^a-z0-9]))`
+  const propio = conBorde(texto, BORDE_TEXTO)
+  const otros = Object.hasOwn(SINONIMOS, texto) ? SINONIMOS[texto] : []
+  return otros.length === 0 ? propio : `(${[propio, ...otros].join("|")})`
+}
+
 function palabra(texto: string): Palabra {
   const plano = codigoPlano(texto)
   const sirve = plano.length >= 3 && !/[0-9]\.[0-9]/.test(texto)
-  return { texto, patron: conBorde(texto, BORDE_TEXTO), patronCodigo: sirve ? conBorde(plano, BORDE_CODIGO) : null }
+  return { texto, patron: patronDeTexto(texto), patronCodigo: sirve ? conBorde(plano, BORDE_CODIGO) : null }
 }
 
 /** null: no hay nada que buscar (menos de 2 caracteres útiles). */

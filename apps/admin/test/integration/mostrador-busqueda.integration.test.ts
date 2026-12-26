@@ -263,15 +263,17 @@ describe("acceso", () => {
     expect((await abrir("1")).status).toBe(404)
   })
 
-  it("con el flag apagado o sin configuración activa no existe", async () => {
+  it("en producción existe sólo con una configuración activa", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
-    expect((await pedir("ficha")).status).toBe(404)
-    expect((await abrir("1")).status).toBe(404)
-    vi.unstubAllEnvs()
-    expect((await pedir("ficha")).status).toBe(200)
-    await quitarConfig(A)
-    expect((await pedir("ficha")).status).toBe(404)
-    expect((await abrir("1")).status).toBe(404)
+    try {
+      expect((await pedir("ficha")).status).toBe(200)
+      expect((await abrir("1")).status).toBe(200)
+      await quitarConfig(A)
+      expect((await pedir("ficha")).status).toBe(404)
+      expect((await abrir("1")).status).toBe(404)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it("no se cachea", async () => {

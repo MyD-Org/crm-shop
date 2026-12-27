@@ -47,8 +47,19 @@ describe("cámara (/admin/mostrador)", () => {
   })
 })
 
+const directiva = (csp: string, nombre: string) => csp.split("; ").find((p) => p.startsWith(`${nombre} `))
+
+describe("videos de productos (/admin/mostrador)", () => {
+  it("YouTube sin cookies y sus miniaturas, sólo en el Mostrador", async () => {
+    const csp = (headers: { key: string; value: string }[]) => headers.find((h) => h.key.startsWith("Content-Security-Policy"))!.value
+    const con = (await nextConfig.headers!()).filter((r) => csp(r.headers).includes("youtube"))
+    expect(con.map((r) => r.source)).toEqual(["/admin/mostrador/:path*"])
+    expect(directiva(csp(con[0].headers), "frame-src")).toContain("https://www.youtube-nocookie.com")
+    expect(directiva(csp(con[0].headers), "img-src")).toContain("https://i.ytimg.com")
+  })
+})
+
 describe("mapa de zonas de envío (/admin/envios)", () => {
-  const directiva = (csp: string, nombre: string) => csp.split("; ").find((p) => p.startsWith(`${nombre} `))
   const TILES = "https://tile.openstreetmap.org"
 
   it("img-src admite los mosaicos de OpenStreetMap sólo con la opción `mapa`", () => {

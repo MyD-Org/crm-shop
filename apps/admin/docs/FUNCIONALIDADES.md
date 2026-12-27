@@ -1382,7 +1382,17 @@ comprobantes.
 - **Búsqueda**: nombre, marca, código, características y código de barras exacto; palabras en cualquier
   orden, sin tildes, con sinónimos del rubro (`lib/mostrador/busqueda.ts`). Enter con un solo resultado
   abre la ficha, como lo hace un lector USB.
+- **Catálogo** (`?ver=catalogo`): para mostrarle opciones al cliente, con fotos. Antes de escribir nada,
+  Buscar ofrece accesos por uso (colgantes, para exterior, de aplicar, para embutir, en riel) y las
+  categorías de la tienda online con foto; desde una búsqueda se pasa con «Ver con fotos y filtros». Filtra
+  por tipo, colocación, exterior, stock, color de luz, color y marca, y cada opción dice cuántos quedan
+  (`lib/mostrador/catalogo.ts`, `catalogo-repo.ts`). Primero va lo que tiene stock y después lo que tiene
+  foto. Donde falta el dato, la colocación sale de la categoría («Colgantes»); «Para exterior» es IP54 o
+  más, una categoría de exterior o de faroles, o que lo diga el nombre. Los filtros viajan en la dirección.
 - **Precios**: con IVA. A la vista, lista y transferencia o débito; las cuatro, en «Ver listas de precios».
+- **Fotos y videos**: la ficha muestra todas las fotos del producto y después sus videos de YouTube (los que
+  se cargan en Catálogo), con el dedo, las flechas o el teclado, y a pantalla completa para mostrárselos al
+  cliente. El video se pide recién al tocarlo; la CSP de `/admin/mostrador` admite `youtube-nocookie.com`.
 - **Ficha**: nombres y descripciones en MAYÚSCULAS se muestran en formato oración (`lib/formato-nombre.ts`,
   copia del Shop). La descripción se parte en párrafos, listas y filas «dato: valor», y las
   características llevan su unidad (`lib/mostrador/ficha-textos.ts`). Sólo cambia cómo se ve, no el dato.
@@ -1399,7 +1409,7 @@ comprobantes.
   en la cuenta secundaria de la sucursal: se saca del producto equivocado y se pone en el correcto si no
   tiene otro. No se cargan los de bultos ni los de variantes y kits; valen igual en el Mostrador. Si
   Alegra no responde, se reintenta con la próxima asociación.
-- **Pedido** (`?v=pedido`): se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
+- **Pedido** (`?v=pedido`): el cliente y el total van arriba y los productos abajo. Se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
   guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
   `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
   mayorista.

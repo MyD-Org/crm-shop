@@ -11,18 +11,21 @@ import { getDb, type Db } from "@/db"
 import { ETIQUETA_ATRIBUTO, type ClaveAtributo, CLAVES_ATRIBUTO } from "@/lib/catalogo-atributos-extraccion"
 import { nombreEfectivoSql } from "@/lib/catalogo-overlay"
 import { basePublicaFotos, urlPublicaFoto } from "@/lib/shop-media"
+import { esIdYoutube } from "@/lib/video-youtube"
 import { codigoAsociable, normalizarCodigoBarras } from "./barras"
 import { codigoPlano, type Busqueda } from "./busqueda"
 import type { ConfigActiva } from "./config-repo"
-import { fotosDeProducto, promoVigente, valorAtributo, type FotosMostrador, type PromoWeb } from "./dto"
+import { fotosDeProducto, promoVigente, valorAtributo, type FotoProducto, type PromoWeb } from "./dto"
 import { aRenglon, type ItemPedido, type RenglonPedido } from "./pedido"
 import type { Lectura } from "./escaneo"
 import { armarPrecios, type PreciosMostrador } from "./precios"
 
 export const LIMITE_RESULTADOS = 30
 
-export interface ProductoMostrador extends FotosMostrador {
+export interface ProductoMostrador {
   id: string
+  /** Miniatura de la primera foto. */
+  fotoUrl: string | null
   nombre: string
   codigo: string | null
   marca: string | null
@@ -39,6 +42,9 @@ export interface ProductoMostrador extends FotosMostrador {
 }
 
 export interface FichaMostrador extends ProductoMostrador {
+  fotos: FotoProducto[]
+  /** Ids de YouTube. */
+  videos: string[]
   descripcion: string | null
   atributos: { clave: string; etiqueta: string; valor: string }[]
   fichaPdfUrl: string | null
@@ -58,10 +64,10 @@ export const filas = <T>(r: unknown) => r as T[]
 // Minúsculas, sin tildes y superíndices planos, como `normalizarTexto` (busqueda.ts). Se aplica a
 // cada producto en cada búsqueda: `translate` de una lista de vocales acentuadas es varias veces más
 // lento que `unaccent`.
-const normal = (expr: SQL) => sql`unaccent(lower(replace(replace(${expr}, '²', '2'), '³', '3')))`
+export const normal = (expr: SQL) => sql`unaccent(lower(replace(replace(${expr}, '²', '2'), '³', '3')))`
 const plano = (expr: SQL) => sql`regexp_replace(${normal(expr)}, '[^a-z0-9]', '', 'g')`
 
-const nombre = nombreEfectivoSql(sql`o.nombre`, sql`p.description`, sql`p.name`, sql`p.code`)
+export const nombreSql = nombreEfectivoSql(sql`o.nombre`, sql`p.description`, sql`p.name`, sql`p.code`)
 
 export function desde(tenantId: string, cfg: ConfigActiva): SQL {
   return sql`
@@ -119,7 +125,7 @@ const SUFIJO: Partial<Record<ClaveAtributo, string>> = {
 }
 const PREFIJO: Partial<Record<ClaveAtributo, string>> = { ip: "ip", irc: "irc", curva: "curva " }
 
-function textoDeAtributos(tenantId: string): SQL {
+export function textoDeAtributos(tenantId: string): SQL {
   const porClave = (mapa: Partial<Record<ClaveAtributo, string>>) =>
     sql`CASE clave ${sql.join(
       CLAVES_ATRIBUTO.filter((c) => mapa[c]).map((c) => sql`WHEN ${c} THEN ${mapa[c]}::text`),
@@ -137,6 +143,23 @@ function textoDeAtributos(tenantId: string): SQL {
     FROM catalog_atributos
     WHERE tenant_id = ${tenantId}
     GROUP BY alegra_id`
+}
+
+const TEXTO = normal(sql`concat_ws(' ', o.nombre, p.name, p.description, p.brand, p.etiqueta, og.nombre, p.code)`)
+const CODIGO_PLANO = plano(sql`coalesce(p.code, '')`)
+const ATRIBUTOS = sql`CASE WHEN atr.texto IS NULL THEN '' ELSE ${normal(sql`atr.texto`)} END`
+
+/** Cumple con todas las palabras. Para consultas con `desde()` y `textoDeAtributos()` unido como `atr`. */
+export function coincideCon(b: Busqueda): SQL {
+  if (b.tokens.length === 0) return sql`false`
+  // `OFFSET 0`: cada producto se normaliza una sola vez, no una por palabra.
+  return sql`EXISTS (
+    SELECT 1 FROM (SELECT ${TEXTO} AS texto, ${CODIGO_PLANO} AS plano, ${ATRIBUTOS} AS atributos OFFSET 0) t
+    WHERE ${sql.join(
+      b.tokens.map((k) => sql`(t.texto ~ ${k.patron} OR t.atributos ~ ${k.patron}${k.patronCodigo ? sql` OR t.plano ~ ${k.patronCodigo}` : sql``})`),
+      sql` AND `,
+    )}
+  )`
 }
 
 /**
@@ -164,11 +187,11 @@ async function candidatos(
   const r = await tx.execute(sql`
     WITH atr AS (${textoDeAtributos(tenantId)}),
     crudo AS MATERIALIZED (
-      SELECT p.alegra_id, p.code, ${tieneCodigo(tenantId, cfg, b.barras)} AS con_barras, ${nombre} AS nombre,
+      SELECT p.alegra_id, p.code, ${tieneCodigo(tenantId, cfg, b.barras)} AS con_barras, ${nombreSql} AS nombre,
         css.item_id_cuenta IS NOT NULL AND css.stock > 0 AS con_stock,
-        ${normal(sql`concat_ws(' ', o.nombre, p.name, p.description, p.brand, p.etiqueta, og.nombre, p.code)`)} AS texto,
-        ${plano(sql`coalesce(p.code, '')`)} AS plano,
-        CASE WHEN atr.texto IS NULL THEN '' ELSE ${normal(sql`atr.texto`)} END AS atributos
+        ${TEXTO} AS texto,
+        ${CODIGO_PLANO} AS plano,
+        ${ATRIBUTOS} AS atributos
       ${desde(tenantId, cfg)}
       LEFT JOIN atr ON atr.alegra_id = p.alegra_id
       WHERE ${vendibles(tenantId, cfg)}
@@ -203,7 +226,7 @@ async function candidatos(
   return { ids: elegidos.map((f) => f.alegra_id), parcial: completos.length === 0 && elegidos.length > 0 }
 }
 
-interface FilaProducto {
+export interface FilaProducto {
   alegra_id: string
   nombre: string
   code: string | null
@@ -211,6 +234,7 @@ interface FilaProducto {
   etiqueta: string | null
   descripcion: string | null
   fotos: { key: string; w: number }[] | null
+  videos: { id: string }[] | null
   ficha: { key: string } | null
   precios: { idPriceList: string; price: number }[]
   iva: string | null
@@ -225,12 +249,13 @@ interface FilaProducto {
 const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString())
 
 /** Los datos de los productos pedidos, en el orden en que se piden. */
-async function leerFilas(tx: Tx, tenantId: string, cfg: ConfigActiva, ids: string[]): Promise<FilaProducto[]> {
+export async function leerFilas(tx: Tx, tenantId: string, cfg: ConfigActiva, ids: string[]): Promise<FilaProducto[]> {
   if (ids.length === 0) return []
   const r = await tx.execute(sql`
-    SELECT p.alegra_id, ${nombre} AS nombre, p.code, p.brand, p.etiqueta,
+    SELECT p.alegra_id, ${nombreSql} AS nombre, p.code, p.brand, p.etiqueta,
       coalesce(nullif(btrim(o.descripcion), ''), nullif(btrim(og.descripcion), ''), p.description) AS descripcion,
       CASE WHEN jsonb_array_length(coalesce(o.fotos, '[]'::jsonb)) > 0 THEN o.fotos ELSE og.fotos END AS fotos,
+      CASE WHEN jsonb_array_length(coalesce(o.videos, '[]'::jsonb)) > 0 THEN o.videos ELSE og.videos END AS videos,
       coalesce(o.ficha_tecnica, og.ficha_tecnica) AS ficha,
       e.precios, coalesce(e.iva_porcentaje, p.iva_porcentaje) AS iva, e.unidad,
       CASE WHEN NOT EXISTS (SELECT 1 ${asociado(tenantId, cfg, sql`e.codigo_barras`)} AND k.item_id IS DISTINCT FROM e.item_id)
@@ -250,17 +275,15 @@ async function leerFilas(tx: Tx, tenantId: string, cfg: ConfigActiva, ids: strin
 }
 
 /** Campo por campo, nunca un spread de la fila: la respuesta no puede arrastrar datos internos. */
-function aProducto(f: FilaProducto, cfg: ConfigActiva, ahora: Date): ProductoMostrador {
+export function aProducto(f: FilaProducto, cfg: ConfigActiva, ahora: Date): ProductoMostrador {
   const { precios, sinIva } = armarPrecios(f.precios, cfg.listas, f.iva === null ? null : Number(f.iva))
-  const { fotoUrl, fotoGrandeUrl } = fotosDeProducto(f.fotos, basePublicaFotos())
   return {
     id: f.alegra_id,
     nombre: f.nombre,
     codigo: f.code?.trim() || null,
     marca: f.brand?.trim() || null,
     variante: f.etiqueta?.trim() || null,
-    fotoUrl,
-    fotoGrandeUrl,
+    fotoUrl: fotosDeProducto(f.fotos, basePublicaFotos())[0]?.chica ?? null,
     unidad: f.unidad,
     precios,
     sinIva,
@@ -321,7 +344,7 @@ export async function idsEscaneados(tx: Tx, tenantId: string, cfg: ConfigActiva,
   }
   const r = await tx.execute(sql`
     WITH niveles AS MATERIALIZED (
-      SELECT p.alegra_id, ${nombre} AS nombre, ${nivel} AS nivel
+      SELECT p.alegra_id, ${nombreSql} AS nombre, ${nivel} AS nivel
       ${desde(tenantId, cfg)}
       WHERE ${vendibles(tenantId, cfg)}
     )
@@ -359,6 +382,8 @@ export async function leerProducto(tenantId: string, cfg: ConfigActiva, id: stri
     const orden = (c: ClaveAtributo) => CLAVES_ATRIBUTO.indexOf(c)
     return {
       ...aProducto(f, cfg, new Date()),
+      fotos: fotosDeProducto(f.fotos, basePublicaFotos()),
+      videos: (f.videos ?? []).map((v) => v.id).filter(esIdYoutube),
       descripcion: f.descripcion?.trim() || null,
       atributos: atributos
         .sort((a, b) => orden(a.clave) - orden(b.clave))

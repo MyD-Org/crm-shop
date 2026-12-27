@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { LayoutGrid } from "lucide-react"
 import { Button, EmptyState, SearchInput, Skeleton } from "@myd-org/ui"
 import { codigoAsociable, normalizarCodigoBarras } from "@/lib/mostrador/barras"
+import { SIN_FILTROS, type FiltrosCatalogo } from "@/lib/mostrador/catalogo"
 import type { ResultadoBusqueda } from "@/lib/mostrador/repo"
 import { buscar, type Respuesta } from "./api"
 import { AvisoFalla } from "./AvisoFalla"
 import type { ManejoBorrador } from "./borrador"
 import { CodigoEscaneado } from "./CodigoEscaneado"
 import { FichaProducto } from "./FichaProducto"
+import { InicioCatalogo } from "./InicioCatalogo"
 import { idFila, ListaProductos } from "./ListaProductos"
 
 const ESPERA_MS = 300
@@ -46,11 +49,12 @@ interface PanelBuscarProps {
   onVerPedido: () => void
   /** Elegir de qué producto es un código. `desde`: el que abre hoy. */
   onAsociar: (codigo: string, desde: string | null) => void
+  onCatalogo: (f: FiltrosCatalogo) => void
   /** Se llega para escribir: no toma la búsqueda de la dirección y pone el cursor. */
   desdeCero?: boolean
 }
 
-export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, desdeCero = false }: PanelBuscarProps) {
+export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, onCatalogo, desdeCero = false }: PanelBuscarProps) {
   const params = useSearchParams()
   const producto = params.get("p")
   const codigo = params.get("c")
@@ -167,9 +171,9 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, desdeCer
         </form>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className={buscable || producto ? "grid items-start gap-4 lg:grid-cols-2" : undefined}>
         <section aria-label="Resultados" aria-busy={cargando} className={producto ? "hidden min-w-0 lg:block" : "min-w-0"}>
-          <p role="status" className="mb-2 min-h-5 text-sm" style={{ color: "var(--ink-soft)" }}>
+          <p role="status" className={buscable ? "mb-2 min-h-5 text-sm" : "sr-only"} style={{ color: "var(--ink-soft)" }}>
             {cargando ? "Buscando…" : datos && datos.items.length > 0
               ? datos.parcial
                 ? "Ningún producto cumple con todo lo que escribió. Estos son los más parecidos."
@@ -179,7 +183,7 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, desdeCer
               : ""}
           </p>
           {!buscable ? (
-            <EmptyState title="Busque un producto" description="Por ejemplo: cable 2,5 celeste, térmica 20, o el código." />
+            <InicioCatalogo sucursal={sucursal} onElegir={onCatalogo} />
           ) : !r ? (
             <div className="flex flex-col gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
           ) : !r.ok ? (
@@ -195,6 +199,11 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, desdeCer
           ) : (
             // Mientras llega la búsqueda nueva se ve la anterior atenuada, sin saltos.
             <div style={{ opacity: cargando ? 0.5 : 1 }}>
+              {!r.valor.parcial && r.valor.items.length > 1 && (
+                <Button variant="secondary" className="mb-2 h-11 w-full" onClick={() => onCatalogo({ ...SIN_FILTROS, q })}>
+                  <LayoutGrid size={18} aria-hidden /> Ver con fotos y filtros
+                </Button>
+              )}
               <ListaProductos items={r.valor.items} elegido={producto} onAbrir={(id) => abrir(id)} />
             </div>
           )}

@@ -2,23 +2,33 @@
 
 import { urlPublicaFoto } from "@/lib/shop-media"
 
-export interface FotosMostrador {
-  /** La variante más chica de la primera foto (miniatura). */
-  fotoUrl: string | null
-  /** La más grande de la misma foto (ampliar). Con una sola variante es la misma URL. */
-  fotoGrandeUrl: string | null
+/** Una foto en sus tres usos; con menos medidas cargadas, se repiten. */
+export interface FotoProducto {
+  /** Miniatura. */
+  chica: string
+  /** La del carrusel de la ficha. */
+  media: string
+  /** La de pantalla completa. */
+  grande: string
 }
 
-export function fotosDeProducto(fotos: { key: string; w: number }[] | null, base: string | null): FotosMostrador {
-  const primera = fotos?.[0]
-  if (!primera || !base) return { fotoUrl: null, fotoGrandeUrl: null }
+const ANCHO_MEDIA = 640
+
+/** Todas las fotos del producto, en el orden en que se cargaron. */
+export function fotosDeProducto(fotos: { key: string; w: number }[] | null, base: string | null): FotoProducto[] {
+  if (!fotos || !base) return []
   // Las medidas de una misma foto comparten la key salvo el ancho final (`…-320.webp`).
-  const prefijo = (key: string) => key.replace(/-\d+\.\w+$/, "")
-  const variantes = fotos.filter((f) => prefijo(f.key) === prefijo(primera.key)).sort((a, b) => a.w - b.w)
-  return {
-    fotoUrl: urlPublicaFoto(variantes[0].key, base),
-    fotoGrandeUrl: urlPublicaFoto(variantes[variantes.length - 1].key, base),
+  const porFoto = new Map<string, { key: string; w: number }[]>()
+  for (const f of fotos) {
+    const prefijo = f.key.replace(/-\d+\.\w+$/, "")
+    porFoto.set(prefijo, [...(porFoto.get(prefijo) ?? []), f])
   }
+  return [...porFoto.values()].map((medidas) => {
+    const orden = medidas.sort((a, b) => a.w - b.w)
+    const mayor = orden[orden.length - 1]
+    const url = (f: { key: string }) => urlPublicaFoto(f.key, base)!
+    return { chica: url(orden[0]), media: url(orden.find((f) => f.w >= ANCHO_MEDIA) ?? mayor), grande: url(mayor) }
+  })
 }
 
 export interface PromoWeb {

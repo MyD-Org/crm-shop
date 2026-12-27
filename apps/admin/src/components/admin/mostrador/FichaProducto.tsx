@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowLeft, FileText, ZoomIn } from "lucide-react"
-import { Badge, Button, Dialog, Skeleton } from "@myd-org/ui"
+import { ArrowLeft, FileText } from "lucide-react"
+import { Badge, Button, Skeleton } from "@myd-org/ui"
 import { formatNombreProducto } from "@/lib/formato-nombre"
 import { bloquesDescripcion, datoTecnico, type Dato } from "@/lib/mostrador/ficha-textos"
 import { antiguedad, porcentaje, stockTexto } from "@/lib/mostrador/rotulos"
@@ -11,6 +11,7 @@ import { leerFicha, type Respuesta } from "./api"
 import { AvisoFalla } from "./AvisoFalla"
 import { AgregarAlPedido } from "./AgregarAlPedido"
 import type { ManejoBorrador } from "./borrador"
+import { Galeria } from "./Galeria"
 import { PreciosFicha } from "./PreciosFicha"
 
 const SUAVE = { color: "var(--ink-soft)" }
@@ -75,26 +76,11 @@ function Descripcion({ f }: { f: FichaMostrador }) {
 }
 
 function Contenido({ f, manejo, onVerPedido }: { f: FichaMostrador; manejo?: ManejoBorrador; onVerPedido: () => void }) {
-  const [ampliada, setAmpliada] = useState(false)
   const nombre = formatNombreProducto(f.nombre, f.marca)
   return (
     <>
       <div className="flex flex-col gap-4 sm:flex-row">
-        {f.fotoGrandeUrl && (
-          <button
-            type="button"
-            aria-label="Ampliar la foto"
-            onClick={() => setAmpliada(true)}
-            className="relative h-48 w-full shrink-0 overflow-hidden rounded-xl bg-white sm:h-44 sm:w-44"
-            style={{ border: "1px solid var(--border)" }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element -- el host es R2, fuera de los dominios de next/image */}
-            <img src={f.fotoGrandeUrl} alt="" className="h-full w-full object-contain p-2" />
-            <span className="absolute bottom-2 right-2 rounded-lg p-1.5" style={{ background: "var(--card)", color: "var(--ink-soft)", border: "1px solid var(--border)" }}>
-              <ZoomIn size={16} aria-hidden />
-            </span>
-          </button>
-        )}
+        <Galeria fotos={f.fotos} videos={f.videos} nombre={nombre} />
         <div className="flex min-w-0 flex-col gap-2">
           <h2 className="text-xl font-semibold leading-snug break-words">
             {nombre}
@@ -135,13 +121,6 @@ function Contenido({ f, manejo, onVerPedido }: { f: FichaMostrador; manejo?: Man
           <FileText size={18} aria-hidden /> Ver ficha técnica (PDF)
         </a>
       )}
-
-      <Dialog open={ampliada} onOpenChange={setAmpliada} title={nombre} size="lg">
-        {f.fotoGrandeUrl && (
-          // eslint-disable-next-line @next/next/no-img-element -- el host es R2, fuera de los dominios de next/image
-          <img src={f.fotoGrandeUrl} alt={nombre} style={{ width: "100%", maxHeight: "75dvh", objectFit: "contain", display: "block" }} />
-        )}
-      </Dialog>
     </>
   )
 }
@@ -180,7 +159,7 @@ export function FichaProducto({ id, sucursal, onVolver, volver, manejo, onVerPed
       {r === null ? (
         <div className="flex flex-col gap-4">
           <span className="sr-only" role="status">Cargando el producto</span>
-          <div className="flex gap-4"><Skeleton className="h-28 w-28" /><Skeleton className="h-12 flex-1" /></div>
+          <div className="flex flex-col gap-4 sm:flex-row"><Skeleton className="h-80 w-full sm:h-72 sm:w-1/2" /><Skeleton className="h-12 flex-1" /></div>
           <Skeleton className="h-16" />
           <Skeleton className="h-16" />
         </div>

@@ -3,6 +3,8 @@
 import type { Asociacion, EntradaAsociar } from "@/lib/mostrador/codigos"
 import type { ClienteMostrador, ResultadoClientes } from "@/lib/mostrador/clientes"
 import type { PapelLista } from "@/lib/mostrador/config"
+import { escribirFiltros, type FiltrosCatalogo, type InicioCatalogo } from "@/lib/mostrador/catalogo"
+import type { ResultadoCatalogo } from "@/lib/mostrador/catalogo-repo"
 import type { ItemPedido, PedidoMostrador, RenglonPedido } from "@/lib/mostrador/pedido"
 import type { FichaMostrador, ProductoMostrador, ResultadoBusqueda } from "@/lib/mostrador/repo"
 
@@ -28,6 +30,19 @@ async function leer<T>(url: string, signal: AbortSignal, body?: unknown): Promis
 
 export const buscar = (q: string, sucursal: string, signal: AbortSignal) =>
   leer<ResultadoBusqueda>(`/api/admin/mostrador/productos?${new URLSearchParams({ q, sucursal })}`, signal)
+
+const CATALOGO = "/api/admin/mostrador/catalogo"
+
+export const leerInicio = (sucursal: string, signal: AbortSignal) =>
+  leer<InicioCatalogo>(`${CATALOGO}/inicio?${new URLSearchParams({ sucursal })}`, signal)
+
+/** `desde`: cuántos ya se ven. */
+export function verCatalogo(f: FiltrosCatalogo, sucursal: string, desde: number, signal: AbortSignal) {
+  const p = escribirFiltros(f)
+  p.set("sucursal", sucursal)
+  if (desde > 0) p.set("desde", String(desde))
+  return leer<ResultadoCatalogo>(`${CATALOGO}?${p}`, signal)
+}
 
 export const leerFicha = (id: string, sucursal: string, signal: AbortSignal) =>
   leer<FichaMostrador>(`/api/admin/mostrador/productos/${encodeURIComponent(id)}?${new URLSearchParams({ sucursal })}`, signal)

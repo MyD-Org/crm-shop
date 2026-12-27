@@ -102,8 +102,24 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
-      <section aria-label="Productos del pedido" className="flex min-w-0 flex-col gap-2">
+      <section aria-label="Total y envío" className="flex flex-col gap-4 rounded-xl p-4 lg:sticky lg:top-4 lg:order-last" style={TARJETA}>
         {b.editando && <Alert tone="neutral">Está modificando el pedido {b.editando.numero}, que ya está en la caja.</Alert>}
+        <ClienteDelPedido cliente={b.cliente} onElegir={() => abrir("cliente", "1", ID_CLIENTE)} onQuitar={() => manejo.cliente(null)} />
+        {!b.cliente && (
+          <Field label="O un nombre para la caja (opcional)">
+            <Input value={b.nombre} maxLength={MAX_NOMBRE} autoComplete="off" placeholder="Por ejemplo: Juan, cables" onChange={(e) => manejo.nombre(e.target.value)} />
+          </Field>
+        )}
+        <MediosDePago renglones={b.renglones} medio={b.medio} onCambio={manejo.medio} />
+        {error && <Alert tone="danger">{error}</Alert>}
+        {!error && (sinVenta.length > 0 || sinTotal) && <Alert tone="warning">Hay productos sin precio o que ya no se venden. Quítelos de la lista para continuar.</Alert>}
+        <Button onClick={enviar} loading={enviando} disabled={sinVenta.length > 0 || sinTotal} className="h-12 text-base">
+          {b.editando ? "Guardar los cambios" : "Enviar a la caja"}
+        </Button>
+      </section>
+
+      <section aria-label="Productos del pedido" className="flex min-w-0 flex-col gap-2">
+        <h2 className="text-base font-semibold">Productos ({b.renglones.length})</h2>
         <ul className="flex flex-col gap-2">
           {b.renglones.map((r) => (
             <li key={r.id} className="flex flex-col gap-3 rounded-xl p-3" style={{ ...TARJETA, borderColor: faltan.includes(r.id) ? "var(--red)" : "var(--border)" }}>
@@ -133,22 +149,10 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
             </li>
           ))}
         </ul>
-      </section>
-
-      <section aria-label="Total y envío" className="flex flex-col gap-4 rounded-xl p-4 lg:sticky lg:top-4" style={TARJETA}>
-        <ClienteDelPedido cliente={b.cliente} onElegir={() => abrir("cliente", "1", ID_CLIENTE)} onQuitar={() => manejo.cliente(null)} />
-        {!b.cliente && (
-          <Field label="Nombre del pedido (opcional)" hint="Sin cliente, sirve para reconocerlo en la caja.">
-            <Input value={b.nombre} maxLength={MAX_NOMBRE} autoComplete="off" placeholder="Por ejemplo: Juan, cables" onChange={(e) => manejo.nombre(e.target.value)} />
-          </Field>
-        )}
-        <MediosDePago renglones={b.renglones} medio={b.medio} onCambio={manejo.medio} />
-        {error && <Alert tone="danger">{error}</Alert>}
-        <Button onClick={enviar} loading={enviando} disabled={sinVenta.length > 0 || sinTotal} className="h-12 text-base">
-          {b.editando ? "Guardar los cambios" : "Enviar a la caja"}
-        </Button>
-        <Compartir texto={textoCompartir({ titulo: quien ? `Pedido de ${quien}` : "Pedido", medio: b.medio, renglones: b.renglones })} mayorista={b.medio === "mayorista"} />
-        <Button variant="ghost" onClick={manejo.vaciar}>{b.editando ? "Descartar los cambios" : "Vaciar el pedido"}</Button>
+        <div className="mt-2 flex flex-col gap-2">
+          <Compartir texto={textoCompartir({ titulo: quien ? `Pedido de ${quien}` : "Pedido", medio: b.medio, renglones: b.renglones })} mayorista={b.medio === "mayorista"} />
+          <Button variant="ghost" onClick={manejo.vaciar}>{b.editando ? "Descartar los cambios" : "Vaciar el pedido"}</Button>
+        </div>
       </section>
     </div>
   )

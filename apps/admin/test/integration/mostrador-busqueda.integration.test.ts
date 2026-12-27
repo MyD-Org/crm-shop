@@ -223,12 +223,17 @@ describe("precios, ficha y foto", () => {
     await producto({ id: "g", name: "Ficha grupo", tipo: "padre" })
     await producto({ id: "1", name: "Ficha variante", description: "De Alegra", atributos: [["seccion_mm2", 2.5], ["color", "negro"]] })
     await db().execute(sql`UPDATE catalog_products SET grupo_id = 'g', etiqueta = 'Negro' WHERE alegra_id = '1'`)
-    await sembrarOverlay(A, "g", { fotos: [foto(800), foto(320)], fichaTecnica: { key: `productos/${A}/g/f.pdf`, nombre: "f.pdf", bytes: 1 } })
+    await sembrarOverlay(A, "g", { fotos: [foto(800), foto(320)], videos: [{ id: "AAAAAAAAAAA" }], fichaTecnica: { key: `productos/${A}/g/f.pdf`, nombre: "f.pdf", bytes: 1 } })
     expect(await (await abrir("1")).json()).toMatchObject({
       variante: "Negro",
       descripcion: "De Alegra",
       fotoUrl: `https://fotos.test/productos/${A}/g/x-320.webp`,
-      fotoGrandeUrl: `https://fotos.test/productos/${A}/g/x-800.webp`,
+      fotos: [{
+        chica: `https://fotos.test/productos/${A}/g/x-320.webp`,
+        media: `https://fotos.test/productos/${A}/g/x-800.webp`,
+        grande: `https://fotos.test/productos/${A}/g/x-800.webp`,
+      }],
+      videos: ["AAAAAAAAAAA"],
       fichaPdfUrl: `https://fotos.test/productos/${A}/g/f.pdf`,
       atributos: [
         { clave: "seccion_mm2", etiqueta: "Sección (mm²)", valor: "2,5" },

@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react"
 import { Barcode, Check, ChevronRight, Copy } from "lucide-react"
-import { Alert, Badge, Button, Dialog, useToast } from "@myd-org/ui"
+import { Alert, Badge, Button, useToast } from "@myd-org/ui"
 import type { ClienteMostrador } from "@/lib/mostrador/clientes"
 import type { PapelLista } from "@/lib/mostrador/config"
 import { subtotal, textoCompartir, tituloPedido, total, type PedidoMostrador, type RenglonPedido } from "@/lib/mostrador/pedido"
 import { cantidadTexto, porUnidad, precio } from "@/lib/mostrador/rotulos"
 import { cambiarCliente, cambiarEstado } from "./api"
-import type { ManejoBorrador } from "./borrador"
 import { ClienteDelPedido, ID_CLIENTE } from "./ClienteDelPedido"
 import { CodigoBarras } from "./CodigoBarras"
 import { Compartir } from "./Compartir"
 import { ElegirCliente } from "./ElegirCliente"
 import { FichaPedido, idRenglon } from "./FichaPedido"
 import { MediosDePago } from "./MediosDePago"
+import type { SesionPedido } from "./sesion"
 import { useSubvista } from "./subvista"
 
 const SUAVE = { color: "var(--ink-soft)" }
@@ -82,7 +82,7 @@ function Renglon({ r, medio, abierto, onAbrir, onVer }: RenglonProps) {
 interface DetalleCajaProps {
   p: PedidoMostrador
   sucursal: string
-  manejo: ManejoBorrador
+  sesion: SesionPedido
   onCambio: (p: PedidoMostrador) => void
   /** Cambió sólo el cliente: sigue siendo el mismo pedido en pantalla. */
   onCliente: (p: PedidoMostrador) => void
@@ -92,13 +92,12 @@ interface DetalleCajaProps {
 }
 
 /** Un pedido en la caja. El cobro y la factura se hacen en Alegra: acá sólo se marca. */
-export function DetalleCaja({ p, sucursal, manejo, onCambio, onCliente, onConflicto, onModificar }: DetalleCajaProps) {
+export function DetalleCaja({ p, sucursal, sesion, onCambio, onCliente, onConflicto, onModificar }: DetalleCajaProps) {
   const [medio, setMedio] = useState<PapelLista>(p.medio)
   // De a uno: con varios en pantalla el lector puede tomar el de al lado.
   const [barras, setBarras] = useState<string | null>(null)
-  const [guardando, setGuardando] = useState<"cobrado" | "anulado" | "en_caja" | null>(null)
+  const [guardando, setGuardando] = useState<"cobrado" | "anulado" | "en_caja" | "abierto" | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [reemplazar, setReemplazar] = useState(false)
   const [cliente, setCliente] = useState<{ guardando: boolean; error: string | null }>({ guardando: false, error: null })
   const { producto, eligiendo, abrir, cerrar } = useSubvista("caja")
   const abierto = p.estado === "en_caja"
@@ -130,10 +129,15 @@ export function DetalleCaja({ p, sucursal, manejo, onCambio, onCliente, onConfli
     if (r.code === "conflicto" || r.code === "not_found") onConflicto()
   }
 
-  function modificar(seguro: boolean) {
-    if (!seguro && manejo.borrador && manejo.borrador.id !== p.id) return setReemplazar(true)
-    manejo.modificar(p)
-    onModificar()
+  /** Sale de la caja y se sigue armando acá, hasta que se lo envíe de nuevo. */
+  async function modificar() {
+    setGuardando("abierto")
+    setError(null)
+    const r = await sesion.seguir(p)
+    setGuardando(null)
+    if (r.ok) return onModificar()
+    setError(r.error)
+    onConflicto()
   }
 
   const encima = producto ? (
@@ -189,7 +193,7 @@ export function DetalleCaja({ p, sucursal, manejo, onCambio, onCliente, onConfli
             </Button>
             <p className="-mt-2 text-sm" style={SUAVE}>El cobro y la factura se hacen en Alegra, como siempre.</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => modificar(false)} className="h-11 flex-1">Modificar</Button>
+              <Button variant="secondary" onClick={modificar} loading={guardando === "abierto"} disabled={guardando !== null} className="h-11 flex-1">Modificar</Button>
               <Button variant="secondary" onClick={() => cambiar({ estado: "anulado" })} loading={guardando === "anulado"} disabled={guardando !== null} className="h-11 flex-1">
                 Quitar de la caja
               </Button>
@@ -199,19 +203,6 @@ export function DetalleCaja({ p, sucursal, manejo, onCambio, onCliente, onConfli
           <Button variant="secondary" onClick={() => cambiar({ estado: "en_caja" })} loading={guardando === "en_caja"} className="h-11">Volver a la caja</Button>
         )}
         <Compartir texto={textoCompartir({ titulo: tituloPedido(p), medio, renglones: p.renglones })} mayorista={medio === "mayorista"} />
-
-        <Dialog
-          open={reemplazar}
-          onOpenChange={setReemplazar}
-          title="Hay un pedido sin enviar"
-          description="Si modifica este pedido, se pierde el que está armando en este dispositivo."
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setReemplazar(false)}>Cancelar</Button>
-              <Button onClick={() => modificar(true)}>Modificar este pedido</Button>
-            </>
-          }
-        />
       </article>
     </>
   )

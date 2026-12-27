@@ -60,19 +60,23 @@ export const leerAsociacion = (codigo: string, sucursal: string, signal: AbortSi
 
 const PEDIDOS = "/api/admin/mostrador/pedidos"
 
-export interface PedidosDeCaja {
+export interface Pedidos {
+  /** Los que se están armando, en espera o en algún dispositivo. */
+  abiertos: PedidoMostrador[]
   enCaja: PedidoMostrador[]
   cerrados: PedidoMostrador[]
 }
 
 export const listarPedidos = (sucursal: string, signal: AbortSignal) =>
-  leer<PedidosDeCaja>(`${PEDIDOS}?${new URLSearchParams({ sucursal })}`, signal)
+  leer<Pedidos>(`${PEDIDOS}?${new URLSearchParams({ sucursal })}`, signal)
 
 export const cotizar = (items: ItemPedido[], sucursal: string, signal: AbortSignal) =>
   leer<{ renglones: RenglonPedido[]; faltan: string[] }>(`${PEDIDOS}/cotizar?${new URLSearchParams({ sucursal })}`, signal, { items })
 
-/** `error`: el texto para mostrar; `faltan`: productos que ya no se pueden vender. */
-export type Guardado = { ok: true; pedido: PedidoMostrador } | { ok: false; error: string; code: string; faltan: string[] }
+/** `error`: el texto para mostrar; `faltan`: productos que ya no se pueden vender; `pedido`: con `conflicto`, cómo está ahora. */
+export type Guardado =
+  | { ok: true; pedido: PedidoMostrador }
+  | { ok: false; error: string; code: string; faltan: string[]; pedido: PedidoMostrador | null }
 
 const SIN_RED = "No pudimos guardar el pedido. Revise la conexión e inténtelo nuevamente."
 
@@ -129,18 +133,18 @@ export async function crearCliente(sucursal: string, d: DatosCliente): Promise<A
   }
 }
 
-async function guardar(ruta: string, method: "POST" | "PUT" | "PATCH", sucursal: string, body: unknown): Promise<Guardado> {
+async function guardar(id: string, method: "PUT" | "PATCH", sucursal: string, body: unknown): Promise<Guardado> {
   try {
-    const res = await fetch(`${PEDIDOS}${ruta}?${new URLSearchParams({ sucursal })}`, {
+    const res = await fetch(`${PEDIDOS}/${id}?${new URLSearchParams({ sucursal })}`, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     })
     const datos = await res.json().catch(() => null)
     if (res.ok && datos) return { ok: true, pedido: datos as PedidoMostrador }
-    return { ok: false, error: textoError(res.status, datos, SIN_RED), code: datos?.code ?? "error", faltan: datos?.faltan ?? [] }
+    return { ok: false, error: textoError(res.status, datos, SIN_RED), code: datos?.code ?? "error", faltan: datos?.faltan ?? [], pedido: datos?.pedido ?? null }
   } catch {
-    return { ok: false, error: SIN_RED, code: "error", faltan: [] }
+    return { ok: false, error: SIN_RED, code: "error", faltan: [], pedido: null }
   }
 }
 
@@ -150,16 +154,17 @@ interface DatosPedido {
   items: ItemPedido[]
 }
 
-export const enviarPedido = (sucursal: string, id: string, d: DatosPedido) => guardar("", "POST", sucursal, { id, ...d })
+export const guardarPedido = (sucursal: string, id: string, d: DatosPedido & { toma: string; enviar: boolean }) =>
+  guardar(id, "PUT", sucursal, d)
 
-export const modificarPedido = (sucursal: string, id: string, version: number, d: DatosPedido) =>
-  guardar(`/${id}`, "PUT", sucursal, { version, ...d })
+export const accionPedido = (sucursal: string, id: string, accion: "tomar" | "soltar" | "descartar", toma: string) =>
+  guardar(id, "PATCH", sucursal, { accion, toma })
 
 export const cambiarCliente = (sucursal: string, p: PedidoMostrador, cliente: string | null) =>
-  guardar(`/${p.id}`, "PATCH", sucursal, { version: p.version, cliente })
+  guardar(p.id, "PATCH", sucursal, { version: p.version, cliente })
 
 export const cambiarEstado = (
   sucursal: string,
   p: PedidoMostrador,
   cambio: { estado: "cobrado"; medio: PapelLista } | { estado: "anulado" | "en_caja" },
-) => guardar(`/${p.id}`, "PATCH", sucursal, { version: p.version, ...cambio })
+) => guardar(p.id, "PATCH", sucursal, { version: p.version, ...cambio })

@@ -14,6 +14,6 @@ const CONFLICTO = {
 export function respuestaPedido(r: ResultadoPedido, status = 200): Response {
   if (r.kind === "ok") return Response.json(r.pedido, { status, headers: NO_STORE })
   if (r.kind === "not_found") return noEncontrado()
-  const faltan = r.kind === "productos" ? r.faltan : undefined
-  return Response.json({ error: CONFLICTO[r.kind], code: r.kind, faltan }, { status: 409, headers: NO_STORE })
+  const { kind, ...detalle } = r
+  return Response.json({ error: CONFLICTO[kind], code: kind, ...detalle }, { status: 409, headers: NO_STORE })
 }

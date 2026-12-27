@@ -67,6 +67,8 @@ export interface OpcionesCsp {
   mapa?: boolean
   /** Mostrador (`/admin/mostrador`): escanea códigos con la cámara del dispositivo. */
   camara?: boolean
+  /** Mostrador: videos de los productos (miniatura de i.ytimg.com y reproductor sin cookies). */
+  youtube?: boolean
 }
 
 /** Origen (`https://host`) de una URL, o null si no es una URL https válida. */
@@ -105,6 +107,9 @@ const VERCEL_TOOLBAR = "https://vercel.live"
 /** Mosaicos del mapa de zonas de envío (política de uso de OSM: tráfico bajo de operadores). */
 const TILES_OSM = "https://tile.openstreetmap.org"
 
+const YOUTUBE_MINIATURAS = "https://i.ytimg.com"
+const YOUTUBE_REPRODUCTOR = "https://www.youtube-nocookie.com"
+
 const GOOGLE_FONTS_CSS = "https://fonts.googleapis.com"
 const GOOGLE_FONTS_ARCHIVOS = "https://fonts.gstatic.com"
 
@@ -120,13 +125,13 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
     "script-src": ["'self'", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : []), ...(preview ? [VERCEL_TOOLBAR] : [])],
     // El DS y el widget inyectan estilos inline; Google Fonts sirve la hoja de Bowlby One.
     "style-src": ["'self'", "'unsafe-inline'", GOOGLE_FONTS_CSS],
-    "img-src": ["'self'", "data:", "blob:", R2, ...(fotos ? [fotos] : []), ...(opciones.correo ? ["https:"] : []), ...(opciones.mapa ? [TILES_OSM] : [])],
+    "img-src": ["'self'", "data:", "blob:", R2, ...(fotos ? [fotos] : []), ...(opciones.correo ? ["https:"] : []), ...(opciones.mapa ? [TILES_OSM] : []), ...(opciones.youtube ? [YOUTUBE_MINIATURAS] : [])],
     "font-src": ["'self'", "data:", GOOGLE_FONTS_ARCHIVOS],
     // Adjuntos de audio/video del inbox (URL firmada de R2).
     "media-src": ["'self'", "blob:", R2],
     "connect-src": ["'self'", R2, ...(sentry ? [sentry] : []), ...(dev ? ["ws:"] : []), ...(preview ? [VERCEL_TOOLBAR] : [])],
     // PDF del portal (blob:) y comprobantes PDF (302 a R2).
-    "frame-src": ["'self'", "blob:", R2, ...(preview ? [VERCEL_TOOLBAR] : [])],
+    "frame-src": ["'self'", "blob:", R2, ...(opciones.youtube ? [YOUTUBE_REPRODUCTOR] : []), ...(preview ? [VERCEL_TOOLBAR] : [])],
     "worker-src": ["'self'", "blob:"],
     "form-action": ["'self'"],
     "frame-ancestors": ["'self'"],

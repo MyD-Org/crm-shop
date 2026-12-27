@@ -32,6 +32,8 @@ export interface AvisosRiel {
   onRiel: (tramo: number, en: number) => void
 }
 
+/** El resplandor se acerca a la cámara (y se achica igual, así se ve del mismo tamaño): si no, el techo lo corta. */
+const HALO_ADELANTE = 0.25
 const FOCOS = 8
 const G = 1.35
 const DEDO = 7
@@ -240,7 +242,7 @@ export class EscenaRiel {
     const cuerpo = armarCuerpo(tipo, color, { ...this.mats, opal, punto })
     const halo = new Sprite(new SpriteMaterial({ map: this.halo, blending: SUMAR, transparent: true, depthWrite: false, opacity: 0 }))
     const lado = cuerpo.difusa ? Math.max(0.55, tipo.medida * (tipo.cuerpo === "flexible" ? 0.9 : 2)) : tipo.cuerpo === "difuso" ? tipo.medida + 0.3 : 0.3
-    halo.scale.setScalar(lado)
+    halo.scale.setScalar(lado * (1 - HALO_ADELANTE))
     cuerpo.boca.add(halo)
     let cono: Puesta["cono"] = null
     if (!cuerpo.difusa && tipo.haz <= 60) {
@@ -346,6 +348,7 @@ export class EscenaRiel {
         raiz.updateMatrixWorld(true)
         const o = p.cuerpo.boca.getWorldPosition(new Vector3())
         const d = new Vector3(0, -1, 0).transformDirection(p.cuerpo.boca.matrixWorld)
+        p.halo.position.copy(p.cuerpo.boca.worldToLocal(o.clone().lerp(this.camara.position, HALO_ADELANTE)))
         focos.push({ p: [o.x, o.y, o.z], d: [d.x, d.y, d.z], grados: Math.min(150, p.tipo.haz), w: p.tipo.w * f })
       }
     }

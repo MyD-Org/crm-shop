@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 import { Button } from "@myd-org/ui"
+import { codigoAsociable } from "@/lib/mostrador/barras"
 import { interpretarLectura } from "@/lib/mostrador/escaneo"
 import type { ProductoMostrador } from "@/lib/mostrador/repo"
 import { buscarCodigo, type Motivo } from "./api"
@@ -16,7 +17,7 @@ type Estado =
   | { fase: "sin_camara"; motivo: string }
   | { fase: "buscando"; leido: string }
   | { fase: "ninguno"; codigo: string | null }
-  | { fase: "varios"; items: ProductoMostrador[] }
+  | { fase: "varios"; codigo: string | null; items: ProductoMostrador[] }
   | { fase: "falla"; leido: string; motivo: Motivo }
 
 const AVISO: Partial<Record<Estado["fase"], string>> = {
@@ -28,16 +29,21 @@ const AVISO: Partial<Record<Estado["fase"], string>> = {
 /** Un código ya atendido no se vuelve a leer hasta que sale del visor por este tiempo. */
 const SALIO_MS = 1000
 
+const asociable = (codigo: string | null) => (codigo === null ? null : (codigoAsociable(codigo)?.codigo ?? null))
+
 interface EscanerProps {
   sucursal: string
-  onProducto: (id: string) => void
+  /** `codigo`: el leído, si se puede asociar a otro producto (null con un QR del local). */
+  onProducto: (id: string, codigo: string | null) => void
+  /** Ningún producto lo tiene: elegir de cuál es. */
+  onAsociar: (codigo: string) => void
   /** Buscarlo escribiendo. */
   onBuscar: () => void
   onCerrar: () => void
 }
 
 /** Escáner a pantalla completa. Un solo producto abre su ficha; con varios, se elige. */
-export function Escaner({ sucursal, onProducto, onBuscar, onCerrar }: EscanerProps) {
+export function Escaner({ sucursal, onProducto, onAsociar, onBuscar, onCerrar }: EscanerProps) {
   const dialogo = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const visor = useRef<HTMLDivElement>(null)
@@ -70,8 +76,9 @@ export function Escaner({ sucursal, onProducto, onBuscar, onCerrar }: EscanerPro
     buscarCodigo(leido, salida.current.sucursal, corte.signal).then((r) => {
       if (!r.ok) return setEstado({ fase: "falla", leido, motivo: r.motivo })
       const { items } = r.valor
-      if (items.length === 1) return salida.current.onProducto(items[0].id)
-      setEstado(items.length > 1 ? { fase: "varios", items } : { fase: "ninguno", codigo: lectura.tipo === "codigo" ? lectura.codigo : null })
+      const codigo = lectura.tipo === "codigo" ? lectura.codigo : null
+      if (items.length === 1) return salida.current.onProducto(items[0].id, asociable(codigo))
+      setEstado(items.length > 1 ? { fase: "varios", codigo, items } : { fase: "ninguno", codigo })
     }, () => {})
   }
 
@@ -112,6 +119,7 @@ export function Escaner({ sucursal, onProducto, onBuscar, onCerrar }: EscanerPro
     setEstado({ fase: "leyendo" })
   }
 
+  const paraAsociar = estado.fase === "ninguno" || estado.fase === "varios" ? asociable(estado.codigo) : null
   const aviso = estado.fase === "leyendo" && estado.ajeno ? "Ese código no es de un producto. Apunte al del producto." : AVISO[estado.fase]
 
   return (
@@ -155,14 +163,15 @@ export function Escaner({ sucursal, onProducto, onBuscar, onCerrar }: EscanerPro
                     ? <>Ningún producto tiene el código <b className="break-all">{estado.codigo}</b> cargado.</>
                     : "El producto de este QR no está a la venta en la sucursal."}
                 </p>
-                <Button className="h-12" onClick={seguir}>Escanear otro</Button>
+                {paraAsociar && <Button className="h-12 shrink-0" onClick={() => onAsociar(paraAsociar)}>Asociarlo a un producto</Button>}
+                <Button variant={paraAsociar ? "secondary" : "primary"} className="h-12 shrink-0" onClick={seguir}>Escanear otro</Button>
                 <Button variant="secondary" className="h-12" onClick={onBuscar}>Buscar por nombre</Button>
               </>
             )}
             {estado.fase === "varios" && (
               <>
                 <p role="alert" className="font-medium">Hay {estado.items.length} productos con este código. Elija uno.</p>
-                <div className="min-h-0 overflow-y-auto"><ListaProductos items={estado.items} elegido={null} onAbrir={onProducto} /></div>
+                <div className="min-h-0 overflow-y-auto"><ListaProductos items={estado.items} elegido={null} onAbrir={(id) => onProducto(id, paraAsociar)} /></div>
                 <Button variant="secondary" className="h-12 shrink-0" onClick={seguir}>Escanear otro</Button>
               </>
             )}

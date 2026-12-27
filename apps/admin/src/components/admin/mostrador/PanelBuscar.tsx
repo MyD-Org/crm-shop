@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { EmptyState, SearchInput, Skeleton } from "@myd-org/ui"
+import { Button, EmptyState, SearchInput, Skeleton } from "@myd-org/ui"
+import { codigoAsociable, normalizarCodigoBarras } from "@/lib/mostrador/barras"
 import type { ResultadoBusqueda } from "@/lib/mostrador/repo"
 import { buscar, type Respuesta } from "./api"
 import { AvisoFalla } from "./AvisoFalla"
 import type { ManejoBorrador } from "./borrador"
+import { CodigoEscaneado } from "./CodigoEscaneado"
 import { FichaProducto } from "./FichaProducto"
 import { idFila, ListaProductos } from "./ListaProductos"
 
@@ -19,11 +21,21 @@ interface Resultado {
   r: Respuesta<ResultadoBusqueda>
 }
 
+/** Lo que mandó un lector USB: un código de barras, no una referencia ni un nombre. */
+function codigoLeido(texto: string): string | null {
+  const b = normalizarCodigoBarras(texto)
+  return b && b.tipo !== "texto" ? b.codigo : null
+}
+
+/** Una búsqueda sin resultados que parece un código, para ofrecer asociarlo. */
+const pareceCodigo = (q: string) => (/\d{4}/.test(q) ? (codigoAsociable(q)?.codigo ?? null) : null)
+
 /** URL con la búsqueda y el producto abierto: el botón Atrás del celular vuelve a la lista. */
-function url(q: string, producto: string | null): string {
+function url(q: string, producto: string | null, codigo: string | null = null): string {
   const p = new URLSearchParams()
   if (q) p.set("q", q)
   if (producto) p.set("p", producto)
+  if (producto && codigo) p.set("c", codigo)
   const s = p.toString()
   return s ? `?${s}` : window.location.pathname
 }
@@ -32,13 +44,16 @@ interface PanelBuscarProps {
   sucursal: string
   manejo: ManejoBorrador
   onVerPedido: () => void
+  /** Elegir de qué producto es un código. `desde`: el que abre hoy. */
+  onAsociar: (codigo: string, desde: string | null) => void
   /** Se llega para escribir: no toma la búsqueda de la dirección y pone el cursor. */
   desdeCero?: boolean
 }
 
-export function PanelBuscar({ sucursal, manejo, onVerPedido, desdeCero = false }: PanelBuscarProps) {
+export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, desdeCero = false }: PanelBuscarProps) {
   const params = useSearchParams()
   const producto = params.get("p")
+  const codigo = params.get("c")
   const qUrl = params.get("q") ?? ""
   const escaneando = params.has("escanear")
   const [texto, setTexto] = useState(desdeCero ? "" : qUrl)
@@ -76,7 +91,7 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, desdeCero = false }
     const corte = new AbortController()
     buscar(q, sucursal, corte.signal).then((r) => {
       setResultado({ clave, r })
-      if (abrirUnico.current && r.ok && r.valor.items.length === 1) abrir(r.valor.items[0].id)
+      if (abrirUnico.current && r.ok && r.valor.items.length === 1) abrir(r.valor.items[0].id, codigoLeido(q))
       abrirUnico.current = false
     }, () => {})
     return () => corte.abort()
@@ -96,14 +111,14 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, desdeCero = false }
     fila.scrollIntoView({ block: "center" })
   }, [producto])
 
-  function abrir(id: string) {
+  function abrir(id: string, codigoDe: string | null = null) {
     ultimo.current = id
     if (producto === null) {
       abiertoAca.current = id
-      window.history.pushState(null, "", url(q, id))
+      window.history.pushState(null, "", url(q, id, codigoDe))
     } else {
       if (abiertoAca.current === producto) abiertoAca.current = id
-      window.history.replaceState(null, "", url(q, id))
+      window.history.replaceState(null, "", url(q, id, codigoDe))
     }
   }
 
@@ -123,12 +138,13 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, desdeCero = false }
     e.preventDefault()
     const pedido = texto.trim()
     const listo = resultado?.clave === `${sucursal}\n${pedido}\n${intento}` ? resultado.r : null
-    if (listo?.ok && listo.valor.items.length === 1) return abrir(listo.valor.items[0].id)
+    if (listo?.ok && listo.valor.items.length === 1) return abrir(listo.valor.items[0].id, codigoLeido(pedido))
     abrirUnico.current = listo === null
     setQ(pedido)
   }
 
   const r = buscable ? resultado?.r : undefined
+  const suelto = pareceCodigo(q)
   const datos = r?.ok ? r.valor : null
 
   return (
@@ -169,16 +185,23 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, desdeCero = false }
           ) : !r.ok ? (
             <AvisoFalla motivo={r.motivo} noExiste="El Mostrador no está habilitado en esta sucursal." onReintentar={() => setIntento((n) => n + 1)} />
           ) : r.valor.items.length === 0 ? (
-            !cargando && <EmptyState title="No se encontraron productos" description="Pruebe con menos palabras o con el código." />
+            !cargando && (
+              <EmptyState
+                title="No se encontraron productos"
+                description="Pruebe con menos palabras o con el código."
+                action={suelto && <Button className="h-11" onClick={() => onAsociar(suelto, null)}>Asociar este código a un producto</Button>}
+              />
+            )
           ) : (
             // Mientras llega la búsqueda nueva se ve la anterior atenuada, sin saltos.
             <div style={{ opacity: cargando ? 0.5 : 1 }}>
-              <ListaProductos items={r.valor.items} elegido={producto} onAbrir={abrir} />
+              <ListaProductos items={r.valor.items} elegido={producto} onAbrir={(id) => abrir(id)} />
             </div>
           )}
         </section>
         {producto ? (
-          <div className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+          <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+            {codigo && <CodigoEscaneado key={`${sucursal}-${codigo}`} codigo={codigo} sucursal={sucursal} onCambiar={() => onAsociar(codigo, producto)} />}
             <FichaProducto key={`${sucursal}-${producto}`} id={producto} sucursal={sucursal} onVolver={volver} manejo={manejo} onVerPedido={onVerPedido} />
           </div>
         ) : null}

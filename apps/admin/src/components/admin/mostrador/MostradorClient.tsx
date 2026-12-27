@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { ScanBarcode } from "lucide-react"
 import { Button, SegmentedControl, Select } from "@myd-org/ui"
 import { cargadoConCamara } from "@/lib/mostrador/escaneo"
+import { AsociarCodigo } from "./AsociarCodigo"
 import { useBorrador } from "./borrador"
 import { Escaner } from "./Escaner"
 import { PanelBuscar } from "./PanelBuscar"
@@ -60,10 +61,27 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
     window.history.replaceState(null, "", p.size > 0 ? `?${p}` : window.location.pathname)
   }
 
-  function abrirEscaneado(producto: string) {
+  // El código va en la dirección: la ficha permite corregirlo si el producto no es ése.
+  function abrirEscaneado(producto: string, codigo: string | null) {
     abiertoAca.current = false
     const q = busqueda.current || (params.get("q") ?? "")
-    window.history.replaceState(null, "", `?${new URLSearchParams({ ...(q && { q }), p: producto })}`)
+    window.history.replaceState(null, "", `?${new URLSearchParams({ ...(q && { q }), p: producto, ...(codigo && { c: codigo }) })}`)
+  }
+
+  const asociar = vista === "buscar" ? params.get("asociar") : null
+  const desde = params.get("de")
+
+  function asociarCodigo(codigo: string, de: string | null) {
+    abiertoAca.current = false
+    if (vista === "buscar") busqueda.current = params.get("q") ?? ""
+    window.history.replaceState(null, "", `?${new URLSearchParams({ asociar: codigo, ...(de && { de }) })}`)
+  }
+
+  function terminarAsociar(producto: string | null) {
+    // Buscar el código suelto otra vez no muestra nada nuevo: la lista arranca vacía.
+    if (producto === null || busqueda.current === asociar) busqueda.current = ""
+    if (producto === null) return window.history.replaceState(null, "", window.location.pathname)
+    abrirEscaneado(producto, asociar)
   }
 
   function buscarEscribiendo() {
@@ -78,7 +96,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 pb-20 md:pb-0" style={{ color: "var(--ink)" }}>
       {/* En el celular la ficha de un producto ocupa toda la pantalla. */}
-      <div className={vista === "buscar" && params.get("p") ? "hidden flex-col gap-3 lg:flex" : "flex flex-col gap-3"}>
+      <div className={vista === "buscar" && (params.get("p") || asociar) ? "hidden flex-col gap-3 lg:flex" : "flex flex-col gap-3"}>
         <div className="flex min-h-8 items-center justify-between gap-3">
           <h1 className="text-lg font-semibold">Mostrador</h1>
           {sucursales.length > 1 ? (
@@ -105,8 +123,17 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
         />
       </div>
 
-      {vista === "buscar" ? (
-        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} />
+      {asociar !== null ? (
+        <AsociarCodigo
+          key={`${sucursal}-${asociar}`}
+          codigo={asociar}
+          desde={desde}
+          sucursal={sucursal}
+          onListo={terminarAsociar}
+          onCancelar={() => terminarAsociar(desde)}
+        />
+      ) : vista === "buscar" ? (
+        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} onAsociar={asociarCodigo} />
       ) : vista === "pedido" ? (
         <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; ir("buscar") }} />
       ) : (
@@ -114,7 +141,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
       )}
 
       {/* Al alcance del pulgar. En la computadora se usa el lector, que escribe en el buscador. */}
-      {vista !== "caja" && (
+      {vista !== "caja" && asociar === null && (
         <Button
           onClick={escanear}
           className="fixed bottom-4 left-4 z-30 h-14 rounded-full px-6 text-base shadow-lg md:right-6 md:bottom-6 md:left-auto lg:pointer-fine:hidden"
@@ -127,6 +154,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
         <Escaner
           sucursal={sucursal}
           onProducto={abrirEscaneado}
+          onAsociar={(codigo) => asociarCodigo(codigo, null)}
           onBuscar={buscarEscribiendo}
           onCerrar={cerrarEscaner}
         />

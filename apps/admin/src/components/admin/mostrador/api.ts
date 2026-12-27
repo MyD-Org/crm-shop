@@ -1,5 +1,6 @@
 // Llamadas de la pantalla del Mostrador a su API.
 
+import type { Asociacion, EntradaAsociar } from "@/lib/mostrador/codigos"
 import type { PapelLista } from "@/lib/mostrador/config"
 import type { ItemPedido, PedidoMostrador, RenglonPedido } from "@/lib/mostrador/pedido"
 import type { FichaMostrador, ProductoMostrador, ResultadoBusqueda } from "@/lib/mostrador/repo"
@@ -34,6 +35,11 @@ export const leerFicha = (id: string, sucursal: string, signal: AbortSignal) =>
 export const buscarCodigo = (leido: string, sucursal: string, signal: AbortSignal) =>
   leer<{ items: ProductoMostrador[] }>(`/api/admin/mostrador/codigo?${new URLSearchParams({ c: leido, sucursal })}`, signal)
 
+const CODIGOS = "/api/admin/mostrador/codigos"
+
+export const leerAsociacion = (codigo: string, sucursal: string, signal: AbortSignal) =>
+  leer<{ asociacion: Asociacion | null }>(`${CODIGOS}?${new URLSearchParams({ c: codigo, sucursal })}`, signal)
+
 const PEDIDOS = "/api/admin/mostrador/pedidos"
 
 export interface PedidosDeCaja {
@@ -52,6 +58,26 @@ export type Guardado = { ok: true; pedido: PedidoMostrador } | { ok: false; erro
 
 const SIN_RED = "No pudimos guardar el pedido. Revise la conexión e inténtelo nuevamente."
 
+/** El texto para mostrar cuando no se pudo guardar. */
+function textoError(status: number, datos: { error?: unknown } | null, sinRed: string): string {
+  if (status === 401) return "La sesión venció. Ingrese nuevamente para continuar."
+  return status < 500 && typeof datos?.error === "string" ? datos.error : sinRed
+}
+
+export async function asociarCodigo(sucursal: string, entrada: EntradaAsociar): Promise<{ ok: true } | { ok: false; error: string }> {
+  const sinRed = "No pudimos guardar el código. Revise la conexión e inténtelo nuevamente."
+  try {
+    const res = await fetch(`${CODIGOS}?${new URLSearchParams({ sucursal })}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entrada),
+    })
+    return res.ok ? { ok: true } : { ok: false, error: textoError(res.status, await res.json().catch(() => null), sinRed) }
+  } catch {
+    return { ok: false, error: sinRed }
+  }
+}
+
 async function guardar(ruta: string, method: "POST" | "PUT" | "PATCH", sucursal: string, body: unknown): Promise<Guardado> {
   try {
     const res = await fetch(`${PEDIDOS}${ruta}?${new URLSearchParams({ sucursal })}`, {
@@ -61,10 +87,7 @@ async function guardar(ruta: string, method: "POST" | "PUT" | "PATCH", sucursal:
     })
     const datos = await res.json().catch(() => null)
     if (res.ok && datos) return { ok: true, pedido: datos as PedidoMostrador }
-    const error = res.status === 401
-      ? "La sesión venció. Ingrese nuevamente para continuar."
-      : res.status < 500 && typeof datos?.error === "string" ? datos.error : SIN_RED
-    return { ok: false, error, code: datos?.code ?? "error", faltan: datos?.faltan ?? [] }
+    return { ok: false, error: textoError(res.status, datos, SIN_RED), code: datos?.code ?? "error", faltan: datos?.faltan ?? [] }
   } catch {
     return { ok: false, error: SIN_RED, code: "error", faltan: [] }
   }

@@ -297,3 +297,25 @@ export async function configDeSucursal(
     return { kind: "sin_cuenta", error: err instanceof Error ? err.message : MSG_SIN_CUENTA }
   }
 }
+
+/**
+ * Config de una cuenta SECUNDARIA para escribir en ella, releída de la base. null si la cuenta es la
+ * principal, si no tiene credenciales o si las suyas son las mismas que las del negocio: quien
+ * escribe con esta config no puede tocar la cuenta principal.
+ */
+export async function configSecundaria(tenantId: string, cuentaId: string): Promise<TenantConfig | null> {
+  const db = getDb()
+  const [tenantRow] = await db.select().from(tenants).where(eq(tenants.id, tenantId))
+  const [cuenta] = await db
+    .select()
+    .from(alegraCuentas)
+    .where(and(eq(alegraCuentas.tenantId, tenantId), eq(alegraCuentas.id, cuentaId), eq(alegraCuentas.principal, false)))
+  if (!tenantRow || !cuenta?.activa) return null
+  const base = tenantConfigFromRow(tenantRow)
+  try {
+    const config = configParaCuenta(base, cuenta as CuentaCredenciales)
+    return !config.alegraMock && config.alegraToken === base.alegraToken ? null : config
+  } catch {
+    return null
+  }
+}

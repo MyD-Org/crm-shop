@@ -834,6 +834,13 @@
       "when": 1795630200000,
       "tag": "0124_mostrador_pedidos",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1795716600000,
+      "tag": "0125_mostrador_codigos",
+      "breakpoints": true
     }
   ]
 }

@@ -32,3 +32,12 @@ export function normalizarCodigoBarras(texto: string): CodigoBarras | null {
   if (valor[0] === "0") return { codigo: valor.slice(1), tipo: "unidad" }
   return valor[0] === "9" ? null : { codigo: valor, tipo: "bulto" }
 }
+
+/**
+ * Lo que se puede asociar a un producto desde el Mostrador: además de lo anterior, cualquier código
+ * sin espacios que se haya leído (hay fabricantes con numeraciones propias). null: no se puede.
+ */
+export function codigoAsociable(texto: string): CodigoBarras | null {
+  const valor = texto.trim().toUpperCase()
+  return normalizarCodigoBarras(valor) ?? (/^(?=.*[A-Z0-9])[!-~]{4,64}$/.test(valor) ? { codigo: valor, tipo: "texto" } : null)
+}

@@ -1193,6 +1193,89 @@ export async function crearItemCompra(config: TenantConfig, input: AlegraItemCom
   return mapRawItem((await alegraFetch(config, "/items", undefined, { method: "POST", body })) as Record<string, unknown>)
 }
 
+// ── Código de barras de un ítem (Mostrador) ──
+
+/** Una llamada por vez y corta: si Alegra no contesta, se reintenta después. */
+const EXTRA_BARRAS = { timeoutMs: 10_000, reintentos429: 1 }
+
+export type ResultadoBarras =
+  | { kind: "ok"; item: AlegraProduct }
+  /** Tiene otro código: no se pisa. */
+  | { kind: "otro_codigo"; item: AlegraProduct }
+  /** Una variante o un kit: Alegra no deja editarlos así. */
+  | { kind: "no_editable" }
+  | { kind: "no_existe" }
+
+/** Alegra aceptó el pedido pero el código no quedó como se pidió. */
+export class CodigoBarrasNoAplicadoError extends Error {
+  constructor(itemId: string) {
+    super(`Alegra no aplicó el código de barras del ítem ${itemId}`)
+    this.name = "CodigoBarrasNoAplicadoError"
+  }
+}
+
+async function campoCodigoBarras(config: TenantConfig): Promise<string> {
+  const raw = (await alegraFetch(config, "/custom-fields", undefined, undefined, EXTRA_BARRAS)) as unknown
+  const campo = (Array.isArray(raw) ? (raw as Record<string, unknown>[]) : []).find(
+    (c) => c?.key === "barcode" && String(c?.status ?? "active") === "active",
+  )
+  if (!campo) throw new Error("La cuenta de Alegra no tiene activo el campo «Código de barras».")
+  return String(campo.id)
+}
+
+/**
+ * Pone o saca UN código de barras de un ítem, leyéndolo antes. `poner` sólo escribe si el ítem no
+ * tiene ninguno; `quitar`, sólo si tiene ese mismo (`esIgual` compara: Alegra lo guarda como lo
+ * tipearon). Repetirlo no cambia nada. Alegra reemplaza los campos adicionales con los que recibe:
+ * se mandan todos. `inventory` es obligatorio (unidad) y `negativeSale` va explícito porque un PUT
+ * sin él podría apagar la venta sin stock. No toca precios, costo ni stock.
+ */
+export async function actualizarCodigoBarras(
+  config: TenantConfig,
+  itemId: string,
+  accion: "poner" | "quitar",
+  codigo: string,
+  esIgual: (enAlegra: string) => boolean,
+): Promise<ResultadoBarras> {
+  const ruta = `/items/${encodeURIComponent(itemId)}`
+  let raw: Record<string, unknown>
+  try {
+    raw = (await alegraFetch(config, ruta, { fields: FIELDS_ITEMS }, undefined, EXTRA_BARRAS)) as Record<string, unknown>
+  } catch (err) {
+    if (err instanceof AlegraHttpError && err.status === 404) return { kind: "no_existe" }
+    throw err
+  }
+  const item = mapRawItem(raw)
+  const actual = item.codigoBarras ?? ""
+  const es = actual !== "" && esIgual(actual)
+  if (accion === "poner" ? es : !es) return { kind: "ok", item }
+  if (accion === "poner" && actual !== "") return { kind: "otro_codigo", item }
+  if (item.tipo !== "simple" || raw.type === "kit") return { kind: "no_editable" }
+
+  const campo = await campoCodigoBarras(config)
+  const otros = (Array.isArray(raw.customFields) ? (raw.customFields as Record<string, unknown>[]) : [])
+    .filter((c) => String(c.id) !== campo && c.key !== "barcode" && c.value != null && c.value !== "")
+    .map((c) => ({ id: c.id, value: c.value }))
+  const guardar = async (customFields: unknown[]) =>
+    mapRawItem((await alegraFetch(config, ruta, undefined, {
+      method: "PUT",
+      body: { customFields, inventory: { unit: item.unidad ?? "unit", negativeSale: true } },
+    }, EXTRA_BARRAS)) as Record<string, unknown>)
+
+  if (accion === "poner") {
+    const quedo = (await guardar([...otros, { id: campo, value: codigo }])).codigoBarras
+    if (!quedo || !esIgual(quedo)) throw new CodigoBarrasNoAplicadoError(itemId)
+    return { kind: "ok", item: { ...item, codigoBarras: quedo } }
+  }
+  // Vaciarlo no está documentado: primero vacío y, si Alegra lo rechaza o lo ignora, sin el campo.
+  const vacio = await guardar([...otros, { id: campo, value: "" }]).catch((err) => {
+    if (err instanceof AlegraHttpError && err.status >= 400 && err.status < 500) return null
+    throw err
+  })
+  if ((!vacio || vacio.codigoBarras) && (await guardar(otros)).codigoBarras) throw new CodigoBarrasNoAplicadoError(itemId)
+  return { kind: "ok", item: { ...item, codigoBarras: null } }
+}
+
 // ── Contactos (clientes de Alegra) ──
 
 /** Busca contactos por nombre/identificación. `query` usa la búsqueda global de Alegra. */

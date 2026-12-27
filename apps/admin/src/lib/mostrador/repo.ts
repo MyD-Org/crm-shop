@@ -11,7 +11,7 @@ import { getDb, type Db } from "@/db"
 import { ETIQUETA_ATRIBUTO, type ClaveAtributo, CLAVES_ATRIBUTO } from "@/lib/catalogo-atributos-extraccion"
 import { nombreEfectivoSql } from "@/lib/catalogo-overlay"
 import { basePublicaFotos, urlPublicaFoto } from "@/lib/shop-media"
-import { normalizarCodigoBarras } from "./barras"
+import { codigoAsociable, normalizarCodigoBarras } from "./barras"
 import { codigoPlano, type Busqueda } from "./busqueda"
 import type { ConfigActiva } from "./config-repo"
 import { fotosDeProducto, promoVigente, valorAtributo, type FotosMostrador, type PromoWeb } from "./dto"
@@ -51,9 +51,9 @@ export interface ResultadoBusqueda {
   hayMas: boolean
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 
-const filas = <T>(r: unknown) => r as T[]
+export const filas = <T>(r: unknown) => r as T[]
 
 // Minúsculas, sin tildes y superíndices planos, como `normalizarTexto` (busqueda.ts). Se aplica a
 // cada producto en cada búsqueda: `translate` de una lista de vocales acentuadas es varias veces más
@@ -63,7 +63,7 @@ const plano = (expr: SQL) => sql`regexp_replace(${normal(expr)}, '[^a-z0-9]', ''
 
 const nombre = nombreEfectivoSql(sql`o.nombre`, sql`p.description`, sql`p.name`, sql`p.code`)
 
-function desde(tenantId: string, cfg: ConfigActiva): SQL {
+export function desde(tenantId: string, cfg: ConfigActiva): SQL {
   return sql`
     FROM catalog_products p
     LEFT JOIN catalog_stock_sucursal css
@@ -75,12 +75,26 @@ function desde(tenantId: string, cfg: ConfigActiva): SQL {
     LEFT JOIN catalog_overlay og ON og.tenant_id = p.tenant_id AND og.alegra_id = p.grupo_id AND p.grupo_id <> p.alegra_id`
 }
 
-const vendibles = (tenantId: string, cfg: ConfigActiva) => sql`
+export const vendibles = (tenantId: string, cfg: ConfigActiva) => sql`
   p.tenant_id = ${tenantId} AND p.tipo <> 'padre' AND p.reemplazado_por_alegra_id IS NULL
   AND (css.item_id_cuenta IS NOT NULL OR NOT EXISTS (
     SELECT 1 FROM catalog_stock_sucursal otra
     WHERE otra.tenant_id = p.tenant_id AND otra.sucursal = ${cfg.sucursal} AND otra.item_id_cuenta = e.item_id
   ))`
+
+// Un código asociado desde el Mostrador (`mostrador_codigos`) manda sobre el que figura en Alegra.
+const asociado = (tenantId: string, cfg: ConfigActiva, codigo: SQL) => sql`
+  FROM mostrador_codigos k
+  WHERE k.tenant_id = ${tenantId} AND k.cuenta_id = ${cfg.cuentaId}::uuid AND k.codigo = ${codigo} AND k.reemplazado_at IS NULL`
+
+function tieneCodigo(tenantId: string, cfg: ConfigActiva, codigo: string | null): SQL {
+  if (codigo === null) return sql`false`
+  const vigente = asociado(tenantId, cfg, sql`${codigo}::text`)
+  return sql`coalesce(CASE
+    WHEN EXISTS (SELECT 1 ${vigente}) THEN e.item_id = (SELECT k.item_id ${vigente})
+    ELSE e.codigo_barras = ${codigo}::text
+  END, false)`
+}
 
 // Los atributos ya cargados del catálogo, escritos como los tipea un vendedor («10w», «6500k»,
 // «ip65»). La equivalencia en watts queda afuera: «60w» traería lámparas de 9 W.
@@ -150,7 +164,7 @@ async function candidatos(
   const r = await tx.execute(sql`
     WITH atr AS (${textoDeAtributos(tenantId)}),
     crudo AS MATERIALIZED (
-      SELECT p.alegra_id, p.code, e.codigo_barras, ${nombre} AS nombre,
+      SELECT p.alegra_id, p.code, ${tieneCodigo(tenantId, cfg, b.barras)} AS con_barras, ${nombre} AS nombre,
         css.item_id_cuenta IS NOT NULL AND css.stock > 0 AS con_stock,
         ${normal(sql`concat_ws(' ', o.nombre, p.name, p.description, p.brand, p.etiqueta, og.nombre, p.code)`)} AS texto,
         ${plano(sql`coalesce(p.code, '')`)} AS plano,
@@ -161,7 +175,7 @@ async function candidatos(
     ),
     contados AS MATERIALIZED (
       SELECT c.*, ${aciertos} AS aciertos,
-        coalesce(c.codigo_barras = ${b.barras}::text, false)
+        c.con_barras
           OR (starts_with(c.plano, ${b.plano}) AND (
             c.plano = ${b.plano} OR ${plano(sql`regexp_replace(c.code, '-[^-]*$', '')`)} = ${b.plano}
           )) AS exacto
@@ -218,7 +232,9 @@ async function leerFilas(tx: Tx, tenantId: string, cfg: ConfigActiva, ids: strin
       coalesce(nullif(btrim(o.descripcion), ''), nullif(btrim(og.descripcion), ''), p.description) AS descripcion,
       CASE WHEN jsonb_array_length(coalesce(o.fotos, '[]'::jsonb)) > 0 THEN o.fotos ELSE og.fotos END AS fotos,
       coalesce(o.ficha_tecnica, og.ficha_tecnica) AS ficha,
-      e.precios, coalesce(e.iva_porcentaje, p.iva_porcentaje) AS iva, e.unidad, e.codigo_barras AS barras, e.leido_at AS precios_al,
+      e.precios, coalesce(e.iva_porcentaje, p.iva_porcentaje) AS iva, e.unidad,
+      CASE WHEN NOT EXISTS (SELECT 1 ${asociado(tenantId, cfg, sql`e.codigo_barras`)} AND k.item_id IS DISTINCT FROM e.item_id)
+        THEN e.codigo_barras END AS barras, e.leido_at AS precios_al,
       CASE WHEN css.item_id_cuenta IS NOT NULL THEN css.stock END AS stock,
       CASE WHEN css.item_id_cuenta IS NOT NULL THEN css.leido_at END AS stock_al,
       (SELECT w.campanias_online
@@ -257,7 +273,7 @@ function aProducto(f: FilaProducto, cfg: ConfigActiva, ahora: Date): ProductoMos
 
 // Sin JIT: las expresiones por fila inflan el costo estimado y compilar tarda más que la consulta
 // (precedente: carritos-repo.ts).
-function leer<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+export function leer<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return getDb().transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL jit = off`)
     return fn(tx)
@@ -276,10 +292,11 @@ export async function buscarProductos(tenantId: string, cfg: ConfigActiva, b: Bu
 /**
  * Ids de lo que se escaneó, sólo coincidencias exactas y sólo las del mejor nivel.
  * - QR del local: ese producto o el que lo reemplazó; si es el de una familia, sus variantes.
- * - Código: el de barras de Alegra; si no, la referencia; si no, la referencia sin el sufijo que
- *   sigue al último guion (lo que imprime el fabricante). Un EAN válido no se compara sin sufijo.
+ * - Código: el de barras; si no, la referencia; si no, la referencia sin el sufijo que sigue al
+ *   último guion (lo que imprime el fabricante). Un EAN válido no se compara sin sufijo. Un código
+ *   asociado desde el Mostrador es de ese producto y de ningún otro.
  */
-async function idsEscaneados(tx: Tx, tenantId: string, cfg: ConfigActiva, l: Exclude<Lectura, { tipo: "invalido" }>): Promise<string[]> {
+export async function idsEscaneados(tx: Tx, tenantId: string, cfg: ConfigActiva, l: Exclude<Lectura, { tipo: "invalido" }>): Promise<string[]> {
   let nivel: SQL
   if (l.tipo === "producto") {
     nivel = sql`CASE
@@ -291,10 +308,12 @@ async function idsEscaneados(tx: Tx, tenantId: string, cfg: ConfigActiva, l: Exc
     END`
   } else {
     const barras = normalizarCodigoBarras(l.codigo)
+    const codigo = codigoAsociable(l.codigo)?.codigo ?? null
     const sinSignos = codigoPlano(l.codigo)
     const sufijo = sinSignos.length >= 3 && (barras === null || barras.tipo === "texto")
     nivel = sql`CASE
-      WHEN e.codigo_barras = ${barras?.codigo ?? null}::text THEN 0
+      WHEN ${tieneCodigo(tenantId, cfg, codigo)} THEN 0
+      ${codigo === null ? sql`` : sql`WHEN EXISTS (SELECT 1 ${asociado(tenantId, cfg, sql`${codigo}::text`)}) THEN NULL`}
       WHEN lower(btrim(p.code)) = lower(${l.codigo}) THEN 1
       ${sinSignos ? sql`WHEN ${plano(sql`p.code`)} = ${sinSignos} THEN 2` : sql``}
       ${sufijo ? sql`WHEN ${plano(sql`regexp_replace(p.code, '-[^-]*$', '')`)} = ${sinSignos} THEN 3` : sql``}

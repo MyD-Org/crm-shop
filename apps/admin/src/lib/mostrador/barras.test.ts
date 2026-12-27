@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizarCodigoBarras } from "./barras"
+import { codigoAsociable, normalizarCodigoBarras } from "./barras"
 
 // Códigos inventados, con dígito verificador GS1 válido.
 describe("normalizarCodigoBarras", () => {
@@ -55,5 +55,26 @@ describe("normalizarCodigoBarras", () => {
       const uno = normalizarCodigoBarras(c)!
       expect(normalizarCodigoBarras(uno.codigo)).toEqual(uno)
     }
+  })
+})
+
+describe("codigoAsociable", () => {
+  it("un código de barras, normalizado", () => {
+    expect(codigoAsociable("200000000004")).toEqual({ codigo: "0200000000004", tipo: "unidad" })
+    expect(codigoAsociable("12000000000012")?.tipo).toBe("bulto")
+  })
+
+  it("también las numeraciones propias de un fabricante", () => {
+    for (const c of ["123456", "1234567890", "2000000000016", "ab+12/3"]) {
+      expect(codigoAsociable(` ${c} `), c).toEqual({ codigo: c.toUpperCase(), tipo: "texto" })
+    }
+  })
+
+  it("no un nombre, algo muy corto ni signos sueltos", () => {
+    for (const c of ["", "123", "cable 2,5", "----", "9".repeat(65)]) expect(codigoAsociable(c), c).toBeNull()
+  })
+
+  it("es idempotente", () => {
+    for (const c of ["200000000004", "123456", "ab+12"]) expect(codigoAsociable(codigoAsociable(c)!.codigo)).toEqual(codigoAsociable(c))
   })
 })

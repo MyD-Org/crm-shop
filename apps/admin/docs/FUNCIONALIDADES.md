@@ -1373,7 +1373,7 @@ Change `envio-por-zona-con-tarifa`, rebanada A (migración `0101` del CRM). Admi
 ## Mostrador (consulta en el local)
 
 `/admin/mostrador`: precio, stock y ficha de los productos de una sucursal, desde el celular o la
-computadora, y pedidos para la caja. No escribe en Alegra ni emite comprobantes.
+computadora, y pedidos para la caja. En Alegra sólo escribe códigos de barras; no emite comprobantes.
 
 - **Quién entra**: usuarios con la sección «Mostrador». Requiere una configuración
   activa en Sucursales (ahí se enciende y se apaga, sin deploy), donde se elige qué lista de Alegra es la de lista, la de
@@ -1391,6 +1391,13 @@ computadora, y pedidos para la caja. No escribe en Alegra ni emite comprobantes.
   con varios productos se elige uno. Usa el lector del navegador y, donde no hay (iPhone), zxing. La cámara
   está habilitada sólo en `/admin/mostrador` (`Permissions-Policy`): si se entró al CRM por otra sección, al
   tocar «Escanear» la página se vuelve a cargar una vez.
+- **Asociar y corregir códigos**: un código que no abre ningún producto se puede asociar a uno, y la ficha
+  abierta por un código permite corregirlo o quitárselo. Se guarda al instante en `mostrador_codigos`, con
+  quién y cuándo; la fila vigente manda sobre Alegra y sobre la referencia, y un producto puede tener
+  varios códigos. Después se lleva a Alegra (`lib/mostrador/codigos-alegra.ts`), sólo en producción y sólo
+  en la cuenta secundaria de la sucursal: se saca del producto equivocado y se pone en el correcto si no
+  tiene otro. No se cargan los de bultos ni los de variantes y kits; valen igual en el Mostrador. Si
+  Alegra no responde, se reintenta con la próxima asociación.
 - **Pedido** (`?v=pedido`): se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
   guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
   `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
@@ -1426,6 +1433,7 @@ DB propia del CRM (Postgres). Schema en **`src/db/schema.ts`** (Drizzle):
 | `alegra_contacts_sync_log` | Bitácora de la sync de contactos (estado, conteos, requests) |
 | `alegra_item_refresh` | Cola de ítems a re-leer de Alegra por avisos de stock (ver [Stock casi en tiempo real](#stock-casi-en-tiempo-real-webhooks-de-alegra)); los ítems de una cuenta secundaria llevan el id `<slug>:<id>` |
 | `pedido_factura_cuenta` | Cuenta de Alegra elegida por el operador (con auditoría) y con la que se facturó cada pedido, y `factura_cruzada` (ver [Cuenta que factura](#cuenta-que-factura-cada-pedido-multicuenta)) |
+| `mostrador_codigos` | De qué producto es cada código de barras asociado desde el Mostrador, con su historia (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `mostrador_pedidos` | Pedidos armados en el Mostrador para la caja, con foto de códigos y precios (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `alegra_documento_items` | Índice factura/compra → ids de ítems del último aviso (sin datos del documento) |
 | `alegra_stock_drenaje` | Lease del drenador de stock por tenant y último drenaje |

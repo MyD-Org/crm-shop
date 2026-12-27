@@ -36,13 +36,15 @@ const CATALOGO = "/api/admin/mostrador/catalogo"
 export const leerInicio = (sucursal: string, signal: AbortSignal) =>
   leer<InicioCatalogo>(`${CATALOGO}/inicio?${new URLSearchParams({ sucursal })}`, signal)
 
-/** `desde`: cuántos ya se ven. */
-export function verCatalogo(f: FiltrosCatalogo, sucursal: string, desde: number, signal: AbortSignal) {
+export function verCatalogo(f: FiltrosCatalogo, sucursal: string, signal: AbortSignal) {
   const p = escribirFiltros(f)
   p.set("sucursal", sucursal)
-  if (desde > 0) p.set("desde", String(desde))
   return leer<ResultadoCatalogo>(`${CATALOGO}?${p}`, signal)
 }
+
+/** Los productos que siguen, por id (hasta una página). */
+export const seguirCatalogo = (ids: string[], sucursal: string, signal: AbortSignal) =>
+  leer<{ items: ProductoMostrador[] }>(`${CATALOGO}?${new URLSearchParams([["sucursal", sucursal], ...ids.map((id) => ["id", id])])}`, signal)
 
 export const leerFicha = (id: string, sucursal: string, signal: AbortSignal) =>
   leer<FichaMostrador>(`/api/admin/mostrador/productos/${encodeURIComponent(id)}?${new URLSearchParams({ sucursal })}`, signal)

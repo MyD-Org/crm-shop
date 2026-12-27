@@ -227,6 +227,37 @@ export function conMedios(l: Linea, f: (src: string) => string): Linea {
   }
 }
 
+/** Aplica `f` a cada producto que nombra la línea. */
+export function conProductos(l: Linea, f: (producto: string) => string): Linea {
+  return {
+    ...l,
+    familias: l.familias.map((x) => ({ ...x, variantes: x.variantes.map((v) => ({ ...v, producto: f(v.producto) })) })),
+    ...(l.configurador && {
+      configurador: { ...l.configurador, piezas: Object.fromEntries(Object.entries(l.configurador.piezas).map(([k, v]) => [k, f(v)])) },
+    }),
+  }
+}
+
+export interface ProductoPorCodigo {
+  id: string
+  codigo: string | null
+  /** Clave de la variante; null si el producto no tiene variantes. */
+  variante: string | null
+}
+
+const POR_CODIGO = /^codigo:([^#]+)(?:#(.+))?$/
+
+/**
+ * «codigo:ABC» o «codigo:ABC#blanco frio» → id del producto vigente. El id cambia de una base a otra
+ * (y cuando dos cuentas se unifican); el código no. null: no hay, o hay más de uno. Un id queda igual.
+ */
+export function resolverProducto(producto: string, vigentes: readonly ProductoPorCodigo[]): string | null {
+  const m = POR_CODIGO.exec(producto)
+  if (!m) return vigentes.some((p) => p.id === producto) ? producto : null
+  const hay = vigentes.filter((p) => p.codigo === m[1] && p.variante === (m[2] ?? null))
+  return hay.length === 1 ? hay[0].id : null
+}
+
 /** Todos los productos que nombra la línea, sin repetir. */
 export function productosDeLinea(l: Linea): string[] {
   const ids = new Set(l.familias.flatMap((f) => f.variantes.map((v) => v.producto)))

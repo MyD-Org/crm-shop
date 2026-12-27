@@ -2,22 +2,25 @@
  * Carga (o actualiza) el catálogo de una línea de productos del Mostrador desde una carpeta local.
  *
  * La carpeta tiene un `linea.json` con la forma de `Linea` (src/lib/mostrador/lineas.ts), donde cada
- * `src` es una ruta dentro de la carpeta. El script valida el contenido, sube
- * los archivos al bucket público con el hash en el nombre (volver a correrlo no sube lo que ya está)
- * y guarda la línea en `mostrador_lineas`.
+ * `src` es una ruta dentro de la carpeta y cada producto va por código: «codigo:ABC», o
+ * «codigo:ABC#blanco frio» para una variante (`variante_clave`). El script valida el contenido, busca
+ * el producto vigente en esa base, sube los archivos al bucket público con el hash en el nombre
+ * (volver a correrlo no sube lo que ya está) y guarda la línea en `mostrador_lineas`.
+ *
+ * Si algún producto no está a la venta no guarda, salvo con --incompleta: esas variantes no se ven.
  *
  * Dry-run por defecto: valida y dice qué haría. La carpeta va FUERA del repo: tiene material de marca.
  *
  *   npx tsx --env-file=<env con DATABASE_URL y R2_SHOP_MEDIA_*> scripts/cargar-linea.ts \
- *     --tenant <id> --carpeta <ruta> [--orden 1] [--apagada] [--aplicar]
+ *     --tenant <id> --carpeta <ruta> [--orden 1] [--apagada] [--incompleta] [--aplicar]
  */
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { inArray, and, eq } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm"
 import { getDb } from "../src/db"
 import { catalogProducts } from "../src/db/schema"
-import { conMedios, problemasDeLinea, productosDeLinea, type Linea } from "../src/lib/mostrador/lineas"
+import { conMedios, conProductos, problemasDeLinea, productosDeLinea, resolverProducto, type Linea } from "../src/lib/mostrador/lineas"
 import { guardarLinea } from "../src/lib/mostrador/lineas-repo"
 import { basePublicaFotos, getShopMediaR2 } from "../src/lib/shop-media"
 
@@ -40,7 +43,7 @@ async function main() {
   const linea = crudo as Linea
 
   const archivos = new Map<string, { ruta: string; tipo: string }>()
-  const contenido = conMedios(linea, (src) => {
+  const conClaves = conMedios(linea, (src) => {
     const ruta = path.resolve(carpeta, src)
     if (!ruta.startsWith(path.resolve(carpeta) + path.sep) || !existsSync(ruta)) throw new Error(`No está el archivo ${src}`)
     const ext = path.extname(ruta).toLowerCase()
@@ -53,15 +56,20 @@ async function main() {
     return key
   })
 
-  const ids = productosDeLinea(linea)
-  const existentes = new Set(
-    (await getDb().select({ id: catalogProducts.alegraId }).from(catalogProducts)
-      .where(and(eq(catalogProducts.tenantId, tenant), inArray(catalogProducts.alegraId, ids)))).map((x) => x.id),
-  )
-  const faltan = ids.filter((id) => !existentes.has(id))
-  console.log(`${linea.nombre}: ${linea.escenas.length} escenas, ${linea.familias.length} productos, ${ids.length} variantes, ${archivos.size} archivos.`)
-  if (faltan.length > 0) console.log(`No están en el catálogo (no se van a ver): ${faltan.join(", ")}`)
+  const pedidos = productosDeLinea(linea)
+  const codigos = pedidos.flatMap((x) => x.match(/^codigo:([^#]+)/)?.[1] ?? [])
+  const p = catalogProducts
+  const vigentes = await getDb().select({ id: p.alegraId, codigo: p.code, variante: p.varianteClave }).from(p).where(and(
+    eq(p.tenantId, tenant), eq(p.status, "active"), isNull(p.reemplazadoPorAlegraId), ne(p.tipo, "padre"),
+    or(inArray(p.code, codigos), inArray(p.alegraId, pedidos)),
+  ))
+  const faltan = pedidos.filter((x) => resolverProducto(x, vigentes) === null)
+  const contenido = conProductos(conClaves, (x) => resolverProducto(x, vigentes) ?? x)
+  console.log(`${linea.nombre}: ${linea.escenas.length} escenas, ${linea.familias.length} productos, ${pedidos.length} variantes, ${archivos.size} archivos.`)
+  if (faltan.length > 0) console.log(`No están a la venta, o el código se repite: ${faltan.join(", ")}`)
   if (!aplicar) return console.log("Sin --aplicar no se sube ni se guarda nada.")
+
+  if (faltan.length > 0 && !argv.includes("--incompleta")) throw new Error("No se guardó nada. Con --incompleta se carga igual.")
 
   const r2 = getShopMediaR2()
   const base = basePublicaFotos()

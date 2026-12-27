@@ -1450,7 +1450,8 @@ comprobantes.
     los medios van al bucket público con el hash en el nombre. Precio y stock se leen del catálogo.
   - **Sumar una línea**: una carpeta fuera del repo con `linea.json` y sus archivos, y
     `scripts/cargar-linea.ts --tenant <id> --carpeta <ruta>` (sin `--aplicar` sólo valida; `--orden` fija
-    su lugar y `--apagada` la carga sin mostrarla). Escenas, luces, opciones y armador son optativos: una
+    su lugar y `--apagada` la carga sin mostrarla). Los productos se nombran por código, porque el id
+    cambia de una base a otra; si se unifican o se dan de baja productos, se vuelve a correr. Escenas, luces, opciones y armador son optativos: una
     línea de herramientas puede tener sólo portada, grupos y productos.
   - **Luces de una foto**: la foto encendida, la misma de noche y máscaras (un canal de color por zona,
     hasta 6). `lineas/motorLuz.ts` las suma en la placa de video.

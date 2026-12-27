@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { circulo, conMedios, esSlug, fotosDe, problemasDeLinea, productosDeLinea, soloVendibles, varianteMasCercana, type Familia, type Linea } from "./lineas"
+import { circulo, conMedios, esSlug, fotosDe, problemasDeLinea, productosDeLinea, soloVendibles, varianteMasCercana, type Familia, type Linea, conProductos, resolverProducto } from "./lineas"
 
 const m = (src: string) => ({ src, w: 100, h: 50 })
 const spot: Familia = {
@@ -73,3 +73,16 @@ it("conMedios recorre todo", () => {
 it("productos sin repetir", () => expect(productosDeLinea(linea())).toEqual(["1", "2", "3"]))
 it("círculo iluminado", () => expect(circulo(90, 2)).toBeCloseTo(4))
 it.each([["led-premium", true], ["Led", false], ["../x", false], ["a--b", false]])("slug %s", (s, r) => expect(esSlug(s)).toBe(r))
+
+describe("productos por código", () => {
+  const vigentes = [
+    { id: "10", codigo: "OPT", variante: "frio" }, { id: "11", codigo: "OPT", variante: "calido" },
+    { id: "12", codigo: "SOLO", variante: null }, { id: "13", codigo: "DOS", variante: null }, { id: "14", codigo: "DOS", variante: null },
+  ]
+  it.each([["codigo:OPT#calido", "11"], ["codigo:SOLO", "12"], ["12", "12"], ["99", null], ["codigo:OPT", null], ["codigo:DOS", null], ["codigo:NO", null]])(
+    "%s → %s", (p, id) => expect(resolverProducto(p, vigentes)).toBe(id),
+  )
+  it("conProductos cambia todas las variantes", () => {
+    expect(productosDeLinea(conProductos(linea(), (p) => `x${p}`))).toEqual(["x1", "x2", "x3"])
+  })
+})

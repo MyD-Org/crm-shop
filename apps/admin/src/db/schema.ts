@@ -26,6 +26,7 @@ import type { ListasMostrador, PapelLista } from "@/lib/mostrador/config"
 import type { EstadoPedido, RenglonPedido } from "@/lib/mostrador/pedido"
 import type { ClientePedido, CondicionIva } from "@/lib/mostrador/clientes"
 import type { EstadoAlegra, MotivoAlegra } from "@/lib/mostrador/codigos"
+import type { Linea } from "@/lib/mostrador/lineas"
 
 const bytea = customType<{ data: Buffer }>({
   dataType() { return "bytea" },
@@ -1939,6 +1940,24 @@ export const mostradorClientes = pgTable(
       foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
     }).onDelete("cascade"),
     foreignKey({ name: "mostrador_clientes_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
+  ],
+)
+
+// Catálogo de una línea de productos para mostrarle al cliente. La forma del contenido está en
+// `src/lib/mostrador/lineas.ts`; lo carga `scripts/cargar-linea.ts`.
+export const mostradorLineas = pgTable(
+  "mostrador_lineas",
+  {
+    tenantId: text("tenant_id").notNull(),
+    slug: text("slug").notNull(),
+    orden: integer("orden").notNull().default(0),
+    activa: boolean("activa").notNull().default(false),
+    contenido: jsonb("contenido").$type<Linea>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "mostrador_lineas_pk", columns: [t.tenantId, t.slug] }),
+    foreignKey({ name: "mostrador_lineas_tenant_fk", columns: [t.tenantId], foreignColumns: [tenants.id] }).onDelete("cascade"),
   ],
 )
 

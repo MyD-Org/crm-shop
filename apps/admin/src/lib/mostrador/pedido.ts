@@ -2,6 +2,7 @@
 // y el texto para compartir. Sin I/O: lo usan el servidor, el schema y la pantalla.
 
 import { formatNombreProducto } from "@/lib/formato-nombre"
+import { esIdCliente, type ClienteMostrador } from "./clientes"
 import { PAPELES_LISTA, type PapelLista } from "./config"
 import type { ProductoMostrador } from "./repo"
 import { cantidadTexto, precio } from "./rotulos"
@@ -34,6 +35,7 @@ export interface PedidoMostrador {
   id: string
   numero: number
   nombre: string | null
+  cliente: ClienteMostrador | null
   estado: EstadoPedido
   medio: PapelLista
   renglones: RenglonPedido[]
@@ -104,6 +106,8 @@ export const esVersion = (v: unknown): v is number => Number.isInteger(v) && (v 
 
 export interface EntradaPedido {
   nombre: string | null
+  /** Id del cliente; null = sin cliente. */
+  cliente: string | null
   medio: PapelLista
   items: ItemPedido[]
 }
@@ -121,19 +125,22 @@ export function validarItems(v: unknown): ItemPedido[] | null {
   return items
 }
 
-/** Cuerpo `{ nombre?, medio, items }`. Los precios los pone el servidor: nunca se leen del cuerpo. */
+/** Cuerpo `{ nombre?, cliente?, medio, items }`. Los precios los pone el servidor: nunca se leen del cuerpo. */
 export function validarEntradaPedido(body: unknown): EntradaPedido | null {
   if (!body || typeof body !== "object") return null
-  const { nombre, medio, items } = body as Record<string, unknown>
+  const { nombre, cliente = null, medio, items } = body as Record<string, unknown>
   if (nombre !== undefined && nombre !== null && typeof nombre !== "string") return null
+  if (cliente !== null && !esIdCliente(cliente)) return null
   const limpio = nombre?.replace(/\s+/g, " ").trim() || null
   const validos = validarItems(items)
   if ((limpio && limpio.length > MAX_NOMBRE) || !esMedio(medio) || !validos) return null
-  return { nombre: limpio, medio, items: validos }
+  return { nombre: limpio, cliente, medio, items: validos }
 }
 
-export const tituloPedido = (p: { numero: number; nombre: string | null }): string =>
-  p.nombre ? `Pedido ${p.numero} · ${p.nombre}` : `Pedido ${p.numero}`
+export function tituloPedido(p: { numero: number; nombre: string | null; cliente: { nombre: string } | null }): string {
+  const nombre = p.cliente?.nombre ?? p.nombre
+  return nombre ? `Pedido ${p.numero} · ${nombre}` : `Pedido ${p.numero}`
+}
 
 /**
  * Texto para WhatsApp u otra app. Puede llegarle al cliente: nunca lleva el precio mayorista, y el

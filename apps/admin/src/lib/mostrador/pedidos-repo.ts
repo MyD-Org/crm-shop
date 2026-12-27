@@ -4,7 +4,9 @@
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { getDb } from "@/db"
-import { adminUsers, mostradorPedidos } from "@/db/schema"
+import { adminUsers, mostradorClientes, mostradorPedidos } from "@/db/schema"
+import type { ClientePedido } from "./clientes"
+import { leerCliente } from "./clientes-repo"
 import type { PapelLista } from "./config"
 import type { ConfigActiva } from "./config-repo"
 import { total, type EntradaPedido, type EstadoPedido, type PedidoMostrador } from "./pedido"
@@ -21,6 +23,8 @@ export type ResultadoPedido =
   | { kind: "productos"; faltan: string[] }
   /** El medio de pago elegido no tiene precio para todos los productos. */
   | { kind: "sin_precio" }
+  /** El cliente elegido ya no está. */
+  | { kind: "cliente" }
   /** Otra persona lo modificó o lo cerró. */
   | { kind: "conflicto" }
 
@@ -33,6 +37,8 @@ const consulta = () =>
       id: mostradorPedidos.id,
       numero: mostradorPedidos.numero,
       nombre: mostradorPedidos.nombre,
+      cliente: mostradorPedidos.cliente,
+      clienteAlegra: mostradorClientes.alegraEstado,
       estado: mostradorPedidos.estado,
       medio: mostradorPedidos.medio,
       renglones: mostradorPedidos.renglones,
@@ -45,12 +51,17 @@ const consulta = () =>
     .from(mostradorPedidos)
     .leftJoin(vendedor, eq(vendedor.id, mostradorPedidos.creadoPor))
     .leftJoin(cajero, eq(cajero.id, mostradorPedidos.cerradoPor))
+    .leftJoin(mostradorClientes, and(
+      eq(mostradorClientes.tenantId, mostradorPedidos.tenantId),
+      eq(sql`'n:' || ${mostradorClientes.id}`, sql`${mostradorPedidos.cliente}->>'id'`),
+    ))
     .$dynamic()
 
 type Fila = Awaited<ReturnType<typeof consulta>>[number]
 
-const aPedido = (f: Fila): PedidoMostrador => ({
+const aPedido = ({ clienteAlegra, ...f }: Fila): PedidoMostrador => ({
   ...f,
+  cliente: f.cliente && { ...f.cliente, alegra: clienteAlegra ?? "ok" },
   creadoAt: f.creadoAt.toISOString(),
   cerradoAt: f.cerradoAt?.toISOString() ?? null,
 })
@@ -89,7 +100,16 @@ async function preparar(tenantId: string, cfg: ConfigActiva, e: EntradaPedido) {
   const { renglones, faltan } = await cotizarRenglones(tenantId, cfg, e.items)
   if (faltan.length > 0) return { kind: "productos", faltan } as const
   if (total(renglones, e.medio) === null) return { kind: "sin_precio" } as const
-  return { kind: "ok", renglones } as const
+  const cliente = await fotoCliente(tenantId, cfg, e.cliente)
+  if (cliente === undefined) return { kind: "cliente" } as const
+  return { kind: "ok", renglones, cliente } as const
+}
+
+/** undefined: el cliente ya no está. */
+async function fotoCliente(tenantId: string, cfg: ConfigActiva, id: string | null): Promise<ClientePedido | null | undefined> {
+  if (id === null) return null
+  const c = await leerCliente(tenantId, cfg, id)
+  return c ? { id: c.id, nombre: c.nombre, documento: c.documento, iva: c.iva, telefono: c.telefono } : undefined
 }
 
 /** El `id` lo genera el dispositivo: repetir el envío devuelve el pedido ya guardado. */
@@ -122,6 +142,7 @@ export async function crearPedido(
         nombre: e.nombre,
         medio: e.medio,
         renglones: p.renglones,
+        cliente: p.cliente,
         creadoPor: userId,
       })
       .onConflictDoNothing({ target: mostradorPedidos.id })
@@ -163,7 +184,20 @@ export async function modificarPedido(
 ): Promise<ResultadoPedido> {
   const p = await preparar(tenantId, cfg, e)
   if (p.kind !== "ok") return p
-  return actualizar(tenantId, cfg, id, version, ["en_caja"], { nombre: e.nombre, medio: e.medio, renglones: p.renglones })
+  return actualizar(tenantId, cfg, id, version, ["en_caja"], { nombre: e.nombre, medio: e.medio, renglones: p.renglones, cliente: p.cliente })
+}
+
+/** Pone, cambia o quita el cliente de un pedido que está en la caja. */
+export async function cambiarCliente(
+  tenantId: string,
+  cfg: ConfigActiva,
+  id: string,
+  version: number,
+  clienteId: string | null,
+): Promise<ResultadoPedido> {
+  const cliente = await fotoCliente(tenantId, cfg, clienteId)
+  if (cliente === undefined) return { kind: "cliente" }
+  return actualizar(tenantId, cfg, id, version, ["en_caja"], { cliente })
 }
 
 export async function cambiarEstado(

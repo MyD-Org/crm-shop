@@ -6,6 +6,7 @@ export const pedidoInvalido = () =>
 
 const CONFLICTO = {
   productos: "Hay productos que ya no se pueden vender o no tienen precio.",
+  cliente: "Ese cliente ya no está disponible. Elija otro o quítelo del pedido.",
   sin_precio: "Hay productos sin precio en la lista elegida.",
   conflicto: "Otra persona cambió este pedido. Revíselo antes de continuar.",
 }

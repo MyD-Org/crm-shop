@@ -24,6 +24,7 @@ import type { WeeklySchedule, ScheduleException } from "@/lib/schedule"
 import type { ShopMarca, ShopTema } from "@/lib/tienda-online"
 import type { ListasMostrador, PapelLista } from "@/lib/mostrador/config"
 import type { EstadoPedido, RenglonPedido } from "@/lib/mostrador/pedido"
+import type { ClientePedido, CondicionIva } from "@/lib/mostrador/clientes"
 import type { EstadoAlegra, MotivoAlegra } from "@/lib/mostrador/codigos"
 
 const bytea = customType<{ data: Buffer }>({
@@ -1849,6 +1850,8 @@ export const mostradorPedidos = pgTable(
     estado: text("estado").$type<EstadoPedido>().notNull().default("en_caja"),
     medio: text("medio").$type<PapelLista>().notNull().default("lista"),
     renglones: jsonb("renglones").$type<RenglonPedido[]>().notNull(),
+    /** Foto del cliente; null = sin cliente (consumidor final). */
+    cliente: jsonb("cliente").$type<ClientePedido>(),
     version: integer("version").notNull().default(1),
     creadoPor: uuid("creado_por"),
     cerradoPor: uuid("cerrado_por"),
@@ -1899,6 +1902,37 @@ export const mostradorCodigos = pgTable(
       foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
     }).onDelete("cascade"),
     foreignKey({ name: "mostrador_codigos_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
+  ],
+)
+
+// Clientes creados desde el Mostrador (0126; el CHECK vive en la migración). Los que ya están en Alegra
+// se leen de `alegra_contacts`; una fila "ok" también.
+export const mostradorClientes = pgTable(
+  "mostrador_clientes",
+  {
+    /** Lo genera el dispositivo: reintentar no crea otro. */
+    id: uuid("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    cuentaId: uuid("cuenta_id").notNull(),
+    nombre: text("nombre").notNull(),
+    /** Sólo números: CUIT (11) o DNI (7 u 8). */
+    documento: text("documento"),
+    iva: text("iva").$type<CondicionIva>().notNull(),
+    telefono: text("telefono"),
+    alegraEstado: text("alegra_estado").$type<EstadoAlegra>().notNull().default("pendiente"),
+    alegraId: text("alegra_id"),
+    alegraIntentoAt: timestamp("alegra_intento_at", { withTimezone: true }),
+    creadoPor: uuid("creado_por"),
+    creadoAt: timestamp("creado_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("mostrador_clientes_estado_idx").on(t.tenantId, t.cuentaId, t.alegraEstado),
+    foreignKey({
+      name: "mostrador_clientes_cuenta_fk",
+      columns: [t.tenantId, t.cuentaId],
+      foreignColumns: [alegraCuentas.tenantId, alegraCuentas.id],
+    }).onDelete("cascade"),
+    foreignKey({ name: "mostrador_clientes_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
   ],
 )
 

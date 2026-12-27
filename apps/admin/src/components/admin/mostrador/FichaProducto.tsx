@@ -74,7 +74,7 @@ function Descripcion({ f }: { f: FichaMostrador }) {
   )
 }
 
-function Contenido({ f, manejo, onVerPedido }: { f: FichaMostrador; manejo: ManejoBorrador; onVerPedido: () => void }) {
+function Contenido({ f, manejo, onVerPedido }: { f: FichaMostrador; manejo?: ManejoBorrador; onVerPedido: () => void }) {
   const [ampliada, setAmpliada] = useState(false)
   const nombre = formatNombreProducto(f.nombre, f.marca)
   return (
@@ -106,7 +106,7 @@ function Contenido({ f, manejo, onVerPedido }: { f: FichaMostrador; manejo: Mane
       </div>
 
       <PreciosFicha f={f} />
-      <AgregarAlPedido f={f} manejo={manejo} onVerPedido={onVerPedido} />
+      {manejo && <AgregarAlPedido f={f} manejo={manejo} onVerPedido={onVerPedido} />}
 
       {f.promoWeb && (
         <p className="text-sm" style={SUAVE}>
@@ -150,12 +150,15 @@ interface FichaProductoProps {
   id: string
   sucursal: string
   onVolver: () => void
-  manejo: ManejoBorrador
+  /** Rótulo para volver cuando no hay una lista al lado. */
+  volver?: string
+  /** Sin esto no se ofrece agregarlo al pedido. */
+  manejo?: ManejoBorrador
   onVerPedido: () => void
 }
 
 /** El padre la monta con `key={id}`: cada producto arranca de cero (carga y listas cerradas). */
-export function FichaProducto({ id, sucursal, onVolver, manejo, onVerPedido }: FichaProductoProps) {
+export function FichaProducto({ id, sucursal, onVolver, volver, manejo, onVerPedido }: FichaProductoProps) {
   const [r, setR] = useState<Respuesta<FichaMostrador> | null>(null)
   const [intento, setIntento] = useState(0)
 
@@ -171,8 +174,8 @@ export function FichaProducto({ id, sucursal, onVolver, manejo, onVerPedido }: F
       className="flex flex-col gap-5 rounded-xl p-4"
       style={{ background: "var(--card)", border: "1px solid var(--border)" }}
     >
-      <Button variant="ghost" onClick={onVolver} className="-ml-3 min-h-11 self-start lg:hidden">
-        <ArrowLeft size={18} aria-hidden /> Volver
+      <Button variant="ghost" onClick={onVolver} className={`-ml-3 min-h-11 self-start ${volver ? "" : "lg:hidden"}`}>
+        <ArrowLeft size={18} aria-hidden /> {volver ?? "Volver"}
       </Button>
       {r === null ? (
         <div className="flex flex-col gap-4">

@@ -92,11 +92,13 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
     setDesdeCero(true)
   }
 
+  // Una ficha, elegir el cliente o asociar un código ocupan toda la pantalla del celular.
+  const abierto = params.has("p") || params.has("cliente") || asociar !== null
+
   // pb-20 en el celular: el botón de menú flotante no tapa lo último de la pantalla.
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 pb-20 md:pb-0" style={{ color: "var(--ink)" }}>
-      {/* En el celular la ficha de un producto ocupa toda la pantalla. */}
-      <div className={vista === "buscar" && (params.get("p") || asociar) ? "hidden flex-col gap-3 lg:flex" : "flex flex-col gap-3"}>
+      <div className={abierto ? "hidden flex-col gap-3 lg:flex" : "flex flex-col gap-3"}>
         <div className="flex min-h-8 items-center justify-between gap-3">
           <h1 className="text-lg font-semibold">Mostrador</h1>
           {sucursales.length > 1 ? (
@@ -141,7 +143,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
       )}
 
       {/* Al alcance del pulgar. En la computadora se usa el lector, que escribe en el buscador. */}
-      {vista !== "caja" && asociar === null && (
+      {vista !== "caja" && asociar === null && !(vista === "pedido" && abierto) && (
         <Button
           onClick={escanear}
           className="fixed bottom-4 left-4 z-30 h-14 rounded-full px-6 text-base shadow-lg md:right-6 md:bottom-6 md:left-auto lg:pointer-fine:hidden"

@@ -34,7 +34,7 @@ describe("validarEntradaPedido", () => {
   const items = [{ id: "1", cantidad: 2 }]
   it("limpia el nombre e ignora los precios del cuerpo", () => {
     expect(validarEntradaPedido({ nombre: "  Juan   cables ", medio: "lista", items: [{ id: "1", cantidad: 2, precios: { lista: 1 } }] }))
-      .toEqual({ nombre: "Juan cables", medio: "lista", items })
+      .toEqual({ nombre: "Juan cables", cliente: null, medio: "lista", items })
     expect(validarEntradaPedido({ medio: "efectivo", items })?.nombre).toBeNull()
   })
   it.each([

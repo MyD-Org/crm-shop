@@ -6,7 +6,7 @@ import { pedidoInvalido, respuestaPedido } from "@/lib/mostrador/pedidos-respues
 import { NO_STORE } from "@/lib/sucursales-respuestas"
 
 // /api/admin/mostrador/pedidos?sucursal= — GET: los que esperan en la caja y los cerrados hace poco.
-// POST { id, nombre?, medio, items:[{ id, cantidad }] }: lo envía a la caja; los precios los pone el
+// POST { id, nombre?, cliente?, medio, items:[{ id, cantidad }] }: lo envía a la caja; los precios los pone el
 // servidor y repetir el envío con el mismo `id` no crea otro.
 
 export async function GET(req: Request) {

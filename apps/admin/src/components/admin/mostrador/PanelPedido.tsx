@@ -8,9 +8,13 @@ import { cantidadTexto, porUnidad, precio } from "@/lib/mostrador/rotulos"
 import { cotizar, enviarPedido, modificarPedido } from "./api"
 import type { Borrador, ManejoBorrador } from "./borrador"
 import { Cantidad } from "./Cantidad"
+import { ClienteDelPedido, ID_CLIENTE } from "./ClienteDelPedido"
 import { Compartir } from "./Compartir"
+import { ElegirCliente } from "./ElegirCliente"
+import { FichaPedido, idRenglon, NombreRenglon } from "./FichaPedido"
 import { Foto } from "./Foto"
 import { MediosDePago } from "./MediosDePago"
+import { useSubvista } from "./subvista"
 
 const SUAVE = { color: "var(--ink-soft)" }
 const TARJETA = { background: "var(--card)", border: "1px solid var(--border)" }
@@ -58,8 +62,10 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [faltan, setFaltan] = useState<string[]>([])
+  const { producto, eligiendo, abrir, cerrar } = useSubvista("pedido")
   const items = b.renglones.map(({ id, cantidad }) => ({ id, cantidad }))
   const sinVenta = b.renglones.filter((r) => faltan.includes(r.id))
+  const quien = b.cliente?.nombre ?? b.nombre.trim()
   const sinTotal = total(b.renglones, b.medio) === null
 
   // Al abrir el pedido, los precios y el stock de ahora: pudo quedar armado desde ayer.
@@ -77,7 +83,7 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
   async function enviar() {
     setEnviando(true)
     setError(null)
-    const datos = { nombre: b.nombre, medio: b.medio, items }
+    const datos = { nombre: b.cliente ? "" : b.nombre, cliente: b.cliente?.id ?? null, medio: b.medio, items }
     const r = b.editando
       ? await modificarPedido(sucursal, b.id, b.editando.version, datos)
       : await enviarPedido(sucursal, b.id, datos)
@@ -91,6 +97,9 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
     setFaltan(r.faltan)
   }
 
+  if (producto) return <FichaPedido id={producto} sucursal={sucursal} manejo={manejo} onVolver={cerrar} />
+  if (eligiendo) return <ElegirCliente sucursal={sucursal} onElegir={(c) => { manejo.cliente(c); cerrar() }} onVolver={cerrar} />
+
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <section aria-label="Productos del pedido" className="flex min-w-0 flex-col gap-2">
@@ -99,11 +108,10 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
           {b.renglones.map((r) => (
             <li key={r.id} className="flex flex-col gap-3 rounded-xl p-3" style={{ ...TARJETA, borderColor: faltan.includes(r.id) ? "var(--red)" : "var(--border)" }}>
               <div className="flex gap-3">
-                <Foto url={r.fotoUrl} lado={48} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium leading-snug break-words">{r.nombre}</p>
-                  <p className="text-sm break-words" style={SUAVE}>{r.codigo ?? "Sin código"}</p>
-                </div>
+                <button type="button" id={idRenglon(r.id)} aria-label={`Ver ${r.nombre}`} onClick={() => abrir("p", r.id, idRenglon(r.id))} className="flex min-w-0 flex-1 gap-3 text-left">
+                  <Foto url={r.fotoUrl} lado={48} />
+                  <NombreRenglon r={r} />
+                </button>
                 <button type="button" aria-label={`Quitar ${r.nombre}`} onClick={() => manejo.quitar(r.id)} className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center" style={SUAVE}>
                   <Trash2 size={18} aria-hidden />
                 </button>
@@ -128,15 +136,18 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
       </section>
 
       <section aria-label="Total y envío" className="flex flex-col gap-4 rounded-xl p-4 lg:sticky lg:top-4" style={TARJETA}>
-        <Field label="Nombre del pedido (opcional)" hint="Para reconocerlo en la caja.">
-          <Input value={b.nombre} maxLength={MAX_NOMBRE} autoComplete="off" placeholder="Por ejemplo: Juan, cables" onChange={(e) => manejo.nombre(e.target.value)} />
-        </Field>
+        <ClienteDelPedido cliente={b.cliente} onElegir={() => abrir("cliente", "1", ID_CLIENTE)} onQuitar={() => manejo.cliente(null)} />
+        {!b.cliente && (
+          <Field label="Nombre del pedido (opcional)" hint="Sin cliente, sirve para reconocerlo en la caja.">
+            <Input value={b.nombre} maxLength={MAX_NOMBRE} autoComplete="off" placeholder="Por ejemplo: Juan, cables" onChange={(e) => manejo.nombre(e.target.value)} />
+          </Field>
+        )}
         <MediosDePago renglones={b.renglones} medio={b.medio} onCambio={manejo.medio} />
         {error && <Alert tone="danger">{error}</Alert>}
         <Button onClick={enviar} loading={enviando} disabled={sinVenta.length > 0 || sinTotal} className="h-12 text-base">
           {b.editando ? "Guardar los cambios" : "Enviar a la caja"}
         </Button>
-        <Compartir texto={textoCompartir({ titulo: b.nombre.trim() ? `Pedido de ${b.nombre.trim()}` : "Pedido", medio: b.medio, renglones: b.renglones })} mayorista={b.medio === "mayorista"} />
+        <Compartir texto={textoCompartir({ titulo: quien ? `Pedido de ${quien}` : "Pedido", medio: b.medio, renglones: b.renglones })} mayorista={b.medio === "mayorista"} />
         <Button variant="ghost" onClick={manejo.vaciar}>{b.editando ? "Descartar los cambios" : "Vaciar el pedido"}</Button>
       </section>
     </div>

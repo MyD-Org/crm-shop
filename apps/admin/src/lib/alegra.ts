@@ -116,6 +116,7 @@ export interface AlegraContactInput {
   ivaCondition?: string
   email?: string
   phone?: string
+  type?: "client"
 }
 export interface AlegraPriceList {
   alegraId: string
@@ -1371,7 +1372,8 @@ export async function createContactRaw(config: TenantConfig, input: AlegraContac
   }
   if (input.ivaCondition) body.ivaCondition = input.ivaCondition
   if (input.email) body.email = input.email
-  if (input.phone) body.phone = input.phone
+  if (input.phone) body.phonePrimary = input.phone
+  if (input.type) body.type = [input.type]
   return (await alegraFetch(config, "/contacts", undefined, { method: "POST", body })) as Record<string, unknown>
 }
 

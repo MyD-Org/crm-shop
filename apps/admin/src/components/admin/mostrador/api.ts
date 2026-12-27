@@ -1,6 +1,7 @@
 // Llamadas de la pantalla del Mostrador a su API.
 
 import type { Asociacion, EntradaAsociar } from "@/lib/mostrador/codigos"
+import type { ClienteMostrador, ResultadoClientes } from "@/lib/mostrador/clientes"
 import type { PapelLista } from "@/lib/mostrador/config"
 import type { ItemPedido, PedidoMostrador, RenglonPedido } from "@/lib/mostrador/pedido"
 import type { FichaMostrador, ProductoMostrador, ResultadoBusqueda } from "@/lib/mostrador/repo"
@@ -78,6 +79,39 @@ export async function asociarCodigo(sucursal: string, entrada: EntradaAsociar): 
   }
 }
 
+const CLIENTES = "/api/admin/mostrador/clientes"
+
+/** Sin `q`, los últimos usados. `alegra`: antes los trae de Alegra. */
+export const buscarClientes = (q: string, sucursal: string, signal: AbortSignal, alegra = false) =>
+  leer<ResultadoClientes>(`${CLIENTES}?${new URLSearchParams({ q, sucursal, ...(alegra && { alegra: "1" }) })}`, signal)
+
+interface DatosCliente {
+  id: string
+  nombre: string
+  documento: string
+  iva?: string
+  telefono: string
+}
+
+/** `existente`: ya hay uno con ese documento. */
+export type AltaCliente = { ok: true; cliente: ClienteMostrador } | { ok: false; error: string; existente: ClienteMostrador | null }
+
+export async function crearCliente(sucursal: string, d: DatosCliente): Promise<AltaCliente> {
+  const sinRed = "No pudimos guardar el cliente. Revise la conexión e inténtelo nuevamente."
+  try {
+    const res = await fetch(`${CLIENTES}?${new URLSearchParams({ sucursal })}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(d),
+    })
+    const datos = await res.json().catch(() => null)
+    if (res.ok && datos?.cliente) return { ok: true, cliente: datos.cliente as ClienteMostrador }
+    return { ok: false, error: textoError(res.status, datos, sinRed), existente: (datos?.cliente as ClienteMostrador) ?? null }
+  } catch {
+    return { ok: false, error: sinRed, existente: null }
+  }
+}
+
 async function guardar(ruta: string, method: "POST" | "PUT" | "PATCH", sucursal: string, body: unknown): Promise<Guardado> {
   try {
     const res = await fetch(`${PEDIDOS}${ruta}?${new URLSearchParams({ sucursal })}`, {
@@ -95,6 +129,7 @@ async function guardar(ruta: string, method: "POST" | "PUT" | "PATCH", sucursal:
 
 interface DatosPedido {
   nombre: string
+  cliente: string | null
   medio: PapelLista
   items: ItemPedido[]
 }
@@ -103,6 +138,9 @@ export const enviarPedido = (sucursal: string, id: string, d: DatosPedido) => gu
 
 export const modificarPedido = (sucursal: string, id: string, version: number, d: DatosPedido) =>
   guardar(`/${id}`, "PUT", sucursal, { version, ...d })
+
+export const cambiarCliente = (sucursal: string, p: PedidoMostrador, cliente: string | null) =>
+  guardar(`/${p.id}`, "PATCH", sucursal, { version: p.version, cliente })
 
 export const cambiarEstado = (
   sucursal: string,

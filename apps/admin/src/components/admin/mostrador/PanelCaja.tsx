@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { Alert, Button, EmptyState, Skeleton } from "@myd-org/ui"
 import { total, tituloPedido, type PedidoMostrador } from "@/lib/mostrador/pedido"
@@ -42,10 +43,19 @@ function Fila({ p, elegido, onAbrir }: { p: PedidoMostrador; elegido: boolean; o
 
 export function PanelCaja({ sucursal, manejo, onModificar }: { sucursal: string; manejo: ManejoBorrador; onModificar: () => void }) {
   const [r, setR] = useState<Respuesta<PedidosDeCaja> | null>(null)
-  // Con la versión que se abrió: si el vendedor lo cambia mientras se carga, hay que avisarlo.
-  const [abierto, setAbierto] = useState<{ id: string; version: number } | null>(null)
+  // Con la versión que se abrió: si el vendedor lo cambia mientras se carga, hay que avisarlo. `vista`
+  // no cambia cuando desde acá se pone el cliente: el pedido en pantalla sigue como estaba.
+  const [abierto, setAbierto] = useState<{ id: string; version: number; vista: number } | null>(null)
+  const params = useSearchParams()
+  // La ficha de un producto o elegir el cliente, por encima del pedido.
+  const encima = params.has("p") || params.has("cliente")
   const [vuelta, setVuelta] = useState(0)
   const raiz = useRef<HTMLDivElement>(null)
+
+  // Al recargar la página no queda ningún pedido abierto debajo.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).size > 1) window.history.replaceState(null, "", "?v=caja")
+  }, [])
 
   // Se actualiza sola mientras está a la vista. Si falla una vuelta queda lo último que se leyó.
   useEffect(() => {
@@ -70,10 +80,12 @@ export function PanelCaja({ sucursal, manejo, onModificar }: { sucursal: string;
   }
   const { enCaja, cerrados } = r.valor
   const actual = [...enCaja, ...cerrados].find((p) => p.id === abierto?.id) ?? null
+  const vista = actual && actual.version === abierto?.version ? abierto.vista : (actual?.version ?? 0)
   const releer = () => setVuelta((n) => n + 1)
 
   function abrir(p: PedidoMostrador) {
-    setAbierto({ id: p.id, version: p.version })
+    if (encima) window.history.replaceState(null, "", "?v=caja")
+    setAbierto({ id: p.id, version: p.version, vista: p.version })
     if (window.matchMedia("(max-width: 1023px)").matches) raiz.current?.scrollIntoView({ block: "start" })
   }
 
@@ -98,19 +110,24 @@ export function PanelCaja({ sucursal, manejo, onModificar }: { sucursal: string;
       </section>
       {actual && (
         <div className="flex min-w-0 flex-col gap-2">
-          <Button variant="ghost" onClick={() => setAbierto(null)} className="h-11 self-start lg:hidden"><ArrowLeft size={18} aria-hidden /> Pedidos</Button>
+          {!encima && <Button variant="ghost" onClick={() => setAbierto(null)} className="h-11 self-start lg:hidden"><ArrowLeft size={18} aria-hidden /> Pedidos</Button>}
           {actual.version !== abierto?.version && (
             <Alert tone="warning">Este pedido cambió mientras lo tenía abierto. Revise los productos y el total.</Alert>
           )}
           <DetalleCaja
             // Otra versión es otro pedido para la caja: no conserva lo elegido ni los códigos marcados.
-            key={`${actual.id}-${actual.version}`}
+            key={`${actual.id}-${vista}`}
             p={actual}
             sucursal={sucursal}
             manejo={manejo}
             onCambio={(p) => {
               setR({ ok: true, valor: reubicar(r.valor, p) })
-              setAbierto(p.estado === "en_caja" ? { id: p.id, version: p.version } : null)
+              setAbierto(p.estado === "en_caja" ? { id: p.id, version: p.version, vista: p.version } : null)
+              releer()
+            }}
+            onCliente={(p) => {
+              setR({ ok: true, valor: reubicar(r.valor, p) })
+              setAbierto({ id: p.id, version: p.version, vista })
               releer()
             }}
             onConflicto={releer}

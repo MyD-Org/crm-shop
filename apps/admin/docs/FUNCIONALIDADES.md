@@ -1373,7 +1373,8 @@ Change `envio-por-zona-con-tarifa`, rebanada A (migración `0101` del CRM). Admi
 ## Mostrador (consulta en el local)
 
 `/admin/mostrador`: precio, stock y ficha de los productos de una sucursal, desde el celular o la
-computadora, y pedidos para la caja. En Alegra sólo escribe códigos de barras; no emite comprobantes.
+computadora, y pedidos para la caja. En Alegra sólo escribe códigos de barras y clientes nuevos; no emite
+comprobantes.
 
 - **Quién entra**: usuarios con la sección «Mostrador». Requiere una configuración
   activa en Sucursales (ahí se enciende y se apaga, sin deploy), donde se elige qué lista de Alegra es la de lista, la de
@@ -1402,6 +1403,17 @@ computadora, y pedidos para la caja. En Alegra sólo escribe códigos de barras;
   guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
   `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
   mayorista.
+- **Detalle desde el pedido y la caja**: tocar el nombre de un producto abre su ficha encima (`?p=<id>`);
+  «Atrás» vuelve al mismo renglón, sin perder lo elegido.
+- **Cliente** (opcional, `?cliente=1`): lo pone el vendedor en el pedido o el cajero en la caja. Una sola
+  casilla busca por nombre, CUIT, DNI, teléfono o correo entre los clientes activos de la cuenta de Alegra
+  de la sucursal (espejo `alegra_contacts`) y los creados en el Mostrador; vacía, muestra los últimos
+  usados. «Buscar en Alegra» consulta en vivo y suma lo que encuentre al espejo. Para crear uno alcanza con
+  el nombre; con CUIT se pide además la condición frente al IVA, y un documento repetido ofrece el cliente
+  que ya existe. Se guarda al instante en `mostrador_clientes` y después se lleva a Alegra
+  (`lib/mostrador/clientes-alegra.ts`), sólo en producción y sólo en la cuenta secundaria: si Alegra no
+  responde se reintenta con la próxima búsqueda o alta, y si lo rechaza queda avisado en el pedido. Nada
+  de esto frena la venta. El pedido guarda una copia de los datos del cliente.
 - **Caja** (`?v=caja`): los pedidos por cobrar, con el código de cada producto para copiar o leer de la
   pantalla (Code128), y el total de cada lista. «Marcar como cobrado» sólo lo saca de la lista: el cobro
   y la factura se hacen en Alegra. Un pedido que cambió no se puede cobrar sin volver a verlo (`version`).
@@ -1433,6 +1445,7 @@ DB propia del CRM (Postgres). Schema en **`src/db/schema.ts`** (Drizzle):
 | `alegra_contacts_sync_log` | Bitácora de la sync de contactos (estado, conteos, requests) |
 | `alegra_item_refresh` | Cola de ítems a re-leer de Alegra por avisos de stock (ver [Stock casi en tiempo real](#stock-casi-en-tiempo-real-webhooks-de-alegra)); los ítems de una cuenta secundaria llevan el id `<slug>:<id>` |
 | `pedido_factura_cuenta` | Cuenta de Alegra elegida por el operador (con auditoría) y con la que se facturó cada pedido, y `factura_cruzada` (ver [Cuenta que factura](#cuenta-que-factura-cada-pedido-multicuenta)) |
+| `mostrador_clientes` | Clientes creados desde el Mostrador, con su estado en Alegra (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `mostrador_codigos` | De qué producto es cada código de barras asociado desde el Mostrador, con su historia (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `mostrador_pedidos` | Pedidos armados en el Mostrador para la caja, con foto de códigos y precios (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `alegra_documento_items` | Índice factura/compra → ids de ítems del último aviso (sin datos del documento) |

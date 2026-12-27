@@ -1,14 +1,16 @@
 import { requireSeccion, type AdminGuardUser } from "@/lib/admin-route-guard"
+import { esIdCliente } from "@/lib/mostrador/clientes"
 import type { ConfigActiva } from "@/lib/mostrador/config-repo"
 import { sucursalMostrador } from "@/lib/mostrador/contexto"
 import { esMedio, esUuid, esVersion, validarEntradaPedido } from "@/lib/mostrador/pedido"
-import { cambiarEstado, modificarPedido } from "@/lib/mostrador/pedidos-repo"
+import { cambiarCliente, cambiarEstado, modificarPedido } from "@/lib/mostrador/pedidos-repo"
 import { pedidoInvalido, respuestaPedido } from "@/lib/mostrador/pedidos-respuestas"
 import { noEncontrado } from "@/lib/sucursales-respuestas"
 
-// /api/admin/mostrador/pedidos/[id]?sucursal= — PUT { version, nombre?, medio, items }: cambia un
-// pedido que está en la caja. PATCH { version, estado, medio? }: cobrado, anulado o de vuelta en la
-// caja. Con una `version` vieja → 409: nadie cobra ni pisa un pedido que cambió.
+// /api/admin/mostrador/pedidos/[id]?sucursal= — PUT { version, nombre?, cliente?, medio, items }: cambia
+// un pedido que está en la caja. PATCH { version, estado, medio? }: cobrado, anulado o de vuelta en la
+// caja; o { version, cliente }: pone, cambia o quita (null) el cliente. Con una `version` vieja → 409:
+// nadie cobra ni pisa un pedido que cambió.
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -39,7 +41,10 @@ export async function PUT(req: Request, ctx: Ctx) {
 export async function PATCH(req: Request, ctx: Ctx) {
   const p = await leer(req, ctx)
   if (!p.ok) return p.response
-  const { estado, medio } = p.body
+  const { estado, medio, cliente } = p.body
+  if (estado === undefined && (cliente === null || esIdCliente(cliente))) {
+    return respuestaPedido(await cambiarCliente(p.tenantId, p.config, p.id, p.version, cliente))
+  }
   if (estado === "cobrado" && esMedio(medio)) {
     return respuestaPedido(await cambiarEstado(p.tenantId, p.config, p.id, p.version, { estado, medio }, p.user.id))
   }

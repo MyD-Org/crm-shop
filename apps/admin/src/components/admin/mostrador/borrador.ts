@@ -12,7 +12,6 @@ import type { ProductoMostrador } from "@/lib/mostrador/repo"
 export interface Borrador {
   /** Id que tendrá el pedido: reintentar el envío no crea otro. */
   id: string
-  nombre: string
   cliente: ClienteMostrador | null
   medio: PapelLista
   renglones: RenglonPedido[]
@@ -74,7 +73,7 @@ export function useBorrador(sucursal: string) {
       /** Suma a lo que ya hay de ese producto. false: el pedido llegó al máximo de productos. */
       agregar(p: ProductoMostrador, cantidad: number): boolean {
         const b = interpretar(crudoDe(sucursal)) ??
-          { id: crypto.randomUUID(), nombre: "", cliente: null, medio: "lista" as const, renglones: [], editando: null }
+          { id: crypto.randomUUID(), cliente: null, medio: "lista" as const, renglones: [], editando: null }
         const previo = b.renglones.find((r) => r.id === p.id)
         if (!previo && b.renglones.length >= MAX_RENGLONES) return false
         const nuevo = aRenglon(p, Math.round((cantidad + (previo?.cantidad ?? 0)) * 100) / 100)
@@ -87,7 +86,6 @@ export function useBorrador(sucursal: string) {
       cantidad: (id: string, cantidad: number) =>
         cambiar((b) => ({ ...b, renglones: b.renglones.map((r) => (r.id === id ? { ...r, cantidad } : r)) })),
       quitar: (id: string) => cambiar((b) => ({ ...b, renglones: b.renglones.filter((r) => r.id !== id) })),
-      nombre: (nombre: string) => cambiar((b) => ({ ...b, nombre })),
       cliente: (cliente: ClienteMostrador | null) => cambiar((b) => ({ ...b, cliente })),
       medio: (medio: PapelLista) => cambiar((b) => ({ ...b, medio })),
       /** Precios y stock recién leídos, sin tocar las cantidades. */
@@ -98,7 +96,6 @@ export function useBorrador(sucursal: string) {
       modificar: (p: PedidoMostrador) =>
         guardar(sucursal, {
           id: p.id,
-          nombre: p.nombre ?? "",
           cliente: p.cliente,
           medio: p.medio,
           renglones: p.renglones,

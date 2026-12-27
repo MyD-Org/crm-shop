@@ -32,10 +32,9 @@ describe("leerCantidad", () => {
 
 describe("validarEntradaPedido", () => {
   const items = [{ id: "1", cantidad: 2 }]
-  it("limpia el nombre e ignora los precios del cuerpo", () => {
-    expect(validarEntradaPedido({ nombre: "  Juan   cables ", medio: "lista", items: [{ id: "1", cantidad: 2, precios: { lista: 1 } }] }))
-      .toEqual({ nombre: "Juan cables", cliente: null, medio: "lista", items })
-    expect(validarEntradaPedido({ medio: "efectivo", items })?.nombre).toBeNull()
+  it("ignora los precios y cualquier otro dato del cuerpo", () => {
+    expect(validarEntradaPedido({ nombre: "Juan", medio: "lista", items: [{ id: "1", cantidad: 2, precios: { lista: 1 } }] }))
+      .toEqual({ cliente: null, medio: "lista", items })
   })
   it.each([
     [null],
@@ -46,7 +45,6 @@ describe("validarEntradaPedido", () => {
     [{ medio: "lista", items: [{ id: "1", cantidad: "2" }] }],
     [{ medio: "lista", items: [...items, ...items] }],
     [{ medio: "lista", items: [null] }],
-    [{ medio: "lista", nombre: "x".repeat(61), items }],
   ])("rechaza %j", (body) => {
     expect(validarEntradaPedido(body)).toBeNull()
   })

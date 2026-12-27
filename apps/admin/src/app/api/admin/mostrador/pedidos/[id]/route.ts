@@ -7,7 +7,7 @@ import { cambiarCliente, cambiarEstado, modificarPedido } from "@/lib/mostrador/
 import { pedidoInvalido, respuestaPedido } from "@/lib/mostrador/pedidos-respuestas"
 import { noEncontrado } from "@/lib/sucursales-respuestas"
 
-// /api/admin/mostrador/pedidos/[id]?sucursal= — PUT { version, nombre?, cliente?, medio, items }: cambia
+// /api/admin/mostrador/pedidos/[id]?sucursal= — PUT { version, cliente?, medio, items }: cambia
 // un pedido que está en la caja. PATCH { version, estado, medio? }: cobrado, anulado o de vuelta en la
 // caja; o { version, cliente }: pone, cambia o quita (null) el cliente. Con una `version` vieja → 409:
 // nadie cobra ni pisa un pedido que cambió.

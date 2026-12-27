@@ -11,7 +11,6 @@ export type EstadoPedido = "en_caja" | "cobrado" | "anulado"
 
 export const MAX_RENGLONES = 100
 export const MAX_CANTIDAD = 99_999
-export const MAX_NOMBRE = 60
 
 export interface ItemPedido {
   id: string
@@ -34,6 +33,7 @@ export interface RenglonPedido extends ItemPedido {
 export interface PedidoMostrador {
   id: string
   numero: number
+  /** Sólo en pedidos viejos: antes se podía escribir un nombre suelto en lugar del cliente. */
   nombre: string | null
   cliente: ClienteMostrador | null
   estado: EstadoPedido
@@ -105,7 +105,6 @@ export const esMedio = (v: unknown): v is PapelLista => (PAPELES_LISTA as readon
 export const esVersion = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
 
 export interface EntradaPedido {
-  nombre: string | null
   /** Id del cliente; null = sin cliente. */
   cliente: string | null
   medio: PapelLista
@@ -125,16 +124,14 @@ export function validarItems(v: unknown): ItemPedido[] | null {
   return items
 }
 
-/** Cuerpo `{ nombre?, cliente?, medio, items }`. Los precios los pone el servidor: nunca se leen del cuerpo. */
+/** Cuerpo `{ cliente?, medio, items }`. Los precios los pone el servidor: nunca se leen del cuerpo. */
 export function validarEntradaPedido(body: unknown): EntradaPedido | null {
   if (!body || typeof body !== "object") return null
-  const { nombre, cliente = null, medio, items } = body as Record<string, unknown>
-  if (nombre !== undefined && nombre !== null && typeof nombre !== "string") return null
+  const { cliente = null, medio, items } = body as Record<string, unknown>
   if (cliente !== null && !esIdCliente(cliente)) return null
-  const limpio = nombre?.replace(/\s+/g, " ").trim() || null
   const validos = validarItems(items)
-  if ((limpio && limpio.length > MAX_NOMBRE) || !esMedio(medio) || !validos) return null
-  return { nombre: limpio, cliente, medio, items: validos }
+  if (!esMedio(medio) || !validos) return null
+  return { cliente, medio, items: validos }
 }
 
 export function tituloPedido(p: { numero: number; nombre: string | null; cliente: { nombre: string } | null }): string {

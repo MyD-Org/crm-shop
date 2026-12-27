@@ -145,7 +145,6 @@ async function guardar(ruta: string, method: "POST" | "PUT" | "PATCH", sucursal:
 }
 
 interface DatosPedido {
-  nombre: string
   cliente: string | null
   medio: PapelLista
   items: ItemPedido[]

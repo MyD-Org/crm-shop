@@ -19,7 +19,7 @@ export function ClienteDelPedido({ cliente, onElegir, onQuitar, guardando = fals
     if (!onElegir) return null
     return (
       <Button id={ID_CLIENTE} variant="secondary" onClick={onElegir} loading={guardando} className="h-11 w-full">
-        <UserRound size={18} aria-hidden /> Agregar cliente (opcional)
+        <UserRound size={18} aria-hidden /> Buscar o crear cliente (opcional)
       </Button>
     )
   }

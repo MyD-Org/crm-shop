@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { CircleCheck, Trash2 } from "lucide-react"
-import { Alert, Button, EmptyState, Field, Input } from "@myd-org/ui"
-import { MAX_NOMBRE, subtotal, textoCompartir, tituloPedido, total, type PedidoMostrador } from "@/lib/mostrador/pedido"
+import { Alert, Button, EmptyState } from "@myd-org/ui"
+import { subtotal, textoCompartir, tituloPedido, total, type PedidoMostrador } from "@/lib/mostrador/pedido"
 import { cantidadTexto, porUnidad, precio } from "@/lib/mostrador/rotulos"
 import { cotizar, enviarPedido, modificarPedido } from "./api"
 import type { Borrador, ManejoBorrador } from "./borrador"
@@ -65,7 +65,6 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
   const { producto, eligiendo, abrir, cerrar } = useSubvista("pedido")
   const items = b.renglones.map(({ id, cantidad }) => ({ id, cantidad }))
   const sinVenta = b.renglones.filter((r) => faltan.includes(r.id))
-  const quien = b.cliente?.nombre ?? b.nombre.trim()
   const sinTotal = total(b.renglones, b.medio) === null
 
   // Al abrir el pedido, los precios y el stock de ahora: pudo quedar armado desde ayer.
@@ -83,7 +82,7 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
   async function enviar() {
     setEnviando(true)
     setError(null)
-    const datos = { nombre: b.cliente ? "" : b.nombre, cliente: b.cliente?.id ?? null, medio: b.medio, items }
+    const datos = { cliente: b.cliente?.id ?? null, medio: b.medio, items }
     const r = b.editando
       ? await modificarPedido(sucursal, b.id, b.editando.version, datos)
       : await enviarPedido(sucursal, b.id, datos)
@@ -106,9 +105,7 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
         {b.editando && <Alert tone="neutral">Está modificando el pedido {b.editando.numero}, que ya está en la caja.</Alert>}
         <ClienteDelPedido cliente={b.cliente} onElegir={() => abrir("cliente", "1", ID_CLIENTE)} onQuitar={() => manejo.cliente(null)} />
         {!b.cliente && (
-          <Field label="O un nombre para la caja (opcional)">
-            <Input value={b.nombre} maxLength={MAX_NOMBRE} autoComplete="off" placeholder="Por ejemplo: Juan, cables" onChange={(e) => manejo.nombre(e.target.value)} />
-          </Field>
+          <p className="-mt-2 text-sm" style={SUAVE}>Sin cliente, en la caja se identifica por el número de pedido.</p>
         )}
         <MediosDePago renglones={b.renglones} medio={b.medio} onCambio={manejo.medio} />
         {error && <Alert tone="danger">{error}</Alert>}
@@ -150,7 +147,7 @@ function Armado({ b, sucursal, manejo, onEnviado }: { b: Borrador; sucursal: str
           ))}
         </ul>
         <div className="mt-2 flex flex-col gap-2">
-          <Compartir texto={textoCompartir({ titulo: quien ? `Pedido de ${quien}` : "Pedido", medio: b.medio, renglones: b.renglones })} mayorista={b.medio === "mayorista"} />
+          <Compartir texto={textoCompartir({ titulo: b.cliente ? `Pedido de ${b.cliente.nombre}` : "Pedido", medio: b.medio, renglones: b.renglones })} mayorista={b.medio === "mayorista"} />
           <Button variant="ghost" onClick={manejo.vaciar}>{b.editando ? "Descartar los cambios" : "Vaciar el pedido"}</Button>
         </div>
       </section>

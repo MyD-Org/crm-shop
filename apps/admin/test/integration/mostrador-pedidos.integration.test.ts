@@ -35,7 +35,7 @@ const patch = (id: string, body: unknown, q = "?sucursal=norte") => uno.PATCH(re
 const put = (id: string, body: unknown) => uno.PUT(req(`/${id}?sucursal=norte`, "PUT", body), ctx(id))
 const leer = async (q = "?sucursal=norte") => (await lista.GET(req(q))).json()
 
-const pedido = (d: object = {}) => ({ id: ID, nombre: "Juan", medio: "lista", items: [{ id: "1", cantidad: 2 }], ...d })
+const pedido = (d: object = {}) => ({ id: ID, medio: "lista", items: [{ id: "1", cantidad: 2 }], ...d })
 
 async function entrar(t: string, secciones: string[] | null = ["mostrador"]) {
   tenant = t
@@ -65,7 +65,7 @@ describe("enviar a la caja", () => {
     const r = await crear(pedido({ items: [{ id: "1", cantidad: 2, precios: { lista: 1 } }] }))
     expect(r.status).toBe(201)
     const p = await r.json()
-    expect(p).toMatchObject({ id: ID, numero: 1, nombre: "Juan", estado: "en_caja", medio: "lista", version: 1 })
+    expect(p).toMatchObject({ id: ID, numero: 1, nombre: null, estado: "en_caja", medio: "lista", version: 1 })
     expect(p.renglones).toEqual([{
       id: "1", cantidad: 2, nombre: "Térmica", codigo: "TM-1", barras: "7790001000019", unidad: "unit", fotoUrl: null, stock: 5,
       precios: { lista: 121, transferencia_debito: 108.9, efectivo: 96.8, mayorista: 84.7 },
@@ -75,7 +75,7 @@ describe("enviar a la caja", () => {
 
   it("repetir el envío no crea otro; el número es correlativo aunque lleguen juntos", async () => {
     await crear(pedido())
-    expect((await (await crear(pedido({ nombre: "Otro" }))).json()).nombre).toBe("Juan")
+    expect((await (await crear(pedido({ medio: "efectivo" }))).json()).medio).toBe("lista")
     await Promise.all([2, 3, 4].map((n) => crear(pedido({ id: otroId(n) }))))
     const { enCaja } = await leer()
     expect(enCaja.map((p: { numero: number }) => p.numero).sort()).toEqual([1, 2, 3, 4])
@@ -119,7 +119,7 @@ describe("en la caja", () => {
 
   it("no se cobra un pedido que el vendedor acaba de modificar", async () => {
     await crear(pedido())
-    const m = await put(ID, { version: 1, medio: "lista", nombre: "Juan", items: [{ id: "1", cantidad: 5 }] })
+    const m = await put(ID, { version: 1, medio: "lista", items: [{ id: "1", cantidad: 5 }] })
     expect(await m.json()).toMatchObject({ version: 2, renglones: [{ cantidad: 5 }] })
     const viejo = await patch(ID, { version: 1, estado: "cobrado", medio: "lista" })
     expect([viejo.status, (await viejo.json()).code]).toEqual([409, "conflicto"])
@@ -153,9 +153,9 @@ describe("aislamiento", () => {
     await entrar("tenant-b")
     expect((await leer()).enCaja).toEqual([])
     expect((await patch(ID, { version: 1, estado: "anulado" })).status).toBe(404)
-    expect((await crear(pedido({ nombre: "B" }))).status).toBe(409)
-    const [f] = (await getDb().execute(sql`SELECT tenant_id, nombre, estado FROM mostrador_pedidos`)) as unknown as object[]
-    expect(f).toEqual({ tenant_id: "tenant-a", nombre: "Juan", estado: "en_caja" })
+    expect((await crear(pedido({ medio: "efectivo" }))).status).toBe(409)
+    const [f] = (await getDb().execute(sql`SELECT tenant_id, medio, estado FROM mostrador_pedidos`)) as unknown as object[]
+    expect(f).toEqual({ tenant_id: "tenant-a", medio: "lista", estado: "en_caja" })
   })
 
   it("sin la sección → 404 en todas", async () => {

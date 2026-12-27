@@ -139,7 +139,6 @@ export async function crearPedido(
         tenantId,
         sucursal: cfg.sucursal,
         numero: ultimo + 1,
-        nombre: e.nombre,
         medio: e.medio,
         renglones: p.renglones,
         cliente: p.cliente,
@@ -184,7 +183,7 @@ export async function modificarPedido(
 ): Promise<ResultadoPedido> {
   const p = await preparar(tenantId, cfg, e)
   if (p.kind !== "ok") return p
-  return actualizar(tenantId, cfg, id, version, ["en_caja"], { nombre: e.nombre, medio: e.medio, renglones: p.renglones, cliente: p.cliente })
+  return actualizar(tenantId, cfg, id, version, ["en_caja"], { medio: e.medio, renglones: p.renglones, cliente: p.cliente })
 }
 
 /** Pone, cambia o quita el cliente de un pedido que está en la caja. */

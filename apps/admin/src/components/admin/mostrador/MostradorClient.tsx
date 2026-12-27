@@ -9,6 +9,7 @@ import { cargadoConCamara } from "@/lib/mostrador/escaneo"
 import { AsociarCodigo } from "./AsociarCodigo"
 import { useBorrador } from "./borrador"
 import { Escaner } from "./Escaner"
+import { LINEA, PantallaLinea, urlLinea } from "./lineas/PantallaLinea"
 import { PanelBuscar } from "./PanelBuscar"
 import { PanelCatalogo } from "./PanelCatalogo"
 import { PanelCaja } from "./PanelCaja"
@@ -44,6 +45,8 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
     anterior.current = seccion
     if (seccion !== CATALOGO) raiz.current?.scrollIntoView({ block: "start" })
   }, [seccion])
+  // El catálogo de una línea se abre encima de todo, en el celular o la tablet que mira el cliente.
+  const linea = vista === "buscar" && params.get("ver") === LINEA ? params.get("linea") : null
   const enPedido = manejo.borrador?.renglones.length ?? 0
 
   function recordar() {
@@ -182,7 +185,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
           onSalir={() => window.history.pushState(null, "", window.location.pathname)}
         />
       ) : vista === "buscar" ? (
-        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} onAsociar={asociarCodigo} onCatalogo={(f) => window.history.pushState(null, "", urlCatalogo(f))} />
+        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} onAsociar={asociarCodigo} onCatalogo={(f) => window.history.pushState(null, "", urlCatalogo(f))} onLinea={(slug) => window.history.pushState(null, "", urlLinea(slug))} />
       ) : vista === "pedido" ? (
         <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} sesion={sesion} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; catalogo.current = ""; ir("buscar") }} />
       ) : (
@@ -198,6 +201,17 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
         >
           <ScanBarcode size={22} aria-hidden /> Escanear
         </Button>
+      )}
+      {linea && (
+        <PantallaLinea
+          key={`${sucursal}-${linea}`}
+          slug={linea}
+          sucursal={sucursal}
+          manejo={manejo}
+          bloqueado={sesion.perdido !== null}
+          onVerPedido={() => ir("pedido")}
+          onCerrar={() => window.history.pushState(null, "", window.location.pathname)}
+        />
       )}
       {escaneando && (
         <Escaner

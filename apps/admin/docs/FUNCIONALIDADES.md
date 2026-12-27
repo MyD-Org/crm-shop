@@ -1440,6 +1440,21 @@ comprobantes.
 - **Caja** (`?v=caja`): los pedidos por cobrar, con el código de cada producto para copiar o leer de la
   pantalla (Code128), y el total de cada lista. «Marcar como cobrado» sólo lo saca de la lista: el cobro
   y la factura se hacen en Alegra. Un pedido que cambió no se puede cobrar sin volver a verlo (`version`).
+- **Catálogo por líneas** (Led Premium, Skyline…): a pantalla completa, para mostrárselo al cliente en
+  una tablet (`?ver=linea&linea=<slug>`; `components/admin/mostrador/lineas/`). Muestra ambientes u obras
+  con luces que se encienden, se atenúan y cambian de tono o de color, los productos con su ficha y,
+  si la línea lo trae, un armador de rieles en 3D que calcula fuente, uniones y total. Sólo muestra el
+  precio de lista y agrega al mismo pedido. Sin WebGL queda la foto; con «reducir movimiento» no hay
+  animaciones.
+  - Todo lo que se ve son datos (`Linea` en `lib/mostrador/lineas.ts`), guardados en `mostrador_lineas`;
+    los medios van al bucket público con el hash en el nombre. Precio y stock se leen del catálogo.
+  - **Sumar una línea**: una carpeta fuera del repo con `linea.json` y sus archivos, y
+    `scripts/cargar-linea.ts --tenant <id> --carpeta <ruta>` (sin `--aplicar` sólo valida; `--orden` fija
+    su lugar y `--apagada` la carga sin mostrarla). Escenas, luces, opciones y armador son optativos: una
+    línea de herramientas puede tener sólo portada, grupos y productos.
+  - **Luces de una foto**: la foto encendida, la misma de noche y máscaras (un canal de color por zona,
+    hasta 6). `lineas/motorLuz.ts` las suma en la placa de video.
+  - A futuro, un modelo 3D por producto iría como otro medio de `Familia`, junto a `fotos`.
 - **Costos**: la API (`/api/admin/mostrador/*`) no los devuelve nunca, tampoco a un administrador.
 
 ## Etiquetas (impresión por USB)
@@ -1470,6 +1485,7 @@ DB propia del CRM (Postgres). Schema en **`src/db/schema.ts`** (Drizzle):
 | `pedido_factura_cuenta` | Cuenta de Alegra elegida por el operador (con auditoría) y con la que se facturó cada pedido, y `factura_cruzada` (ver [Cuenta que factura](#cuenta-que-factura-cada-pedido-multicuenta)) |
 | `mostrador_clientes` | Clientes creados desde el Mostrador, con su estado en Alegra (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `mostrador_codigos` | De qué producto es cada código de barras asociado desde el Mostrador, con su historia (ver [Mostrador](#mostrador-consulta-en-el-local)) |
+| `mostrador_lineas` | Catálogos por línea del Mostrador: textos, medios, escenas y luces, sin precios (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `mostrador_pedidos` | Pedidos armados en el Mostrador para la caja, con foto de códigos y precios (ver [Mostrador](#mostrador-consulta-en-el-local)) |
 | `alegra_documento_items` | Índice factura/compra → ids de ítems del último aviso (sin datos del documento) |
 | `alegra_stock_drenaje` | Lease del drenador de stock por tenant y último drenaje |

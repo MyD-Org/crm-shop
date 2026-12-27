@@ -1414,11 +1414,18 @@ comprobantes.
   en la cuenta secundaria de la sucursal: se saca del producto equivocado y se pone en el correcto si no
   tiene otro. No se cargan los de bultos ni los de variantes y kits; valen igual en el Mostrador. Si
   Alegra no responde, se reintenta con la próxima asociación.
-- **Pedido** (`?v=pedido`): el cliente y el total van arriba y los productos abajo. Se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
-  guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
-  `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
+- **Pedido** (`?v=pedido`): el cliente y el total van arriba y los productos abajo. Se arma en el dispositivo (`localStorage`, uno por sucursal) y se guarda solo en
+  el servidor un momento después de cada cambio (tabla `mostrador_pedidos`), con número desde el primer
+  producto y los precios que lee el servidor. Sin conexión se sigue armando y se guarda al volver. Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
   mayorista. Sin cliente, en la caja se identifica por el número. Efectivo y mayorista se ven con «Ver
   listas de precios» y se vuelven a ocultar; si uno es el elegido, queda a la vista como total.
+- **Pedidos compartidos**: todos los vendedores de la sucursal ven los pedidos abiertos en la solapa Pedido,
+  con quién los empezó y quién los tiene. «Dejar en espera» lo libera para que lo siga cualquiera; también
+  se puede seguir uno que tiene otro, confirmándolo. Lo arma un solo dispositivo por vez (`toma`): el
+  anterior deja de poder cambiarlo y avisa quién lo tiene. Al seguir otro, el que se estaba armando queda en
+  espera. La caja no ve los abiertos; «Modificar» desde la caja lo saca de ahí hasta que se lo envíe de
+  nuevo, y conserva su lugar en la fila. Uno sin cambios por 7 días deja de listarse. La sincronización
+  está en `components/admin/mostrador/sesion.ts`.
 - **Detalle desde el pedido y la caja**: tocar el nombre de un producto abre su ficha encima (`?p=<id>`);
   «Atrás» vuelve al mismo renglón, sin perder lo elegido.
 - **Cliente** (opcional, `?cliente=1`): lo pone el vendedor en el pedido o el cajero en la caja. Una sola

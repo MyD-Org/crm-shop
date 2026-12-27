@@ -1331,6 +1331,11 @@ export interface ResultadoCobro {
   /** Medio con el que se cobró (marca, tipo, últimos 4…), si el proveedor lo informó. */
   info?: InfoPago;
   /**
+   * Pendiente porque el comprador puede reintentar un rechazo (ver `EstadoPago.rechazoReintentable`). NO
+   * reabre un intento ya cerrado: el comprador pasó a otro medio y trabaría su pago.
+   */
+  rechazoReintentable?: boolean;
+  /**
    * Cuenta de cobro (slug de la sucursal) con la que se cobró y la que le correspondía al pedido. Sólo se
    * usan al CREAR la fila del intento (un pago que el webhook recupera sin reserva: la cuenta es la que
    * firmó el aviso). Una fila existente conserva la cuenta con la que se reservó.
@@ -1675,7 +1680,9 @@ async function registrarCobroTx(
     const intento = await intentoDelCobro(tx, pedidoId, cobro, intentoId);
     // Las reglas de transición (eventos desordenados, reversiones) se aplican
     // por intento: cada pago tiene su propia historia en el proveedor.
-    const cambiaIntento = transicionPermitida(intento.estado, cobro.estado, cobro.reversion);
+    const cambiaIntento =
+      transicionPermitida(intento.estado, cobro.estado, cobro.reversion) &&
+      !(cobro.rechazoReintentable && intento.estado === "fallido");
     const cuotas = camposCuotasCobro(cobro);
 
     // El detalle se guarda SIEMPRE, aunque el estado no cambie: es lo que
@@ -1950,6 +1957,9 @@ export interface IntentoAbierto {
   facturaSucursal?: string | null;
   /** Cuenta congelada en el intento (migración 0035). null = intento anterior: se deriva del pedido. */
   cuenta?: string | null;
+  /** Con qué se abrió (sólo `reservarIntento`): para volver a la misma intención si no cambió nada. */
+  totalEsperado?: number | null;
+  cuotasSolicitadas?: number | null;
 }
 
 /** Cuenta con la que se reserva un intento y la que le correspondía al pedido (null = ninguna prevista). */
@@ -2005,6 +2015,8 @@ export async function reservarIntento(
         referencia: pagoIntentos.referencia,
         creadoEn: pagoIntentos.createdAt,
         cuenta: pagoIntentos.cuenta,
+        totalEsperado: pagoIntentos.totalEsperado,
+        cuotasSolicitadas: pagoIntentos.cuotasSolicitadas,
       })
       .from(pagoIntentos)
       .where(
@@ -2016,7 +2028,10 @@ export async function reservarIntento(
       )
       .orderBy(asc(pagoIntentos.createdAt))
       .limit(1);
-    if (abierto) return { abierto };
+    if (abierto) {
+      const { totalEsperado, ...resto } = abierto;
+      return { abierto: { ...resto, totalEsperado: totalEsperado != null ? Number(totalEsperado) : null } };
+    }
 
     // Pedido que dejó de reservar (pago en línea abandonado): antes de abrir el cobro se revalidan, con
     // lock, el stock, las unidades de campaña y el cupón. Si reserva, no hay nada que revalidar.
@@ -3011,6 +3026,8 @@ export async function intentosPendientesDeReconciliar(opciones: {
    * no los conocía, pero si los aprueba tarde quedaban cobrados sin registrar (Payway).
    */
   noLlegoDesde?: Date;
+  /** También los `fallido` creados después de esto: su intención puede seguir pagable (Nave). */
+  rechazadosDesde?: Date;
 }): Promise<
   {
     orderId: string;
@@ -3040,16 +3057,19 @@ export async function intentosPendientesDeReconciliar(opciones: {
         // La base es compartida con el CRM y acá no hay comprador que acote la
         // consulta: sin esto, el cron de un Shop reconciliaría pedidos de otro.
         intentoDeEsteTenant(),
-        opciones.noLlegoDesde
-          ? or(
-              eq(pagoIntentos.estado, "pendiente"),
-              and(
+        or(
+          eq(pagoIntentos.estado, "pendiente"),
+          opciones.noLlegoDesde
+            ? and(
                 eq(pagoIntentos.estado, "fallido"),
                 eq(pagoIntentos.detalle, "no_llego"),
                 gte(pagoIntentos.createdAt, opciones.noLlegoDesde),
-              ),
-            )
-          : eq(pagoIntentos.estado, "pendiente"),
+              )
+            : undefined,
+          opciones.rechazadosDesde
+            ? and(eq(pagoIntentos.estado, "fallido"), gte(pagoIntentos.createdAt, opciones.rechazadosDesde))
+            : undefined,
+        ),
         eq(pagoIntentos.proveedor, opciones.proveedor),
         sql`${pagoIntentos.referencia} is not null`,
         lt(pagoIntentos.updatedAt, opciones.quietosDesde),

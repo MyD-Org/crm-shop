@@ -33,6 +33,10 @@ export interface IntencionNave {
   id?: string;
   external_payment_id?: string;
   status?: { name?: string } | null;
+  /** Hasta cuándo se puede pagar (ISO). */
+  expiration_date?: string | null;
+  /** No está en la doc de la consulta; si viene, se valida contra la allowlist. */
+  checkout_url?: string | null;
   payment_attempts?: { payments?: { payment_id?: string; status?: { name?: string } }[] | null } | null;
 }
 
@@ -222,16 +226,30 @@ export function estadoDePagoNave(pago: PagoNave, referencia: string): EstadoPago
   };
 }
 
+/** Vencimiento de la intención en ms, o null si Nave no lo informa o es ilegible. */
+export function venceIntencion(intencion: IntencionNave): number | null {
+  const ms = Date.parse(texto(intencion.expiration_date) ?? "");
+  return Number.isNaN(ms) ? null : ms;
+}
+
 /**
  * Estado de la intención con sus pagos ya leídos (tabla «Intención»). Un pago aprobado o una reversión
  * deciden siempre; si no, manda el estado de la intención: abierta ⇒ pendiente aunque haya rechazos (el
  * comprador puede reintentar en Nave); vencida o deshabilitada sin intentos ⇒ fallido sin intento del
  * comprador; bloqueada ⇒ riesgo.
  *
+ * `FAILURE_PROCESSED` («pago rechazado») NO es final hasta que vence: Nave deja probar otro medio en la
+ * misma intención (visto en el sandbox el 2026-12-27: rechazo y, minutos después, aprobado).
+ *
  * Intención vencida: motivo `desconocido` (no hay un motivo propio a propósito; su texto ya dice que no
  * se cobró nada y que se puede reintentar).
  */
-export function estadoDeIntencionNave(intencion: IntencionNave, pagos: readonly PagoNave[], referencia: string): EstadoPago {
+export function estadoDeIntencionNave(
+  intencion: IntencionNave,
+  pagos: readonly PagoNave[],
+  referencia: string,
+  ahora = Date.now(),
+): EstadoPago {
   const status = nombreEstado(intencion);
   const detalle = `nave:${status || "SIN_ESTADO"}`;
   const decisivo = pagoDecisivo(pagos);
@@ -253,18 +271,23 @@ export function estadoDeIntencionNave(intencion: IntencionNave, pagos: readonly 
     ...extra,
   });
 
+  // El último intento se rechazó y no hay otro en curso: el comprador puede volver a pagar esta intención.
+  const rechazado = estadoPago?.estado === "fallido" ? { rechazoReintentable: true } : {};
+
   switch (status) {
     case "PENDING":
     case "PROCESSED":
       if (!estadoPago) {
         return { estado: "pendiente", referencia, detalle, ...(status === "PENDING" ? { sinIntentoDelComprador: true } : {}) };
       }
-      return pendienteCon(estadoPago, `${detalle}/${estadoPago.detalle}`);
+      return { ...pendienteCon(estadoPago, `${detalle}/${estadoPago.detalle}`), ...rechazado };
     case "SUCCESS_PROCESSED":
       // Sin un pago aprobado legible no se inventa un pagado: lo resuelve la próxima consulta.
       return estadoPago ? pendienteCon(estadoPago) : { estado: "pendiente", referencia, detalle };
     case "FAILURE_PROCESSED":
-      return fallido(estadoPago?.motivo ?? "no_aprobado");
+      if ((venceIntencion(intencion) ?? Infinity) <= ahora) return fallido(estadoPago?.motivo ?? "no_aprobado");
+      if (!estadoPago) return { estado: "pendiente", referencia, detalle, rechazoReintentable: true };
+      return { ...pendienteCon(estadoPago, `${detalle}/${estadoPago.detalle}`), ...rechazado };
     case "EXPIRED":
     case "DISABLED":
       if (!estadoPago) return fallido("desconocido", { sinIntentoDelComprador: true });

@@ -36,6 +36,12 @@ export const RESERVA_ABANDONADA_MS = 2 * 60_000;
 export const NO_LLEGO_MS = 10 * 60_000;
 
 /**
+ * Un rechazo reintentable (`EstadoPago.rechazoReintentable`) se da por fallido pasado este margen aunque el
+ * procesador no informe el vencimiento: la intención vive como mucho 1 hora (tope de `cobro-redireccion`).
+ */
+export const RECHAZO_REINTENTABLE_MS = 65 * 60_000;
+
+/**
  * Si el proveedor no conoce el pago y el intento ya es viejo, el estado real es "fallido: no llegó".
  * Un pendiente que el proveedor SÍ conoce (p. ej. en revisión) nunca se descarta por antigüedad.
  */
@@ -44,8 +50,16 @@ export function darPorPerdidoSiCorresponde(
   creadoEn: Date | undefined,
   ahora = Date.now(),
 ): EstadoPago {
+  if (estado.rechazoReintentable && creadoEn && ahora - creadoEn.getTime() >= RECHAZO_REINTENTABLE_MS) {
+    return cerrarRechazo(estado);
+  }
   if (!estado.noEncontrado || !creadoEn || ahora - creadoEn.getTime() < NO_LLEGO_MS) return estado;
   return { ...estado, estado: "fallido", detalle: "no_llego", noEncontrado: false };
+}
+
+/** Un rechazo reintentable que ya no se va a reintentar: fallido. */
+function cerrarRechazo(estado: EstadoPago): EstadoPago {
+  return { ...estado, estado: "fallido", motivo: "no_aprobado", rechazoReintentable: undefined, redireccion: undefined };
 }
 
 export type Resolucion =
@@ -84,6 +98,13 @@ export async function resolverIntentoAbierto(
   }
 
   estado = darPorPerdidoSiCorresponde(estado, abierto.creadoEn, ahora);
+  /**
+   * El último intento se rechazó y el procesador no deja cancelar la intención (Nave sólo cancela las que
+   * no se usaron): se cierra acá para no trabar al comprador que elige otro medio. Si igual la paga desde
+   * una pestaña vieja, lo registran el webhook o la conciliación, que la siguen mirando mientras se pueda
+   * pagar (`rechazadosDesde` en reconciliar.ts).
+   */
+  if (estado.rechazoReintentable) estado = cerrarRechazo(estado);
 
   await registrarCobro(pedidoId, {
     proveedor: proveedor.id,

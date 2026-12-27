@@ -155,6 +155,16 @@ describe("reconciliarPagosPendientes — Nave", () => {
     expect(r).toMatchObject({ actualizados: 1, errores: 0 });
   });
 
+  it("sólo a Nave le pide también los intentos rechazados cuya intención puede seguir pagable (2 horas)", async () => {
+    nave();
+    await reconciliarPagosPendientes();
+    const [mp, nv] = intentosPendientesDeReconciliar.mock.calls.map((c) => c[0]);
+    expect(mp.rechazadosDesde).toBeUndefined();
+    const antiguedad = Date.now() - nv.rechazadosDesde.getTime();
+    expect(antiguedad).toBeGreaterThanOrEqual(2 * 60 * 60_000);
+    expect(antiguedad).toBeLessThan(2 * 60 * 60_000 + 10_000);
+  });
+
   it("Mercado Pago oculto en la tienda pero con credenciales sigue conciliando sus intentos", async () => {
     nave();
     vi.stubEnv("SHOP_MEDIOS_OCULTOS", "mercadopago");

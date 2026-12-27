@@ -21,7 +21,7 @@
  * caso es dos updates iguales, no un doble cobro.
  */
 
-import { idsProveedores, procesadorConfigurado } from "./index";
+import { idsProveedores, procesadorConfigurado, rasgosProcesador } from "./index";
 import { intentosPendientesDeReconciliar } from "@/lib/pedidos";
 import { conciliarIntento } from "./conciliar-intento";
 import { proveedorDeIntento } from "./cuentas-sucursales";
@@ -46,6 +46,13 @@ export const VENTANA_MS = 3 * 24 * 60 * 60_000;
  * este tiempo: si el procesador lo aprueba tarde, se registra en vez de quedar cobrado sin registrar.
  */
 const VENTANA_NO_LLEGO_MS = 24 * 60 * 60_000;
+
+/**
+ * Procesadores con redirección (Nave): un intento cerrado por un rechazo se sigue consultando mientras su
+ * intención se pueda pagar (vive hasta 1 hora). Si el comprador la paga después y el aviso no llega, se
+ * registra igual en vez de quedar cobrada sin registrar.
+ */
+const VENTANA_RECHAZADOS_MS = 2 * 60 * 60_000;
 
 export interface ResultadoReconciliacion {
   revisados: number;
@@ -97,6 +104,7 @@ async function reconciliarProveedor(
     quietosDesde: corteWebhook,
     creadosDesde: corteAntiguedad,
     noLlegoDesde: new Date(ahora - VENTANA_NO_LLEGO_MS),
+    ...(rasgosProcesador(procesadorId)?.conRedireccion ? { rechazadosDesde: new Date(ahora - VENTANA_RECHAZADOS_MS) } : {}),
     limite,
   });
 

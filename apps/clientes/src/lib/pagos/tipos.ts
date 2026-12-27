@@ -382,6 +382,14 @@ export interface DatosPago {
   };
 }
 
+/** Datos para pagar una intención dentro de la tienda, con el SDK del procesador. Todos son públicos. */
+export interface PagoEmbebido {
+  /** Id de la intención en el procesador. */
+  referencia: string;
+  publicKey: string;
+  entorno: "sandbox" | "produccion";
+}
+
 /**
  * Contrato que cumple cada proveedor. Sumar Mobbex o MODO es implementar esto
  * en un archivo nuevo — no tocar el checkout ni la ruta de pedidos.
@@ -427,6 +435,11 @@ export interface ProveedorPago {
    * que no notifica por webhook no la implementa.
    */
   urlNotificacion?(origen: string | null | undefined): string | undefined;
+  /**
+   * Con qué pagar esa intención sin salir de la tienda (procesadores con redirección). null = la cuenta no
+   * lo tiene habilitado: se lleva al comprador al sitio del procesador.
+   */
+  embebido?(referencia: string): PagoEmbebido | null;
   crearPago(datos: DatosPago): Promise<EstadoPago>;
   consultarPago(referencia: string): Promise<EstadoPago>;
   /**

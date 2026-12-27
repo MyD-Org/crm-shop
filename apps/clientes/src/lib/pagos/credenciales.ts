@@ -10,7 +10,8 @@
  * - Payway: `PAYWAY_API_PRIVATE_KEY_<S>` y `PAYWAY_API_PUBLIC_KEY_<S>`; la base de la API,
  *   `PAYWAY_BASE_URL`, es la única variable compartida.
  * - Nave: `NAVE_CLIENT_ID_<S>`, `NAVE_CLIENT_SECRET_<S>`, `NAVE_POS_ID_<S>` y `NAVE_WEBHOOK_KEY_<S>` (clave
- *   propia, aleatoria, con la que firmamos la URL de aviso de cada intento). El entorno, `NAVE_ENTORNO`
+ *   propia, aleatoria, con la que firmamos la URL de aviso de cada intento). `NAVE_PUBLIC_KEY_<S>` es
+ *   opcional: con ella se paga dentro de la tienda (`/checkout/nave`); sin ella, en el sitio de Nave. El entorno, `NAVE_ENTORNO`
  *   (`sandbox` | `produccion`), es compartido: ausente o con otro valor, NINGUNA cuenta está configurada
  *   (falla cerrado: nunca se cae a un host por defecto). Los hosts viven en código (`nave-api.ts`).
  *
@@ -57,6 +58,7 @@ const NV_ID = "NAVE_CLIENT_ID_";
 const NV_SECRETO = "NAVE_CLIENT_SECRET_";
 const NV_POS = "NAVE_POS_ID_";
 const NV_CLAVE_WEBHOOK = "NAVE_WEBHOOK_KEY_";
+const NV_PUBLICA = "NAVE_PUBLIC_KEY_";
 const NV_ENTORNO = "NAVE_ENTORNO";
 
 /** Entornos de Nave. Los hosts de cada uno están en `nave-api.ts`, nunca en variables. */
@@ -72,6 +74,8 @@ export interface CredencialesNave {
   posId: string | null;
   /** Clave propia con la que se firma la URL de aviso de cada intento (no la da Nave). */
   webhookKey: string | null;
+  /** Key pública del SDK (la usa el navegador). Opcional: sin ella se cobra por redirección. */
+  publicKey: string | null;
   entorno: EntornoNave | null;
 }
 
@@ -134,6 +138,7 @@ export function credencialesNave(cuenta: string, env: Entorno = process.env): Cr
     clientSecret: leer(env[NV_SECRETO + s]),
     posId: leer(env[NV_POS + s]),
     webhookKey: leer(env[NV_CLAVE_WEBHOOK + s]),
+    publicKey: leer(env[NV_PUBLICA + s]),
     entorno: naveEntorno(env),
   };
 }
@@ -219,4 +224,11 @@ export function paywayParaCsp(env: Entorno = process.env): { origen: string } | 
   if (!hayCuentaConfigurada("payway", env)) return null;
   const base = paywayBaseUrl(env);
   return base ? { origen: new URL(base).origin } : null;
+}
+
+/** Lo que la CSP de `/checkout/nave` necesita: el entorno, sólo si alguna cuenta cobra dentro de la tienda. */
+export function naveParaCsp(env: Entorno = process.env): { entorno: EntornoNave } | null {
+  const entorno = naveEntorno(env);
+  if (!entorno || !hayCuentaConfigurada("nave", env)) return null;
+  return sufijosCon(NV_PUBLICA, env).length > 0 ? { entorno } : null;
 }

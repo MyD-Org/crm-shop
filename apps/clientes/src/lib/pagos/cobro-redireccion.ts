@@ -89,6 +89,15 @@ function urlRetorno(origen: string, pedidoId: string, procesadorId: string, toke
   return token ? `${base}&t=${encodeURIComponent(token)}` : base;
 }
 
+/**
+ * Con qué paga el comprador: la URL del procesador y, si la cuenta lo tiene, los datos para pagar esa misma
+ * intención dentro de la tienda (`embebido` + `volver`, adónde sigue al terminar).
+ */
+function aPagar(proveedor: ProveedorPago, referencia: string, redireccion: string, volver: string) {
+  const embebido = proveedor.embebido?.(referencia);
+  return { estado: "pendiente", redireccion, ...(embebido ? { embebido, volver } : {}) };
+}
+
 /** Cuotas congeladas válidas para el medio: 1 pago (o sin dato) o una condición de cuotas del medio. */
 function cuotasDelPedido(pedido: PedidoParaPago, condiciones: readonly { cuotas: number }[] | undefined): number | null {
   const cuotas = pedido.cuotas ?? 1;
@@ -107,7 +116,7 @@ async function volverALaMisma(
   abierto: IntentoAbierto,
   proveedor: ProveedorPago,
   intencion: IntencionCobro,
-): Promise<"pagado" | { redireccion: string } | null> {
+): Promise<"pagado" | { redireccion: string; referencia: string } | null> {
   if (!abierto.referencia || abierto.proveedor !== proveedor.id) return null;
   if (abierto.totalEsperado !== intencion.totalEsperado || abierto.cuotasSolicitadas !== intencion.cuotas) return null;
   try {
@@ -117,7 +126,9 @@ async function volverALaMisma(
       creadoEn: abierto.creadoEn,
     });
     if (estado.estado === "pagado") return "pagado";
-    return estado.rechazoReintentable && redireccionSegura(estado.redireccion) ? { redireccion: estado.redireccion } : null;
+    return estado.rechazoReintentable && redireccionSegura(estado.redireccion)
+      ? { redireccion: estado.redireccion, referencia: abierto.referencia }
+      : null;
   } catch (err) {
     console.warn(`[pagos] pedido=${pedidoId}: no se pudo consultar el intento abierto ${abierto.referencia}:`, err);
     return null;
@@ -244,7 +255,7 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       // Se rechazó y todavía se puede pagar: se vuelve a ESA intención. Abrir otra dejaría dos pagables.
       const misma = await volverALaMisma(pedido.id, reserva.abierto, delIntento, intencion);
       if (misma === "pagado") return json({ estado: "pagado", yaEstaba: true });
-      if (misma) return json({ estado: "pendiente", redireccion: misma.redireccion });
+      if (misma) return json(aPagar(delIntento, misma.referencia, misma.redireccion, retorno));
       const r = await resolverIntentoAbierto(pedido.id, reserva.abierto, delIntento);
       if (r === "pagado") return json({ estado: "pagado", yaEstaba: true });
       if (r === "libre") reserva = await reservarIntento(pedido.id, procesadorId, MEDIO_INTENTO, intencion, cuentas);
@@ -319,7 +330,7 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       console.error(`[/api/pagos/${procesadorId}] pedido=${pedido.id}: no se pudo anotar la referencia del intento:`, err);
       return abandonar("no_se_pudo_anotar_referencia");
     }
-    return json({ estado: "pendiente", redireccion: resultado.redireccion });
+    return json(aPagar(proveedor, resultado.referencia, resultado.redireccion, retorno));
   }
   return json({ error: (await t()).inconvenienteTecnico, motivo: "cuentas_rechazadas" }, 502);
 }

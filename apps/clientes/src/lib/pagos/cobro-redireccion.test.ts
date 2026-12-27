@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   medios: [] as { slug: string; condicionesCuotas?: { cuotas: number }[] }[],
   evidencia: [] as string[],
   reservas: [] as unknown[],
+  embebido: false,
 }));
 
 let reservasHechas = 0;
@@ -84,6 +85,7 @@ vi.mock("@/lib/pagos", async (orig) => ({
           id: "nave",
           cuenta,
           configurado: () => true,
+          embebido: (referencia: string) => (h.embebido ? { referencia, publicKey: `publica-${cuenta}`, entorno: "sandbox" } : null),
           urlNotificacion: (origen: string) => `${origen}/api/pagos/nave/webhook`,
           crearPago: (d: DatosPago) => crearPago(cuenta, d),
           consultarPago: (ref: string) => consultarPago(cuenta, ref),
@@ -128,6 +130,7 @@ beforeEach(() => {
   h.duenos = [];
   h.evidencia = [];
   h.reservas = [];
+  h.embebido = false;
   h.medios = [{ slug: "nave", condicionesCuotas: [{ cuotas: 3 }, { cuotas: 6 }] }];
   h.pedido = {
     id: "p1", numero: "000123", total: 120000, pagoEstado: "pendiente", pagoMetodo: "nave",
@@ -334,6 +337,17 @@ describe("iniciarCobroConRedireccion — intento abierto (doble clic, dos pesta�
     expect(await r.json()).toEqual({ estado: "pagado", yaEstaba: true });
     expect(registrarCobro).toHaveBeenCalled();
     expect(crearPago).not.toHaveBeenCalled();
+  });
+
+  it("rechazo previo con pago en la tienda: vuelve a la misma intención, también en la tienda", async () => {
+    h.embebido = true;
+    h.reservas = [{ abierto: { ...abierto, totalEsperado: 120000, cuotasSolicitadas: 1 } }];
+    const misma = "https://checkout-sandbox.ranty.io/pr-viejo";
+    consultarPago.mockResolvedValue({ estado: "pendiente", referencia: "pr-viejo", detalle: "x", rechazoReintentable: true, redireccion: misma });
+    expect(await (await iniciar()).json()).toMatchObject({
+      redireccion: misma,
+      embebido: { referencia: "pr-viejo", publicKey: "publica-mdp", entorno: "sandbox" },
+    });
   });
 
   describe("la anterior tuvo un rechazo y todavía se puede pagar", () => {

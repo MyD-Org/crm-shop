@@ -15,6 +15,9 @@
  * - `cancelarPago`: consulta primero; con un pago aprobado NO cancela (lo devuelve pagado).
  * - Nunca devuelve plata: las devoluciones son manuales en el portal de Nave.
  *
+ * - Con la key pública de la cuenta (`embebido`), el comprador paga en `/checkout/nave` con el SDK de Nave, sin
+ *   salir de la tienda. Es la misma intención: `checkout_url` queda de respaldo.
+ *
  * Inerte sin `configurado()` (credenciales de la cuenta + entorno válido): ninguna llamada sale.
  */
 import { cuentaConfigurada, credencialesNave, type CredencialesNave } from "./credenciales";
@@ -171,6 +174,11 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
     cuenta,
     configurado: () => cuentaConfigurada("nave", cuenta),
     urlNotificacion: (origen) => urlNotificacionNave(origen),
+
+    embebido(referencia: string) {
+      const { publicKey, entorno } = credencialesNave(cuenta);
+      return publicKey && entorno && idNaveValido(referencia) ? { referencia, publicKey, entorno } : null;
+    },
 
     async crearPago(datos: DatosPago): Promise<EstadoPago> {
       const c = cred();

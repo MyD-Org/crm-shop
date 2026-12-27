@@ -1,3 +1,4 @@
+import { URL_SDK_NAVE } from "./pagos/nave-embebido";
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config";
 import { cspAplicada, headersCheckout, headersDeSeguridad, headersPagar, hostFrontendClerk, politicaCsp, RUTA_REPORTE_CSP, type EnvCsp } from "./headers-seguridad";
@@ -186,6 +187,45 @@ describe("Payway: connect-src sólo en las páginas de checkout", () => {
     } finally {
       process.env = prev;
     }
+  });
+});
+
+describe("Nave dentro de la tienda: sólo en /checkout/nave", () => {
+  const env = {
+    NAVE_ENTORNO: "sandbox",
+    NAVE_CLIENT_ID_MDP: "id",
+    NAVE_CLIENT_SECRET_MDP: "secreto",
+    NAVE_POS_ID_MDP: "pos",
+    NAVE_WEBHOOK_KEY_MDP: "clave",
+    NAVE_PUBLIC_KEY_MDP: "publica-de-prueba",
+  } as EnvCsp;
+
+  it("suma el SDK (la versión fija) y los hosts de Nave, sin su analítica ni la key", () => {
+    const csp = politicaCsp(env, { nave: true });
+    const base = URL_SDK_NAVE.replace(/dist\/.*$/, "");
+    expect(base).toMatch(/@\d+\.\d+\.\d+\/$/);
+    expect(csp).toMatch(/script-src [^;]*cdn\.jsdelivr\.net/);
+    expect(csp).toContain(` ${base} `);
+    expect(csp).toMatch(/connect-src [^;]*https:\/\/\*\.ranty\.io/);
+    expect(csp).not.toMatch(/googletagmanager|amplitude|unsafe-eval|publica-de-prueba/);
+  });
+
+  it("ni el resto del checkout, ni sin key pública", () => {
+    expect(politicaCsp(env, { checkout: true })).not.toMatch(/ranty|jsdelivr/);
+    expect(politicaCsp(env)).not.toMatch(/ranty|jsdelivr/);
+    expect(politicaCsp({ ...env, NAVE_PUBLIC_KEY_MDP: "" } as EnvCsp, { nave: true })).not.toMatch(/ranty|jsdelivr/);
+  });
+
+  it("next.config: su regla va después de la general, sin caché ni indexado", async () => {
+    const reglas = await nextConfig.headers!();
+    const i = reglas.findIndex((r) => r.source === "/checkout/nave");
+    expect(i).toBeGreaterThan(reglas.findIndex((r) => r.source === "/:path*"));
+    expect(reglas[i].headers).toEqual(
+      expect.arrayContaining([
+        { key: "Cache-Control", value: "no-store" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      ]),
+    );
   });
 });
 

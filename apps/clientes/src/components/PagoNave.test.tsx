@@ -67,7 +67,7 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("3 cuotas sin interés con Galicia");
     expect(h).toContain("6 cuotas sin interés con Galicia");
     expect(h).toContain("Cuotas sin interés solo con tarjetas de crédito del Banco Galicia. Con otra tarjeta, el pago se toma igual y el comercio lo revisa.");
-    expect(h).toContain("Allí se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá.");
+    expect(h).toContain("En el paso siguiente se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá.");
     expect(h).toContain("Ir a pagar");
   });
 
@@ -76,7 +76,7 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("1 pago");
     expect(h).not.toContain("Galicia");
     expect(h).not.toContain("se eligen de nuevo");
-    expect(h).toContain("Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO).");
+    expect(h).toContain("El pago se completa con Nave (tarjeta, QR o MODO).");
   });
 
   it("con error: lo muestra", () => {
@@ -102,6 +102,10 @@ describe("PagoNave: fuente", () => {
     expect(i).toBeGreaterThan(-1);
     expect(j).toBeGreaterThan(i);
     expect(fuente.slice(j, j + 300)).toMatch(/JSON\.stringify\(\{ pedidoId \}\)/);
+  });
+
+  it("prefiere pagar en la tienda y, sin esos datos, va al sitio de Nave", () => {
+    expect(fuente).toMatch(/window\.location\.assign\(rutaEnTienda\(json, [^\n]*\) \?\? json\.redireccion\)/);
   });
 
   it("lleva al comprador con navegación de nivel superior (sin iframe ni SDK) y se rearma al volver con «atrás»", () => {

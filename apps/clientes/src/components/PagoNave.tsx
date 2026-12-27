@@ -10,6 +10,7 @@ import { asegurarCuotasDelPedido } from "@/lib/checkout-cuotas-cliente";
 import { opcionesDeRespaldo, type EleccionCuotas } from "@/lib/cuotas-formulario";
 import type { OpcionCuotasPedido } from "@/lib/cuotas-pedido";
 import { useOpcionesCuotas } from "@/components/checkout/useOpcionesCuotas";
+import { prepararPagoNave, type RespuestaEmbebida } from "@/lib/pagos/nave-embebido";
 import { PagoEnConfirmacion } from "@/components/PagoEnConfirmacion";
 import { IconoSalida } from "./PagoIconos";
 
@@ -20,7 +21,8 @@ import { IconoSalida } from "./PagoIconos";
  * o las cuotas sin interés con Galicia que tenga el medio (lista de cuotas, respetando el monto mínimo: el
  * servidor sólo devuelve las que alcanzan). Antes de ir, el pedido queda en esas cuotas con el total visto
  * (`asegurarCuotasDelPedido`, el mismo `POST /medio` que Payway); después `POST /api/pagos/nave` abre la
- * intención de pago y el navegador va a Nave con navegación de nivel superior (sin iframe ni SDK). En Nave
+ * intención de pago y el navegador va a pagarla: a `/checkout/nave`, dentro de la tienda, si la cuenta tiene la
+ * key pública del SDK; si no, al sitio de Nave. En Nave
  * se elige de nuevo el plan: si no coincide con el elegido acá, el pago se toma igual y el comercio lo revisa.
  *
  * Al volver (`/checkout?pedido=<id>&pago=nave`) el estado sale del sondeo, que consulta a Nave por la
@@ -82,9 +84,9 @@ export function PlanesNave({
       <p className="flex items-start gap-2 text-sm text-muted">
         <IconoSalida />
         <span>
-          Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO).
-          {conCuotas && " Allí se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."} Al
-          terminar, se vuelve a esta página con el pedido.
+          El pago se completa con Nave (tarjeta, QR o MODO).
+          {conCuotas && " En el paso siguiente se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."}{" "}
+          Al terminar, se vuelve a esta página con el pedido.
         </span>
       </p>
       {error && <Alert tone="danger">{error}</Alert>}
@@ -93,6 +95,15 @@ export function PlanesNave({
       </Button>
     </div>
   );
+}
+
+/** Página de la tienda para pagar esta intención, o null: se paga en el sitio de Nave. */
+function rutaEnTienda(respuesta: RespuestaEmbebida, pedido: { numero: string; total: number }): string | null {
+  try {
+    return prepararPagoNave(respuesta, pedido, window.location.origin, window.sessionStorage);
+  } catch {
+    return null; // el navegador no deja usar el almacenamiento
+  }
 }
 
 type Fase = { fase: "eligiendo"; error?: string } | { fase: "yendo" } | { fase: "pendiente" } | { fase: "pagado" };
@@ -185,7 +196,13 @@ export function PagoNave({
         body: JSON.stringify({ pedidoId }),
         signal: AbortSignal.timeout(30_000),
       });
-      const json = (await res.json().catch(() => ({}))) as { estado?: string; redireccion?: string; error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        estado?: string;
+        redireccion?: string;
+        embebido?: unknown;
+        volver?: unknown;
+        error?: string;
+      };
       if (res.ok && json.estado === "pagado") {
         setEstado({ fase: "pagado" });
         onPagado();
@@ -193,7 +210,7 @@ export function PagoNave({
       }
       if (res.ok && typeof json.redireccion === "string") {
         // Sigue «yendo» hasta que el navegador cambie de página.
-        window.location.assign(json.redireccion);
+        window.location.assign(rutaEnTienda(json, { numero, total: elegida.total }) ?? json.redireccion);
         return;
       }
       setEstado({ fase: "eligiendo", error: json.error ?? noSeInicio });

@@ -85,6 +85,15 @@ describe("configurado()", () => {
   });
 });
 
+describe("embebido: pagar dentro de la tienda", () => {
+  it("con la key pública de la cuenta da los datos del SDK; sin ella, null", () => {
+    expect(crearNave("mdp").embebido?.(PR)).toBeNull();
+    vi.stubEnv("NAVE_PUBLIC_KEY_MDP", "publica-mdp");
+    expect(crearNave("mdp").embebido?.(PR)).toEqual({ referencia: PR, publicKey: "publica-mdp", entorno: "sandbox" });
+    expect(crearNave("mdp").embebido?.("../otra")).toBeNull();
+  });
+});
+
 describe("urlNotificacionNave", () => {
   it("https y dominio público; si no, undefined", () => {
     expect(urlNotificacionNave("https://tienda.example")).toBe("https://tienda.example/api/pagos/nave/webhook");

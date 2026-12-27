@@ -10,6 +10,7 @@ import {
   cuentasConfiguradas,
   hayCuentaConfigurada,
   naveEntorno,
+  naveParaCsp,
   paywayBaseUrl,
   paywayParaCsp,
 } from "./credenciales";
@@ -172,6 +173,13 @@ describe("cuentas configuradas", () => {
 });
 
 describe("credenciales de Nave", () => {
+  it("naveParaCsp: sólo con una cuenta completa y su key pública (que no hace falta para cobrar)", () => {
+    expect(naveParaCsp(completa)).toBeNull();
+    expect(naveParaCsp({ ...completa, NAVE_PUBLIC_KEY_MDP: "publica-mdp" })).toEqual({ entorno: "sandbox" });
+    expect(naveParaCsp({ NAVE_ENTORNO: "sandbox", NAVE_PUBLIC_KEY_MDP: "publica-mdp" })).toBeNull();
+    expect(naveParaCsp({ ...completa, NAVE_PUBLIC_KEY_MDP: "p", NAVE_ENTORNO: "otro" })).toBeNull();
+  });
+
   const completa = {
     NAVE_ENTORNO: "sandbox",
     NAVE_CLIENT_ID_MDP: "id-mdp",
@@ -187,8 +195,10 @@ describe("credenciales de Nave", () => {
       clientSecret: "secreto-mdp",
       posId: "pos-mdp",
       webhookKey: "clave-webhook-mdp",
+      publicKey: null,
       entorno: "sandbox",
     });
+    expect(credencialesNave("mdp", { ...completa, NAVE_PUBLIC_KEY_MDP: "publica-mdp" }).publicKey).toBe("publica-mdp");
     expect(credencialesNave("mar-del-plata", { NAVE_CLIENT_ID_MAR_DEL_PLATA: "x" }).clientId).toBe("x");
   });
 

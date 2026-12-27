@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import { hostsDeMedios } from "./src/lib/catalogo-medios";
 import { REDIRECTS_MI_CUENTA } from "./src/lib/mi-cuenta-redirects";
 import { normalizarUrlAiApi } from "./src/lib/ai-api-config";
-import { headersCheckout, headersDeSeguridad, headersPagar } from "./src/lib/headers-seguridad";
+import { headersCheckout, headersDeSeguridad, headersPagar, headersPagoNave } from "./src/lib/headers-seguridad";
 import { rewritesPosthog } from "./src/lib/tracking/config";
 
 const nextConfig: NextConfig = {
@@ -104,6 +104,7 @@ const nextConfig: NextConfig = {
   headers: async () => [
     { source: "/:path*", headers: headersDeSeguridad() },
     { source: "/checkout", headers: headersCheckout() },
+    { source: "/checkout/nave", headers: headersPagoNave() },
     // Enlace «Pagar su pedido» (compra de invitado): sin referrer, sin caché, sin indexar.
     { source: "/pagar/:path*", headers: headersPagar() },
   ],

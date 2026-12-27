@@ -21,7 +21,7 @@ const ficha = await import("@/app/api/admin/mostrador/productos/[id]/route")
 const codigo = await import("@/app/api/admin/mostrador/codigo/route")
 
 const DE_LISTADO = [
-  "codigo", "fotoGrandeUrl", "fotoUrl", "id", "marca", "nombre", "precios", "preciosAl", "promoWeb",
+  "codigo", "fotoUrl", "id", "marca", "nombre", "precios", "preciosAl", "promoWeb",
   "sinIva", "stock", "stockAl", "unidad", "variante",
 ]
 
@@ -61,7 +61,7 @@ describe.each(["admin", "superadmin"] as const)("como %s", (role) => {
     expect(Object.keys(busqueda.items[0]).sort()).toEqual(DE_LISTADO)
     expect(Object.keys(escaneo)).toEqual(["items"])
     expect(Object.keys(escaneo.items[0]).sort()).toEqual(DE_LISTADO)
-    expect(Object.keys(detalle).sort()).toEqual([...DE_LISTADO, "atributos", "descripcion", "fichaPdfUrl"].sort())
+    expect(Object.keys(detalle).sort()).toEqual([...DE_LISTADO, "atributos", "descripcion", "fichaPdfUrl", "fotos", "videos"].sort())
     expect(Object.keys(detalle.precios).sort()).toEqual(["efectivo", "lista", "mayorista", "transferenciaDebito"])
     expect(Object.keys(detalle.precios.mayorista).sort()).toEqual(["descuentoPct", "monto"])
     expect(Object.keys(detalle.atributos[0]).sort()).toEqual(["clave", "etiqueta", "valor"])

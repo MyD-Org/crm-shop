@@ -1,20 +1,25 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ScanBarcode } from "lucide-react"
 import { Button, SegmentedControl, Select } from "@myd-org/ui"
+import { escribirFiltros, type FiltrosCatalogo } from "@/lib/mostrador/catalogo"
 import { cargadoConCamara } from "@/lib/mostrador/escaneo"
 import { AsociarCodigo } from "./AsociarCodigo"
 import { useBorrador } from "./borrador"
 import { Escaner } from "./Escaner"
 import { PanelBuscar } from "./PanelBuscar"
+import { PanelCatalogo } from "./PanelCatalogo"
 import { PanelCaja } from "./PanelCaja"
 import { PanelPedido } from "./PanelPedido"
 
 type Vista = "buscar" | "pedido" | "caja"
 
 const ESCANEAR = "escanear"
+const CATALOGO = "catalogo"
+
+const urlCatalogo = (f: FiltrosCatalogo) => `?ver=${CATALOGO}&${escribirFiltros(f)}`
 
 export function MostradorClient({ sucursales }: { sucursales: { slug: string; nombre: string }[] }) {
   const params = useSearchParams()
@@ -24,12 +29,32 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
   const manejo = useBorrador(sucursal)
   // Al volver a Buscar se retoma la búsqueda que había, en la lista.
   const busqueda = useRef("")
+  // Lo mismo con el catálogo: su dirección completa, sin el producto abierto.
+  const enCatalogo = params.get("ver") === CATALOGO
+  const catalogo = useRef("")
+  // Cada sección abre desde arriba, aunque la anterior haya quedado por la mitad.
+  const raiz = useRef<HTMLDivElement>(null)
+  const seccion = enCatalogo ? CATALOGO : vista
+  const anterior = useRef(seccion)
+  useEffect(() => {
+    if (anterior.current === seccion) return
+    anterior.current = seccion
+    raiz.current?.scrollIntoView({ block: "start" })
+  }, [seccion])
   const enPedido = manejo.borrador?.renglones.length ?? 0
+
+  function recordar() {
+    busqueda.current = enCatalogo ? "" : (params.get("q") ?? "")
+    const p = new URLSearchParams(params.toString())
+    for (const clave of ["p", "c", ESCANEAR]) p.delete(clave)
+    catalogo.current = enCatalogo ? `?${p}` : ""
+  }
 
   function ir(destino: Vista) {
     if (destino === vista) return
     setDesdeCero(false)
-    if (vista === "buscar") busqueda.current = params.get("q") ?? ""
+    if (vista === "buscar") recordar()
+    if (destino === "buscar" && catalogo.current) return window.history.pushState(null, "", catalogo.current)
     const q = busqueda.current && `?${new URLSearchParams({ q: busqueda.current })}`
     window.history.pushState(null, "", destino === "buscar" ? q || window.location.pathname : `?v=${destino}`)
   }
@@ -42,7 +67,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
   const [desdeCero, setDesdeCero] = useState(false)
 
   function escanear() {
-    if (vista === "buscar") busqueda.current = params.get("q") ?? ""
+    if (vista === "buscar") recordar()
     const p = new URLSearchParams(window.location.search)
     p.set(ESCANEAR, "1")
     const carga = performance.getEntriesByType("navigation")[0]?.name
@@ -64,7 +89,8 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
   // El código va en la dirección: la ficha permite corregirlo si el producto no es ése.
   function abrirEscaneado(producto: string, codigo: string | null) {
     abiertoAca.current = false
-    const q = busqueda.current || (params.get("q") ?? "")
+    catalogo.current = ""
+    const q = busqueda.current || (enCatalogo ? "" : (params.get("q") ?? ""))
     window.history.replaceState(null, "", `?${new URLSearchParams({ ...(q && { q }), p: producto, ...(codigo && { c: codigo }) })}`)
   }
 
@@ -73,7 +99,8 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
 
   function asociarCodigo(codigo: string, de: string | null) {
     abiertoAca.current = false
-    if (vista === "buscar") busqueda.current = params.get("q") ?? ""
+    catalogo.current = ""
+    if (vista === "buscar") busqueda.current = enCatalogo ? "" : (params.get("q") ?? "")
     window.history.replaceState(null, "", `?${new URLSearchParams({ asociar: codigo, ...(de && { de }) })}`)
   }
 
@@ -86,6 +113,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
 
   function buscarEscribiendo() {
     abiertoAca.current = false
+    catalogo.current = ""
     busqueda.current = ""
     window.history.replaceState(null, "", window.location.pathname)
     setVuelta((n) => n + 1)
@@ -97,7 +125,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
 
   // pb-20 en el celular: el botón de menú flotante no tapa lo último de la pantalla.
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 pb-20 md:pb-0" style={{ color: "var(--ink)" }}>
+    <div ref={raiz} className="mx-auto flex w-full max-w-6xl flex-col gap-4 pb-20 md:pb-0" style={{ color: "var(--ink)" }}>
       <div className={abierto ? "hidden flex-col gap-3 lg:flex" : "flex flex-col gap-3"}>
         <div className="flex min-h-8 items-center justify-between gap-3">
           <h1 className="text-lg font-semibold">Mostrador</h1>
@@ -134,10 +162,19 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
           onListo={terminarAsociar}
           onCancelar={() => terminarAsociar(desde)}
         />
+      ) : vista === "buscar" && enCatalogo ? (
+        <PanelCatalogo
+          key={sucursal}
+          sucursal={sucursal}
+          manejo={manejo}
+          direccion={urlCatalogo}
+          onVerPedido={() => ir("pedido")}
+          onSalir={() => window.history.pushState(null, "", window.location.pathname)}
+        />
       ) : vista === "buscar" ? (
-        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} onAsociar={asociarCodigo} />
+        <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} onAsociar={asociarCodigo} onCatalogo={(f) => window.history.pushState(null, "", urlCatalogo(f))} />
       ) : vista === "pedido" ? (
-        <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; ir("buscar") }} />
+        <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; catalogo.current = ""; ir("buscar") }} />
       ) : (
         <PanelCaja key={sucursal} sucursal={sucursal} manejo={manejo} onModificar={() => ir("pedido")} />
       )}

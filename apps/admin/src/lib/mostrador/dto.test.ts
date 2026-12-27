@@ -5,19 +5,21 @@ const BASE = "https://fotos.example"
 const foto = (id: string, w: number) => ({ key: `productos/t/1/${id}-${w}.webp`, w })
 
 describe("fotosDeProducto", () => {
-  it("la primera foto: la variante chica para la miniatura y la grande para ampliar", () => {
-    const r = fotosDeProducto([foto("a", 800), foto("a", 320), foto("a", 1600), foto("b", 320)], BASE)
-    expect(r).toEqual({ fotoUrl: `${BASE}/productos/t/1/a-320.webp`, fotoGrandeUrl: `${BASE}/productos/t/1/a-1600.webp` })
+  const url = (archivo: string) => `${BASE}/productos/t/1/${archivo}.webp`
+
+  it("todas las fotos en su orden, cada una con su medida chica, media y grande", () => {
+    expect(fotosDeProducto([foto("a", 800), foto("a", 320), foto("a", 1600), foto("b", 1600), foto("b", 320)], BASE)).toEqual([
+      { chica: url("a-320"), media: url("a-800"), grande: url("a-1600") },
+      { chica: url("b-320"), media: url("b-1600"), grande: url("b-1600") },
+    ])
   })
-  it("con una sola variante, las dos son la misma", () => {
-    const url = `${BASE}/productos/t/1/a-320.webp`
-    expect(fotosDeProducto([foto("a", 320)], BASE)).toEqual({ fotoUrl: url, fotoGrandeUrl: url })
+  it("con una sola medida, las tres son la misma", () => {
+    expect(fotosDeProducto([foto("a", 320)], BASE)).toEqual([{ chica: url("a-320"), media: url("a-320"), grande: url("a-320") }])
   })
-  it("sin fotos o sin base pública, null", () => {
-    const nada = { fotoUrl: null, fotoGrandeUrl: null }
-    expect(fotosDeProducto([], BASE)).toEqual(nada)
-    expect(fotosDeProducto(null, BASE)).toEqual(nada)
-    expect(fotosDeProducto([foto("a", 320)], null)).toEqual(nada)
+  it("sin fotos o sin base pública, ninguna", () => {
+    expect(fotosDeProducto([], BASE)).toEqual([])
+    expect(fotosDeProducto(null, BASE)).toEqual([])
+    expect(fotosDeProducto([foto("a", 320)], null)).toEqual([])
   })
 })
 

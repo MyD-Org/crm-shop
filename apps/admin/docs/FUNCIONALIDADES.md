@@ -1417,7 +1417,8 @@ comprobantes.
 - **Pedido** (`?v=pedido`): el cliente y el total van arriba y los productos abajo. Se arma en el dispositivo (`localStorage`, uno por sucursal) y recién se
   guarda al enviarlo a la caja, con los precios que lee el servidor en ese momento (tabla
   `mostrador_pedidos`). Se puede compartir como texto por WhatsApp u otra app: nunca lleva el precio
-  mayorista.
+  mayorista. Sin cliente, en la caja se identifica por el número. Efectivo y mayorista se ven con «Ver
+  listas de precios» y se vuelven a ocultar; si uno es el elegido, queda a la vista como total.
 - **Detalle desde el pedido y la caja**: tocar el nombre de un producto abre su ficha encima (`?p=<id>`);
   «Atrás» vuelve al mismo renglón, sin perder lo elegido.
 - **Cliente** (opcional, `?cliente=1`): lo pone el vendedor en el pedido o el cajero en la caja. Una sola

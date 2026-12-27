@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { ChevronDown } from "lucide-react"
 import { ROTULO_PAPEL, type PapelLista } from "@/lib/mostrador/config"
 import { total, type RenglonPedido } from "@/lib/mostrador/pedido"
 import { precio } from "@/lib/mostrador/rotulos"
+import { VerListas } from "./VerListas"
 
 const A_LA_VISTA: PapelLista[] = ["lista", "transferencia_debito"]
 const OTRAS: PapelLista[] = ["efectivo", "mayorista"]
@@ -13,14 +13,17 @@ interface MediosDePagoProps {
   onCambio: (m: PapelLista) => void
 }
 
-/** El total con cada lista. Efectivo y mayorista, detrás de «Ver listas de precios». */
+/**
+ * El total con cada lista. Efectivo y mayorista van detrás de «Ver listas de precios» y se vuelven a
+ * ocultar, para que no los vea el cliente; la elegida queda siempre a la vista, porque es el total.
+ */
 export function MediosDePago({ renglones, medio, onCambio }: MediosDePagoProps) {
   const [abiertas, setAbiertas] = useState(false)
-  const todas = abiertas || OTRAS.includes(medio)
+  const visibles = [...A_LA_VISTA, ...OTRAS.filter((m) => abiertas || m === medio)]
   return (
     <fieldset className="overflow-hidden rounded-xl" style={{ border: "1px solid var(--border)" }}>
       <legend className="sr-only">Total según el medio de pago</legend>
-      {[...A_LA_VISTA, ...(todas ? OTRAS : [])].map((m, i) => {
+      {visibles.map((m, i) => {
         const t = total(renglones, m)
         const elegido = m === medio
         return (
@@ -42,16 +45,7 @@ export function MediosDePago({ renglones, medio, onCambio }: MediosDePagoProps) 
           </label>
         )
       })}
-      {!todas && (
-        <button
-          type="button"
-          onClick={() => setAbiertas(true)}
-          className="flex min-h-11 w-full items-center justify-center gap-1.5 text-sm font-medium"
-          style={{ borderTop: "1px solid var(--border)", color: "var(--blue)" }}
-        >
-          Ver listas de precios <ChevronDown size={16} aria-hidden />
-        </button>
-      )}
+      <VerListas abiertas={abiertas} onCambio={setAbiertas} />
     </fieldset>
   )
 }

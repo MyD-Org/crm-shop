@@ -1382,13 +1382,18 @@ comprobantes.
 - **Búsqueda**: nombre, marca, código, características y código de barras exacto; palabras en cualquier
   orden, sin tildes, con sinónimos del rubro (`lib/mostrador/busqueda.ts`). Enter con un solo resultado
   abre la ficha, como lo hace un lector USB.
-- **Catálogo** (`?ver=catalogo`): para mostrarle opciones al cliente, con fotos. Antes de escribir nada,
-  Buscar ofrece accesos por uso (colgantes, para exterior, de aplicar, para embutir, en riel) y las
-  categorías de la tienda online con foto; desde una búsqueda se pasa con «Ver con fotos y filtros». Filtra
-  por tipo, colocación, exterior, stock, color de luz, color y marca, y cada opción dice cuántos quedan
-  (`lib/mostrador/catalogo.ts`, `catalogo-repo.ts`). Primero va lo que tiene stock y después lo que tiene
-  foto. Donde falta el dato, la colocación sale de la categoría («Colgantes»); «Para exterior» es IP54 o
-  más, una categoría de exterior o de faroles, o que lo diga el nombre. Los filtros viajan en la dirección.
+- **Catálogo** (`?ver=catalogo`): para mostrarle opciones al cliente, con fotos. Lista los ítems vendibles de
+  la cuenta de Alegra de la sucursal, **publicados o no** en la tienda online; las categorías son las de la
+  tienda. Antes de escribir nada, Buscar muestra las principales y, de a una, sus subcategorías; «Sin
+  categoría» reúne lo que todavía no se clasificó. Desde una búsqueda se pasa con «Ver con fotos y filtros».
+  Filtra por tipo, stock, exterior, colocación, características (solar, con sensor, dimerizable, recargable,
+  smart…; elegir dos pide las dos), precio de lista, luz, potencia, zócalo, tensión, protección, datos
+  eléctricos, medidas, color y marca: sólo se ofrecen los que sirven para lo que se está viendo, y cada
+  opción dice cuántos quedan (`lib/mostrador/catalogo.ts`, `catalogo-repo.ts`). Donde falta el dato, la
+  colocación sale de la categoría y las características, del nombre; «Para exterior» es IP54 o más, una
+  categoría de exterior o de faroles, o que lo diga el nombre. Se ordena por stock (primero lo que hay, y
+  dentro de eso lo que tiene foto), precio o nombre. Los productos se cargan solos al desplazarse, hasta
+  2.000; al volver de Pedido o Caja sigue en el mismo lugar. Los filtros viajan en la dirección.
 - **Precios**: con IVA. A la vista, lista y transferencia o débito; las cuatro, en «Ver listas de precios».
 - **Fotos y videos**: la ficha muestra todas las fotos del producto y después sus videos de YouTube (los que
   se cargan en Catálogo), con el dedo, las flechas o el teclado, y a pantalla completa para mostrárselos al

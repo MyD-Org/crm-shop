@@ -32,14 +32,15 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
   // Lo mismo con el catálogo: su dirección completa, sin el producto abierto.
   const enCatalogo = params.get("ver") === CATALOGO
   const catalogo = useRef("")
-  // Cada sección abre desde arriba, aunque la anterior haya quedado por la mitad.
+  // Cada sección abre desde arriba, aunque la anterior haya quedado por la mitad. El catálogo se
+  // ubica solo: al volver a él sigue donde estaba.
   const raiz = useRef<HTMLDivElement>(null)
   const seccion = enCatalogo ? CATALOGO : vista
   const anterior = useRef(seccion)
   useEffect(() => {
     if (anterior.current === seccion) return
     anterior.current = seccion
-    raiz.current?.scrollIntoView({ block: "start" })
+    if (seccion !== CATALOGO) raiz.current?.scrollIntoView({ block: "start" })
   }, [seccion])
   const enPedido = manejo.borrador?.renglones.length ?? 0
 

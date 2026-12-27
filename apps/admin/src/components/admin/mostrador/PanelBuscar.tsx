@@ -13,6 +13,7 @@ import type { ManejoBorrador } from "./borrador"
 import { CodigoEscaneado } from "./CodigoEscaneado"
 import { FichaProducto } from "./FichaProducto"
 import { InicioCatalogo } from "./InicioCatalogo"
+import { FranjaLineas } from "./lineas/FranjaLineas"
 import { idFila, ListaProductos } from "./ListaProductos"
 
 const ESPERA_MS = 300
@@ -50,11 +51,12 @@ interface PanelBuscarProps {
   /** Elegir de qué producto es un código. `desde`: el que abre hoy. */
   onAsociar: (codigo: string, desde: string | null) => void
   onCatalogo: (f: FiltrosCatalogo) => void
+  onLinea: (slug: string) => void
   /** Se llega para escribir: no toma la búsqueda de la dirección y pone el cursor. */
   desdeCero?: boolean
 }
 
-export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, onCatalogo, desdeCero = false }: PanelBuscarProps) {
+export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, onCatalogo, onLinea, desdeCero = false }: PanelBuscarProps) {
   const params = useSearchParams()
   const producto = params.get("p")
   const codigo = params.get("c")
@@ -183,7 +185,10 @@ export function PanelBuscar({ sucursal, manejo, onVerPedido, onAsociar, onCatalo
               : ""}
           </p>
           {!buscable ? (
-            <InicioCatalogo sucursal={sucursal} onElegir={onCatalogo} />
+            <>
+              <FranjaLineas sucursal={sucursal} onLinea={onLinea} />
+              <InicioCatalogo sucursal={sucursal} onElegir={onCatalogo} />
+            </>
           ) : !r ? (
             <div className="flex flex-col gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
           ) : !r.ok ? (

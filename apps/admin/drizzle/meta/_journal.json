@@ -855,6 +855,13 @@
       "when": 1795804000000,
       "tag": "0127_mostrador_pedidos_abiertos",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1795805000000,
+      "tag": "0128_mostrador_lineas",
+      "breakpoints": true
     }
   ]
 }

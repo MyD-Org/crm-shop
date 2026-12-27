@@ -6,6 +6,8 @@ import type { PapelLista } from "@/lib/mostrador/config"
 import { escribirFiltros, type FiltrosCatalogo, type InicioCatalogo } from "@/lib/mostrador/catalogo"
 import type { ResultadoCatalogo } from "@/lib/mostrador/catalogo-repo"
 import type { ItemPedido, PedidoMostrador, RenglonPedido } from "@/lib/mostrador/pedido"
+import type { ResumenLinea } from "@/lib/mostrador/lineas"
+import type { LineaConProductos } from "@/lib/mostrador/lineas-repo"
 import type { FichaMostrador, ProductoMostrador, ResultadoBusqueda } from "@/lib/mostrador/repo"
 
 export type Motivo = "sesion" | "no_existe" | "error"
@@ -30,6 +32,14 @@ async function leer<T>(url: string, signal: AbortSignal, body?: unknown): Promis
 
 export const buscar = (q: string, sucursal: string, signal: AbortSignal) =>
   leer<ResultadoBusqueda>(`/api/admin/mostrador/productos?${new URLSearchParams({ q, sucursal })}`, signal)
+
+const LINEAS = "/api/admin/mostrador/lineas"
+
+export const leerLineas = (sucursal: string, signal: AbortSignal) =>
+  leer<{ lineas: ResumenLinea[] }>(`${LINEAS}?${new URLSearchParams({ sucursal })}`, signal)
+
+export const leerLinea = (slug: string, sucursal: string, signal: AbortSignal) =>
+  leer<LineaConProductos>(`${LINEAS}/${encodeURIComponent(slug)}?${new URLSearchParams({ sucursal })}`, signal)
 
 const CATALOGO = "/api/admin/mostrador/catalogo"
 

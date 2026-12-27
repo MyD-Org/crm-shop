@@ -24,7 +24,6 @@ const vivo = vi.hoisted(() => ({ createContactRaw: vi.fn(), findContactRawByIden
 vi.mock("@/lib/alegra", async (original) => ({ ...(await original<typeof import("@/lib/alegra")>()), ...vivo }))
 
 const clientes = await import("@/app/api/admin/mostrador/clientes/route")
-const pedidos = await import("@/app/api/admin/mostrador/pedidos/route")
 const pedido = await import("@/app/api/admin/mostrador/pedidos/[id]/route")
 const { enviarClientesPendientes } = await import("@/lib/mostrador/clientes-alegra")
 
@@ -52,7 +51,9 @@ const crear = async (d: object) => {
   return { status: r.status, ...(await r.json()) }
 }
 const enviar = async (d: object = {}) => {
-  const r = await pedidos.POST(req("pedidos?sucursal=norte", "POST", { id: uuid(), medio: "lista", items: [{ id: "1", cantidad: 1 }], ...d }))
+  const id = uuid()
+  const cuerpo = { toma: uuid(), enviar: true, medio: "lista", items: [{ id: "1", cantidad: 1 }], ...d }
+  const r = await pedido.PUT(req(`pedidos/${id}?sucursal=norte`, "PUT", cuerpo), { params: Promise.resolve({ id }) })
   return { status: r.status, ...(await r.json()) }
 }
 const patch = async (id: string, body: object) => {
@@ -215,7 +216,7 @@ describe("en el pedido", () => {
   beforeEach(() => espejar("dos", contacto(1, { name: "PÉREZ, Juan", identification: CUIT, ivaCondition: "IVA_RESPONSABLE" })))
 
   it("el vendedor lo envía con el cliente; los datos los pone el servidor", async () => {
-    expect(await enviar({ cliente: "a:1" })).toMatchObject({ status: 201, cliente: { id: "a:1", nombre: "PÉREZ, Juan", documento: CUIT, alegra: "ok" } })
+    expect(await enviar({ cliente: "a:1" })).toMatchObject({ status: 200, cliente: { id: "a:1", nombre: "PÉREZ, Juan", documento: CUIT, alegra: "ok" } })
     expect((await enviar()).cliente).toBeNull()
     expect(await enviar({ cliente: "a:77" })).toMatchObject({ status: 409, code: "cliente" })
     expect((await enviar({ cliente: { nombre: "x" } })).status).toBe(400)

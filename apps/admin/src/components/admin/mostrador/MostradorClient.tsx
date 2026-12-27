@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ScanBarcode } from "lucide-react"
-import { Button, SegmentedControl, Select } from "@myd-org/ui"
+import { Alert, Button, SegmentedControl, Select } from "@myd-org/ui"
 import { escribirFiltros, type FiltrosCatalogo } from "@/lib/mostrador/catalogo"
 import { cargadoConCamara } from "@/lib/mostrador/escaneo"
 import { AsociarCodigo } from "./AsociarCodigo"
@@ -13,6 +13,7 @@ import { PanelBuscar } from "./PanelBuscar"
 import { PanelCatalogo } from "./PanelCatalogo"
 import { PanelCaja } from "./PanelCaja"
 import { PanelPedido } from "./PanelPedido"
+import { useSesionPedido } from "./sesion"
 
 type Vista = "buscar" | "pedido" | "caja"
 
@@ -27,6 +28,7 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
   const vista: Vista = v === "pedido" || v === "caja" ? v : "buscar"
   const [sucursal, setSucursal] = useState(sucursales[0].slug)
   const manejo = useBorrador(sucursal)
+  const sesion = useSesionPedido(sucursal, manejo)
   // Al volver a Buscar se retoma la búsqueda que había, en la lista.
   const busqueda = useRef("")
   // Lo mismo con el catálogo: su dirección completa, sin el producto abierto.
@@ -154,6 +156,13 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
         />
       </div>
 
+      {sesion.perdido && vista === "buscar" && (
+        <Alert tone="warning">
+          El pedido que estaba armando cambió en otro dispositivo y no se le pueden agregar productos.{" "}
+          <button type="button" onClick={() => ir("pedido")} className="-my-2 py-2 font-semibold underline">Ver el pedido</button>
+        </Alert>
+      )}
+
       {asociar !== null ? (
         <AsociarCodigo
           key={`${sucursal}-${asociar}`}
@@ -175,9 +184,9 @@ export function MostradorClient({ sucursales }: { sucursales: { slug: string; no
       ) : vista === "buscar" ? (
         <PanelBuscar key={`${sucursal}-${vuelta}`} desdeCero={desdeCero} sucursal={sucursal} manejo={manejo} onVerPedido={() => ir("pedido")} onAsociar={asociarCodigo} onCatalogo={(f) => window.history.pushState(null, "", urlCatalogo(f))} />
       ) : vista === "pedido" ? (
-        <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; catalogo.current = ""; ir("buscar") }} />
+        <PanelPedido key={sucursal} sucursal={sucursal} manejo={manejo} sesion={sesion} onBuscar={() => ir("buscar")} onOtro={() => { busqueda.current = ""; catalogo.current = ""; ir("buscar") }} />
       ) : (
-        <PanelCaja key={sucursal} sucursal={sucursal} manejo={manejo} onModificar={() => ir("pedido")} />
+        <PanelCaja key={sucursal} sucursal={sucursal} sesion={sesion} onModificar={() => ir("pedido")} />
       )}
 
       {/* Al alcance del pulgar. En la computadora se usa el lector, que escribe en el buscador. */}

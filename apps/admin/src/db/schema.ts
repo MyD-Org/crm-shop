@@ -1837,7 +1837,8 @@ export const mostradorConfig = pgTable(
 )
 
 // Pedidos armados en el Mostrador para que la caja los cobre (0124; los CHECK viven en la migración).
-// `renglones` es una foto con los precios al enviarlo. Sin relación con los pedidos de la tienda.
+// `renglones` es una foto con los precios al guardarlo. Mientras está abierto lo cambia sólo quien
+// tiene la `toma` (0127). Sin relación con los pedidos de la tienda.
 export const mostradorPedidos = pgTable(
   "mostrador_pedidos",
   {
@@ -1853,6 +1854,10 @@ export const mostradorPedidos = pgTable(
     /** Foto del cliente; null = sin cliente (consumidor final). */
     cliente: jsonb("cliente").$type<ClientePedido>(),
     version: integer("version").notNull().default(1),
+    /** La genera el dispositivo que lo está armando; null = nadie. */
+    toma: uuid("toma"),
+    tomadoPor: uuid("tomado_por"),
+    enviadoAt: timestamp("enviado_at", { withTimezone: true }),
     creadoPor: uuid("creado_por"),
     cerradoPor: uuid("cerrado_por"),
     cerradoAt: timestamp("cerrado_at", { withTimezone: true }),
@@ -1868,6 +1873,7 @@ export const mostradorPedidos = pgTable(
       foreignColumns: [sucursales.tenantId, sucursales.slug],
     }).onDelete("cascade"),
     foreignKey({ name: "mostrador_pedidos_creado_por_fk", columns: [t.creadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
+    foreignKey({ name: "mostrador_pedidos_tomado_por_fk", columns: [t.tomadoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
     foreignKey({ name: "mostrador_pedidos_cerrado_por_fk", columns: [t.cerradoPor], foreignColumns: [adminUsers.id] }).onDelete("set null"),
   ],
 )

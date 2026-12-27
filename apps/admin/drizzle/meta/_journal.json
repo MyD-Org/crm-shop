@@ -848,6 +848,13 @@
       "when": 1795803000000,
       "tag": "0126_mostrador_clientes",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1795804000000,
+      "tag": "0127_mostrador_pedidos_abiertos",
+      "breakpoints": true
     }
   ]
 }

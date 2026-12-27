@@ -7,7 +7,8 @@ import { PAPELES_LISTA, type PapelLista } from "./config"
 import type { ProductoMostrador } from "./repo"
 import { cantidadTexto, precio } from "./rotulos"
 
-export type EstadoPedido = "en_caja" | "cobrado" | "anulado"
+/** `abierto`: lo está armando un vendedor. `descartado`: no llegó a la caja. */
+export type EstadoPedido = "abierto" | "en_caja" | "cobrado" | "anulado" | "descartado"
 
 export const MAX_RENGLONES = 100
 export const MAX_CANTIDAD = 99_999
@@ -40,8 +41,15 @@ export interface PedidoMostrador {
   medio: PapelLista
   renglones: RenglonPedido[]
   version: number
+  /** Quién lo empezó. */
   vendedor: string | null
+  /** Quién lo está armando ahora; null = nadie. */
+  tiene: string | null
+  /** La del dispositivo que lo está armando (o que lo envió). */
+  toma: string | null
   creadoAt: string
+  actualizadoAt: string
+  enviadoAt: string | null
   cerradoPor: string | null
   cerradoAt: string | null
 }

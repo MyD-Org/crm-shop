@@ -43,7 +43,7 @@ function Tarjeta({ p, elegido, onAbrir }: { p: ProductoMostrador; elegido: boole
 export function GrillaProductos({ items, elegido, onAbrir }: { items: ProductoMostrador[]; elegido: string | null; onAbrir: (id: string) => void }) {
   return (
     <ul className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${elegido ? "" : "lg:grid-cols-5"}`}>
-      {items.map((p) => <li key={p.id}><Tarjeta p={p} elegido={p.id === elegido} onAbrir={onAbrir} /></li>)}
+      {items.map((p) => <li key={p.id} className="[contain-intrinsic-size:auto_20rem] [content-visibility:auto]"><Tarjeta p={p} elegido={p.id === elegido} onAbrir={onAbrir} /></li>)}
     </ul>
   )
 }

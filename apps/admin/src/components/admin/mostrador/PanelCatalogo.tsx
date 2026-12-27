@@ -1,19 +1,41 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Button, Chip, EmptyState, SearchInput, Skeleton } from "@myd-org/ui"
-import { cuantosFiltros, escribirFiltros, leerFiltros, MAX_DESDE, SIN_FILTROS, type FiltrosCatalogo as Filtros } from "@/lib/mostrador/catalogo"
+import { Button, Chip, EmptyState, SearchInput, Select, Skeleton } from "@myd-org/ui"
+import {
+  cuantosFiltros, escribirFiltros, leerFiltros, MAX_PRODUCTOS, ORDENES, POR_PAGINA, ROTULO_ORDEN, SIN_FILTROS,
+  type FiltrosCatalogo as Filtros, type Orden,
+} from "@/lib/mostrador/catalogo"
 import type { ResultadoCatalogo } from "@/lib/mostrador/catalogo-repo"
-import { verCatalogo, type Motivo } from "./api"
+import { seguirCatalogo, verCatalogo, type Motivo } from "./api"
 import { AvisoFalla } from "./AvisoFalla"
 import type { ManejoBorrador } from "./borrador"
+import { contenedorDe } from "./desplazamiento"
 import { FichaProducto } from "./FichaProducto"
 import { FiltrosCatalogo } from "./FiltrosCatalogo"
 import { GrillaProductos } from "./GrillaProductos"
 import { idFila } from "./ListaProductos"
 
 const ESPERA_MS = 300
+const OPCIONES_ORDEN = ORDENES.map((value) => ({ value, label: ROTULO_ORDEN[value] }))
+/** Lo que sigue se pide bastante antes de llegar al final. */
+const ANTICIPO_PX = 1500
+
+interface Vista {
+  clave: string
+  valor: ResultadoCatalogo
+  /** Cuántos de `valor.ids` ya se pidieron. */
+  pedidos: number
+}
+
+// Al volver del pedido el catálogo sigue en el mismo lugar, con lo que ya se había recorrido.
+const VIGENCIA_MS = 5 * 60_000
+let dejado: { sucursal: string; vista: Vista; producto: string | null; alto: number; al: number } | null = null
+
+const retomar = (sucursal: string, clave: string) =>
+  dejado && dejado.sucursal === sucursal && dejado.vista.clave === clave && Date.now() - dejado.al < VIGENCIA_MS ? dejado : null
+
 const GRILLA = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
 
 interface PanelCatalogoProps {
@@ -32,16 +54,17 @@ export function PanelCatalogo({ sucursal, manejo, direccion, onVerPedido, onSali
   const producto = params.get("p")
   const [intento, setIntento] = useState(0)
   const clave = `${escribirFiltros(filtros)}\n${intento}`
-  const [resultado, setResultado] = useState<{ clave: string; valor: ResultadoCatalogo } | null>(null)
+  const [retomado] = useState(() => retomar(sucursal, clave))
+  const [resultado, setResultado] = useState<Vista | null>(retomado?.vista ?? null)
   const [falla, setFalla] = useState<{ clave: string; motivo: Motivo } | null>(null)
-  const [masCargando, setMasCargando] = useState(false)
   const [masFalla, setMasFalla] = useState(false)
   const [texto, setTexto] = useState(filtros.q)
   const [qVisto, setQVisto] = useState(filtros.q)
   const abiertoAca = useRef(false)
   const ultimo = useRef<string | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
-  const claveActual = useRef(clave)
+  const final = useRef<HTMLDivElement>(null)
+  const recienVuelto = useRef(retomado !== null)
 
   // Atrás o «Quitar todo» cambian la búsqueda sin pasar por el campo.
   if (qVisto !== filtros.q) {
@@ -59,11 +82,14 @@ export function PanelCatalogo({ sucursal, manejo, direccion, onVerPedido, onSali
   }, [texto])
 
   useEffect(() => {
-    claveActual.current = clave
+    if (recienVuelto.current) {
+      recienVuelto.current = false
+      return
+    }
     const corte = new AbortController()
-    verCatalogo(filtros, sucursal, 0, corte.signal).then((r) => {
+    verCatalogo(filtros, sucursal, corte.signal).then((r) => {
       setMasFalla(false)
-      if (r.ok) setResultado({ clave, valor: r.valor })
+      if (r.ok) setResultado({ clave, valor: r.valor, pedidos: POR_PAGINA })
       else setFalla({ clave, motivo: r.motivo })
     }, () => {})
     return () => corte.abort()
@@ -83,17 +109,47 @@ export function PanelCatalogo({ sucursal, manejo, direccion, onVerPedido, onSali
     tarjeta.scrollIntoView({ block: "center" })
   }, [producto])
 
-  async function verMas() {
-    if (!resultado) return
-    setMasCargando(true)
-    setMasFalla(false)
-    const r = await verCatalogo(filtros, sucursal, resultado.valor.items.length, new AbortController().signal)
-    setMasCargando(false)
-    if (claveActual.current !== resultado.clave) return // cambió un filtro mientras tanto
-    if (!r.ok) return setMasFalla(true)
-    const vistos = new Set(resultado.valor.items.map((p) => p.id))
-    setResultado({ clave: resultado.clave, valor: { ...r.valor, items: [...resultado.valor.items, ...r.valor.items.filter((p) => !vistos.has(p.id))] } })
-  }
+  // Se guarda al salir de la sección; con una ficha abierta, el lugar es el de ese producto.
+  const paraDejar = useRef<{ vista: Vista | null; producto: string | null }>({ vista: null, producto: null })
+  useEffect(() => {
+    paraDejar.current = { vista: resultado?.clave === clave ? resultado : null, producto }
+  })
+  useLayoutEffect(() => {
+    const caja = contenedorDe(raiz.current)
+    if (retomado) {
+      const tarjeta = retomado.producto && document.getElementById(idFila(retomado.producto))
+      if (tarjeta) tarjeta.scrollIntoView({ block: "center" })
+      else if (caja) caja.scrollTop = retomado.alto
+    } else if (caja) caja.scrollTop = 0
+    return () => {
+      const { vista, producto: abierto } = paraDejar.current
+      dejado = vista && { sucursal, vista, producto: abierto, alto: caja?.scrollTop ?? 0, al: Date.now() }
+    }
+  }, [sucursal, retomado])
+
+  const siguientes = resultado?.clave === clave ? resultado.valor.ids.slice(resultado.pedidos, resultado.pedidos + POR_PAGINA) : []
+  const hayMas = siguientes.length > 0
+  const pedidos = resultado?.pedidos ?? 0
+
+  // Desplazamiento sin fin: al acercarse al final se piden los que siguen.
+  useEffect(() => {
+    const marca = final.current
+    if (!marca || !hayMas || masFalla) return
+    const corte = new AbortController()
+    const mira = new IntersectionObserver((vistas) => {
+      if (!vistas.some((v) => v.isIntersecting)) return
+      mira.disconnect()
+      seguirCatalogo(siguientes, sucursal, corte.signal).then((r) => {
+        if (!r.ok) return setMasFalla(true)
+        setResultado((antes) => antes && antes.clave === clave && antes.pedidos === pedidos
+          ? { ...antes, valor: { ...antes.valor, items: [...antes.valor.items, ...r.valor.items] }, pedidos: pedidos + siguientes.length }
+          : antes)
+      }, () => {})
+    }, { root: contenedorDe(marca), rootMargin: `${ANTICIPO_PX}px 0px` })
+    mira.observe(marca)
+    return () => { mira.disconnect(); corte.abort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `siguientes` sale de clave y pedidos
+  }, [clave, pedidos, hayMas, masFalla, sucursal])
 
   function abrir(id: string) {
     ultimo.current = id
@@ -154,9 +210,14 @@ export function PanelCatalogo({ sucursal, manejo, direccion, onVerPedido, onSali
 
       <div className={producto ? "grid items-start gap-4 lg:grid-cols-2" : undefined}>
         <section aria-label="Productos" aria-busy={cargando} className={producto ? "hidden min-w-0 lg:block" : "min-w-0"}>
-          <p role="status" className="mb-2 min-h-5 text-sm" style={{ color: "var(--ink-soft)" }}>
-            {cargando ? "Buscando…" : datos && datos.total > 0 ? `${datos.total.toLocaleString("es-AR")} ${datos.total === 1 ? "producto" : "productos"}` : ""}
-          </p>
+          <div className="mb-2 flex min-h-11 items-center justify-between gap-3">
+            <p role="status" className="text-sm" style={{ color: "var(--ink-soft)" }}>
+              {cargando ? "Buscando…" : datos && datos.total > 0 ? `${datos.total.toLocaleString("es-AR")} ${datos.total === 1 ? "producto" : "productos"}` : ""}
+            </p>
+            {datos && datos.total > 1 && (
+              <Select aria-label="Ordenar" value={filtros.orden} onValueChange={(v) => cambiar({ ...filtros, orden: v as Orden })} options={OPCIONES_ORDEN} className="h-11 w-48 shrink-0" />
+            )}
+          </div>
           {falla?.clave === clave ? (
             <AvisoFalla motivo={falla.motivo} noExiste="El Mostrador no está habilitado en esta sucursal." onReintentar={() => setIntento((n) => n + 1)} />
           ) : !datos ? (
@@ -172,9 +233,19 @@ export function PanelCatalogo({ sucursal, manejo, direccion, onVerPedido, onSali
           ) : (
             <div className="flex flex-col gap-4" style={{ opacity: cargando ? 0.5 : 1 }}>
               <GrillaProductos items={datos.items} elegido={producto} onAbrir={abrir} />
-              {masFalla && <p role="alert" className="text-sm" style={{ color: "var(--red)" }}>No pudimos cargar más productos. Inténtelo nuevamente.</p>}
-              {datos.items.length < Math.min(datos.total, MAX_DESDE) && (
-                <Button variant="secondary" className="h-12" loading={masCargando} disabled={cargando} onClick={verMas}>Ver más</Button>
+              {masFalla ? (
+                <div role="alert" className="flex flex-col items-center gap-2 text-sm">
+                  <p>No pudimos cargar más productos.</p>
+                  <Button variant="secondary" className="h-11" onClick={() => setMasFalla(false)}>Reintentar</Button>
+                </div>
+              ) : hayMas ? (
+                <div ref={final} aria-hidden className={producto ? "grid grid-cols-2 gap-3 sm:grid-cols-3" : GRILLA}>
+                  {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className={`h-72 rounded-xl ${i > 2 ? "hidden lg:block" : i > 1 ? "hidden sm:block" : ""}`} />)}
+                </div>
+              ) : datos.total > MAX_PRODUCTOS && !cargando && (
+                <p className="text-center text-sm" style={{ color: "var(--ink-soft)" }}>
+                  Estos son los primeros {MAX_PRODUCTOS.toLocaleString("es-AR")}. Use los filtros para ver el resto.
+                </p>
               )}
             </div>
           )}

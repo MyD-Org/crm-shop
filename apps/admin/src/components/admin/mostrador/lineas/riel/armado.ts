@@ -1,10 +1,10 @@
 // Lo que se está armando y qué productos son: junta el recorrido (puro) con el catálogo de hoy.
 
-import type { Familia, Linea } from "@/lib/mostrador/lineas"
+import { dondeEsta, fotosDe, type Familia, type FotoFamilia, type Linea } from "@/lib/mostrador/lineas"
 import type { ProductoMostrador } from "@/lib/mostrador/repo"
 import {
-  acomodar, MAX_W, nombrePieza, piezasDe, potencia, valoresDe,
-  type AmbienteId, type Armado, type ColorRiel, type ConfiguradorRiel, type Control, type Ejemplo, type LuzPuesta, type TipoLuz,
+  acomodar, nombrePieza, piezasDe, separar, valoresDe,
+  type AmbienteId, type Armado, type ColorRiel, type ConfiguradorRiel, type Control, type Ejemplo, type LuzPuesta, type Sistema, type TipoLuz,
 } from "@/lib/mostrador/riel"
 
 export type Productos = ReadonlyMap<string, ProductoMostrador>
@@ -12,10 +12,32 @@ export type Productos = ReadonlyMap<string, ProductoMostrador>
 export interface Proyecto {
   armado: Armado
   ambiente: AmbienteId
+  /** Ya no es el ejemplo: cambiar de ambiente no lo pisa. */
+  tocado: boolean
+  /** Piezas que el cliente ya tiene: están en la lista pero no van al pedido. */
+  yaTiene: string[]
 }
 
 let cuenta = 0
 export const idNuevo = () => `luz-${++cuenta}`
+
+/** Lo que se puede mostrar en 3D de cerca. */
+export type Pieza =
+  | { que: "luz"; tipo: TipoLuz; color: ColorRiel }
+  | { que: "perfil"; sistema: Sistema; color: ColorRiel }
+  | { que: "fuente"; w: string; color: ColorRiel }
+
+/** El modelo 3D de una variante; null si todavía no tiene. */
+export function piezaDe(conf: ConfiguradorRiel | undefined, familia: string, valores: Record<string, string>, producto: string): Pieza | null {
+  if (!conf) return null
+  const color: ColorRiel = valores.color === "blanco" ? "blanco" : "negro"
+  const tipo = conf.luces.find((t) => t.familia === familia && Object.entries(t.valores).every(([k, v]) => valores[k] === v))
+  if (tipo) return { que: "luz", tipo, color }
+  const clave = Object.entries(conf.piezas).find(([, p]) => p === producto)?.[0].split(".") ?? []
+  if (clave[2]?.startsWith("riel")) return { que: "perfil", sistema: clave[0] as Sistema, color: clave[1] as ColorRiel }
+  if (clave[0] === "fuente") return { que: "fuente", w: clave[3], color: clave[2] as ColorRiel }
+  return null
+}
 
 /** El producto que corresponde a una luz con ese color y ese control; null si no viene así. */
 export function productoDe(linea: Linea, productos: Productos, tipo: TipoLuz, color: ColorRiel, control: Control): ProductoMostrador | null {
@@ -27,7 +49,7 @@ export function productoDe(linea: Linea, productos: Productos, tipo: TipoLuz, co
 
 export function desdeEjemplo(e: Ejemplo, conf: ConfiguradorRiel): Proyecto {
   const armado: Armado = { ...e.armado, luces: e.armado.luces.map((l) => ({ ...l, id: idNuevo() })) }
-  return { ambiente: e.ambiente, armado: acomodar(armado, conf.luces) }
+  return { ambiente: e.ambiente, armado: acomodar(armado, conf.luces), tocado: false, yaTiene: [] }
 }
 
 /**
@@ -51,36 +73,45 @@ export function cambiarRiel(a: Armado, cambio: Partial<Armado>, conf: Configurad
     const otra = conf.luces.find((x) => x.familia === t.familia && hay(x, l.color, r.control))
     return otra ? [{ ...l, tipo: otra.id }] : []
   })
-  const armado = acomodar(r, conf.luces)
+  let armado = acomodar(r, conf.luces)
+  // Más corto entra menos carga: salen las últimas que se pusieron.
+  while (!separar(armado, conf.luces)) armado = { ...armado, luces: armado.luces.slice(0, -1) }
   return { armado, salieron: a.luces.length - armado.luces.length }
 }
-
-export const entraEnLaFuente = (a: Armado, tipos: TipoLuz[], suma: number) => potencia(a, tipos) + suma <= MAX_W
 
 export interface Renglon {
   clave: string
   nombre: string
   cantidad: number
   producto: ProductoMostrador | null
-  luz: boolean
+  foto: FotoFamilia | null
+  /** La familia donde se lo puede ver; null si no está en el catálogo de la línea. */
+  familia: string | null
+  /** Las luces puestas que cuenta este renglón; vacío en rieles, uniones y fuentes. */
+  luces: string[]
 }
 
 /** Todo lo que hay que llevar, luces primero. Lo que hoy no está en el catálogo queda sin producto. */
 export function listaDe(linea: Linea, conf: ConfiguradorRiel, productos: Productos, a: Armado): Renglon[] {
   const r = new Map<string, Renglon>()
-  const sumar = (x: Renglon) => {
+  const sumar = (x: Pick<Renglon, "clave" | "nombre" | "cantidad" | "producto" | "luces">) => {
     const ya = r.get(x.clave)
-    if (ya) ya.cantidad += x.cantidad
-    else r.set(x.clave, x)
+    if (ya) {
+      ya.cantidad += x.cantidad
+      ya.luces.push(...x.luces)
+      return
+    }
+    const donde = x.producto && dondeEsta(linea.familias, x.producto.id)
+    r.set(x.clave, { ...x, familia: donde?.familia.id ?? null, foto: (donde && (fotosDe(donde.familia, donde.valores)[0] ?? donde.familia.fotos[0])) ?? null })
   }
   for (const l of a.luces) {
     const t = conf.luces.find((x) => x.id === l.tipo)
     if (!t) continue
     const producto = productoDe(linea, productos, t, l.color, a.control)
-    sumar({ clave: producto?.id ?? `${t.id}.${l.color}`, nombre: `${nombreFamilia(linea.familias, t)}, ${l.color}`, cantidad: 1, producto, luz: true })
+    sumar({ clave: producto?.id ?? `${t.id}.${l.color}`, nombre: `${nombreFamilia(linea.familias, t)}, ${l.color}`, cantidad: 1, producto, luces: [l.id] })
   }
   for (const [clave, cantidad] of Object.entries(piezasDe(a, conf.luces))) {
-    sumar({ clave, nombre: nombrePieza(clave), cantidad, producto: productos.get(conf.piezas[clave]) ?? null, luz: false })
+    sumar({ clave, nombre: nombrePieza(clave), cantidad, producto: productos.get(conf.piezas[clave]) ?? null, luces: [] })
   }
   return [...r.values()]
 }

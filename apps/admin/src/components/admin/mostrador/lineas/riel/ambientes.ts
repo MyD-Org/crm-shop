@@ -195,7 +195,7 @@ const RECETAS: Record<AmbienteId, Receta> = {
       const claro = k.mat("#cfc6b8", 1)
       const nogal = k.mat("#5a3a24", 0.5)
       // Alfombra
-      k.caja(3.5, 0.018, 2.3, k.mat("#b9b0a2", 1), 0, 0, 2.05, 0.008)
+      k.caja(3.5, 0.018, 2.3, k.mat("#80776a", 1), 0, 0, 2.05, 0.008)
       // Sillón contra el fondo
       k.apoyo(3, 1.5, 0, 0.72)
       k.caja(2.5, 0.2, 0.92, tela, 0, 0.12, 0.62, 0.05)
@@ -319,7 +319,7 @@ const RECETAS: Record<AmbienteId, Receta> = {
       const manta = k.mat("#7d5b47", 1)
       const roble = k.mat("#9a7048", 0.55)
       const sabana = k.mat("#efebe4", 1)
-      k.caja(3.3, 0.018, 1.9, k.mat("#c4bbad", 1), 1.35, 0, 2.0, 0.008)
+      k.caja(3.3, 0.018, 1.9, k.mat("#8b8173", 1), 1.35, 0, 2.0, 0.008)
       // Cama, con el respaldo a la derecha del riel que baja
       k.apoyo(2.4, 2.7, 1.45, 1.15, 0.022)
       k.caja(1.75, 0.2, 2.05, roble, 1.45, 0.1, 1.12, 0.02)

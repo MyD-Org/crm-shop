@@ -298,6 +298,15 @@ export function varianteMasCercana(f: Familia, pedido: Record<string, string>, f
   return mejor
 }
 
+/** De qué familia es un producto y con qué valores. */
+export function dondeEsta(familias: Familia[], producto: string): { familia: Familia; valores: Record<string, string> } | null {
+  for (const familia of familias) {
+    const v = familia.variantes.find((x) => x.producto === producto)
+    if (v) return { familia, valores: v.valores }
+  }
+  return null
+}
+
 /** Las fotos de lo elegido: primero las propias de esos valores, después las generales. */
 export function fotosDe(f: Familia, valores: Record<string, string>): FotoFamilia[] {
   const va = (x: FotoFamilia) => Object.entries(x.de ?? {}).every(([k, v]) => valores[k] === v)

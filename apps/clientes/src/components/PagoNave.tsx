@@ -24,8 +24,8 @@ import { NaveEmbebido, type DatosNaveEmbebido } from "./NaveEmbebido";
  * intención de pago y el navegador va a Nave con navegación de nivel superior (sin iframe ni SDK). En Nave
  * se elige de nuevo el plan: si no coincide con el elegido acá, el pago se toma igual y el comercio lo revisa.
  *
- * La card elegida en el paso Pago (`orders.forma_cobro`) acota los planes, porque cada forma se cobra en
- * otro punto de venta de Nave: débito y crédito en 1 pago, sólo «1 pago» (sin consultar cuotas: se abre
+ * La card elegida en el paso Pago (`orders.forma_cobro`) acota los planes (cada una tiene su lista de
+ * precios): débito y crédito en 1 pago, sólo «1 pago» (sin consultar cuotas: se abre
  * solo); crédito en cuotas, sólo las cuotas sin interés (sin ellas, un aviso para volver a elegir). Sin
  * forma (pedido anterior), 1 pago y cuotas como antes.
  *
@@ -58,7 +58,7 @@ export function planesNave(opciones: readonly OpcionCuotasPedido[], forma: Forma
 /**
  * Planes de respaldo (sin respuesta del servidor, o sin consultar): lo que el pedido ya tiene congelado,
  * que el cobro acepta tal cual, si corresponde a la forma. Débito y crédito en 1 pago: siempre 1 pago por
- * el total. Crédito en cuotas congelado en 1 pago: ninguno (no hay qué cobrar en el punto de venta de cuotas).
+ * el total. Crédito en cuotas congelado en 1 pago: ninguno (el 1 pago es otra card).
  */
 export function planesDeRespaldoNave(
   actual: { cuotas: number | null; total: number },

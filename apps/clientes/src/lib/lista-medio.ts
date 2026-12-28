@@ -17,14 +17,14 @@ const PROCESADORES_CON_FORMAS: readonly string[] = ["mercadopago", "payway", "na
 
 /**
  * Procesadores que separan SIEMPRE el crédito en 1 pago del crédito en cuotas, tengan o no listas
- * distintas: Nave no deja limitar cuotas en su formulario, así que cada uno se cobra en otro punto de
- * venta (débito y crédito en 1 pago en el de 1 pago; crédito en cuotas en el de cuotas, `nave.ts`).
+ * distintas (Nave): son cards distintas del paso Pago y, junto a Mercado Pago, el crédito en cuotas va
+ * por Nave y el 1 pago por Mercado Pago (`opcionesDePago`). Todas cobran en el mismo punto de venta.
  */
 const PROCESADORES_SIEMPRE_SPLIT: readonly string[] = ["nave"];
 
 type MedioDeFormas = Pick<
   MedioPago,
-  "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro" | "condicionesCuotas" | "sinCreditoEnCuotas"
+  "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro" | "condicionesCuotas"
 >;
 
 /**
@@ -63,15 +63,12 @@ export function hayCreditoEnUnPago(medio: MedioDeFormas): boolean {
 }
 
 /**
- * ¿El medio puede cobrar crédito en CUOTAS (la forma `credito` con split)? Nave solo con el punto de
- * venta de cuotas en alguna cuenta (`sinCreditoEnCuotas` ausente) y con alguna condición de cuotas sin
- * interés (Nave no ofrece cuotas con interés al elegir). El resto, siempre.
+ * ¿El medio puede cobrar crédito en CUOTAS (la forma `credito` con split)? Nave solo con alguna condición
+ * de cuotas sin interés (no ofrece cuotas con interés al elegir). El resto, siempre.
  */
-export function creditoEnCuotasDisponible(
-  medio: Pick<MedioPago, "slug" | "condicionesCuotas" | "sinCreditoEnCuotas">,
-): boolean {
+export function creditoEnCuotasDisponible(medio: Pick<MedioPago, "slug" | "condicionesCuotas">): boolean {
   if (!PROCESADORES_SIEMPRE_SPLIT.includes(procesadorDeMedio(medio.slug) ?? "")) return true;
-  return !medio.sinCreditoEnCuotas && (medio.condicionesCuotas?.length ?? 0) > 0;
+  return (medio.condicionesCuotas?.length ?? 0) > 0;
 }
 
 /**
@@ -100,8 +97,7 @@ export function hayPreciosPorForma(medio: MedioDeFormas): boolean {
 
 /**
  * Forma por defecto del medio cuando no llega ninguna: la primera que ofrece (crédito, débito, cuenta MP).
- * Con split siempre (Nave), crédito en 1 pago en vez de crédito: es el que se cobra en el punto de venta
- * de siempre y no depende de que haya cuotas.
+ * Con split siempre (Nave), crédito en 1 pago en vez de crédito: no depende de que haya cuotas.
  */
 function formaPorDefecto(medio: MedioDeFormas): FormaPrecio | null {
   const primera = formasDelMedio(medio)[0] ?? null;
@@ -138,8 +134,8 @@ export function medioConFormas(slug: string): boolean {
  *
  * Crédito en 1 pago (change `credito-un-pago`): solo Mercado Pago y Nave con crédito ofrecido (si no, se
  * rechaza). Sin split se NORMALIZA a `credito` (misma lista): una UI vieja o cacheada no falla. Nave tiene
- * split siempre; su crédito en cuotas (`credito`) se rechaza si el medio no puede cobrarlo
- * (`creditoEnCuotasDisponible`: sin punto de venta de cuotas o sin condiciones de cuotas).
+ * split siempre; su crédito en cuotas (`credito`) se rechaza sin condiciones de cuotas
+ * (`creditoEnCuotasDisponible`).
  */
 export function resolverForma(
   medio: MedioDeFormas,

@@ -63,12 +63,6 @@ export interface MedioPago {
    * Ausente (columna sin migrar) = todas las del procesador; `[]` = ninguna: el medio no se ofrece.
    */
   opcionesCobro?: OpcionCobro[];
-  /**
-   * El procesador del medio no tiene dónde cobrar el crédito en CUOTAS (Nave sin punto de venta de cuotas
-   * en ninguna cuenta): la forma `credito` no se ofrece ni se acepta. Lo pone el servidor al leer los
-   * medios (`medios-pago-repo.ts`), nunca el CRM. Ausente = sin restricción.
-   */
-  sinCreditoEnCuotas?: true;
 }
 
 export type AudienciaMedio = "publico" | "cuenta_corriente";

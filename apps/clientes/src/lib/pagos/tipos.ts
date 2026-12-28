@@ -12,7 +12,6 @@
 
 import type { PagoEstado } from "@/data/orders";
 import { textosDe, type ElegirTexto } from "../registro";
-import type { FormaPrecio } from "./opciones-cobro";
 
 /** Medios que puede elegir el comprador dentro de un proveedor online. */
 export type PagoMedio = "tarjeta" | "cuenta_mp";
@@ -377,11 +376,6 @@ export interface DatosPago {
   urlRetorno?: string;
   /** Procesadores con redirección: segundos que vive la intención de pago. */
   venceEnSeg?: number;
-  /**
-   * Procesadores con redirección: forma de PRECIO congelada en el pedido (`orders.forma_cobro`; null =
-   * pedido sin forma). Nave elige con ella el punto de venta: crédito en cuotas en el de cuotas.
-   */
-  forma?: FormaPrecio | null;
   /** Procesadores con redirección: comprador del pedido (sale del pedido congelado, nunca del navegador). */
   comprador?: {
     id: string;
@@ -438,12 +432,6 @@ export interface ProveedorPago {
    * que no notifica por webhook no la implementa.
    */
   urlNotificacion?(origen: string | null | undefined): string | undefined;
-  /**
-   * ¿La cuenta del proveedor puede cobrar esa forma de precio en esas cuotas? Lo pregunta la ruta de
-   * cobro con redirección ANTES de reservar el intento (false = 409, sin llamar al procesador). Nave:
-   * el crédito en cuotas solo con el punto de venta de cuotas de la cuenta. Sin el método, todas.
-   */
-  admiteForma?(forma: FormaPrecio | null | undefined, cuotas: number): boolean;
   crearPago(datos: DatosPago): Promise<EstadoPago>;
   consultarPago(referencia: string): Promise<EstadoPago>;
   /**

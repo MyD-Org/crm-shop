@@ -189,7 +189,7 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
     return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);
   }
   // Y tienen que corresponder a la forma congelada: crédito en 1 pago y débito en 1 cuota; crédito en
-  // cuotas con split en 2 o más (en Nave cada uno va a otro punto de venta).
+  // cuotas con split en 2 o más.
   const forma = pedido.formaCobro ?? null;
   if (forma) {
     const split = medioDelPedido ? hayCreditoEnUnPago(medioDelPedido) : false;
@@ -241,15 +241,6 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       );
     }
     const cuentas = { cuenta: elegida.cuenta, cuentaPrevista: elegida.prevista };
-    // La cuenta del pedido tiene que poder cobrar la forma (Nave: crédito en cuotas solo con su punto de
-    // venta de cuotas). Si no, falla cerrado: sin reservar el intento ni llamar al procesador.
-    if (proveedor.admiteForma && !proveedor.admiteForma(forma, cuotas)) {
-      console.error(
-        `[/api/pagos/${procesadorId}] pedido=${pedido.id} cuenta=${elegida.cuenta}: la cuenta no cobra la forma ${forma ?? "sin forma"} en ${cuotas} cuotas`,
-      );
-      return json({ error: (await t()).medioNoDisponible, motivo: "forma_no_disponible" }, 409);
-    }
-
     // Un intento a la vez: el abierto (otra pestaña, volver sin pagar) se cancela en el procesador con
     // SU cuenta; si ya tenía un pago aprobado, el pedido se acredita y no se abre otro.
     let reserva = await reservarIntento(pedido.id, procesadorId, MEDIO_INTENTO, intencion, cuentas);
@@ -290,7 +281,6 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
         // El contrato lo pide; un procesador con redirección no lo usa (el comprador elige el medio en su sitio).
         medio: "tarjeta",
         cuotas,
-        forma,
         intentoId,
         urlRetorno: retorno,
         venceEnSeg,

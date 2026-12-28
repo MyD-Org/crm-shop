@@ -9,7 +9,6 @@ const cred = (cuentaId = "mdp", entorno: "sandbox" | "produccion" = "sandbox"): 
   clientId: `id-${cuentaId}`,
   clientSecret: `secreto-${cuentaId}-no-se-loguea`,
   posId: `pos-${cuentaId}`,
-  posIdCuotas: null,
   webhookKey: `clave-${cuentaId}`,
   publicKey: null,
   entorno,

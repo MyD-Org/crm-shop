@@ -12,9 +12,7 @@
  * - Nave: `NAVE_CLIENT_ID_<S>`, `NAVE_CLIENT_SECRET_<S>`, `NAVE_POS_ID_<S>` y `NAVE_WEBHOOK_KEY_<S>` (clave
  *   propia, aleatoria, con la que firmamos la URL de aviso de cada intento). Opcional, `NAVE_PUBLIC_KEY_<S>`:
  *   la llave pública del checkout embebido (SDK de Nave en el navegador, sale del servidor por pedido); sin
- *   ella el cobro sigue por redirección. Opcional, `NAVE_POS_ID_CUOTAS_<S>`: el punto de venta del crédito en
- *   CUOTAS (en Nave las cuotas las fija la configuración del POS, no el formulario): `NAVE_POS_ID_<S>` queda
- *   para débito y crédito en 1 pago. Sin él, la cuenta no cobra crédito en cuotas. El entorno, `NAVE_ENTORNO`
+ *   ella el cobro sigue por redirección. El entorno, `NAVE_ENTORNO`
  *   (`sandbox` | `produccion`), es compartido: ausente o con otro valor, NINGUNA cuenta está configurada
  *   (falla cerrado: nunca se cae a un host por defecto). Los hosts viven en código (`nave-api.ts`).
  *
@@ -60,7 +58,6 @@ const PW_BASE = "PAYWAY_BASE_URL";
 const NV_ID = "NAVE_CLIENT_ID_";
 const NV_SECRETO = "NAVE_CLIENT_SECRET_";
 const NV_POS = "NAVE_POS_ID_";
-const NV_POS_CUOTAS = "NAVE_POS_ID_CUOTAS_";
 const NV_CLAVE_WEBHOOK = "NAVE_WEBHOOK_KEY_";
 const NV_LLAVE_PUBLICA = "NAVE_PUBLIC_KEY_";
 const NV_ENTORNO = "NAVE_ENTORNO";
@@ -74,10 +71,8 @@ export interface CredencialesNave {
   clientId: string | null;
   /** Client secret del alta m2m: sólo servidor. */
   clientSecret: string | null;
-  /** Punto de venta (`seller.pos_id`) de la cuenta: débito y crédito en 1 pago (configurado en Nave sólo en 1 pago). */
+  /** Punto de venta (`seller.pos_id`) de la cuenta. */
   posId: string | null;
-  /** Punto de venta del crédito en cuotas (configurado en Nave con las cuotas). Opcional: sin él, no hay cuotas. */
-  posIdCuotas: string | null;
   /** Clave propia con la que se firma la URL de aviso de cada intento (no la da Nave). */
   webhookKey: string | null;
   /** Llave pública del checkout embebido (va al navegador). Opcional: sin ella, cobro por redirección. */
@@ -143,7 +138,6 @@ export function credencialesNave(cuenta: string, env: Entorno = process.env): Cr
     clientId: leer(env[NV_ID + s]),
     clientSecret: leer(env[NV_SECRETO + s]),
     posId: leer(env[NV_POS + s]),
-    posIdCuotas: leer(env[NV_POS_CUOTAS + s]),
     webhookKey: leer(env[NV_CLAVE_WEBHOOK + s]),
     publicKey: leer(env[NV_LLAVE_PUBLICA + s]),
     entorno: naveEntorno(env),
@@ -170,22 +164,6 @@ export function cuentaConfigurada(procesador: string, cuenta: string, env: Entor
   }
   if (procesador === "nave") return naveCompleta(credencialesNave(cuenta, env));
   return false;
-}
-
-/** ¿La cuenta de Nave está completa y además tiene el punto de venta del crédito en cuotas? */
-export function naveConPosCuotas(cuenta: string, env: Entorno = process.env): boolean {
-  const c = credencialesNave(cuenta, env);
-  return naveCompleta(c) && c.posIdCuotas !== null;
-}
-
-/**
- * ¿Alguna cuenta de Nave completa tiene el punto de venta del crédito en cuotas? Decide si la forma
- * `credito` (en cuotas) de Nave se ofrece; el cobro vuelve a mirar la cuenta del pedido (`naveConPosCuotas`).
- */
-export function hayCuentaNaveConCuotas(env: Entorno = process.env): boolean {
-  if (!naveEntorno(env)) return false;
-  // El sufijo ya está en la forma de la variable (`slugAVariable` lo deja igual).
-  return sufijosCon(NV_POS_CUOTAS, env).some((s) => naveConPosCuotas(s, env));
 }
 
 /** Sufijos presentes en el entorno con ese prefijo y valor no vacío. */

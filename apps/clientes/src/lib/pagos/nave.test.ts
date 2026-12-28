@@ -14,7 +14,7 @@ import rechazado from "./__fixtures__/nave/pago-rechazado.json";
 import { AUTH_NAVE, BASES_NAVE } from "./nave-hosts";
 import { _reiniciarTokensNave } from "./nave-token";
 import { firmaIntento } from "./nave-estados";
-import { crearNave, posParaCobro, urlNotificacionNave } from "./nave";
+import { crearNave, urlNotificacionNave } from "./nave";
 import { ErrorProveedor, esCredencialRechazada, type DatosPago } from "./tipos";
 
 const ENV = {
@@ -143,72 +143,6 @@ describe("crearPago", () => {
     expect(aviso.searchParams.get("f")).toBe(firmaIntento("clave-webhook-mdp", INTENTO));
     expect(cuerpo).not.toHaveProperty("platform");
     expect(cuerpo.buyer).toMatchObject({ user_id: "cliente-1", name: "Persona Ejemplo", user_email: "persona@cliente.example" });
-  });
-
-  describe("punto de venta según la forma congelada", () => {
-    const posDe = async (extra: Partial<DatosPago>) => {
-      let pos: unknown;
-      const f = simular({
-        [`POST ${API}/payment_requests/ecommerce`]: (init) => {
-          pos = (JSON.parse(String(init.body)) as { seller: { pos_id: string } }).seller.pos_id;
-          return json(201, creada);
-        },
-      });
-      await crearNave("mdp", { fetch: f }).crearPago(datos(extra));
-      return pos;
-    };
-
-    it("débito y crédito en 1 pago: el POS de siempre", async () => {
-      vi.stubEnv("NAVE_POS_ID_CUOTAS_MDP", "pos-cuotas-mdp");
-      expect(await posDe({ forma: "debito", cuotas: 1 })).toBe("pos-mdp");
-      expect(await posDe({ forma: "credito_1pago", cuotas: 1 })).toBe("pos-mdp");
-    });
-
-    it("crédito en cuotas: el POS de cuotas", async () => {
-      vi.stubEnv("NAVE_POS_ID_CUOTAS_MDP", "pos-cuotas-mdp");
-      expect(await posDe({ forma: "credito", cuotas: 3 })).toBe("pos-cuotas-mdp");
-      expect(await posDe({ forma: "credito", cuotas: 6 })).toBe("pos-cuotas-mdp");
-    });
-
-    it("pedido sin forma: en cuotas, el de cuotas; en 1 pago, el de siempre", async () => {
-      vi.stubEnv("NAVE_POS_ID_CUOTAS_MDP", "pos-cuotas-mdp");
-      expect(await posDe({ forma: null, cuotas: 3 })).toBe("pos-cuotas-mdp");
-      expect(await posDe({ cuotas: 1 })).toBe("pos-mdp");
-      expect(await posDe({})).toBe("pos-mdp");
-    });
-
-    it("crédito en cuotas sin POS de cuotas: error ANTES de cualquier fetch (falla cerrado)", async () => {
-      const f = simular({});
-      const nave = crearNave("mdp", { fetch: f });
-      await expect(nave.crearPago(datos({ forma: "credito", cuotas: 3 }))).rejects.toBeInstanceOf(ErrorProveedor);
-      await expect(nave.crearPago(datos({ cuotas: 3 }))).rejects.toBeInstanceOf(ErrorProveedor);
-      expect(f).not.toHaveBeenCalled();
-    });
-
-    it("una forma de 1 pago pedida en cuotas no se cobra en ningún POS", async () => {
-      vi.stubEnv("NAVE_POS_ID_CUOTAS_MDP", "pos-cuotas-mdp");
-      const f = simular({});
-      await expect(crearNave("mdp", { fetch: f }).crearPago(datos({ forma: "debito", cuotas: 3 }))).rejects.toThrow();
-      expect(f).not.toHaveBeenCalled();
-    });
-
-    it("admiteForma: lo mismo que el POS, sin red", () => {
-      const sinCuotas = crearNave("mdp");
-      expect(sinCuotas.admiteForma?.("credito_1pago", 1)).toBe(true);
-      expect(sinCuotas.admiteForma?.("debito", 1)).toBe(true);
-      expect(sinCuotas.admiteForma?.("credito", 3)).toBe(false);
-      vi.stubEnv("NAVE_POS_ID_CUOTAS_MDP", "pos-cuotas-mdp");
-      expect(crearNave("mdp").admiteForma?.("credito", 3)).toBe(true);
-    });
-
-    it("posParaCobro (puro)", () => {
-      const c = { posId: "uno", posIdCuotas: "cuotas" };
-      expect(posParaCobro(c, "credito", 3)).toBe("cuotas");
-      expect(posParaCobro(c, "credito_1pago", 1)).toBe("uno");
-      expect(posParaCobro(c, "credito_1pago", 2)).toBeNull();
-      expect(posParaCobro({ ...c, posIdCuotas: null }, "credito", 3)).toBeNull();
-      expect(posParaCobro(c, null, undefined)).toBe("uno");
-    });
   });
 
   it("duración: la que pide la ruta, nunca más de 1 hora", async () => {

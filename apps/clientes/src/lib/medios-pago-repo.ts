@@ -20,7 +20,6 @@ import { procesadorDeMedio, type AudienciaMedio, type MedioPago } from "./medios
 import { leerBannerMedio, leerChipsMedio } from "./medios-pago-chips";
 import { FORMAS_PRECIO, leerOpcionesCobro, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 import { leerMarcas } from "./pagos/marcas";
-import { hayCuentaNaveConCuotas } from "./pagos/credenciales";
 
 /** Procesadores cuyos medios leen la fila `credito_1pago` (ver `hayCreditoEnUnPago`). */
 const PROCESADORES_CREDITO_1PAGO: readonly string[] = ["mercadopago", "nave"];
@@ -254,8 +253,6 @@ export async function leerMediosPago(db: Ejecutor = getDb()): Promise<MedioPago[
       : {}),
     // Sin dato (columna ausente) el campo no va: rigen las formas de pago del procesador.
     ...(opciones.has(f.slug) ? { opcionesCobro: opciones.get(f.slug) } : {}),
-    // Nave cobra el crédito en cuotas en otro punto de venta: sin él en ninguna cuenta, no hay cuotas.
-    ...(procesadorDeMedio(f.slug) === "nave" && !hayCuentaNaveConCuotas() ? { sinCreditoEnCuotas: true as const } : {}),
   }));
 }
 

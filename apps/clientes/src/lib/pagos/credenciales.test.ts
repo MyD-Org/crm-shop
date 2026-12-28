@@ -10,8 +10,6 @@ import {
   cuentasConSecreto,
   cuentasConfiguradas,
   hayCuentaConfigurada,
-  hayCuentaNaveConCuotas,
-  naveConPosCuotas,
   naveEntorno,
   paywayBaseUrl,
   paywayParaCsp,
@@ -189,7 +187,6 @@ describe("credenciales de Nave", () => {
       clientId: "id-mdp",
       clientSecret: "secreto-mdp",
       posId: "pos-mdp",
-      posIdCuotas: null,
       webhookKey: "clave-webhook-mdp",
       publicKey: null,
       entorno: "sandbox",
@@ -249,33 +246,6 @@ describe("credenciales de Nave", () => {
   it("la cuenta es obligatoria (error de tipos si se omite)", () => {
     // @ts-expect-error: sin cuenta no hay credenciales.
     expect(() => credencialesNave()).toThrow();
-  });
-
-  it("POS de cuotas: opcional, por cuenta; no cambia si la cuenta está configurada", () => {
-    expect(credencialesNave("mdp", completa).posIdCuotas).toBeNull();
-    const conCuotas = { ...completa, NAVE_POS_ID_CUOTAS_MDP: " pos-cuotas-mdp " };
-    expect(credencialesNave("mdp", conCuotas).posIdCuotas).toBe("pos-cuotas-mdp");
-    // El POS de 1 pago sigue siendo el suyo: el prefijo largo no lo pisa.
-    expect(credencialesNave("mdp", conCuotas).posId).toBe("pos-mdp");
-    expect(credencialesNave("mar-del-plata", { NAVE_POS_ID_CUOTAS_MAR_DEL_PLATA: "x" }).posIdCuotas).toBe("x");
-    expect(cuentaConfigurada("nave", "mdp", completa)).toBe(true);
-  });
-
-  it("naveConPosCuotas: cuenta completa y con POS de cuotas", () => {
-    expect(naveConPosCuotas("mdp", completa)).toBe(false);
-    expect(naveConPosCuotas("mdp", { ...completa, NAVE_POS_ID_CUOTAS_MDP: "pos-cuotas-mdp" })).toBe(true);
-    expect(naveConPosCuotas("mdp", { ...completa, NAVE_POS_ID_CUOTAS_MDP: "  " })).toBe(false);
-    // Con el POS de cuotas pero la cuenta incompleta, no.
-    expect(naveConPosCuotas("mdp", { ...completa, NAVE_POS_ID_CUOTAS_MDP: "p", NAVE_WEBHOOK_KEY_MDP: "" })).toBe(false);
-    expect(naveConPosCuotas("igz", { ...completa, NAVE_POS_ID_CUOTAS_MDP: "p" })).toBe(false);
-  });
-
-  it("hayCuentaNaveConCuotas: alguna cuenta completa con POS de cuotas y el entorno válido", () => {
-    expect(hayCuentaNaveConCuotas(completa)).toBe(false);
-    expect(hayCuentaNaveConCuotas({ ...completa, NAVE_POS_ID_CUOTAS_MDP: "p" })).toBe(true);
-    expect(hayCuentaNaveConCuotas({ ...completa, NAVE_POS_ID_CUOTAS_MDP: "p", NAVE_ENTORNO: "x" })).toBe(false);
-    // POS de cuotas de una cuenta sin el resto de las credenciales.
-    expect(hayCuentaNaveConCuotas({ ...completa, NAVE_POS_ID_CUOTAS_IGZ: "p" })).toBe(false);
   });
 });
 

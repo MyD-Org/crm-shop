@@ -152,11 +152,7 @@ function listasDeLasFormas(m: MedioPago): { forma: FormaPrecio; idListaPrecios: 
  */
 function mediosCuotas(medios: readonly MedioPago[], cuotasMP: number | null): MedioCuotas[] {
   return medios
-    // Un medio que no puede cobrar en cuotas (Nave sin punto de venta de cuotas) no las exhibe.
-    .filter(
-      (x) =>
-        x.activo && x.cobroOnline && !x.sinCreditoEnCuotas && !esMedioCuentaCorriente(x) && !SLUGS_RESERVADOS.includes(x.slug),
-    )
+    .filter((x) => x.activo && x.cobroOnline && !esMedioCuentaCorriente(x) && !SLUGS_RESERVADOS.includes(x.slug))
     .sort(porOrden)
     .flatMap((m): MedioCuotas[] => {
       if ((m.condicionesCuotas?.length ?? 0) === 0) return m.slug === SLUG_MERCADOPAGO ? medioCuotasMP(m, cuotasMP) : [];

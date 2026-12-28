@@ -35,7 +35,7 @@ describe("planesNave", () => {
   });
 });
 
-describe("planes por la forma del pedido (cada forma cobra en otro POS de Nave)", () => {
+describe("planes por la forma del pedido (cada card tiene su lista)", () => {
   const todas = [seis, conInteres, unPago, tres];
 
   it("débito y crédito en 1 pago: sólo «1 pago»", () => {

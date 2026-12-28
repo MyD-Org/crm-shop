@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MedioPago } from "./medios-pago";
 import { textosDe } from "./registro";
-import { ahorroFrente, bajadaOpcion as bajadaOpcionCon, pieDelMedioCon, listaDeOpcion, tituloEnFrase, opcionElegida, opcionesDePago, textoConfirmar, tituloOpcion } from "./opciones-pago";
+import { ahorroFrente, formaOfrecida, bajadaOpcion as bajadaOpcionCon, pieDelMedioCon, listaDeOpcion, tituloEnFrase, opcionElegida, opcionesDePago, textoConfirmar, tituloOpcion } from "./opciones-pago";
 
 const medio = (o: Partial<MedioPago>): MedioPago => ({
   slug: "transferencia",
@@ -28,7 +28,7 @@ describe("opcionesDePago", () => {
   const condicion = { cuotas: 3, idListaPrecios: "L3", montoMinimo: null };
   const naveConCuotas = medio({ ...nave, condicionesCuotas: [condicion] });
 
-  it("nave con POS de cuotas y condiciones: débito, crédito en 1 pago y crédito en cuotas, con split", () => {
+  it("nave sola con condiciones de cuotas: débito, crédito en 1 pago y crédito en cuotas, con split", () => {
     const opciones = opcionesDePago([transferencia, naveConCuotas]);
     expect(opciones).toEqual([
       { clave: "transferencia", slug: "transferencia", forma: null },
@@ -43,13 +43,6 @@ describe("opcionesDePago", () => {
     ]);
     expect(textoConfirmar(opciones[1])).toBe("Continuar con débito");
     expect(textoConfirmar(opciones[3])).toBe("Continuar con crédito");
-  });
-
-  it("nave sin POS de cuotas (sinCreditoEnCuotas): sin la card de crédito en cuotas", () => {
-    expect(opcionesDePago([medio({ ...naveConCuotas, sinCreditoEnCuotas: true })]).map((o) => o.clave)).toEqual([
-      "nave:debito",
-      "nave:credito_1pago",
-    ]);
   });
 
   it("nave sin condiciones de cuotas: sin la card de crédito en cuotas", () => {
@@ -72,19 +65,59 @@ describe("opcionesDePago", () => {
     ]);
   });
 
-  it("nave junto a Mercado Pago: las formas que cubre Mercado Pago no se repiten en Nave", () => {
-    expect(opcionesDePago([mp, naveConCuotas]).map((o) => o.clave)).toEqual([
-      "mercadopago:debito",
-      "mercadopago:credito",
-      "mercadopago:cuenta_mp",
-    ]);
-    // Mercado Pago solo con la cuenta: las tarjetas van por Nave.
-    expect(opcionesDePago([medio({ ...mp, opcionesCobro: ["cuenta_mp"] }), naveConCuotas]).map((o) => o.clave)).toEqual([
-      "mercadopago:cuenta_mp",
-      "nave:debito",
-      "nave:credito_1pago",
-      "nave:credito",
-    ]);
+  describe("convivencia de Mercado Pago y Nave", () => {
+    const mpSplit = medio({ ...mp, idListaPrecios: "L", listasPorForma: { credito_1pago: "U" } });
+
+    it("Mercado Pago con split: MP = débito, crédito en 1 pago y cuenta; Nave = crédito en cuotas", () => {
+      const opciones = opcionesDePago([mpSplit, naveConCuotas]);
+      expect(opciones.map((o) => o.clave)).toEqual([
+        "mercadopago:debito",
+        "mercadopago:credito_1pago",
+        "mercadopago:cuenta_mp",
+        "nave:credito",
+      ]);
+      expect(tituloOpcion(opciones[3], nave.nombre)).toBe("Crédito en cuotas");
+      expect(formaOfrecida([mpSplit, naveConCuotas], "mercadopago", "credito")).toBe(false);
+      expect(formaOfrecida([mpSplit, naveConCuotas], "nave", "debito")).toBe(false);
+      expect(formaOfrecida([mpSplit, naveConCuotas], "nave", "credito_1pago")).toBe(false);
+      expect(formaOfrecida([mpSplit, naveConCuotas], "nave", "credito")).toBe(true);
+      expect(formaOfrecida([mpSplit, naveConCuotas], "mercadopago", "credito_1pago")).toBe(true);
+    });
+
+    it("Nave sin cuotas: Mercado Pago conserva su crédito en cuotas y Nave no aporta nada", () => {
+      expect(opcionesDePago([mpSplit, nave]).map((o) => o.clave)).toEqual([
+        "mercadopago:debito",
+        "mercadopago:credito_1pago",
+        "mercadopago:credito",
+        "mercadopago:cuenta_mp",
+      ]);
+    });
+
+    it("Mercado Pago sin split (una card de crédito que es también su 1 pago): como antes, Nave no aporta crédito", () => {
+      expect(opcionesDePago([mp, naveConCuotas]).map((o) => o.clave)).toEqual([
+        "mercadopago:debito",
+        "mercadopago:credito",
+        "mercadopago:cuenta_mp",
+      ]);
+    });
+
+    it("Mercado Pago solo con la cuenta: las tarjetas van todas por Nave", () => {
+      expect(opcionesDePago([medio({ ...mp, opcionesCobro: ["cuenta_mp"] }), naveConCuotas]).map((o) => o.clave)).toEqual([
+        "mercadopago:cuenta_mp",
+        "nave:debito",
+        "nave:credito_1pago",
+        "nave:credito",
+      ]);
+    });
+
+    it("Payway sigue como hoy: no repite los tipos de tarjeta que cobra Mercado Pago", () => {
+      expect(opcionesDePago([mpSplit, naveConCuotas, payway]).map((o) => o.clave)).toEqual([
+        "mercadopago:debito",
+        "mercadopago:credito_1pago",
+        "mercadopago:cuenta_mp",
+        "nave:credito",
+      ]);
+    });
   });
 
   it("nave sin ninguna forma habilitada por el admin: no aparece", () => {

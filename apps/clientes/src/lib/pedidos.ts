@@ -1763,8 +1763,8 @@ async function registrarCobroTx(
       const medio = (await leerMediosPagoTolerante()).find((m) => m.slug === fila.pagoMetodo);
       creditoEnCuotas = medio ? hayCreditoEnUnPago(medio) : false;
     }
-    // Nave no se revisa después del cobro: cada forma cobra en un POS de Nave configurado con sus
-    // cuotas, y su formulario no deja limitar el tipo de tarjeta (decisión de la usuaria).
+    // Nave no se revisa después del cobro: su formulario no deja limitar cuotas ni tipo de tarjeta
+    // (decisión de la usuaria).
     const sinControlDeForma = procesadorDeMedio(fila.pagoMetodo ?? "") === "nave";
     const formaMal = (i: (typeof intentos)[number]) =>
       !sinControlDeForma &&

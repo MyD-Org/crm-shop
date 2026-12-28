@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, RadioGroup } from "@myd-org/ui";
 import { fetchConToken } from "@/lib/invitado-token-cliente";
 import { fmtPrecio } from "@/lib/format";
@@ -11,7 +11,6 @@ import { opcionesDeRespaldo, type EleccionCuotas } from "@/lib/cuotas-formulario
 import type { OpcionCuotasPedido } from "@/lib/cuotas-pedido";
 import { useOpcionesCuotas } from "@/components/checkout/useOpcionesCuotas";
 import { PagoEnConfirmacion } from "@/components/PagoEnConfirmacion";
-import { IconoSalida } from "./PagoIconos";
 import { NaveEmbebido, type DatosNaveEmbebido } from "./NaveEmbebido";
 
 /**
@@ -83,16 +82,13 @@ export function PlanesNave({
         disabled={yendo}
       />
       {conCuotas && <p className="text-sm text-muted">{ACLARACION_GALICIA}</p>}
-      <p className="flex items-start gap-2 text-sm text-muted">
-        <IconoSalida />
-        <span>
-          El pago se hace con Nave (tarjeta, QR o MODO).
-          {conCuotas && " En Nave se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."}
-        </span>
+      <p className="text-sm text-muted">
+        El pago se hace con Nave (tarjeta, QR o MODO).
+        {conCuotas && " En Nave se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."}
       </p>
       {error && <Alert tone="danger">{error}</Alert>}
       <Button onClick={onIr} loading={yendo} disabled={yendo || !clave}>
-        {yendo ? "Abriendo Nave…" : "Ir a pagar"}
+        {yendo ? "Abriendo el pago…" : "Continuar al pago"}
       </Button>
     </div>
   );
@@ -171,6 +167,17 @@ export function PagoNave({
     return () => window.removeEventListener("pageshow", alVolver);
   }, []);
 
+  // Con un solo plan no hay nada que elegir: el pago se abre solo, una vez. Si falla, queda el botón.
+  const unSoloPlan = !cuotas.cargando && planes.length === 1;
+  const abrioSolo = useRef(false);
+  useEffect(() => {
+    if (!unSoloPlan || abrioSolo.current || estado.fase !== "eligiendo" || estado.error) return;
+    abrioSolo.current = true;
+    void irANave();
+    // irANave lee el estado del render actual; sólo importa disparar una vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unSoloPlan, estado]);
+
   const noSeInicio = r(
     "No se pudo iniciar el pago. Inténtelo de nuevo en unos minutos.",
     "No se pudo iniciar el pago. Intentá de nuevo en unos minutos.",
@@ -243,7 +250,7 @@ export function PagoNave({
         datos={estado.datos}
         redireccion={estado.redireccion}
         onAprobado={() => setEstado({ fase: "pendiente" })}
-        onCambiarPlan={() => setEstado({ fase: "eligiendo" })}
+        onCambiarPlan={unSoloPlan ? undefined : () => setEstado({ fase: "eligiendo" })}
       />
     );
   }

@@ -68,7 +68,7 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("6 cuotas sin interés con Galicia");
     expect(h).toContain("Cuotas sin interés solo con tarjetas de crédito del Banco Galicia. Con otra tarjeta, el pago se toma igual y el comercio lo revisa.");
     expect(h).toContain("En Nave se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá.");
-    expect(h).toContain("Ir a pagar");
+    expect(h).toContain("Continuar al pago");
   });
 
   it("sin cuotas: no aclara nada de Galicia", () => {
@@ -87,7 +87,7 @@ describe("PlanesNave (presentación)", () => {
 
   it("yendo: el botón avisa que abre Nave y queda deshabilitado", () => {
     const h = html({ yendo: true });
-    expect(h).toContain("Abriendo Nave");
+    expect(h).toContain("Abriendo el pago");
     expect(h).toMatch(/<button[^>]*disabled/);
   });
 });
@@ -113,6 +113,12 @@ describe("PagoNave: fuente", () => {
   it("con embebido monta NaveEmbebido antes de redirigir, y su aprobado pasa a confirmar con el servidor", () => {
     expect(fuente.indexOf("embebidoDeRespuesta(json.embebido)")).toBeLessThan(fuente.indexOf("window.location.assign(json.redireccion)"));
     expect(fuente).toMatch(/onAprobado=\{\(\) => setEstado\(\{ fase: "pendiente" \}\)\}/);
+  });
+
+  it("con un solo plan abre el pago solo, una vez, y sin ofrecer cambiar de plan", () => {
+    expect(fuente).toMatch(/unSoloPlan = !cuotas\.cargando && planes\.length === 1/);
+    expect(fuente).toMatch(/abrioSolo\.current = true;\s*void irANave\(\)/);
+    expect(fuente).toContain("onCambiarPlan={unSoloPlan ? undefined");
   });
 
   it("el checkout elige PagoNave por el procesador del pedido", () => {

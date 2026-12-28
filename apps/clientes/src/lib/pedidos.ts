@@ -15,7 +15,7 @@ import { cuponParaResumen } from "./cupones/ui";
 import type { CuponPedido, PromocionCupon } from "./cupones/tipos";
 import { validarUnidadesEnTx } from "./campanias/unidades";
 import { cache } from "react";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { cuponCanjes, orderItems, orders, pagoIntentos } from "@/db/schema";
 import {
@@ -721,12 +721,30 @@ export async function getPedidoInvitadoPorClave(
  * Pedidos de invitado de este email que siguen sin pagar y sin cancelar, creados en la ventana (por
  * defecto 24 h): el tope de pendientes por email. Usa el índice parcial `orders_invitado_email_idx`
  * (mismo predicado: invitado, sin cuenta y sin cliente).
+ *
+ * Cuentan los medios manuales (transferencia, efectivo…: esperan el pago días y avisan al local al
+ * crearse) y, de los medios en línea (`slugsPagoEnLinea`), sólo los que tienen un cobro EN CURSO (un
+ * intento `pendiente`). Un pedido en línea cuyo cobro falló (el intento se cerró) o que nunca abrió
+ * uno no cuenta: no avisa al local hasta cobrarse y su reserva vence sola a las 24 h, y contarlo
+ * dejaba al comprador bloqueado por pagos que el procesador rechazó.
  */
 export async function contarPendientesInvitado(
   emailNormalizado: string,
   desde: Date = new Date(Date.now() - 24 * 60 * 60_000),
+  slugsPagoLinea: readonly string[] = slugsPagoEnLinea(),
 ): Promise<number> {
-  const [r] = await getDb()
+  const db = getDb();
+  const cobroEnCurso = exists(
+    db
+      .select({ uno: sql`1` })
+      .from(pagoIntentos)
+      .where(
+        and(eq(pagoIntentos.orderId, orders.id), eq(pagoIntentos.estado, "pendiente"), intentoDeEsteTenant()),
+      ),
+  );
+  const cuentaParaElTope =
+    slugsPagoLinea.length === 0 ? undefined : or(notInArray(orders.pagoMetodo, [...slugsPagoLinea]), cobroEnCurso);
+  const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
     .where(
@@ -739,6 +757,7 @@ export async function contarPendientesInvitado(
         eq(orders.pagoEstado, "pendiente"),
         sql`lower(${orders.clienteEmail}) = ${emailNormalizado}`,
         gt(orders.createdAt, desde),
+        cuentaParaElTope,
       ),
     );
   return Number(r?.n ?? 0);
@@ -1204,14 +1223,15 @@ export async function getPedidoParaPago(
 }
 
 /** Qué muestra `/pagar/[token]` de un pedido (change `compra-como-invitado`, S3). */
-export type PedidoParaLink = "disponible" | "pagado" | "no_disponible";
+export type PedidoParaLink = "disponible" | "pagado" | "cancelado" | "no_disponible";
 
 /**
  * Estado de un pedido para el link «Pagar su pedido». SIN dueño: la autorización es la firma del link
  * (ya verificada por quien llama). Sólo pedidos de INVITADO sin cuenta, de este tenant: uno con cuenta
  * (o ya reclamado) responde igual que uno inexistente. `disponible` = pendiente, con cobro en línea y
- * todavía cobrable (`motivoNoCobrable`); `pagado` = ya cobrado (sin detalle); lo demás (cancelado,
- * vencido, en revisión, en curso, otro medio, inexistente) es `no_disponible`, siempre la misma respuesta.
+ * todavía cobrable (`motivoNoCobrable`); `pagado` = ya cobrado (sin detalle); `cancelado` = cancelado
+ * (p. ej. por el propio invitado desde el link: así lo ve al volver a abrirlo); lo demás (vencido, en
+ * revisión, en curso, otro medio, inexistente) es `no_disponible`, siempre la misma respuesta.
  */
 export async function getPedidoParaLink(orderId: string, ahora = Date.now()): Promise<PedidoParaLink> {
   const [fila] = await getDb()
@@ -1236,6 +1256,7 @@ export async function getPedidoParaLink(orderId: string, ahora = Date.now()): Pr
   if (!fila) return "no_disponible";
   if (fila.pagoEstado === "pagado") return "pagado";
   if (!esPagoEnLinea(fila.pagoMetodo)) return "no_disponible";
+  if (fila.estado === "cancelado") return "cancelado";
   if (motivoNoCobrable({ estado: fila.estado as OrderEstado, creadoEn: fila.createdAt, pagoRevision: fila.pagoRevision ?? null }, ahora)) {
     return "no_disponible";
   }
@@ -2505,7 +2526,25 @@ const MOTIVO_CANCELADO_POR_CLIENTE = "Cancelado por el cliente.";
 export async function cancelarPedidoPendiente(
   id: string,
   dueno: DuenoPedidos,
-): Promise<"cancelado" | "pago_en_curso" | "pago_informado" | null> {
+): Promise<ResultadoCancelarPendiente> {
+  // Desde la cuenta: la llave del invitado se descarta (un token de compra no cancela).
+  return cancelarPendienteDe(id, soloCuenta(dueno));
+}
+
+export type ResultadoCancelarPendiente = "cancelado" | "pago_en_curso" | "pago_informado" | null;
+
+/**
+ * Lo mismo que `cancelarPedidoPendiente`, para el invitado desde el link «Pagar su pedido» del mail
+ * (`POST /api/pagar/cancelar`). La autorización es la firma del link, ya verificada por quien llama:
+ * acá sólo se acepta un pedido de INVITADO sin dueño de este tenant (`esDeSuDueno` con
+ * `invitadoOrderId`). Mismas reglas: pendiente, sin pagar, sin factura, sin cobro abierto ni
+ * comprobante informado.
+ */
+export async function cancelarPedidoInvitadoPendiente(orderId: string): Promise<ResultadoCancelarPendiente> {
+  return cancelarPendienteDe(orderId, { clerkUserId: null, invitadoOrderId: orderId });
+}
+
+async function cancelarPendienteDe(id: string, dueno: DuenoPedidos): Promise<ResultadoCancelarPendiente> {
   return getDb().transaction(async (tx) => {
     // Mismo lock que `reservarIntento`: un intento de cobro y la cancelación
     // del mismo pedido no pueden correr a la vez.
@@ -2515,8 +2554,9 @@ export async function cancelarPedidoPendiente(
       .where(
         and(
           eq(orders.id, id),
-          // Cancelar es de cuenta: el invitado no cancela en v1 (contacta al local), ni con token.
-          esDeSuDueno(soloCuenta(dueno)),
+          // Cuenta, o el invitado por el link del mail (`cancelarPedidoInvitadoPendiente`). El token de
+          // compra de las rutas del pedido no llega acá: `cancelarPedidoPendiente` lo descarta.
+          esDeSuDueno(dueno),
           eq(orders.estado, "pendiente"),
           // `fallido` también: un cobro rechazado no vuelve al pedido incancelable
           // (el intento abierto, si lo hay, se sigue chequeando abajo).

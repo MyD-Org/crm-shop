@@ -25,8 +25,11 @@ vi.mock("./sucursales-repo", async (orig) => ({
 }));
 
 import {
+  cancelarPedidoInvitadoPendiente,
   cancelarPedidoPendiente,
+  contarPendientesInvitado,
   crearPedido,
+  getPedidoParaLink,
   intentoAbiertoDelPedido,
   getPedido,
   getPedidoParaPago,
@@ -886,6 +889,88 @@ describe("cancelarPedidoPendiente (lo dispara el cliente)", () => {
   });
 });
 
+
+describe("cancelarPedidoInvitadoPendiente (link «Pagar su pedido» del invitado)", () => {
+  it("sólo un pedido de invitado sin dueño, del tenant, pendiente y sin pagar ni facturar", async () => {
+    grabadora = dbGrabadora((c) => (c.sql.includes("for update") ? [[ID]] : []));
+    expect(await cancelarPedidoInvitadoPendiente(ID)).toBe("cancelado");
+    const { sql, params } = grabadora.consultas[0];
+    const where = sql.slice(sql.indexOf(" where "));
+    expect(sql).toContain("for update");
+    esperaTenant(grabadora.consultas[0]);
+    expect(where).toMatch(/"orders"\."compra_invitado" = \$\d+/);
+    expect(params).toContain(true);
+    expect(where).toContain('"orders"."clerk_user_id" is null');
+    expect(where).toContain('"orders"."cliente_codigo" is null');
+    expect(where).toMatch(/"orders"\."pago_estado" in \(\$\d+, \$\d+\)/);
+    expect(where).toContain('"orders"."factura_alegra_id" is null');
+    expect(grabadora.consultas.at(-1)!.sql).toMatch(/^update "shop"\."orders"/);
+  });
+
+  it("con un pago abierto no cancela (pago_en_curso)", async () => {
+    grabadora = dbGrabadora((c) => {
+      if (c.sql.includes("for update")) return [[ID]];
+      if (c.sql.includes('from "shop"."pago_intentos"')) return [["i1"]];
+      return [];
+    });
+    expect(await cancelarPedidoInvitadoPendiente(ID)).toBe("pago_en_curso");
+    expect(grabadora.consultas.some((c) => c.sql.startsWith("update"))).toBe(false);
+  });
+
+  it("la cancelación desde la cuenta descarta la llave del invitado", async () => {
+    await cancelarPedidoPendiente(ID, { clerkUserId: "user_1", invitadoOrderId: ID });
+    expect(grabadora.consultas[0].sql).not.toContain('"orders"."compra_invitado"');
+  });
+});
+
+describe("contarPendientesInvitado (tope de pendientes por email)", () => {
+  it("cuenta los medios manuales y, de los en línea, sólo los que tienen un cobro en curso", async () => {
+    grabadora = dbGrabadora(() => [[2]]);
+    expect(await contarPendientesInvitado("comprador@cliente.example", new Date(0), ["mercadopago", "nave"])).toBe(2);
+    const { sql, params } = grabadora.consultas[0];
+    esperaTenant(grabadora.consultas[0]);
+    // Un medio que no es en línea (transferencia, efectivo…) cuenta siempre…
+    const noEnLinea = sql.match(/"orders"\."pago_metodo" not in \(\$(\d+), \$(\d+)\)/);
+    expect(noEnLinea, "falta excluir los medios en línea").not.toBeNull();
+    expect([params[Number(noEnLinea![1]) - 1], params[Number(noEnLinea![2]) - 1]]).toEqual(["mercadopago", "nave"]);
+    // …y uno en línea sólo con un intento abierto, del tenant (el cobro fallido o sin abrir no cuenta).
+    const sub = sql.slice(sql.indexOf(" or exists ("));
+    expect(sub).toContain('from "shop"."pago_intentos"');
+    expect(sub).toContain('"pago_intentos"."order_id" = "shop"."orders"."id"');
+    expect(sub).toMatch(/"pago_intentos"\."estado" = \$\d+/);
+    expect(sub).toMatch(/"pago_intentos"\."tenant_id" = \$\d+/);
+    // Siguen los filtros de siempre: invitado, pendiente, sin pagar, ese email.
+    expect(sql).toMatch(/"orders"\."compra_invitado" = \$\d+/);
+    expect(sql).toMatch(/"orders"\."pago_estado" = \$\d+/);
+    expect(params).toContain("comprador@cliente.example");
+  });
+
+  it("por defecto excluye todos los medios con procesador (Mercado Pago, Payway, Nave)", async () => {
+    grabadora = dbGrabadora(() => [[0]]);
+    await contarPendientesInvitado("comprador@cliente.example");
+    expect(grabadora.consultas[0].params).toEqual(expect.arrayContaining(["mercadopago", "payway", "nave"]));
+  });
+});
+
+describe("getPedidoParaLink", () => {
+  const fila = (estado: string, pagoEstado: string, pagoMetodo = "nave") => [
+    [estado, pagoEstado, pagoMetodo, null, new Date().toISOString()],
+  ];
+  it("pendiente en línea => disponible; cancelado => cancelado; pagado => pagado", async () => {
+    grabadora = dbGrabadora(() => fila("pendiente", "pendiente"));
+    expect(await getPedidoParaLink(ID)).toBe("disponible");
+    grabadora = dbGrabadora(() => fila("cancelado", "pendiente"));
+    expect(await getPedidoParaLink(ID)).toBe("cancelado");
+    grabadora = dbGrabadora(() => fila("pendiente", "pagado"));
+    expect(await getPedidoParaLink(ID)).toBe("pagado");
+  });
+  it("otro medio o inexistente => no_disponible", async () => {
+    grabadora = dbGrabadora(() => fila("cancelado", "pendiente", "transferencia"));
+    expect(await getPedidoParaLink(ID)).toBe("no_disponible");
+    grabadora = dbGrabadora(() => []);
+    expect(await getPedidoParaLink(ID)).toBe("no_disponible");
+  });
+});
 
 /**
  * Fila cruda de una tabla en el orden de columnas del schema (así las devuelve

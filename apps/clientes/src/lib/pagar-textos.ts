@@ -21,6 +21,30 @@ export function textosPagar(r: ElegirTexto) {
       "Hiciste demasiados intentos. Esperá unos minutos y probá de nuevo.",
     ),
     verCatalogo: "Ver catálogo",
+    /** Pedido pendiente de pago en línea: pagarlo o cancelarlo. */
+    pendienteTitulo: "Pedido pendiente de pago",
+    pendiente: r(
+      "Puede pagar este pedido ahora o, si ya no lo necesita, cancelarlo.",
+      "Podés pagar este pedido ahora o, si ya no lo necesitás, cancelarlo.",
+    ),
+    pagar: "Pagar el pedido",
+    cancelar: "Cancelar pedido",
+    volver: "Volver",
+    confirmarTitulo: r("¿Desea cancelar este pedido?", "¿Querés cancelar este pedido?"),
+    confirmar: "Se cancelará el pedido y se liberarán los productos reservados. Esta acción no se puede deshacer.",
+    canceladoTitulo: "Pedido cancelado",
+    cancelado: r(
+      "Este pedido fue cancelado. Puede armar uno nuevo desde el catálogo.",
+      "Este pedido fue cancelado. Podés armar uno nuevo desde el catálogo.",
+    ),
+    errorCancelar: r(
+      "No se pudo cancelar el pedido. Inténtelo de nuevo en un momento o comuníquese con el local.",
+      "No se pudo cancelar el pedido. Probá de nuevo en un momento o escribile al local.",
+    ),
+    sinConexion: r(
+      "No pudimos conectarnos. Revise su conexión e inténtelo de nuevo.",
+      "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+    ),
   } as const;
 }
 

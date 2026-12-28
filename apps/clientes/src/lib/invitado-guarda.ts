@@ -17,7 +17,11 @@
  *  8. atajo del reintento idempotente (lo resuelve la ruta: `atajo`), ANTES de Turnstile porque su
  *     token es de un solo uso y un reintento de red no podría volver a pasarlo;
  *  9. Turnstile (falla cerrada);
- * 10. tope de pedidos pendientes de pago por email (3 en 24 h): no reserva stock.
+ * 10. tope de pedidos pendientes de pago por email (3 en 24 h): no reserva stock. Cuentan los medios
+ *     manuales (transferencia, efectivo…: avisan al local al crearse y esperan el pago días) y, de los
+ *     de pago en línea, sólo los que tienen un cobro en curso; uno en línea con el cobro fallido o sin
+ *     abrir no cuenta (no avisa a nadie hasta cobrarse, su reserva vence a las 24 h y el invitado lo
+ *     puede cancelar desde el link «Pagar su pedido»). Ver `contarPendientesInvitado`.
  *
  * Los límites son constantes ajustables (hay IPs compartidas por CGNAT: se dejó holgura).
  * Nada se guarda de la IP más allá del contador; los logs no llevan email ni IP.
@@ -175,7 +179,7 @@ export async function guardarCompraInvitado(req: Request, opciones: OpcionesGuar
     };
   }
 
-  // 10. Tope de pendientes por email: no reserva stock.
+  // 10. Tope de pendientes por email (manuales y en línea con cobro en curso): no reserva stock.
   const pendientes = await contarPendientesInvitado(email, new Date(Date.now() - VENTANA_PENDIENTES_MS));
   if (pendientes >= MAX_PENDIENTES_POR_EMAIL) {
     return {

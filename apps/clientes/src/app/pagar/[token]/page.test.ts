@@ -25,6 +25,10 @@ const getPedidoParaLink = vi.fn();
 vi.mock("@/lib/pedidos", () => ({ getPedidoParaLink: (...a: unknown[]) => getPedidoParaLink(...a) }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: unknown }) => children }));
 vi.mock("@myd-org/ui", () => ({ Button: ({ children }: { children: unknown }) => children }));
+const PedidoPendienteInvitado = vi.fn((p: { token: string; pagarHref: string }) => `pendiente:${p.pagarHref}`);
+vi.mock("@/components/pagar/PedidoPendienteInvitado", () => ({
+  PedidoPendienteInvitado: (p: { token: string; pagarHref: string }) => PedidoPendienteInvitado(p),
+}));
 
 process.env.PEDIDO_LINK_SECRET = "x".repeat(40);
 process.env.SHOP_TENANT_ID = "tenant-test";
@@ -48,12 +52,23 @@ beforeEach(() => {
 });
 
 describe("/pagar/[token]", () => {
-  it("vigente y pendiente => acuña un token de compra de ESE pedido y retoma el pago en /checkout", async () => {
-    await expect(abrir(link())).rejects.toBe(REDIRECT);
-    const destino = new URL(redirect.mock.calls[0][0], "https://shop.example");
+  it("vigente y pendiente => ofrece pagar (token de compra de ESE pedido, a /checkout) o cancelar con el link", async () => {
+    const token = link();
+    const el = (await abrir(token)) as ReactElement<{ token: string; pagarHref: string }>;
+    expect(redirect).not.toHaveBeenCalled();
+    // Cancelar se autoriza con el MISMO token del link (propósito `pago`).
+    expect(el.props.token).toBe(token);
+    const destino = new URL(el.props.pagarHref, "https://shop.example");
     expect(destino.pathname).toBe("/checkout");
     expect(destino.searchParams.get("pedido")).toBe(ID);
     expect(verificarToken(destino.searchParams.get("t")!, "compra")).toMatchObject({ ok: true, orderId: ID });
+  });
+
+  it("cancelado (con un link válido) => 'Pedido cancelado', sin pagar ni cancelar", async () => {
+    getPedidoParaLink.mockResolvedValue("cancelado");
+    const salida = html(await abrir(link()));
+    expect(salida).toContain(TEXTOS_PAGAR.cancelado);
+    expect(salida).not.toContain("pendiente:");
   });
 
   it("pagado => 'ya fue pagado', sin redirigir ni detalle", async () => {

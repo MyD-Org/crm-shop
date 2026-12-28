@@ -10,6 +10,7 @@ import { Figtree, Sora } from "next/font/google"
 import { useSearchParams } from "next/navigation"
 import { ShoppingCart, X } from "lucide-react"
 import { Spinner } from "@myd-org/ui"
+import { dondeEsta } from "@/lib/mostrador/lineas"
 import type { LineaConProductos } from "@/lib/mostrador/lineas-repo"
 import type { ProductoMostrador } from "@/lib/mostrador/repo"
 import { leerLinea, type Respuesta } from "../api"
@@ -17,6 +18,7 @@ import { AvisoFalla } from "../AvisoFalla"
 import type { ManejoBorrador } from "../borrador"
 import { FichaFamilia } from "./FichaFamilia"
 import estilos from "./linea.module.css"
+import type { LuzPedida } from "./riel/Armador"
 import { PedidoLateral } from "./PedidoLateral"
 import { VistaEscenas, type Seccion } from "./VistaEscenas"
 import { VistaProductos } from "./VistaProductos"
@@ -88,6 +90,9 @@ export function PantallaLinea({ slug, sucursal, manejo, bloqueado, onVerPedido, 
     window.history.replaceState(null, "", `?${p}`)
   }, [])
 
+  // Una luz elegida en su ficha viaja al armador.
+  const [luzPedida, setLuzPedida] = useState<LuzPedida | null>(null)
+
   const datos = r?.ok ? r.valor : null
   const porId = useMemo(() => new Map((datos?.productos ?? []).map((p) => [p.id, p])), [datos])
   const renglones = manejo.borrador?.renglones ?? []
@@ -109,7 +114,9 @@ export function PantallaLinea({ slug, sucursal, manejo, bloqueado, onVerPedido, 
   const verPedido = params.get("pedido") !== null
   const abrirSeccion = (id: string | null) => ir({ s: id, e: null, g: null, f: null, pedido: null })
   const abrirEscena = (id: string) => ir({ s: "escenas", e: id, g: null, f: null })
-  const abrirFamilia = (id: string) => ir({ f: id })
+  /** Con `producto` abre justo esa variante. */
+  const abrirFamilia = (id: string, producto?: string) => ir({ f: id, v: producto ?? null })
+  const variante = params.get("v")
   /** Cierra lo último que se abrió; false si ya no queda nada y se sale del catálogo. */
   function retroceder(): boolean {
     if (verPedido) cerrarCapa("pedido")
@@ -176,7 +183,7 @@ export function PantallaLinea({ slug, sucursal, manejo, bloqueado, onVerPedido, 
           ) : seccion === "productos" ? (
             <VistaProductos linea={r.valor.linea} productos={porId} grupo={params.get("g")} onGrupo={(g) => ir({ g })} onFamilia={abrirFamilia} onEscena={abrirEscena} />
           ) : seccion === "riel" ? (
-            <Armador linea={r.valor.linea} productos={porId} onAgregar={agregar} onFamilia={abrirFamilia} onVerPedido={() => ir({ pedido: "1", f: null })} />
+            <Armador linea={r.valor.linea} productos={porId} onAgregar={agregar} pedida={luzPedida} onPuesta={() => setLuzPedida(null)} onFamilia={abrirFamilia} onVerPedido={() => ir({ pedido: "1", f: null })} />
           ) : (
             <VistaEscenas
               linea={r.valor.linea}
@@ -192,8 +199,14 @@ export function PantallaLinea({ slug, sucursal, manejo, bloqueado, onVerPedido, 
 
       {familia && !verPedido && (
         <FichaFamilia
-          key={familia.id}
+          key={`${familia.id} ${variante}`}
           familia={familia}
+          inicial={variante ? dondeEsta([familia], variante)?.valores : undefined}
+          conf={linea?.configurador}
+          onArmar={(tipo, color) => {
+            setLuzPedida({ tipo, color, vez: Date.now() })
+            ir({ s: "riel", f: null, v: null, e: null, g: null })
+          }}
           productos={porId}
           enPedido={(id) => renglones.find((x) => x.id === id)?.cantidad ?? 0}
           onAgregar={agregar}

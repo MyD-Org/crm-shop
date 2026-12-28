@@ -20,7 +20,7 @@ interface PanelLucesProps {
   onDuplicar: () => void
   onQuitar: () => void
   onSoltar: () => void
-  onFamilia: (id: string) => void
+  onFamilia: (id: string, producto?: string) => void
 }
 
 export function PanelLuces({ linea, conf, productos, armado, elegida, onAgregar, onCambiar, onDuplicar, onQuitar, onSoltar, onFamilia }: PanelLucesProps) {
@@ -98,13 +98,13 @@ function LuzElegida({ linea, conf, productos, armado, luz, onCambiar, onDuplicar
       <div className="flex gap-2">
         <button type="button" onClick={onDuplicar} className={accion}><Copy size={16} aria-hidden /> Otra igual</button>
         <button type="button" onClick={onQuitar} className={accion}><Trash2 size={16} aria-hidden /> Quitar</button>
-        {f && <button type="button" aria-label={`Ficha de ${f.nombre}`} onClick={() => onFamilia(f.id)} className={`${accion} max-w-11 !px-0`}><Info size={18} aria-hidden /></button>}
+        {f && <button type="button" aria-label={`Ficha de ${f.nombre}`} onClick={() => onFamilia(f.id, p?.id)} className={`${accion} max-w-11 !px-0`}><Info size={18} aria-hidden /></button>}
       </div>
     </section>
   )
 }
 
-function Angulo({ rotulo, valor, min, max, onCambio }: { rotulo: string; valor: number; min: number; max: number; onCambio: (n: number) => void }) {
+export function Angulo({ rotulo, valor, min, max, onCambio }: { rotulo: string; valor: number; min: number; max: number; onCambio: (n: number) => void }) {
   return (
     <label className="flex items-center gap-3">
       <span className="w-14">{rotulo}</span>

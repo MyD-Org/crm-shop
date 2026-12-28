@@ -96,6 +96,15 @@ describe("urlNotificacionNave", () => {
 });
 
 describe("crearPago", () => {
+  it("con llave pública devuelve también los datos del checkout embebido", async () => {
+    vi.stubEnv("NAVE_PUBLIC_KEY_MDP", "llave-publica-de-prueba");
+    const f = simular({ [`POST ${API}/payment_requests/ecommerce`]: () => json(201, creada) });
+    const e = await crearNave("mdp", { fetch: f }).crearPago(datos());
+    expect(e.redireccion).toBe(creada.checkout_url);
+    expect(e.embebido).toEqual({ paymentRequestId: PR, publicKey: "llave-publica-de-prueba", entorno: "sandbox" });
+    vi.stubEnv("NAVE_PUBLIC_KEY_MDP", "");
+  });
+
   it("arma el cuerpo: un producto por el total, external_payment_id = intento, duración, callback y aviso firmado", async () => {
     let cuerpo: Record<string, unknown> = {};
     let headers: Record<string, string> = {};

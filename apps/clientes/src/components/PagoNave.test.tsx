@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { OpcionCuotasPedido } from "@/lib/cuotas-pedido";
-import { PlanesNave, planInicialNave, planesNave, textoPlanNave } from "./PagoNave";
+import { PlanesNave, embebidoDeRespuesta, planInicialNave, planesNave, textoPlanNave } from "./PagoNave";
 
 /**
  * Pago con Nave (rebanada R3 de cobro-nave): el comprador elige «1 pago» o las cuotas sin interés con
@@ -67,7 +67,7 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("3 cuotas sin interés con Galicia");
     expect(h).toContain("6 cuotas sin interés con Galicia");
     expect(h).toContain("Cuotas sin interés solo con tarjetas de crédito del Banco Galicia. Con otra tarjeta, el pago se toma igual y el comercio lo revisa.");
-    expect(h).toContain("Allí se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá.");
+    expect(h).toContain("En Nave se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá.");
     expect(h).toContain("Ir a pagar");
   });
 
@@ -76,7 +76,7 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("1 pago");
     expect(h).not.toContain("Galicia");
     expect(h).not.toContain("se eligen de nuevo");
-    expect(h).toContain("Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO).");
+    expect(h).toContain("El pago se hace con Nave (tarjeta, QR o MODO).");
   });
 
   it("con error: lo muestra", () => {
@@ -104,13 +104,29 @@ describe("PagoNave: fuente", () => {
     expect(fuente.slice(j, j + 300)).toMatch(/JSON\.stringify\(\{ pedidoId \}\)/);
   });
 
-  it("lleva al comprador con navegación de nivel superior (sin iframe ni SDK) y se rearma al volver con «atrás»", () => {
+  it("sin embebido lleva al comprador con navegación de nivel superior (sin iframe) y se rearma al volver con «atrás»", () => {
     expect(fuente).toContain("window.location.assign(");
-    expect(fuente).not.toMatch(/<iframe|ranty-sdk/);
+    expect(fuente).not.toMatch(/<iframe/);
     expect(fuente).toContain('"pageshow"');
+  });
+
+  it("con embebido monta NaveEmbebido antes de redirigir, y su aprobado pasa a confirmar con el servidor", () => {
+    expect(fuente.indexOf("embebidoDeRespuesta(json.embebido)")).toBeLessThan(fuente.indexOf("window.location.assign(json.redireccion)"));
+    expect(fuente).toMatch(/onAprobado=\{\(\) => setEstado\(\{ fase: "pendiente" \}\)\}/);
   });
 
   it("el checkout elige PagoNave por el procesador del pedido", () => {
     expect(checkout).toMatch(/confirmado\.procesador === "nave"[\s\S]{0,40}<PagoNave/);
+  });
+});
+
+describe("embebidoDeRespuesta", () => {
+  it("acepta sólo datos completos con un entorno conocido", () => {
+    const ok = { paymentRequestId: "pr-1", publicKey: "pk", entorno: "sandbox" };
+    expect(embebidoDeRespuesta(ok)).toEqual(ok);
+    expect(embebidoDeRespuesta({ ...ok, entorno: "produccion" })?.entorno).toBe("produccion");
+    expect(embebidoDeRespuesta({ ...ok, entorno: "otro" })).toBeNull();
+    expect(embebidoDeRespuesta({ paymentRequestId: "pr-1", entorno: "sandbox" })).toBeNull();
+    expect(embebidoDeRespuesta(undefined)).toBeNull();
   });
 });

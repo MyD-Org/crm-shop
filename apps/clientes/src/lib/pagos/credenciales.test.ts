@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   credencialesMercadoPago,
   credencialesNave,
+  naveEmbebidoParaCsp,
   credencialesPayway,
   cuentaConfigurada,
   cuentasConSecreto,
@@ -187,9 +188,18 @@ describe("credenciales de Nave", () => {
       clientSecret: "secreto-mdp",
       posId: "pos-mdp",
       webhookKey: "clave-webhook-mdp",
+      publicKey: null,
       entorno: "sandbox",
     });
+    expect(credencialesNave("mdp", { ...completa, NAVE_PUBLIC_KEY_MDP: "llave-publica-mdp" }).publicKey).toBe("llave-publica-mdp");
     expect(credencialesNave("mar-del-plata", { NAVE_CLIENT_ID_MAR_DEL_PLATA: "x" }).clientId).toBe("x");
+  });
+
+  it("naveEmbebidoParaCsp: sólo con una cuenta completa que tenga llave pública", () => {
+    expect(naveEmbebidoParaCsp(completa)).toBe(false);
+    expect(naveEmbebidoParaCsp({ ...completa, NAVE_PUBLIC_KEY_MDP: "llave" })).toBe(true);
+    expect(naveEmbebidoParaCsp({ NAVE_ENTORNO: "sandbox", NAVE_PUBLIC_KEY_MDP: "llave" })).toBe(false);
+    expect(naveEmbebidoParaCsp({ ...completa, NAVE_ENTORNO: "otro", NAVE_PUBLIC_KEY_MDP: "llave" })).toBe(false);
   });
 
   it("entorno: sólo sandbox o produccion; ausente o inválido = null (falla cerrado)", () => {

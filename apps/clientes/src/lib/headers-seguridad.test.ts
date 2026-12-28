@@ -239,3 +239,30 @@ describe("compra de invitado: headers de las páginas con una credencial en la U
     expect(csp).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
   });
 });
+
+describe("Nave embebido: el SDK y sus hosts sólo en el checkout y con llave pública", () => {
+  const env = {
+    NAVE_ENTORNO: "sandbox",
+    NAVE_CLIENT_ID_MDP: "id-de-prueba",
+    NAVE_CLIENT_SECRET_MDP: "secreto-de-prueba",
+    NAVE_POS_ID_MDP: "pos-de-prueba",
+    NAVE_WEBHOOK_KEY_MDP: "clave-de-prueba",
+    NAVE_PUBLIC_KEY_MDP: "llave-de-prueba",
+  } as unknown as EnvCsp;
+
+  it("con llave pública, el checkout carga el SDK de la versión fija y conecta con Nave", () => {
+    const csp = politicaCsp(env, { checkout: true, payway: null });
+    expect(csp).toMatch(/script-src [^;]*https:\/\/cdn\.jsdelivr\.net\/npm\/@ranty\/ranty-sdk@4\.0\.12\//);
+    expect(csp).toMatch(/connect-src [^;]*https:\/\/\*\.ranty\.io/);
+    expect(csp).toMatch(/connect-src [^;]*wss:\/\/\*\.ranty\.io/);
+    expect(csp).toMatch(/img-src [^;]*https:\/\/ranty-sdk-js\.naranjax\.com/);
+  });
+
+  it("nunca fuera del checkout, ni sin llave pública, ni habilita todo jsDelivr", () => {
+    expect(politicaCsp(env, { payway: null })).not.toContain("ranty");
+    const sinLlave = { ...(env as unknown as Record<string, string>), NAVE_PUBLIC_KEY_MDP: "" };
+    expect(politicaCsp(sinLlave as EnvCsp, { checkout: true, payway: null })).not.toContain("ranty");
+    expect(politicaCsp(env, { checkout: true, payway: null })).not.toMatch(/https:\/\/cdn\.jsdelivr\.net(?:[ ;]|\/(?:[ ;]|$))/);
+    expect(politicaCsp({}, { checkout: true, payway: null, naveEmbebido: true })).toContain("ranty-sdk@4.0.12");
+  });
+});

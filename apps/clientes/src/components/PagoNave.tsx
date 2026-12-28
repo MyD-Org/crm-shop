@@ -12,6 +12,7 @@ import type { OpcionCuotasPedido } from "@/lib/cuotas-pedido";
 import { useOpcionesCuotas } from "@/components/checkout/useOpcionesCuotas";
 import { PagoEnConfirmacion } from "@/components/PagoEnConfirmacion";
 import { IconoSalida } from "./PagoIconos";
+import { NaveEmbebido, type DatosNaveEmbebido } from "./NaveEmbebido";
 
 /**
  * Pago con Nave (Banco Galicia / Naranja X), cobro por REDIRECCIÓN (change `cobro-nave`, rebanada R3).
@@ -22,6 +23,9 @@ import { IconoSalida } from "./PagoIconos";
  * (`asegurarCuotasDelPedido`, el mismo `POST /medio` que Payway); después `POST /api/pagos/nave` abre la
  * intención de pago y el navegador va a Nave con navegación de nivel superior (sin iframe ni SDK). En Nave
  * se elige de nuevo el plan: si no coincide con el elegido acá, el pago se toma igual y el comercio lo revisa.
+ *
+ * Con llave pública en la cuenta, el servidor devuelve además `embebido` y el cobro se hace en la página
+ * con el SDK de Nave (`NaveEmbebido`); la redirección queda como alternativa si el SDK no funciona.
  *
  * Al volver (`/checkout?pedido=<id>&pago=nave`) el estado sale del sondeo, que consulta a Nave por la
  * intención del pedido: nunca de parámetros de la URL.
@@ -82,9 +86,8 @@ export function PlanesNave({
       <p className="flex items-start gap-2 text-sm text-muted">
         <IconoSalida />
         <span>
-          Para pagar se pasa al sitio de Nave (tarjeta, QR o MODO).
-          {conCuotas && " Allí se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."} Al
-          terminar, se vuelve a esta página con el pedido.
+          El pago se hace con Nave (tarjeta, QR o MODO).
+          {conCuotas && " En Nave se eligen de nuevo las cuotas: deben ser las mismas que las elegidas acá."}
         </span>
       </p>
       {error && <Alert tone="danger">{error}</Alert>}
@@ -95,7 +98,20 @@ export function PlanesNave({
   );
 }
 
-type Fase = { fase: "eligiendo"; error?: string } | { fase: "yendo" } | { fase: "pendiente" } | { fase: "pagado" };
+type Fase =
+  | { fase: "eligiendo"; error?: string }
+  | { fase: "yendo" }
+  | { fase: "embebido"; datos: DatosNaveEmbebido; redireccion: string | null }
+  | { fase: "pendiente" }
+  | { fase: "pagado" };
+
+/** `embebido` de la respuesta de `POST /api/pagos/nave`, o null si no viene completo. */
+export function embebidoDeRespuesta(v: unknown): DatosNaveEmbebido | null {
+  const e = v as Partial<DatosNaveEmbebido> | null | undefined;
+  if (!e || typeof e.paymentRequestId !== "string" || typeof e.publicKey !== "string") return null;
+  if (e.entorno !== "sandbox" && e.entorno !== "produccion") return null;
+  return { paymentRequestId: e.paymentRequestId, publicKey: e.publicKey, entorno: e.entorno };
+}
 
 export function PagoNave({
   pedidoId,
@@ -185,10 +201,20 @@ export function PagoNave({
         body: JSON.stringify({ pedidoId }),
         signal: AbortSignal.timeout(30_000),
       });
-      const json = (await res.json().catch(() => ({}))) as { estado?: string; redireccion?: string; error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        estado?: string;
+        redireccion?: string;
+        embebido?: unknown;
+        error?: string;
+      };
       if (res.ok && json.estado === "pagado") {
         setEstado({ fase: "pagado" });
         onPagado();
+        return;
+      }
+      const embebido = res.ok ? embebidoDeRespuesta(json.embebido) : null;
+      if (embebido) {
+        setEstado({ fase: "embebido", datos: embebido, redireccion: typeof json.redireccion === "string" ? json.redireccion : null });
         return;
       }
       if (res.ok && typeof json.redireccion === "string") {
@@ -208,6 +234,17 @@ export function PagoNave({
         <p className="text-sm font-bold text-text">Pago acreditado</p>
         <p className="mt-1 text-sm text-muted">Pago recibido para el pedido {numero}.</p>
       </div>
+    );
+  }
+
+  if (estado.fase === "embebido") {
+    return (
+      <NaveEmbebido
+        datos={estado.datos}
+        redireccion={estado.redireccion}
+        onAprobado={() => setEstado({ fase: "pendiente" })}
+        onCambiarPlan={() => setEstado({ fase: "eligiendo" })}
+      />
     );
   }
 

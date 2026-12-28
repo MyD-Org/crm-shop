@@ -178,7 +178,13 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
         await cancelarIntencionNave(c, resp.id, deps).catch(() => undefined);
         throw new ErrorProveedor("checkout_url de Nave no permitida", 502, "checkout_url_no_permitida");
       }
-      return { estado: "pendiente", referencia: resp.id, detalle: "nave:CREADA", redireccion: resp.checkout_url };
+      return {
+        estado: "pendiente",
+        referencia: resp.id,
+        detalle: "nave:CREADA",
+        redireccion: resp.checkout_url,
+        ...(c.publicKey ? { embebido: { paymentRequestId: resp.id, publicKey: c.publicKey, entorno: c.entorno! } } : {}),
+      };
     },
 
     async consultarPago(referencia: string): Promise<EstadoPago> {

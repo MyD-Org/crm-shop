@@ -218,13 +218,6 @@ export function PagoNave({
   // Con un solo plan no hay nada que elegir: el pago se abre solo, una vez. Si falla, queda el botón.
   const unSoloPlan = !cuotas.cargando && planes.length === 1;
   const abrioSolo = useRef(false);
-  useEffect(() => {
-    if (!unSoloPlan || abrioSolo.current || estado.fase !== "eligiendo" || estado.error) return;
-    abrioSolo.current = true;
-    void irANave();
-    // irANave lee el estado del render actual; sólo importa disparar una vez.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unSoloPlan, estado]);
 
   const noSeInicio = r(
     "No se pudo iniciar el pago. Inténtelo de nuevo en unos minutos.",
@@ -284,6 +277,14 @@ export function PagoNave({
       setEstado({ fase: "eligiendo", error: noSeInicio });
     }
   }
+
+  useEffect(() => {
+    if (!unSoloPlan || abrioSolo.current || estado.fase !== "eligiendo" || estado.error) return;
+    abrioSolo.current = true;
+    void irANave();
+    // irANave lee el estado del render actual; sólo importa disparar una vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unSoloPlan, estado]);
 
   if (estado.fase === "pagado") {
     return (

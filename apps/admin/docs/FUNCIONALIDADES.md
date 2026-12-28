@@ -1466,6 +1466,14 @@ comprobantes.
   - **Modelo 3D en la ficha** (`riel/visor3d.ts`, `riel/Modelo3D.tsx`): las piezas que el armador sabe
     dibujar se pueden girar, encender e inclinar («3D») y ver aplicadas en un ambiente («En uso»). Las
     demás muestran sólo fotos.
+  - **Foto del cliente** (`lib/mostrador/foto.ts`, `riel/escenaFoto.ts`, `riel/FotoAmbiente.tsx`): el riel se
+    arma sobre una foto del ambiente. Se marcan las cuatro esquinas del fondo, un punto en cada borde del
+    techo y la altura; de ahí se despeja desde dónde se sacó la foto y cuánto mide el ambiente, para que el
+    riel, las piezas y la luz queden a escala. Tocar el riel suma una luz, arrastrarlo lo mueve por el techo
+    y, con una luz elegida, tocar la foto la apunta ahí. Los muebles se rodean con el dedo para que la luz
+    les caiga a su altura. Lista, precios y pedido son los del armador. La foto queda en la memoria del
+    dispositivo: no se sube ni se guarda. Es una vista aproximada, no un cálculo de iluminación, y pide un
+    ambiente rectangular con las dos esquinas del fondo a la vista.
 - **Costos**: la API (`/api/admin/mostrador/*`) no los devuelve nunca, tampoco a un administrador.
 
 ## Etiquetas (impresión por USB)

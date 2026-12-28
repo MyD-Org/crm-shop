@@ -11,7 +11,8 @@ export type Productos = ReadonlyMap<string, ProductoMostrador>
 
 export interface Proyecto {
   armado: Armado
-  ambiente: AmbienteId
+  /** Uno dibujado o la foto del cliente. */
+  ambiente: AmbienteId | "foto"
   /** Ya no es el ejemplo: cambiar de ambiente no lo pisa. */
   tocado: boolean
   /** Piezas que el cliente ya tiene: están en la lista pero no van al pedido. */

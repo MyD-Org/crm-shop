@@ -21,7 +21,7 @@ import { ProductoNoDisponibleError, StockInsuficienteError, mensajeProductoNoDis
 import { UnidadesCampaniaError } from "@/lib/campanias/unidades";
 import { admiteEnvio, telefonoValido } from "@/lib/facturacion";
 import { contactoExistenteEnAlegra, guardarTelefonoSiFalta } from "@/lib/facturacion-db";
-import { congelarFacturacion, telefonoParaAlegra, validarComplemento } from "@/lib/contacto-alegra";
+import { congelarFacturacion, facturacionParaEntrega, telefonoParaAlegra, validarComplemento } from "@/lib/contacto-alegra";
 import { sincronizarContactoConPerfil } from "@/lib/contacto-write-through";
 import { datosDelContacto, type DatosLeidos } from "@/lib/datos-del-contacto";
 import { datosDelContactoInvitado, resolverFacturacionInvitado, type ResultadoFacturacionInvitado } from "@/lib/facturacion-invitado";
@@ -450,7 +450,11 @@ export async function POST(req: Request) {
     }
     facturaInvitado = f;
   }
-  const dc = facturaInvitado ? datosDelContactoInvitado(facturaInvitado.datos) : await datosDelContacto({ clerkUserId, cliente });
+  // Con cuenta, el domicilio fiscal según la entrega: el consumidor final que retira no lo necesita
+  // (la misma regla que el invitado y que el checkout, `facturacionParaEntrega`).
+  const dc = facturaInvitado
+    ? datosDelContactoInvitado(facturaInvitado.datos)
+    : facturacionParaEntrega(await datosDelContacto({ clerkUserId, cliente }), entregaTipo);
   let datosFactura: DatosLeidos = dc.datos;
   let complementoUsado = false;
   if (!dc.completo) {

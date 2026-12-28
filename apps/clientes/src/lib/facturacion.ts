@@ -69,6 +69,26 @@ export function admiteEnvio(pais: string | null | undefined): boolean {
   return (pais ?? PAIS_DEFAULT) === "AR";
 }
 
+/**
+ * ¿Puede quedar vacío el domicilio fiscal (calle y ciudad)? Sólo para el consumidor final (factura
+ * B) que retira en el local, con cuenta o como invitado: ARCA sólo pide identificarlo por encima de
+ * un monto alto, y en un retiro no hay dirección de entrega de la que tomarlo. Con envío o con
+ * factura A (monotributo, responsable inscripto, exento) se sigue pidiendo.
+ *
+ * `entrega` sin definir = el perfil guardado desde Mis datos, que no tiene entrega: queda opcional
+ * para el consumidor final; si después elige envío, el checkout y `POST /api/pedidos` lo piden
+ * (`facturacionParaEntrega` en `contacto-alegra.ts`).
+ */
+export function domicilioFiscalOpcional(
+  condicionIva: string | null | undefined,
+  entrega?: "retiro" | "envio",
+): boolean {
+  return condicionIva === "consumidor_final" && entrega !== "envio";
+}
+
+/** Los campos del domicilio fiscal que `domicilioFiscalOpcional` deja vacíos. */
+export const CAMPOS_DOMICILIO_OPCIONAL = ["domicilioCalle", "domicilioCiudad"] as const;
+
 export type CondicionIva =
   | "consumidor_final"
   | "monotributo"
@@ -325,9 +345,9 @@ export function validarFacturacion(
   datos: Partial<DatosFacturacion>,
   r: ElegirTexto,
   /**
-   * `domicilioOpcional`: no exige calle ni ciudad. Lo usa el consumidor final que retira en el
-   * local (invitado): ARCA sólo pide identificar al consumidor final por encima de un monto alto,
-   * y en un retiro no hay dirección de entrega de la que tomarlo.
+   * `domicilioOpcional`: no exige calle ni ciudad (si vienen, se validan igual). Lo calcula quien
+   * llama con `domicilioFiscalOpcional`: consumidor final que retira en el local, con cuenta o
+   * como invitado.
    */
   opciones: { domicilioOpcional?: boolean } = {},
 ): Record<string, string> {
@@ -408,8 +428,10 @@ export function validarFacturacion(
   // La regla de ARCA para factura B es por MONTO, no por condición fiscal: por
   // debajo de cierto importe se puede emitir a "Consumidor Final" sin
   // identificar a nadie; por encima hay que consignar nombre, documento y
-  // domicilio. Con envío el domicilio sale de la entrega, y el perfil con
-  // cuenta se usa también para envíos y para el alta en Alegra: ahí se sigue pidiendo.
+  // domicilio. Con envío el domicilio sale de la entrega (o se ofrece el fiscal
+  // como dirección de envío) y con factura A va en el comprobante: ahí se sigue
+  // pidiendo. El alta del contacto en Alegra (la hace el CRM al facturar el
+  // pedido, `contactoInputDelPedido`) no lleva domicilio: no lo necesita.
   if (!opciones.domicilioOpcional) {
     if (!datos.domicilioCalle?.trim()) {
       errores.domicilioCalle = r("Ingrese el domicilio fiscal.", "Ingresá el domicilio fiscal.");

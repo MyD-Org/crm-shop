@@ -305,6 +305,67 @@ describe("POST /api/pedidos — facturación desde la lectura única", () => {
   });
 });
 
+describe("POST /api/pedidos — domicilio fiscal opcional para el consumidor final que retira", () => {
+  const sinDomicilio = { ...PERFIL, domicilioCalle: null, domicilioCiudad: null };
+  const envio = { entregaTipo: "envio", entregaCiudad: "Posadas", entregaDireccion: "Calle 1 123", entregaProvincia: "Misiones" };
+
+  it("con cuenta, consumidor final, retiro y sin domicilio ⇒ 201, sin domicilio en la factura", async () => {
+    identidad = { clerkUserId: "user_1", cliente: null };
+    perfil = sinDomicilio;
+    const r = await post();
+    expect(r.status).toBe(201);
+    expect(datosDelPedido().facturacion).toMatchObject({ tipoDoc: "DNI", nroDoc: "12345678", condicionIva: "consumidor_final" });
+    expect(datosDelPedido().facturacion.domicilio).toBeUndefined();
+  });
+
+  it("con cuenta y envío ⇒ sigue exigiendo el domicilio fiscal (409 con los faltantes)", async () => {
+    identidad = { clerkUserId: "user_1", cliente: null };
+    perfil = sinDomicilio;
+    const r = await post(envio);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({
+      motivo: "facturacion_incompleta",
+      faltantes: ["domicilioCalle", "domicilioCiudad"],
+    });
+    expect(crearPedido).not.toHaveBeenCalled();
+  });
+
+  it("con cuenta y factura A (monotributo) ⇒ sigue exigiendo el domicilio aunque retire", async () => {
+    identidad = { clerkUserId: "user_1", cliente: null };
+    perfil = { ...sinDomicilio, tipoDoc: "CUIT", nroDoc: "20123456786", condicionIva: "monotributo" };
+    const r = await post();
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ faltantes: ["domicilioCalle", "domicilioCiudad"] });
+  });
+
+  it("vinculado consumidor final al que sólo le falta el domicilio ⇒ 201 si retira, 409 con envío", async () => {
+    espejo = fila({
+      name: "Ana Pérez",
+      ivaCondition: "FINAL_CONSUMER",
+      identificationType: "DNI",
+      identification: "12345678",
+      identificationNorm: "12345678",
+      identificationNumber: "12345678",
+      addressStreet: null,
+      addressCity: null,
+    });
+    identidad = { clerkUserId: "user_1", cliente: { codigocliente: "42", cuit: "12345678", origen: "vinculacion" } };
+    expect((await post()).status).toBe(201);
+
+    crearPedido.mockClear();
+    const r = await post(envio);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ faltantes: ["domicilioCalle", "domicilioCiudad"] });
+  });
+
+  it("vinculado al que le falta algo más que el domicilio ⇒ como siempre, pide todo (el modal los exige juntos)", async () => {
+    espejo = fila({ ivaCondition: "FINAL_CONSUMER", name: null, addressStreet: null, addressCity: null });
+    const r = await post();
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ faltantes: ["razonSocial", "domicilioCalle", "domicilioCiudad"] });
+  });
+});
+
 describe("POST /api/pedidos — teléfono desde el espejo (0036 del CRM)", () => {
   beforeEach(() => {
     identidad = vinculado;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   admiteEnvio,
+  domicilioFiscalOpcional,
   ciParaguayValida,
   cnpjValido,
   cpfValido,
@@ -513,5 +514,18 @@ describe("validarFacturacion: trato de la marca", () => {
     expect(vos.condicionIva).toBe("Elegí tu condición frente al IVA.");
     expect(vos.nroDoc).toBe("Ingresá tu número de documento.");
     expect(Object.values(vos).join(" ")).not.toMatch(/\b(?:Ingrese|Seleccione|Elija|Revise|su|sus)\b/);
+  });
+});
+
+describe("domicilioFiscalOpcional", () => {
+  it("consumidor final que retira o sin entrega (Mis datos) ⇒ opcional", () => {
+    expect(domicilioFiscalOpcional("consumidor_final", "retiro")).toBe(true);
+    expect(domicilioFiscalOpcional("consumidor_final")).toBe(true);
+  });
+  it("con envío o con factura A ⇒ obligatorio", () => {
+    expect(domicilioFiscalOpcional("consumidor_final", "envio")).toBe(false);
+    expect(domicilioFiscalOpcional("monotributo", "retiro")).toBe(false);
+    expect(domicilioFiscalOpcional("responsable_inscripto")).toBe(false);
+    expect(domicilioFiscalOpcional(undefined, "retiro")).toBe(false);
   });
 });

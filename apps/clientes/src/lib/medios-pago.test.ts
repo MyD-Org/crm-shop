@@ -218,7 +218,7 @@ describe("pieDelMedio (texto bajo Confirmar pedido)", () => {
     expect(pieDelMedio(medio({ slug: "mercadopago" }))).toBe(PIE_MERCADOPAGO);
   });
   it("nave: pie neutro", () => {
-    expect(pieDelMedio(medio({ slug: "nave" }))).toBe("Al confirmar el pedido, se pasa a pagar en Nave.");
+    expect(pieDelMedio(medio({ slug: "nave" }))).toBe("Al confirmar el pedido, se paga con Nave.");
     expect(procesadorDeMedio("nave")).toBe("nave");
     expect(esPagoEnLinea("nave")).toBe(true);
   });

@@ -75,7 +75,8 @@ export function NaveEmbebido({
   redireccion: string | null;
   /** El SDK informó un pago aprobado: se pasa a confirmar con el servidor. */
   onAprobado: () => void;
-  onCambiarPlan: () => void;
+  /** Sin plan para cambiar (uno solo), no se ofrece. */
+  onCambiarPlan?: () => void;
 }) {
   const contenedor = useRef<HTMLDivElement>(null);
   const [falla, setFalla] = useState(false);
@@ -139,9 +140,11 @@ export function NaveEmbebido({
         <p className="text-sm text-muted">El pago fue rechazado. Se puede intentar con otra tarjeta o con otro medio.</p>
       )}
       {falla && redireccion && <Button onClick={() => window.location.assign(redireccion)}>Pagar en el sitio de Nave</Button>}
-      <button type="button" onClick={onCambiarPlan} className="self-start text-sm text-muted underline">
-        Cambiar el plan de pago
-      </button>
+      {onCambiarPlan && (
+        <button type="button" onClick={onCambiarPlan} className="self-start text-sm text-muted underline">
+          Cambiar el plan de pago
+        </button>
+      )}
     </div>
   );
 }

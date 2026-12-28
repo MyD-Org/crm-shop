@@ -131,6 +131,28 @@ describe("leerMediosPago", () => {
     ]);
   });
 
+  it("Nave: sus condiciones de cuotas se ignoran (el comprador elige las cuotas en Nave); la lista del medio queda", async () => {
+    const L3 = "00000000-0000-4000-8000-000000000003";
+    const g = dbGrabadora((c) =>
+      c.sql.includes('"forma"') || c.sql.includes('"marcas"')
+        ? []
+        : c.sql.includes("lista_precio_condiciones")
+          ? [
+              ["nave", UUID_LISTA, null, null],
+              ["nave", L3, 3, null],
+              ["mercadopago", L3, 3, null],
+            ]
+          : [
+              ["nave", "Nave", "", true, true, true, true, 0, false, false, "publico"],
+              ["mercadopago", "Mercado Pago", "", true, true, true, true, 1, false, false, "publico"],
+            ],
+    );
+    const [nave, mp] = await leerMediosPago(g.db as never);
+    expect(nave.idListaPrecios).toBe(UUID_LISTA);
+    expect(nave.condicionesCuotas).toEqual([]);
+    expect(mp.condicionesCuotas).toEqual([{ cuotas: 3, idListaPrecios: L3, montoMinimo: null, marcas: null }]);
+  });
+
   it("migración 0065 pendiente (tabla inexistente o sin permiso): los medios siguen, sin lista", async () => {
     const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const code of ["42P01", "42501"]) {

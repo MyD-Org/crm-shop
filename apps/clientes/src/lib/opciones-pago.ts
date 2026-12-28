@@ -6,7 +6,7 @@
  * formulario de pago abre directo en ella. Con el crédito en 1 pago a otra lista (split, change
  * `credito-un-pago`) son cuatro: "Tarjeta de débito", "Crédito en 1 pago", "Crédito en cuotas" y
  * "Dinero en Mercado Pago". Nave se abre siempre así, sin cuenta: "Tarjeta de débito", "Crédito en 1 pago"
- * y "Crédito en cuotas" (este último sólo con condiciones de cuotas, `creditoEnCuotasDisponible`).
+ * y "Crédito en cuotas" (este último por el total a la lista de crédito: las cuotas se eligen en Nave).
  *
  * Convivencia (`formasCubiertas`): Payway sólo aporta los TIPOS de tarjeta que Mercado Pago no ofrece. Con
  * Nave y Mercado Pago a la vez, Mercado Pago se queda con débito, crédito en 1 pago y cuenta, y Nave con
@@ -54,10 +54,7 @@ export function claveOpcion(slug: string, forma: FormaPrecio | null): string {
   return forma ? `${slug}:${forma}` : slug;
 }
 
-type MedioDeOpciones = Pick<
-  MedioPago,
-  "slug" | "opcionesCobro" | "idListaPrecios" | "listasPorForma" | "condicionesCuotas"
->;
+type MedioDeOpciones = Pick<MedioPago, "slug" | "opcionesCobro" | "idListaPrecios" | "listasPorForma">;
 
 /**
  * ¿La forma `f` del medio `m` se oculta por convivir con Mercado Pago? Payway: por tipo de tarjeta que
@@ -148,6 +145,8 @@ export function tituloEnFrase(opcion: OpcionPago, nombreMedio: string): string {
 
 /** Bajada de la card (los medios manuales que no son transferencia no llevan). */
 export function bajadaOpcion(opcion: OpcionPago, r: ElegirTexto): string | undefined {
+  // Nave: un solo total; las cuotas se eligen en su formulario (no hay plan de la tienda que mostrar).
+  if (opcion.forma === "credito" && procesadorDeMedio(opcion.slug) === "nave") return "En cuotas sin interés";
   if (opcion.forma === "cuenta_mp") return r("Con dinero disponible en su cuenta", "Con dinero disponible en tu cuenta");
   if (opcion.slug === SLUG_TRANSFERENCIA) {
     return r("Le enviamos los datos de la cuenta al confirmar", "Te mandamos los datos de la cuenta al confirmar");

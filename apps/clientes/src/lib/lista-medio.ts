@@ -22,10 +22,7 @@ const PROCESADORES_CON_FORMAS: readonly string[] = ["mercadopago", "payway", "na
  */
 const PROCESADORES_SIEMPRE_SPLIT: readonly string[] = ["nave"];
 
-type MedioDeFormas = Pick<
-  MedioPago,
-  "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro" | "condicionesCuotas"
->;
+type MedioDeFormas = Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">;
 
 /**
  * Lista del pago único según la forma de pago. Precedencia: la de la forma > la del medio (forma
@@ -63,25 +60,14 @@ export function hayCreditoEnUnPago(medio: MedioDeFormas): boolean {
 }
 
 /**
- * ¿El medio puede cobrar crédito en CUOTAS (la forma `credito` con split)? Nave solo con alguna condición
- * de cuotas sin interés (no ofrece cuotas con interés al elegir). El resto, siempre.
- */
-export function creditoEnCuotasDisponible(medio: Pick<MedioPago, "slug" | "condicionesCuotas">): boolean {
-  if (!PROCESADORES_SIEMPRE_SPLIT.includes(procesadorDeMedio(medio.slug) ?? "")) return true;
-  return (medio.condicionesCuotas?.length ?? 0) > 0;
-}
-
-/**
  * Formas de PRECIO del medio: las de cobro y, con split, `credito_1pago` inmediatamente después de crédito.
- * El crédito en cuotas sale si el medio no puede cobrarlo (`creditoEnCuotasDisponible`).
+ * Nave ofrece el crédito en cuotas siempre que ofrezca crédito: el cobro va por el total (lista de crédito)
+ * y el comprador elige las cuotas en el formulario de Nave, sin condiciones de cuotas de la tienda.
  */
 export function formasDePrecioDelMedio(medio: MedioDeFormas): FormaPrecio[] {
   const formas = formasDelMedio(medio);
   if (!hayCreditoEnUnPago(medio)) return formas;
-  const conCuotas = creditoEnCuotasDisponible(medio);
-  return formas.flatMap((f): FormaPrecio[] =>
-    f === "credito" ? (conCuotas ? ["credito", "credito_1pago"] : ["credito_1pago"]) : [f],
-  );
+  return formas.flatMap((f): FormaPrecio[] => (f === "credito" ? ["credito", "credito_1pago"] : [f]));
 }
 
 /**
@@ -134,8 +120,7 @@ export function medioConFormas(slug: string): boolean {
  *
  * Crédito en 1 pago (change `credito-un-pago`): solo Mercado Pago y Nave con crédito ofrecido (si no, se
  * rechaza). Sin split se NORMALIZA a `credito` (misma lista): una UI vieja o cacheada no falla. Nave tiene
- * split siempre; su crédito en cuotas (`credito`) se rechaza sin condiciones de cuotas
- * (`creditoEnCuotasDisponible`).
+ * split siempre; su crédito en cuotas (`credito`) se cobra por el total, sin plan de cuotas de la tienda.
  */
 export function resolverForma(
   medio: MedioDeFormas,
@@ -154,7 +139,6 @@ export function resolverForma(
       forma = hayCreditoEnUnPago(medio) ? "credito_1pago" : "credito";
     } else {
       if (!formas.includes(pedida as OpcionCobro)) return { ok: false };
-      if (pedida === "credito" && hayCreditoEnUnPago(medio) && !creditoEnCuotasDisponible(medio)) return { ok: false };
       forma = pedida as OpcionCobro;
     }
   }

@@ -28,7 +28,7 @@ import { descripcionPedido } from "@/lib/marca-base";
 import { textosDe, type ElegirTexto } from "@/lib/registro";
 import { textosRevalidacion } from "@/lib/revalidacion-textos";
 import type { IntencionCobro } from "@/lib/pagos/cuotas-validacion";
-import { motivoCuotasDeForma } from "@/lib/pagos/forma-cobro";
+import { creditoSinPlan, motivoCuotasDeForma } from "@/lib/pagos/forma-cobro";
 import { tipoDeForma } from "@/lib/pagos/opciones-cobro";
 import { hayCreditoEnUnPago } from "@/lib/lista-medio";
 
@@ -189,9 +189,10 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
     return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);
   }
   // Y tienen que corresponder a la forma congelada: crédito en 1 pago y débito en 1 cuota; crédito en
-  // cuotas con split en 2 o más.
+  // cuotas con split en 2 o más. Salvo el crédito en cuotas de Nave, que va por el total sin plan
+  // congelado (cuotas null o 1): Nave no acepta cuotas al crear el cobro y el comprador las elige allá.
   const forma = pedido.formaCobro ?? null;
-  if (forma) {
+  if (forma && !creditoSinPlan(procesadorId, forma, cuotas)) {
     const split = medioDelPedido ? hayCreditoEnUnPago(medioDelPedido) : false;
     if (motivoCuotasDeForma(forma, split, cuotas) || (tipoDeForma(forma) !== "credito" && cuotas !== 1)) {
       return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);

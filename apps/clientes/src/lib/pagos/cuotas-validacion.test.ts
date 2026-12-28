@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   MONEDA_PEDIDO,
@@ -429,5 +431,55 @@ describe("emisorConCuotasSinInteres", () => {
     expect(emisorConCuotasSinInteres("", regla)).toBe(false);
     expect(emisorConCuotasSinInteres(null, regla)).toBe(false);
     expect(emisorConCuotasSinInteres(undefined, regla)).toBe(false);
+  });
+});
+
+describe("revisionDeCuotas con cuotas libres (crédito en cuotas de Nave, sin plan de la tienda)", () => {
+  const regla = REGLA_SIN_INTERES_NAVE;
+  // Lo que reserva el cobro: el total del pedido, en 1, sin interés (Nave no acepta cuotas al crear el cobro).
+  const intencion = { cuotas: 1, totalEsperado: 50000, conInteres: false };
+  const pedido = { cuotas: 1, total: 50000 };
+
+  it("eligió 6 sin interés en Nave con Galicia por el total: sin marca", () => {
+    expect(
+      revisionDeCuotas(pedido, { cuotas: 6, totalPagado: 50000, conInteres: false, emisor: "Banco de Galicia" }, intencion, regla, true),
+    ).toBeNull();
+  });
+
+  it("eligió cuotas con otro banco, sin emisor (QR/MODO) o con interés (paga más): sin marca", () => {
+    expect(revisionDeCuotas(pedido, { cuotas: 3, totalPagado: 50000, conInteres: false, emisor: "Banco Santander" }, intencion, regla, true)).toBeNull();
+    expect(revisionDeCuotas(pedido, { cuotas: 3, totalPagado: 50000 }, intencion, regla, true)).toBeNull();
+    expect(revisionDeCuotas(pedido, { cuotas: 12, totalPagado: 61000, conInteres: true, emisor: "Banco Santander" }, intencion, regla, true)).toBeNull();
+    expect(revisionDeCuotas(pedido, { cuotas: 1, totalPagado: 50000 }, intencion, regla, true)).toBeNull();
+  });
+
+  it("tolera el redondeo de cada cuota", () => {
+    expect(revisionDeCuotas(pedido, { cuotas: 3, totalPagado: 49999.99 }, intencion, regla, true)).toBeNull();
+  });
+
+  it("pagó MENOS que el total: monto_distinto (con o sin intención)", () => {
+    expect(revisionDeCuotas(pedido, { cuotas: 3, totalPagado: 45000 }, intencion, regla, true)).toBe("monto_distinto");
+    expect(revisionDeCuotas(pedido, { cuotas: 3, totalPagado: 45000 }, null, regla, true)).toBe("monto_distinto");
+  });
+
+  it("sin total informado no se acusa", () => {
+    expect(revisionDeCuotas(pedido, { cuotas: 6 }, intencion, regla, true)).toBeNull();
+  });
+
+  it("sin cuotas libres (crédito en 1 pago, débito) sigue igual: 6 sin interés con Galicia ⇒ cuotas_distintas", () => {
+    expect(
+      revisionDeCuotas(pedido, { cuotas: 6, totalPagado: 50000, conInteres: false, emisor: "Banco de Galicia" }, intencion, regla),
+    ).toBe("cuotas_distintas");
+  });
+
+  it("y tampoco lo bloquea la red del monto: pagado el total en cuotas, acredita", () => {
+    expect(motivoNoAcreditable({ total: 50000 }, { totalPagado: 50000, cuotas: 6 })).toBeNull();
+    expect(motivoNoAcreditable({ total: 50000 }, { totalPagado: 61000, cuotas: 12 })).toBeNull();
+  });
+
+  it("registrarCobroTx pasa las cuotas libres según el procesador del intento y la forma del pedido", () => {
+    const fuente = readFileSync(fileURLToPath(new URL("../pedidos.ts", import.meta.url)), "utf8");
+    expect(fuente).toContain("creditoSinPlan(decisivo.proveedor, fila.formaCobro, decisivo.cuotasSolicitadas)");
+    expect(fuente).toMatch(/reglaCuotas,\s*cuotasLibres,\s*\)/);
   });
 });

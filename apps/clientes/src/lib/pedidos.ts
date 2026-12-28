@@ -48,7 +48,7 @@ import { REGLA_SIN_INTERES_NAVE } from "./pagos/nave-estados";
 import type { MotivoRevisionPedido } from "./motivo-revision";
 import type { InfoPago, PagoInfoOrden } from "./pagos/tipos";
 import { leerFormaPrecio, type FormaPrecio } from "./pagos/opciones-cobro";
-import { motivoFormaDistinta } from "./pagos/forma-cobro";
+import { creditoSinPlan, motivoFormaDistinta } from "./pagos/forma-cobro";
 import { hayCreditoEnUnPago } from "./lista-medio";
 import { leerMediosPagoTolerante } from "./medios-pago-repo";
 import {
@@ -1844,6 +1844,9 @@ async function registrarCobroTx(
     // marcan. MP y Payway no reciben regla: su control no cambia.
     const infoDecisivo = (decisivo?.info as InfoPago | null | undefined) ?? undefined;
     const reglaCuotas = decisivo?.proveedor === "nave" ? REGLA_SIN_INTERES_NAVE : undefined;
+    // Crédito en cuotas de Nave: se cobró el total sin plan de la tienda y el comprador eligió las cuotas
+    // en Nave. No se acusan cuotas, interés ni emisor; sólo un pago menor que el total.
+    const cuotasLibres = decisivo ? creditoSinPlan(decisivo.proveedor, fila.formaCobro, decisivo.cuotasSolicitadas) : false;
     const revisionCuotas =
       nuevo === "pagado" && decisivo
         ? revisionDeCuotas(
@@ -1856,6 +1859,7 @@ async function registrarCobroTx(
             },
             intencionDelIntento(decisivo),
             reglaCuotas,
+            cuotasLibres,
           )
         : null;
     if (revisionCuotas) {

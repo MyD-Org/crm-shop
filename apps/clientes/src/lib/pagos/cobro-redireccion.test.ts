@@ -502,6 +502,19 @@ describe("iniciarCobroConRedireccion — forma congelada (Nave por forma)", () =
     expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 3 });
   });
 
+  it("crédito en cuotas sin plan (cuotas 1 o null): pasa por el total, en 1; las cuotas se eligen en Nave", async () => {
+    for (const cuotas of [1, null]) {
+      crearPago.mockClear();
+      reservarIntento.mockClear();
+      h.pedido!.formaCobro = "credito";
+      h.pedido!.cuotas = cuotas;
+      const r = await iniciar();
+      expect(r.status, `credito en ${cuotas}`).toBe(200);
+      expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 1 });
+      expect(reservarIntento.mock.calls[0][3]).toMatchObject({ cuotas: 1, conInteres: false });
+    }
+  });
+
   it("débito y crédito en 1 pago en 1 cuota: pasan", async () => {
     for (const forma of ["debito", "credito_1pago"] as const) {
       crearPago.mockClear();
@@ -516,8 +529,6 @@ describe("iniciarCobroConRedireccion — forma congelada (Nave por forma)", () =
     const casos: [NonNullable<PedidoParaPago["formaCobro"]>, number | null][] = [
       ["credito_1pago", 3],
       ["debito", 6],
-      ["credito", 1],
-      ["credito", null],
     ];
     for (const [forma, cuotas] of casos) {
       h.pedido!.formaCobro = forma;

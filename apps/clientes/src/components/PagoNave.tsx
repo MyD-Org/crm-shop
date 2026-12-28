@@ -25,9 +25,10 @@ import { NaveEmbebido, type DatosNaveEmbebido } from "./NaveEmbebido";
  * se elige de nuevo el plan: si no coincide con el elegido acá, el pago se toma igual y el comercio lo revisa.
  *
  * La card elegida en el paso Pago (`orders.forma_cobro`) acota los planes (cada una tiene su lista de
- * precios): débito y crédito en 1 pago, sólo «1 pago» (sin consultar cuotas: se abre
- * solo); crédito en cuotas, sólo las cuotas sin interés (sin ellas, un aviso para volver a elegir). Sin
- * forma (pedido anterior), 1 pago y cuotas como antes.
+ * precios): débito y crédito en 1 pago, sólo «1 pago» (sin consultar cuotas: se abre solo); crédito en
+ * cuotas, también un único plan por el total a la lista de crédito, sin consultar cuotas ni congelar un
+ * plan de la tienda (Nave no acepta cuotas al crear el cobro: el comprador las elige en su formulario) y
+ * se abre solo. Sin forma (pedido anterior), 1 pago y cuotas como antes.
  *
  * Con llave pública en la cuenta, el servidor devuelve además `embebido` y el cobro se hace en la página
  * con el SDK de Nave (`NaveEmbebido`); la redirección queda como alternativa si el SDK no funciona.
@@ -44,6 +45,14 @@ export function formaDeUnPagoNave(forma: FormaPrecio | null | undefined): boolea
 }
 
 /**
+ * ¿La forma del pedido se cobra por el total, sin planes de la tienda? Débito, crédito en 1 pago y crédito
+ * en cuotas (las cuotas se eligen en Nave). Sólo un pedido sin forma (anterior) consulta las cuotas.
+ */
+export function formaSinPlanesNave(forma: FormaPrecio | null | undefined): boolean {
+  return formaDeUnPagoNave(forma) || forma === "credito";
+}
+
+/**
  * Planes que se ofrecen para Nave: 1 pago y las sin interés (Nave no informa cuotas con interés al elegir),
  * acotados por la forma del pedido: crédito en cuotas, sólo 2 o más cuotas; débito y crédito en 1 pago,
  * sólo 1 pago. Sin forma, todos.
@@ -57,20 +66,16 @@ export function planesNave(opciones: readonly OpcionCuotasPedido[], forma: Forma
 
 /**
  * Planes de respaldo (sin respuesta del servidor, o sin consultar): lo que el pedido ya tiene congelado,
- * que el cobro acepta tal cual, si corresponde a la forma. Débito y crédito en 1 pago: siempre 1 pago por
- * el total. Crédito en cuotas congelado en 1 pago: ninguno (el 1 pago es otra card).
+ * que el cobro acepta tal cual, si corresponde a la forma. Débito, crédito en 1 pago y crédito en cuotas:
+ * siempre un único plan por el total (en cuotas, el pedido queda sin plan y las cuotas se eligen en Nave).
  */
 export function planesDeRespaldoNave(
   actual: { cuotas: number | null; total: number },
   forma: FormaPrecio | null = null,
 ): OpcionCuotasPedido[] {
-  if (formaDeUnPagoNave(forma)) return opcionesDeRespaldo({ cuotas: 1, total: actual.total });
+  if (formaSinPlanesNave(forma)) return opcionesDeRespaldo({ cuotas: 1, total: actual.total });
   return planesNave(opcionesDeRespaldo(actual), forma);
 }
-
-/** Aviso de crédito en cuotas sin cuotas para el total (neutro): el 1 pago es otra card. */
-export const AVISO_SIN_CUOTAS_NAVE =
-  "No hay cuotas sin interés para este total. Para pagar en 1 pago, usar «Cambiar medio de pago» y elegir «Crédito en 1 pago».";
 
 /** El plan con el que arranca la elección: el congelado en el pedido; si ya no se ofrece, el primero. */
 export function planInicialNave(planes: readonly OpcionCuotasPedido[], cuotasPedido: number | null): OpcionCuotasPedido | null {
@@ -78,8 +83,11 @@ export function planInicialNave(planes: readonly OpcionCuotasPedido[], cuotasPed
   return planes.find((o) => o.pedidoCuotas === n) ?? planes[0] ?? null;
 }
 
-/** Título y detalle de un plan (neutros). */
-export function textoPlanNave(o: OpcionCuotasPedido): { label: string; description: string } {
+/** Título y detalle de un plan (neutros). Crédito en cuotas: el total, con las cuotas a elegir en Nave. */
+export function textoPlanNave(o: OpcionCuotasPedido, forma: FormaPrecio | null = null): { label: string; description: string } {
+  if (forma === "credito" && o.cuotas <= 1) {
+    return { label: "Crédito en cuotas", description: `Total ${fmtPrecio(o.total)} · Las cuotas se eligen en Nave` };
+  }
   if (o.cuotas <= 1) return { label: "1 pago", description: fmtPrecio(o.total) };
   return {
     label: `${o.cuotas} cuotas sin interés con Galicia`,
@@ -93,6 +101,7 @@ const ACLARACION_GALICIA =
 /** Presentación: la elección del plan y el botón. Sin efectos (se prueba con HTML estático). */
 export function PlanesNave({
   planes,
+  forma = null,
   clave,
   onElegir,
   onIr,
@@ -100,6 +109,8 @@ export function PlanesNave({
   error,
 }: {
   planes: readonly OpcionCuotasPedido[];
+  /** Forma congelada en el pedido: con crédito en cuotas, el plan único se rotula distinto. */
+  forma?: FormaPrecio | null;
   clave: string | null;
   onElegir: (clave: string) => void;
   onIr: () => void;
@@ -107,19 +118,11 @@ export function PlanesNave({
   error: string | null;
 }) {
   const conCuotas = planes.some((o) => o.cuotas > 1);
-  if (planes.length === 0) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Alert tone="warning">{AVISO_SIN_CUOTAS_NAVE}</Alert>
-        {error && <Alert tone="danger">{error}</Alert>}
-      </div>
-    );
-  }
   return (
     <div className="flex flex-col gap-4">
       <RadioGroup
         legend="Plan de pago"
-        options={planes.map((o) => ({ value: o.clave, ...textoPlanNave(o), disabled: yendo }))}
+        options={planes.map((o) => ({ value: o.clave, ...textoPlanNave(o, forma), disabled: yendo }))}
         value={clave ?? undefined}
         onValueChange={onElegir}
         disabled={yendo}
@@ -187,13 +190,13 @@ export function PagoNave({
   const r = textosDe(useMarca().registro);
   const [estado, setEstado] = useState<Fase>(iniciarEnConfirmacion ? { fase: "pendiente" } : { fase: "eligiendo" });
   const forma = formaCobroPedido ?? null;
-  // Débito y crédito en 1 pago no tienen cuotas (el servidor respondería 400): no se consultan.
-  const consultar = (estado.fase === "eligiendo" || estado.fase === "yendo") && !formaDeUnPagoNave(forma);
+  // Con forma (débito, crédito en 1 pago o en cuotas) no hay planes de la tienda: no se consultan cuotas.
+  const consultar = (estado.fase === "eligiendo" || estado.fase === "yendo") && !formaSinPlanesNave(forma);
   // Sin tarjeta: Nave no sabe la marca hasta que el comprador paga. Las sin interés salen sin restricción.
   const cuotas = useOpcionesCuotas(pedidoId, {}, consultar);
   const precioUnPago = cuotas.datos?.precioUnPago ?? monto;
   const planes = useMemo(() => {
-    const desdeServidor = cuotas.datos && !formaDeUnPagoNave(forma) ? planesNave(cuotas.datos.opciones, forma) : [];
+    const desdeServidor = cuotas.datos && !formaSinPlanesNave(forma) ? planesNave(cuotas.datos.opciones, forma) : [];
     // Sin respuesta del servidor queda lo que el pedido ya tiene congelado, que el cobro acepta tal cual.
     return desdeServidor.length > 0 ? desdeServidor : planesDeRespaldoNave({ cuotas: cuotasPedido, total: monto }, forma);
   }, [cuotas.datos, cuotasPedido, monto, forma]);
@@ -324,25 +327,10 @@ export function PagoNave({
     );
   }
 
-  // Crédito en cuotas: hasta que lleguen las cuotas no hay plan (el respaldo de un pedido en 1 pago es vacío).
-  if (planes.length === 0 && (cuotas.cargando || cuotas.error)) {
-    return cuotas.cargando ? (
-      <p className="text-sm text-muted">Cargando las cuotas…</p>
-    ) : (
-      <div className="flex flex-col gap-3">
-        <Alert tone="danger">
-          {r("No se pudieron cargar las cuotas. Inténtelo de nuevo.", "No se pudieron cargar las cuotas. Probá de nuevo.")}
-        </Alert>
-        <Button variant="secondary" onClick={cuotas.recargar}>
-          Reintentar
-        </Button>
-      </div>
-    );
-  }
-
   return (
     <PlanesNave
       planes={planes}
+      forma={forma}
       clave={elegida?.clave ?? null}
       onElegir={setClave}
       onIr={irANave}

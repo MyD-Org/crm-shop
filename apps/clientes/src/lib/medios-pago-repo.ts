@@ -24,6 +24,14 @@ import { leerMarcas } from "./pagos/marcas";
 /** Procesadores cuyos medios leen la fila `credito_1pago` (ver `hayCreditoEnUnPago`). */
 const PROCESADORES_CREDITO_1PAGO: readonly string[] = ["mercadopago", "nave"];
 
+/**
+ * Procesadores cuyas condiciones de cuotas del CRM se IGNORAN (Nave): no aceptan cuotas al crear el cobro
+ * (sólo el total); su punto de venta define las cuotas y el comprador las elige en el formulario del
+ * procesador. El crédito en cuotas se cobra con la lista de crédito del medio, por el total, sin plan
+ * congelado. Sin condiciones, ni la ficha ni el checkout muestran cuotas de la tienda para Nave.
+ */
+const PROCESADORES_SIN_CONDICIONES_CUOTAS: readonly string[] = ["nave"];
+
 /** Lo mínimo que hace falta de una conexión o transacción de drizzle. */
 type Ejecutor = Pick<ReturnType<typeof getDb>, "select">;
 
@@ -246,7 +254,9 @@ export async function leerMediosPago(db: Ejecutor = getDb()): Promise<MedioPago[
     chips: leerChipsMedio(f.chips),
     banner: leerBannerMedio(f.chips),
     idListaPrecios: condiciones.get(f.slug)?.idListaPrecios ?? null,
-    condicionesCuotas: condiciones.get(f.slug)?.condicionesCuotas ?? [],
+    condicionesCuotas: PROCESADORES_SIN_CONDICIONES_CUOTAS.includes(procesadorDeMedio(f.slug) ?? "")
+      ? []
+      : (condiciones.get(f.slug)?.condicionesCuotas ?? []),
     // Sólo si hay alguna: sin filas por forma el medio queda idéntico a antes.
     ...(Object.keys(condiciones.get(f.slug)?.listasPorForma ?? {}).length > 0
       ? { listasPorForma: condiciones.get(f.slug)?.listasPorForma }

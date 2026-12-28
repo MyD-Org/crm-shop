@@ -180,6 +180,32 @@ describe("cotizarConMedio con Mercado Pago y Nave a la vez (convivencia de opcio
   });
 });
 
+describe("cotizarConMedio: crédito en cuotas de Nave sin plan (las cuotas se eligen en Nave)", () => {
+  // Así lo lee el Shop: sin condiciones de cuotas (se ignoran para Nave en `leerMediosPago`).
+  const NAVE = medio({ slug: "nave", nombre: "Nave", idListaPrecios: "A", listasPorForma: { credito: "LC" } });
+
+  it("crédito sin cuotas pedidas: válido, a la lista de crédito, en 1 pago (flag de cuotas prendido) o sin cuotas", async () => {
+    expect(await llamar(NAVE, { formaPedida: "credito" })).toMatchObject({
+      ok: true,
+      formaCobro: "credito",
+      cuotasPedido: 1,
+      idListaMedio: "LC",
+    });
+    expect(await llamar(NAVE, { formaPedida: "credito", cuotasPedidas: 1 })).toMatchObject({ ok: true, cuotasPedido: 1 });
+    cuotasFlag = false;
+    expect(await llamar(NAVE, { formaPedida: "credito" })).toMatchObject({ ok: true, formaCobro: "credito", cuotasPedido: null });
+  });
+
+  it("sin lista de crédito propia: la del medio", async () => {
+    const sinLista = medio({ slug: "nave", nombre: "Nave", idListaPrecios: "A" });
+    expect(await llamar(sinLista, { formaPedida: "credito" })).toMatchObject({ ok: true, idListaMedio: "A" });
+  });
+
+  it("un plan de cuotas de la tienda no se acepta (no hay condiciones para Nave)", async () => {
+    expect(await llamar(NAVE, { formaPedida: "credito", cuotasPedidas: 3 })).toEqual({ ok: false, motivo: "cuotas_no_disponibles" });
+  });
+});
+
 describe("cotizarConMedio con venta sin stock", () => {
   const A_PEDIDO = new Set(["1"]);
   const conFlujo = (flujo: "normal" | "a_confirmar") =>

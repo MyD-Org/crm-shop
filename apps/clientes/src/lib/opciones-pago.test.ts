@@ -45,8 +45,18 @@ describe("opcionesDePago", () => {
     expect(textoConfirmar(opciones[3])).toBe("Continuar con crédito");
   });
 
-  it("nave sin condiciones de cuotas: sin la card de crédito en cuotas", () => {
-    expect(opcionesDePago([nave]).map((o) => o.clave)).toEqual(["nave:debito", "nave:credito_1pago"]);
+  it("nave sin condiciones de cuotas: igual ofrece crédito en cuotas (las cuotas se eligen en Nave)", () => {
+    expect(opcionesDePago([nave]).map((o) => o.clave)).toEqual(["nave:debito", "nave:credito_1pago", "nave:credito"]);
+  });
+
+  it("nave crédito en cuotas: un único total a la lista de crédito, con bajada neutra", () => {
+    const conListas = medio({ ...nave, idListaPrecios: "LM", listasPorForma: { credito: "LC" } });
+    const cuotas = opcionesDePago([conListas]).find((o) => o.forma === "credito")!;
+    expect(listaDeOpcion([conListas], cuotas)).toBe("LC");
+    expect(listaDeOpcion([nave], cuotas)).toBe("");
+    expect(bajadaOpcionCon(cuotas, textosDe("usted"))).toBe("En cuotas sin interés");
+    expect(bajadaOpcionCon(cuotas, textosDe("vos"))).toBe("En cuotas sin interés");
+    expect(bajadaOpcionCon({ clave: "", slug: "mercadopago", forma: "credito", split: true }, textosDe("usted"))).toBeUndefined();
   });
 
   it("nave con listas por forma: cada card cotiza con la suya", () => {
@@ -84,8 +94,19 @@ describe("opcionesDePago", () => {
       expect(formaOfrecida([mpSplit, naveConCuotas], "mercadopago", "credito_1pago")).toBe(true);
     });
 
-    it("Nave sin cuotas: Mercado Pago conserva su crédito en cuotas y Nave no aporta nada", () => {
+    it("Nave sin condiciones de cuotas: igual se queda con el crédito en cuotas", () => {
       expect(opcionesDePago([mpSplit, nave]).map((o) => o.clave)).toEqual([
+        "mercadopago:debito",
+        "mercadopago:credito_1pago",
+        "mercadopago:cuenta_mp",
+        "nave:credito",
+      ]);
+      expect(formaOfrecida([mpSplit, nave], "nave", "credito")).toBe(true);
+      expect(formaOfrecida([mpSplit, nave], "mercadopago", "credito")).toBe(false);
+    });
+
+    it("Nave sin crédito habilitado: Mercado Pago conserva su crédito en cuotas", () => {
+      expect(opcionesDePago([mpSplit, medio({ ...nave, opcionesCobro: ["debito"] })]).map((o) => o.clave)).toEqual([
         "mercadopago:debito",
         "mercadopago:credito_1pago",
         "mercadopago:credito",

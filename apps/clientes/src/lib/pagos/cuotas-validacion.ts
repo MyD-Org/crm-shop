@@ -178,13 +178,25 @@ export function emisorConCuotasSinInteres(emisor: string | null | undefined, reg
  *   mira que no haya pagado menos que el total.
  * - Eligió cuotas sin interés: se cobraron con interés, o el emisor no es de la regla (otro banco, o
  *   QR/MODO sin datos de tarjeta) ⇒ `cuotas_distintas`. Acredita igual: lo revisa un operador.
+ *
+ * `cuotasLibres` (crédito en cuotas de Nave, `creditoSinPlan`): el cobro fue por el total sin plan de la
+ * tienda y el comprador eligió las cuotas en Nave. Ni la cantidad, ni el interés ni el emisor se acusan:
+ * sólo que no haya pagado menos que el total (con interés paga más, y es legítimo).
  */
 export function revisionDeCuotas(
   pedido: { cuotas: number | null; total: number },
   cobro: { cuotas?: number; totalPagado?: number; conInteres?: boolean; emisor?: string | null },
   intencion: IntencionCobro | null = null,
   regla?: ReglaSinInteres,
+  cuotasLibres = false,
 ): RevisionDeCuotas | null {
+  if (cuotasLibres) {
+    if (typeof cobro.totalPagado !== "number") return null;
+    const cuotas = typeof cobro.cuotas === "number" && cobro.cuotas >= 1 ? cobro.cuotas : 1;
+    const tolerancia = Math.max(TOLERANCIA_MONTO, 0.01 * cuotas);
+    const esperado = intencion?.totalEsperado ?? pedido.total;
+    return cobro.totalPagado < esperado - tolerancia ? "monto_distinto" : null;
+  }
   if (intencion) {
     const unPagoElegido = intencion.cuotas === 1 && !intencion.conInteres;
     const conInteresDelCliente = intencion.conInteres || (unPagoElegido && cobro.conInteres === true);

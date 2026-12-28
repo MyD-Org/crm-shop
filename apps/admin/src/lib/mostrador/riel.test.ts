@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { acomodar, cortes, fuentePara, lugarLibre, lugarPara, moverLuz, nombrePieza, piezasDe, potencia, problemasDeRiel, tramosDe, type Armado, type ConfiguradorRiel, type LuzPuesta, type TipoLuz } from "./riel"
+import { acomodar, cortes, fuentePara, lugarConCarga, lugarLibre, lugarPara, moverLuz, nombrePieza, piezasDe, potencia, problemasDeRiel, separar, tramosDe, type Armado, type ConfiguradorRiel, type LuzPuesta, type TipoLuz } from "./riel"
 
 const tipo = (id: string, w: number, ancho: number, cuerpo: TipoLuz["cuerpo"] = "difuso"): TipoLuz =>
   ({ id, nombre: id, cuerpo, familia: id, valores: {}, w, ancho, medida: ancho, haz: 90 })
@@ -74,6 +74,49 @@ describe("lista de materiales", () => {
   it("pasado de potencia no propone fuente", () => {
     const luces = Array.from({ length: 13 }, (_, i) => puesta("grande", 0, i, `g${i}`))
     expect(Object.keys(piezasDe(armado({ luces }), TIPOS)).some((k) => k.startsWith("fuente"))).toBe(false)
+  })
+})
+
+describe("separar en líneas", () => {
+  const cargado = (reparto: [tramo: number, desde: number, cuantas: number][]) =>
+    reparto.flatMap(([tramo, desde, n]) => Array.from({ length: n }, (_, i) => puesta("grande", tramo, desde + i * 0.36, `${tramo}-${desde}-${i}`)))
+  it("hasta 200 W es una sola línea, con todas las uniones", () => {
+    expect(separar(armado({ a: 6, luces: cargado([[0, 0.3, 8]]) }), TIPOS)).toEqual({ lineas: [128], unidas: { recta: 1, esquina: 0, vertical: 0 }, cortadas: { recta: 0, esquina: 0, vertical: 0 }, cortes: [] })
+  })
+  it("pasado eso corta en la unión recta: dos fuentes y sin el acople que conduce", () => {
+    const a = armado({ a: 6, luces: cargado([[0, 0.3, 8], [0, 3.3, 7]]) })
+    expect(separar(a, TIPOS)).toMatchObject({ lineas: [128, 112], cortes: [{ tramo: 0, en: 3 }] })
+    expect(piezasDe(a, TIPOS)).toEqual({ "slim.negro.riel3": 2, "fuente.dimerizable.negro.200": 2 })
+  })
+  it("en Bold queda la unión que sujeta y sale la conexión eléctrica", () => {
+    const p = piezasDe(armado({ sistema: "bold", a: 6, luces: cargado([[0, 0.3, 8], [0, 3.3, 7]]) }), TIPOS)
+    expect(p["bold.negro.union"]).toBe(1)
+    expect(p["conductor.negro.recto"]).toBeUndefined()
+  })
+  it("un rectángulo se corta en dos lugares, y en las uniones rectas si alcanza", () => {
+    const s = separar(armado({ forma: "cuadro", a: 4, b: 2, luces: cargado([[0, 0.3, 7], [2, 0.3, 7]]) }), TIPOS)!
+    expect(s.lineas).toEqual([112, 112])
+    expect(s.cortadas).toEqual({ recta: 2, esquina: 0, vertical: 0 })
+    expect(s.unidas).toEqual({ recta: 0, esquina: 4, vertical: 0 })
+  })
+  it("no pierde vatios, cualquiera sea la forma", () => {
+    for (const forma of ["recta", "ele", "cuadro", "pared"] as const) {
+      const a = armado({ forma, a: 6, luces: cargado([[0, 0.3, 8], [0, 3.3, 7]]) })
+      expect(separar(a, TIPOS)!.lineas.reduce((x, y) => x + y, 0)).toBe(potencia(a, TIPOS))
+    }
+  })
+  it("una luz más va al riel que tiene resto; si no queda ninguno, avisa", () => {
+    const pesada = { ...tipo("pesada", 60, 0.12), haz: 90 }
+    const tipos = [...TIPOS, pesada]
+    const llena = (id: string, en: number): LuzPuesta => ({ ...puesta("chica", 0, en, id), tipo: "pesada" })
+    const a = armado({ a: 6, luces: [llena("a", 0.5), llena("b", 1), llena("c", 1.5)] })
+    const l = lugarConCarga(a, tipos, pesada, { tramo: 0, en: 1.2 })
+    expect(l).toMatchObject({ tramo: 0 })
+    expect((l as { en: number }).en).toBeGreaterThan(3)
+    expect(lugarConCarga({ ...a, a: 3 }, tipos, pesada)).toBe("carga")
+  })
+  it("más de 200 W sobre un mismo riel no tiene arreglo", () => {
+    expect(separar(armado({ luces: Array.from({ length: 13 }, (_, i) => puesta("grande", 0, i * 0.2, `g${i}`)) }), TIPOS)).toBeNull()
   })
 })
 

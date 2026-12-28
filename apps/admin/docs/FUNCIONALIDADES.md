@@ -1455,7 +1455,17 @@ comprobantes.
     línea de herramientas puede tener sólo portada, grupos y productos.
   - **Luces de una foto**: la foto encendida, la misma de noche y máscaras (un canal de color por zona,
     hasta 6). `lineas/motorLuz.ts` las suma en la placa de video.
-  - A futuro, un modelo 3D por producto iría como otro medio de `Familia`, junto a `fotos`.
+  - **Ambientes**: la foto se ve entera (`lineas/encuadre.ts`), con el texto al costado o debajo según la
+    pantalla; «Ver sólo la foto» esconde los detalles.
+  - **Armador** (`lineas/riel/`): cada luz tiene su propio haz (`haces.ts`), sin juntar las parecidas, para
+    que al inclinar una no se mueva la de al lado. El ambiente y el día o la noche se eligen fuera del
+    panel del riel. Desde la lista se abre, se ajusta o se quita cada artefacto.
+  - **Líneas y fuentes** (`lib/mostrador/riel.ts`): el tope de 200 W es del riel, no de la fuente. Al
+    pasarlo no se suma otra fuente a la misma línea: se separa en líneas independientes, cada una con su
+    fuente, y se marca dónde se corta.
+  - **Modelo 3D en la ficha** (`riel/visor3d.ts`, `riel/Modelo3D.tsx`): las piezas que el armador sabe
+    dibujar se pueden girar, encender e inclinar («3D») y ver aplicadas en un ambiente («En uso»). Las
+    demás muestran sólo fotos.
 - **Costos**: la API (`/api/admin/mostrador/*`) no los devuelve nunca, tampoco a un administrador.
 
 ## Etiquetas (impresión por USB)

@@ -9,8 +9,9 @@ import {
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
 import { AMBIENTE, tramosDe, type AmbienteId, type Armado, type TipoLuz, type Tramo } from "@/lib/mostrador/riel"
 import { armarAmbiente, SUMAR, texturaHalo, type AmbienteArmado } from "./ambientes"
+import { seInclina } from "./armado"
 import { armarCuerpo, caja, orientacion, type CuerpoArmado } from "./cuerpos"
-import { agrupar, type Foco } from "./focos"
+import { enFoco, Haces, repartir, type Haz } from "./haces"
 
 export interface Cuadro {
   armado: Armado
@@ -21,7 +22,12 @@ export interface Cuadro {
   nivel: number
   kelvin: number
   dia: boolean
-  elegida: string | null
+  /** Las que se están señalando. */
+  marcadas: string[]
+  /** Dónde se separa una línea eléctrica de la otra. */
+  cortes: { tramo: number; en: number }[]
+  /** Mirar la luz de cerca en vez del ambiente entero. */
+  cerca?: boolean
 }
 
 export interface AvisosRiel {
@@ -34,7 +40,8 @@ export interface AvisosRiel {
 
 /** El resplandor se acerca a la cámara (y se achica igual, así se ve del mismo tamaño): si no, el techo lo corta. */
 const HALO_ADELANTE = 0.25
-const FOCOS = 8
+/** Las que además dan sombra; el resto ilumina igual pero sin proyectarla. */
+const CON_SOMBRA = 8
 const G = 1.35
 const DEDO = 7
 const rad = MathUtils.degToRad
@@ -48,6 +55,15 @@ export function colorDe(k: number): Color {
   return new Color(a[1]).lerp(new Color(b[1]), (t - a[0]) / (b[0] - a[0]))
 }
 
+/** Un lugar por donde sale luz: la doble tiene dos. */
+interface Salida {
+  boca: Object3D
+  halo: Sprite
+  cono: Mesh<ConeGeometry, ShaderMaterial> | null
+  haz: Haz
+  orientable: boolean
+}
+
 interface Puesta {
   id: string
   tipo: TipoLuz
@@ -55,8 +71,7 @@ interface Puesta {
   cuerpo: CuerpoArmado
   opal: MeshStandardMaterial
   punto: MeshStandardMaterial
-  halo: Sprite
-  cono: Mesh<ConeGeometry, ShaderMaterial> | null
+  salidas: Salida[]
   zona: Mesh
   destino: Vector3
   normal: Vector3
@@ -73,6 +88,13 @@ void main(){ vec4 p = modelViewMatrix * vec4(position,1.); vN = normalize(normal
 const FRAGMENTO = `uniform vec3 color; uniform float fuerza; varying vec3 vN; varying vec3 vV; varying float vL;
 void main(){ float borde = pow(abs(dot(vN, vV)), 1.8); gl_FragColor = vec4(color, borde * pow(vL, 2.6) * fuerza); }`
 
+/** El haz que se ve en el aire: más fuerte en la boca, se pierde hacia abajo. */
+export function conoDeLuz(haz: number, alto: number): Mesh<ConeGeometry, ShaderMaterial> {
+  const g = new ConeGeometry(Math.tan(rad(haz / 2)) * alto, alto, 40, 1, true)
+  g.translate(0, -alto / 2, 0)
+  return new Mesh(g, new ShaderMaterial({ uniforms: { color: { value: new Color() }, fuerza: { value: 0 } }, vertexShader: VERTICE, fragmentShader: FRAGMENTO, transparent: true, depthWrite: false, blending: SUMAR, side: DoubleSide }))
+}
+
 export class EscenaRiel {
   private render: WebGLRenderer
   private escena = new Scene()
@@ -82,18 +104,25 @@ export class EscenaRiel {
   private cielo = new HemisphereLight(0xffffff, 0xd8c8b4, 0)
   private sol = new DirectionalLight(0xfff4e2, 0)
   private focos: SpotLight[] = []
+  private haces = new Haces()
   private riel = new Group()
+  private cortes = new Group()
   private tramos: Tramo[] = []
   private base = 0
   private claveRiel = ""
   private ambiente: { id: AmbienteId; armado: AmbienteArmado } | null = null
   private puestas = new Map<string, Puesta>()
   private halo: Texture
-  private anillo: Mesh<RingGeometry, MeshBasicMaterial>
+  private anillo = {
+    forma: new RingGeometry(0.94, 1, 56),
+    material: new MeshBasicMaterial({ color: "#ffe2b8", transparent: true, depthTest: false, side: DoubleSide, toneMapped: false }),
+  }
+  private anillos: Mesh[] = []
   private mats = {
     negro: new MeshStandardMaterial({ color: "#17181a", roughness: 0.42, metalness: 0.35 }),
     blanco: new MeshStandardMaterial({ color: "#f3f2ef", roughness: 0.45, metalness: 0.05 }),
     oscuro: new MeshStandardMaterial({ color: "#070708", roughness: 0.6 }),
+    espejo: new MeshStandardMaterial({ color: "#c9c6c0", roughness: 0.2, metalness: 0.9 }),
   }
   private cuadro: Cuadro | null = null
   private pedido = 0
@@ -125,8 +154,8 @@ export class EscenaRiel {
     this.escena.environmentIntensity = 0.05
     pmrem.dispose()
     this.sol.position.set(-3, 5, 8)
-    this.escena.add(this.hemis, this.noche, this.cielo, this.sol, this.riel)
-    for (let i = 0; i < FOCOS; i++) {
+    this.escena.add(this.hemis, this.noche, this.cielo, this.sol, this.riel, this.cortes)
+    for (let i = 0; i < CON_SOMBRA; i++) {
       const f = new SpotLight(0xffffff, 0, 0, 0.8, 0.9, 2)
       f.castShadow = true
       f.shadow.mapSize.set(512, 512)
@@ -139,10 +168,6 @@ export class EscenaRiel {
       this.escena.add(f, f.target)
     }
     this.halo = texturaHalo()
-    this.anillo = new Mesh(new RingGeometry(0.94, 1, 56), new MeshBasicMaterial({ color: "#ffe2b8", transparent: true, depthTest: false, side: DoubleSide, toneMapped: false }))
-    this.anillo.renderOrder = 9
-    this.anillo.visible = false
-    this.escena.add(this.anillo)
     this.escuchar()
     this.medir()
   }
@@ -155,6 +180,7 @@ export class EscenaRiel {
     if (this.ambiente?.id !== c.ambiente) {
       if (this.ambiente) { this.escena.remove(this.ambiente.armado.raiz); this.ambiente.armado.dispose() }
       this.ambiente = { id: c.ambiente, armado: armarAmbiente(c.ambiente) }
+      this.ambiente.armado.raiz.traverse((o) => { if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) this.haces.llegarA(o.material) })
       this.escena.add(this.ambiente.armado.raiz)
     }
     const { sistema, color, montaje, forma, a, b } = c.armado
@@ -165,6 +191,7 @@ export class EscenaRiel {
       if (antes?.armado.forma !== forma || antes.ambiente !== c.ambiente) this.encuadrar(antes === null)
     }
     this.ponerLuces(c)
+    this.ponerCortes(c.cortes)
     if (antes && antes.prendido !== c.prendido) {
       // Se encienden de una en una, siguiendo el riel.
       const orden = [...this.puestas.values()].sort((x, y) => x.destino.x - y.destino.x || x.destino.z - y.destino.z)
@@ -207,6 +234,21 @@ export class EscenaRiel {
     }
   }
 
+  /** Una marca cruzada en el riel donde termina una línea y empieza otra. */
+  private ponerCortes(cortes: Cuadro["cortes"]) {
+    this.vaciar(this.cortes)
+    for (const { tramo, en } of cortes) {
+      const t = this.tramos[tramo]
+      if (!t) continue
+      const [hacia, normal] = [new Vector3(...t.hacia), new Vector3(...t.normal)]
+      const o = new Mesh(caja(0.022, 0.05, 0.11), this.anillo.material)
+      o.position.set(...t.desde).addScaledVector(hacia, en).addScaledVector(normal, Math.max(0, this.base) + 0.01)
+      o.quaternion.copy(orientacion(hacia, normal))
+      o.renderOrder = 8
+      this.cortes.add(o)
+    }
+  }
+
   private ponerLuces(c: Cuadro) {
     const siguen = new Set<string>()
     for (const l of c.armado.luces) {
@@ -240,27 +282,31 @@ export class EscenaRiel {
     const opal = new MeshStandardMaterial({ color: "#d9d7d2", roughness: 0.5, emissive: "#fff", emissiveIntensity: 0 })
     const punto = new MeshStandardMaterial({ color: "#8d8a84", roughness: 0.25, metalness: 0.6, emissive: "#fff", emissiveIntensity: 0 })
     const cuerpo = armarCuerpo(tipo, color, { ...this.mats, opal, punto })
-    const halo = new Sprite(new SpriteMaterial({ map: this.halo, blending: SUMAR, transparent: true, depthWrite: false, opacity: 0 }))
-    const lado = cuerpo.difusa ? Math.max(0.55, tipo.medida * (tipo.cuerpo === "flexible" ? 0.9 : 2)) : tipo.cuerpo === "difuso" ? tipo.medida + 0.3 : 0.3
-    halo.scale.setScalar(lado * (1 - HALO_ADELANTE))
-    cuerpo.boca.add(halo)
-    let cono: Puesta["cono"] = null
-    if (!cuerpo.difusa && tipo.haz <= 60) {
-      const alto = 1.7
-      const g = new ConeGeometry(Math.tan(rad(tipo.haz / 2)) * alto, alto, 40, 1, true)
-      g.translate(0, -alto / 2, 0)
-      cono = new Mesh(g, new ShaderMaterial({ uniforms: { color: { value: new Color() }, fuerza: { value: 0 } }, vertexShader: VERTICE, fragmentShader: FRAGMENTO, transparent: true, depthWrite: false, blending: SUMAR, side: DoubleSide }))
-      cuerpo.boca.add(cono)
-    }
+    const salidas = cuerpo.bocas.map((boca) => this.salida(tipo, cuerpo.difusa, boca))
     // Lo que se toca es más grande que la luz: se usa con el dedo.
     const cae = tipo.cuerpo.startsWith("colgante") ? 1.05 : tipo.cuerpo === "flexible" ? 0.5 : 0.22
     const zona = new Mesh(caja(Math.max(0.2, tipo.ancho), cae, 0.2), new MeshBasicMaterial({ visible: false }))
     zona.position.y = -cae / 2 + 0.03
     zona.userData.luz = id
     cuerpo.raiz.add(zona)
-    cuerpo.raiz.traverse((o) => { if (o instanceof Mesh && o !== zona && o !== cono) o.receiveShadow = false })
     this.escena.add(cuerpo.raiz)
-    return { id, tipo, clave, cuerpo, opal, punto, halo, cono, zona, destino: new Vector3(), normal: new Vector3(), falta: 0.42, velocidad: 0, fuerza: 0, espera: 0 }
+    return { id, tipo, clave, cuerpo, opal, punto, salidas, zona, destino: new Vector3(), normal: new Vector3(), falta: 0.42, velocidad: 0, fuerza: 0, espera: 0 }
+  }
+
+  private salida(tipo: TipoLuz, difusa: boolean, boca: Object3D): Salida {
+    const halo = new Sprite(new SpriteMaterial({ map: this.halo, blending: SUMAR, transparent: true, depthWrite: false, opacity: 0 }))
+    const lado = difusa ? Math.max(0.55, tipo.medida * (tipo.cuerpo === "flexible" ? 0.9 : 2)) : tipo.cuerpo === "difuso" ? tipo.medida + 0.3 : 0.3
+    halo.scale.setScalar(lado * (1 - HALO_ADELANTE))
+    boca.add(halo)
+    let cono: Salida["cono"] = null
+    if (!difusa && tipo.haz <= 60) {
+      cono = conoDeLuz(tipo.haz, 1.7)
+      boca.add(cono)
+    }
+    const grados = Math.min(150, tipo.haz)
+    const mitad = rad(grados / 2)
+    const haz: Haz = { desde: new Vector3(), hacia: new Vector3(), angulo: Math.min(1.35, mitad * 1.32), borde: grados > 60 ? 1 : 0.85, intensidad: 0 }
+    return { boca, halo, cono, haz, orientable: seInclina(tipo) }
   }
 
   private sacar(p: Puesta) {
@@ -268,8 +314,10 @@ export class EscenaRiel {
     this.vaciar(p.cuerpo.raiz)
     p.opal.dispose()
     p.punto.dispose()
-    p.halo.material.dispose()
-    p.cono?.material.dispose()
+    for (const x of p.salidas) {
+      x.halo.material.dispose()
+      x.cono?.material.dispose()
+    }
   }
 
   private vaciar(g: Object3D) {
@@ -307,7 +355,7 @@ export class EscenaRiel {
     // Luces: caen en su lugar, se encienden y se apagan.
     const tono = colorDe(c.kelvin)
     const lugar = new Vector3()
-    const focos: Foco[] = []
+    const todas: Salida[] = []
     let total = 0
     for (const p of this.puestas.values()) {
       if (p.falta > 0) {
@@ -335,36 +383,34 @@ export class EscenaRiel {
       p.punto.emissive.copy(tono)
       p.opal.emissiveIntensity = f * 2.6
       p.punto.emissiveIntensity = f * 9
-      p.halo.material.color.copy(tono)
-      p.halo.material.opacity = f * (c.dia ? 0.3 : 0.8)
-      p.halo.visible = f > 0.01
-      if (p.cono) {
-        p.cono.visible = f > 0.01
-        p.cono.material.uniforms.color.value.copy(tono)
-        p.cono.material.uniforms.fuerza.value = f * (c.dia ? 0.03 : 0.17) * Math.min(1, 28 / p.tipo.haz)
-      }
       total += p.tipo.w * f
-      if (f > 0.004) {
-        raiz.updateMatrixWorld(true)
-        const o = p.cuerpo.boca.getWorldPosition(new Vector3())
-        const d = new Vector3(0, -1, 0).transformDirection(p.cuerpo.boca.matrixWorld)
-        p.halo.position.copy(p.cuerpo.boca.worldToLocal(o.clone().lerp(this.camara.position, HALO_ADELANTE)))
-        focos.push({ p: [o.x, o.y, o.z], d: [d.x, d.y, d.z], grados: Math.min(150, p.tipo.haz), w: p.tipo.w * f })
+      if (f > 0.004) raiz.updateMatrixWorld(true)
+      // Más cerrada, más intensa; comprimido para que no queme donde pega.
+      const mitad = rad(Math.min(150, p.tipo.haz) / 2)
+      const intensidad = ((p.tipo.w * f) / p.salidas.length / 12) * 21 * ((1 - Math.cos(Math.PI / 4)) / (1 - Math.cos(mitad))) ** 0.55
+      for (const x of p.salidas) {
+        todas.push(x)
+        x.haz.intensidad = 0
+        x.halo.material.color.copy(tono)
+        x.halo.material.opacity = f * (c.dia ? 0.3 : 0.8)
+        x.halo.visible = f > 0.01
+        if (x.cono) {
+          x.cono.visible = f > 0.01
+          x.cono.material.uniforms.color.value.copy(tono)
+          x.cono.material.uniforms.fuerza.value = f * (c.dia ? 0.03 : 0.17) * Math.min(1, 28 / p.tipo.haz)
+        }
+        if (f <= 0.004) continue
+        x.haz.intensidad = intensidad
+        x.boca.getWorldPosition(x.haz.desde)
+        x.haz.hacia.set(0, -1, 0).transformDirection(x.boca.matrixWorld)
+        x.halo.position.copy(x.boca.worldToLocal(lugar.copy(x.haz.desde).lerp(this.camara.position, HALO_ADELANTE)))
       }
     }
-    const juntos = agrupar(focos, FOCOS)
-    this.focos.forEach((f, i) => {
-      const j = juntos[i]
-      if (!j) { f.intensity = 0; return }
-      const mitad = rad(j.grados / 2)
-      f.position.set(...j.p)
-      f.target.position.set(j.p[0] + j.d[0], j.p[1] + j.d[1], j.p[2] + j.d[2])
-      f.angle = Math.min(1.35, mitad * 1.32)
-      f.penumbra = j.grados > 60 ? 1 : 0.85
-      f.color.copy(tono)
-      // Más cerrada, más intensa; comprimido para que no queme donde pega.
-      f.intensity = (j.w / 12) * 21 * ((1 - Math.cos(Math.PI / 4)) / (1 - Math.cos(mitad))) ** 0.55
-    })
+    // Se reparte entre todas, encendidas o no: así ninguna cambia de lugar mientras se prenden.
+    const { con, sin } = repartir(todas, CON_SOMBRA)
+    this.focos.forEach((f, i) => enFoco(f, con[i]?.haz, tono))
+    this.camara.updateMatrixWorld()
+    this.haces.poner(sin.flatMap((x) => (x.haz.intensidad > 0 ? [x.haz] : [])), tono, this.camara)
     this.hemis.color.copy(tono)
     this.hemis.groundColor.copy(tono).lerp(new Color("#c79a6e"), 0.3)
     this.hemis.intensity = 1.15 * (1 - Math.exp(-total / 80))
@@ -374,18 +420,32 @@ export class EscenaRiel {
     this.sol.intensity = this.cielo.intensity * 0.5
     this.escena.environmentIntensity = 0.04 + this.cielo.intensity * 0.12 + this.hemis.intensity * 0.12
 
-    // Marca de la elegida
-    const e = c.elegida ? this.puestas.get(c.elegida) : undefined
-    this.anillo.visible = !!e
-    if (e) {
-      this.anillo.position.copy(e.cuerpo.boca.getWorldPosition(new Vector3()))
-      this.anillo.quaternion.copy(this.camara.quaternion)
-      this.anillo.scale.setScalar(Math.max(0.13, Math.min(0.34, e.tipo.medida * 0.72)))
-    }
+    this.senalar(c.marcadas)
 
     this.render.render(this.escena, this.camara)
     this.seguido = sigue || !!this.gesto?.movio
     if (this.seguido) this.pedir()
+  }
+
+  /** Un aro alrededor de cada luz señalada. */
+  private senalar(ids: string[]) {
+    const marcadas = ids.flatMap((id) => this.puestas.get(id) ?? [])
+    while (this.anillos.length < marcadas.length) {
+      const o = new Mesh(this.anillo.forma, this.anillo.material)
+      o.renderOrder = 9
+      this.anillos.push(o)
+      this.escena.add(o)
+    }
+    this.anillos.forEach((o, i) => {
+      const p = marcadas[i]
+      o.visible = !!p
+      if (!p) return
+      const punto = new Vector3()
+      o.position.set(0, 0, 0)
+      for (const x of p.salidas) o.position.addScaledVector(x.boca.getWorldPosition(punto), 1 / p.salidas.length)
+      o.quaternion.copy(this.camara.quaternion)
+      o.scale.setScalar(Math.max(0.13, Math.min(0.34, p.tipo.medida * 0.72)))
+    })
   }
 
   /** Si la tablet no da, baja la definición y después las sombras. */
@@ -409,7 +469,7 @@ export class EscenaRiel {
     this.camara.aspect = w / h
     // Que siempre entre el ancho del ambiente, también en una pantalla angosta.
     const horizontal = 2 * Math.atan(Math.tan(rad(34)) / this.camara.aspect)
-    this.camara.fov = MathUtils.clamp(MathUtils.radToDeg(horizontal), 50, 70)
+    this.camara.fov = MathUtils.clamp(MathUtils.radToDeg(horizontal), this.cuadro?.cerca ? 58 : 50, 70)
     this.camara.updateProjectionMatrix()
     this.pedir()
   }
@@ -417,7 +477,10 @@ export class EscenaRiel {
   private encuadrar(ya: boolean) {
     const f = this.cuadro?.armado.forma
     this.mira.set(0, 1.52, 1.2)
-    this.meta = { giro: f === "recta" ? 0.2 : f === "pared" ? 0.34 : f === "ele" ? -0.26 : 0.16, alto: -0.06, lejos: 5 }
+    if (this.cuadro?.cerca) {
+      this.mira.set(0, 1.78, 0.7)
+      this.meta = { giro: 0.42, alto: -0.1, lejos: 3.3 }
+    } else this.meta = { giro: f === "recta" ? 0.2 : f === "pared" ? 0.34 : f === "ele" ? -0.26 : 0.16, alto: -0.06, lejos: 5 }
     if (ya) this.vista = { ...this.meta }
   }
 
@@ -523,9 +586,12 @@ export class EscenaRiel {
     for (const p of this.puestas.values()) this.sacar(p)
     this.puestas.clear()
     this.vaciar(this.riel)
+    this.vaciar(this.cortes)
     this.ambiente?.armado.dispose()
     this.halo.dispose()
-    this.anillo.geometry.dispose()
+    this.anillo.forma.dispose()
+    this.anillo.material.dispose()
+    this.haces.dispose()
     this.escena.environment?.dispose()
     this.focos.forEach((f) => f.dispose())
     this.render.dispose()

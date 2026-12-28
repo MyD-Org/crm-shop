@@ -12,6 +12,8 @@ const PASO_MS = 2200
 const muestraDe = (z: Luz, id: string | null) => z.colores?.find((c) => c.id === id)?.muestra ?? CALIDA
 
 interface TableroLucesProps {
+  /** En una columna angosta: las zonas van de a dos. */
+  compacto?: boolean
   escena: Escena
   luces: Luces
   /** La zona que se tocó por última vez. */
@@ -21,14 +23,14 @@ interface TableroLucesProps {
 }
 
 /** Encender, apagar, atenuar y cambiar el color de las luces de una escena. */
-export function TableroLuces({ escena, luces, tocada, onTocar, onListo }: TableroLucesProps) {
+export function TableroLuces({ compacto = false, escena, luces, tocada, onTocar, onListo }: TableroLucesProps) {
   const abierta = escena.luces.find((z) => z.id === tocada && z.colores)
   const { algunaPrendida } = luces
 
   return (
     <div className="flex flex-col items-start gap-3 max-md:items-stretch">
       {abierta && <Paleta key={abierta.id} luz={abierta} luces={luces} onCerrar={onListo} />}
-      <div className={`${estilos.sinBarra} flex gap-2 max-md:-mx-5 max-md:overflow-x-auto max-md:px-5 md:max-w-full md:flex-wrap`}>
+      <div className={compacto ? "grid w-full grid-cols-2 gap-2" : `${estilos.sinBarra} flex gap-2 max-md:-mx-5 max-md:overflow-x-auto max-md:px-5 md:max-w-full md:flex-wrap`}>
         <button
           type="button"
           onClick={() => luces.todas(!algunaPrendida)}
@@ -47,10 +49,10 @@ export function TableroLuces({ escena, luces, tocada, onTocar, onListo }: Tabler
               type="button"
               aria-pressed={prendida}
               onClick={() => onTocar(z.id)}
-              className={`${estilos.boton} ${estilos.vidrio} flex h-12 shrink-0 items-center gap-2.5 rounded-full px-4 font-medium whitespace-nowrap`}
+              className={`${estilos.boton} ${estilos.vidrio} flex h-12 shrink-0 items-center gap-2.5 rounded-full px-4 font-medium whitespace-nowrap ${compacto ? "text-sm" : ""}`}
               style={{ borderColor: z.id === tocada ? "#fff" : undefined }}
             >
-              <span aria-hidden className="h-3 w-3 rounded-full transition-all duration-300" style={prendida ? { background: color, boxShadow: `0 0 12px 2px ${color}` } : { background: "rgb(255 255 255 / 0.22)" }} />
+              <span aria-hidden className="h-3 w-3 shrink-0 rounded-full transition-all duration-300" style={prendida ? { background: color, boxShadow: `0 0 12px 2px ${color}` } : { background: "rgb(255 255 255 / 0.22)" }} />
               <span style={{ opacity: prendida ? 1 : 0.66 }}>{z.nombre}</span>
             </button>
           )

@@ -1,6 +1,6 @@
 "use client"
 
-import { Minus, Plus } from "lucide-react"
+import { Minus, Plus, RotateCcw } from "lucide-react"
 import { LARGO, LARGO_B, type Armado, type ConfiguradorRiel, type Control, type Ejemplo, type Forma } from "@/lib/mostrador/riel"
 import estilos from "../linea.module.css"
 import { MUESTRA } from "./PanelLuces"
@@ -22,20 +22,17 @@ interface PanelRielProps {
   conf: ConfiguradorRiel
   armado: Armado
   onCambio: (c: Partial<Armado>) => void
+  /** El riel ya pensado para el ambiente que se está viendo; null si es el que está puesto. */
+  ejemplo: Ejemplo | null
   onEjemplo: (e: Ejemplo) => void
 }
 
-export function PanelRiel({ conf, armado: a, onCambio, onEjemplo }: PanelRielProps) {
+export function PanelRiel({ conf, armado: a, ejemplo, onCambio, onEjemplo }: PanelRielProps) {
   const sistema = conf.sistemas.find((s) => s.id === a.sistema)!
   const [rotuloA, rotuloB] = LARGO_ROTULO[a.forma]
   const topes = LARGO_B[a.forma]
   return (
     <div className="flex flex-col gap-7">
-      <Grupo titulo="Empezar con un ejemplo">
-        <div className="flex flex-wrap gap-2">
-          {conf.ejemplos.map((e) => <button key={e.id} type="button" onClick={() => onEjemplo(e)} className={`${estilos.boton} ${estilos.ficha} h-11 rounded-full px-4 font-medium`}>{e.nombre}</button>)}
-        </div>
-      </Grupo>
       <Grupo titulo="Tipo de riel">
         <div className="flex flex-col gap-2">
           {conf.sistemas.map((s) => (
@@ -88,6 +85,11 @@ export function PanelRiel({ conf, armado: a, onCambio, onEjemplo }: PanelRielPro
           ))}
         </div>
       </Grupo>
+      {ejemplo && (
+        <button type="button" onClick={() => onEjemplo(ejemplo)} className={`${estilos.boton} ${estilos.ficha} flex h-12 items-center justify-center gap-2.5 rounded-full px-5 font-medium`}>
+          <RotateCcw size={17} aria-hidden /> Usar el riel de ejemplo de {ejemplo.nombre.toLowerCase()}
+        </button>
+      )}
     </div>
   )
 }

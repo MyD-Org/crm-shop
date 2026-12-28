@@ -51,11 +51,27 @@
 .escena[data-lista="true"] canvas {
   opacity: 1;
 }
-.escena[data-modo="lado"] {
-  mask-image: linear-gradient(to right, transparent, #000 22%);
-}
+.escena[data-modo="lado"],
 .escena[data-modo="arriba"] {
-  mask-image: linear-gradient(to top, transparent, #000 26%);
+  overflow: hidden;
+  border-radius: 20px;
+}
+@media (max-width: 767px) {
+  .escena[data-modo="arriba"] {
+    border-radius: 0;
+  }
+}
+/* Chiquita y agrandada: el desenfoque cuesta casi nada, también en una tablet. */
+.lejos {
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: 10%;
+  width: 10%;
+  object-fit: cover;
+  transform: scale(10.6);
+  transform-origin: 2% 2%;
+  filter: blur(5px) saturate(1.15);
+  transition: opacity 500ms;
 }
 
 /* Sólo oscurece donde va el texto: la foto tiene que seguir siendo lo principal. */

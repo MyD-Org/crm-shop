@@ -1,7 +1,8 @@
 // Armador de rieles magnéticos (puro): dónde va cada tramo en el ambiente, dónde entra cada luz y qué
-// hay que comprar para que funcione. Reglas del fabricante: una sola fuente por línea, hasta 200 W;
-// las fuentes dimerizables no sirven con luces smart; el acople del Slim conduce y los de Embutir y
-// Bold no, por eso llevan además un extensor eléctrico.
+// hay que comprar para que funcione. Reglas del fabricante: el riel soporta 4,2 A (200 W a 48 V) y admite
+// una sola fuente por línea, así que con más luces el recorrido se separa en líneas independientes; las
+// fuentes dimerizables no sirven con luces smart; el acople del Slim conduce y los de Embutir y Bold no,
+// por eso llevan además un extensor eléctrico.
 
 export const SISTEMAS = ["slim", "embutir", "bold"] as const
 export type Sistema = (typeof SISTEMAS)[number]
@@ -28,6 +29,8 @@ export interface TipoLuz {
   ancho: number
   /** Medida del cuerpo en metros: largo de un módulo o un tubo, diámetro de un spot o una esfera. */
   medida: number
+  /** Cuánto baja desde el riel, en metros, para dibujarla a escala. */
+  alto?: number
   /** Apertura en grados. */
   haz: number
 }
@@ -157,7 +160,27 @@ export function lugarPara(a: Armado, tipos: TipoLuz[], tipo: TipoLuz, cerca?: { 
 const ocupadosDe = (luces: LuzPuesta[], tipos: TipoLuz[], tramo: number, menos?: string) =>
   luces.filter((l) => l.tramo === tramo && l.id !== menos).map((l) => ({ en: l.en, ancho: tipos.find((t) => t.id === l.tipo)?.ancho ?? 0 }))
 
-/** La lleva hasta donde se arrastró, sin encimarla; si ahí no entra, queda donde estaba. */
+/**
+ * Dónde poner una luz más sin pasar lo que soporta el riel: cerca de lo pedido y, si esa parte ya está
+ * completa, en el riel siguiente que tenga resto. Dice qué falta si no se puede.
+ */
+export function lugarConCarga(a: Armado, tipos: TipoLuz[], tipo: TipoLuz, cerca?: { tramo: number; en: number }): { tramo: number; en: number } | "lugar" | "carga" {
+  const centros = tramosDe(a).flatMap((t, tramo) => {
+    let desde = 0
+    return cortes(t.largo).map((l) => ({ tramo, en: (desde += l) - l / 2 }))
+  })
+  let falta: "lugar" | "carga" = "lugar"
+  for (const x of [cerca, ...centros]) {
+    const lugar = lugarPara(a, tipos, tipo, x)
+    if (!lugar) continue
+    const con = { ...a, luces: [...a.luces, { id: "", tipo: tipo.id, color: a.color, giro: 0, inclina: 0, ...lugar }] }
+    if (separar(con, tipos)) return lugar
+    falta = "carga"
+  }
+  return falta
+}
+
+/** La lleva hasta donde se arrastró, sin encimarla ni pasarse de carga; si ahí no va, queda donde estaba. */
 export function moverLuz(a: Armado, tipos: TipoLuz[], id: string, tramo: number, en: number): Armado {
   const luz = a.luces.find((l) => l.id === id)
   const tipo = tipos.find((t) => t.id === luz?.tipo)
@@ -165,7 +188,8 @@ export function moverLuz(a: Armado, tipos: TipoLuz[], id: string, tramo: number,
   if (!luz || !tipo || !destino || (destino.donde === "pared" && cuelga(tipo.cuerpo))) return a
   const libre = lugarLibre(destino, ocupadosDe(a.luces, tipos, tramo, id), tipo.ancho, en)
   if (libre === null || (tramo === luz.tramo && redondear(libre) === luz.en)) return a
-  return { ...a, luces: a.luces.map((l) => (l.id === id ? { ...l, tramo, en: redondear(libre) } : l)) }
+  const movida = { ...a, luces: a.luces.map((l) => (l.id === id ? { ...l, tramo, en: redondear(libre) } : l)) }
+  return separar(movida, tipos) ? movida : a
 }
 
 const redondear = (n: number) => Math.round(n * 1000) / 1000
@@ -203,11 +227,13 @@ export function cortes(metros: number): number[] {
 }
 
 const FUENTES: Record<"simple" | "dimerizable", number[]> = { simple: [50, 100, 200], dimerizable: [100, 200] }
+/** Lo que soporta una línea de riel. */
 export const MAX_W = 200
 /** Se elige una fuente que quede al 80 % como mucho; si no hay más grande, la de 200 W. */
 const RESERVA = 0.8
 
-export const potencia = (a: Armado, tipos: TipoLuz[]) => a.luces.reduce((s, l) => s + (tipos.find((t) => t.id === l.tipo)?.w ?? 0), 0)
+const vatios = (l: LuzPuesta, tipos: TipoLuz[]) => tipos.find((t) => t.id === l.tipo)?.w ?? 0
+export const potencia = (a: Armado, tipos: TipoLuz[]) => a.luces.reduce((s, l) => s + vatios(l, tipos), 0)
 
 export function fuentePara(w: number, control: Control): number | null {
   if (w > MAX_W) return null
@@ -215,28 +241,109 @@ export function fuentePara(w: number, control: Control): number | null {
   return opciones.find((f) => w <= f * RESERVA) ?? MAX_W
 }
 
+type Junta = "recta" | "esquina" | "vertical"
+interface Union {
+  tipo: Junta
+  /** Dónde arranca el riel que sigue. */
+  tramo: number
+  en: number
+}
+
+export interface Separacion {
+  /** Vatios de cada línea independiente, en el orden del recorrido. */
+  lineas: number[]
+  /** Uniones por las que pasa corriente y uniones donde se corta, por tipo. */
+  unidas: Record<Junta, number>
+  cortadas: Record<Junta, number>
+  /** Dónde se separa una línea de la otra. */
+  cortes: { tramo: number; en: number }[]
+}
+
+/** Los rieles del recorrido, uno detrás del otro, con los vatios que cuelgan de cada uno y cómo se unen. */
+function cadena(a: Armado, tipos: TipoLuz[]) {
+  const w: number[] = []
+  const juntas: Union[] = []
+  tramosDe(a).forEach((t, i) => {
+    let desde = 0
+    cortes(t.largo).forEach((largo, k, todos) => {
+      if (w.length > 0) juntas.push({ tipo: k > 0 ? "recta" : t.donde === "pared" ? "vertical" : "esquina", tramo: i, en: desde })
+      const hasta = k === todos.length - 1 ? Infinity : desde + largo
+      w.push(a.luces.reduce((s, l) => (l.tramo === i && l.en >= desde && l.en < hasta ? s + vatios(l, tipos) : s), 0))
+      desde = hasta
+    })
+  })
+  const cerrada = a.forma === "cuadro"
+  if (cerrada) juntas.push({ tipo: "esquina", tramo: 0, en: 0 })
+  return { w, juntas, cerrada }
+}
+
+/**
+ * Cómo repartir el recorrido para que ninguna línea pase de lo que soporta: las menos posibles, cortando
+ * en las uniones rectas antes que en las esquinas y dejando las cargas parejas. null si ni así alcanza:
+ * hay más de 200 W sobre un mismo riel.
+ */
+export function separar(a: Armado, tipos: TipoLuz[]): Separacion | null {
+  const { w, juntas, cerrada } = cadena(a, tipos)
+  let mejor: { puntaje: [number, number, number]; lineas: number[]; corta: boolean[] } | null = null
+  for (let bits = 0; bits < 1 << juntas.length; bits++) {
+    const corta = juntas.map((_, i) => (bits >> i) % 2 === 1)
+    const cuantas = corta.filter(Boolean).length
+    // Un anillo cortado en un solo lugar sigue siendo una línea.
+    if (cerrada && cuantas === 1) continue
+    // En un anillo la primera línea empieza después de un corte.
+    const inicio = cerrada && cuantas > 0 ? (corta.lastIndexOf(true) + 1) % w.length : 0
+    const lineas = [0]
+    for (let k = 0; k < w.length; k++) {
+      const i = (inicio + k) % w.length
+      if (k > 0 && corta[(i - 1 + juntas.length) % juntas.length]) lineas.push(0)
+      lineas[lineas.length - 1] += w[i]
+    }
+    if (lineas.some((x) => x > MAX_W)) continue
+    const puntaje: [number, number, number] = [lineas.length, corta.filter((x, i) => x && juntas[i].tipo !== "recta").length, Math.max(...lineas)]
+    if (!mejor || menor(puntaje, mejor.puntaje)) mejor = { puntaje, lineas, corta }
+  }
+  if (!mejor) return null
+  const { lineas, corta } = mejor
+  const contar = (cortadas: boolean) => {
+    const r: Record<Junta, number> = { recta: 0, esquina: 0, vertical: 0 }
+    juntas.forEach((j, i) => { if (corta[i] === cortadas) r[j.tipo] += 1 })
+    return r
+  }
+  return {
+    lineas, unidas: contar(false), cortadas: contar(true),
+    cortes: juntas.flatMap(({ tramo, en }, i) => (corta[i] ? [{ tramo, en }] : [])),
+  }
+}
+
+function menor(a: number[], b: number[]): boolean {
+  const i = a.findIndex((x, k) => x !== b[k])
+  return i >= 0 && a[i] < b[i]
+}
+
 /** Clave de `piezas` → cuántas. Sin las luces. */
 export function piezasDe(a: Armado, tipos: TipoLuz[]): Record<string, number> {
   const r: Record<string, number> = {}
   const sumar = (clave: string, n: number) => { if (n > 0) r[clave] = (r[clave] ?? 0) + n }
-  const tramos = tramosDe(a)
-  const deTramo = tramos.map((t) => cortes(t.largo))
-  for (const largos of deTramo) for (const m of largos) sumar(`${a.sistema}.${a.color}.riel${m}`, 1)
-  const piezas = deTramo.flat().length
-  const uniones = piezas - tramos.length
-  const vertical = a.forma === "pared" ? 1 : 0
-  const esquinas = a.forma === "ele" ? 1 : a.forma === "cuadro" ? 4 : 0
-  sumar(`${a.sistema}.${a.color}.union`, uniones)
-  sumar(`${a.sistema}.${a.color}.esquina`, esquinas)
-  sumar(`${a.sistema}.${a.color}.vertical`, vertical)
+  const rieles = tramosDe(a).flatMap((t) => cortes(t.largo))
+  for (const m of rieles) sumar(`${a.sistema}.${a.color}.riel${m}`, 1)
+  const s = separar(a, tipos)
+  // Sin reparto posible se cuenta como una sola línea, y sin fuente.
+  const { unidas, cortadas, lineas } = s ?? { ...separar({ ...a, luces: [] }, tipos)!, lineas: [] }
+  // El acople del Slim lleva la corriente: donde se separan las líneas, no va. Los otros sólo sujetan.
+  const acoples = (j: Junta) => unidas[j] + (a.sistema === "slim" ? 0 : cortadas[j])
+  sumar(`${a.sistema}.${a.color}.union`, acoples("recta"))
+  sumar(`${a.sistema}.${a.color}.esquina`, acoples("esquina"))
+  sumar(`${a.sistema}.${a.color}.vertical`, acoples("vertical"))
   if (a.sistema !== "slim") {
-    sumar(`conductor.${a.color}.recto`, uniones)
-    // En un recorrido cerrado la última esquina no hace falta alimentarla.
-    sumar(`conductor.${a.color}.ele`, vertical + (a.forma === "cuadro" ? 3 : esquinas))
+    sumar(`conductor.${a.color}.recto`, unidas.recta)
+    // En un recorrido cerrado de una sola línea, la última esquina no hace falta alimentarla.
+    const sobra = a.forma === "cuadro" && lineas.length <= 1 ? 1 : 0
+    sumar(`conductor.${a.color}.ele`, unidas.vertical + unidas.esquina - sobra)
   }
-  if (a.sistema === "bold") sumar(a.montaje === "colgar" ? "bold.colgar" : "bold.aplicar", piezas)
-  const fuente = fuentePara(potencia(a, tipos), a.control)
-  if (a.luces.length > 0 && fuente !== null) sumar(`fuente.${a.control === "dimerizable" ? "dimerizable" : "simple"}.${a.color}.${fuente}`, 1)
+  if (a.sistema === "bold") sumar(a.montaje === "colgar" ? "bold.colgar" : "bold.aplicar", rieles.length)
+  for (const w of lineas) {
+    if (w > 0) sumar(`fuente.${a.control === "dimerizable" ? "dimerizable" : "simple"}.${a.color}.${fuentePara(w, a.control)}`, 1)
+  }
   return r
 }
 

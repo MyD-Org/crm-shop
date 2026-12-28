@@ -1,6 +1,7 @@
 "use client"
 
-import { Minus, Plus, RotateCcw } from "lucide-react"
+import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react"
+import type { Lugar, topesLugar } from "@/lib/mostrador/foto"
 import { LARGO, LARGO_B, type Armado, type ConfiguradorRiel, type Control, type Ejemplo, type Forma } from "@/lib/mostrador/riel"
 import estilos from "../linea.module.css"
 import { MUESTRA } from "./PanelLuces"
@@ -25,9 +26,11 @@ interface PanelRielProps {
   /** El riel ya pensado para el ambiente que se está viendo; null si es el que está puesto. */
   ejemplo: Ejemplo | null
   onEjemplo: (e: Ejemplo) => void
+  /** Sobre la foto del cliente, dónde va; en los ambientes dibujados tiene su lugar fijo. */
+  techo?: { lugar: Lugar; topes: ReturnType<typeof topesLugar>; onCambio: (l: Lugar) => void }
 }
 
-export function PanelRiel({ conf, armado: a, ejemplo, onCambio, onEjemplo }: PanelRielProps) {
+export function PanelRiel({ conf, armado: a, ejemplo, onCambio, onEjemplo, techo }: PanelRielProps) {
   const sistema = conf.sistemas.find((s) => s.id === a.sistema)!
   const [rotuloA, rotuloB] = LARGO_ROTULO[a.forma]
   const topes = LARGO_B[a.forma]
@@ -68,6 +71,17 @@ export function PanelRiel({ conf, armado: a, ejemplo, onCambio, onEjemplo }: Pan
           {rotuloB && <Largo rotulo={rotuloB} valor={a.b} {...topes} onCambio={(n) => onCambio({ b: n })} />}
         </div>
       </Grupo>
+      {techo && (
+        <Grupo titulo="Lugar en el techo">
+          <Corrido rotulo="De lado" valor={techo.lugar.x} topes={techo.topes.x} onCambio={(x) => techo.onCambio({ ...techo.lugar, x })} />
+          {a.forma !== "pared" && (
+            <>
+              <Corrido rotulo="Del fondo" valor={techo.lugar.z} topes={techo.topes.z} onCambio={(z) => techo.onCambio({ ...techo.lugar, z })} />
+              <button type="button" onClick={() => techo.onCambio({ ...techo.lugar, girado: !techo.lugar.girado })} className={`${estilos.boton} ${estilos.ficha} mt-2 flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-5 font-medium`}><RotateCw size={17} aria-hidden /> Girar</button>
+            </>
+          )}
+        </Grupo>
+      )}
       {a.sistema === "bold" && (
         <Grupo titulo="Montaje">
           <div className="flex gap-2">
@@ -109,5 +123,14 @@ function Largo({ rotulo, valor, min, max, onCambio }: { rotulo: string; valor: n
         <button type="button" aria-label={`Alargar ${rotulo.toLowerCase()}`} disabled={valor >= max} onClick={() => onCambio(valor + 1)} className={boton}><Plus size={18} aria-hidden /></button>
       </div>
     </div>
+  )
+}
+
+function Corrido({ rotulo, valor, topes: [min, max], onCambio }: { rotulo: string; valor: number; topes: [number, number]; onCambio: (n: number) => void }) {
+  return (
+    <label className="flex items-center gap-3">
+      <span className="w-20">{rotulo}</span>
+      <input type="range" min={min} max={max} step={0.05} value={valor} disabled={max - min < 0.05} onChange={(e) => onCambio(Number(e.target.value))} className={`${estilos.rango} min-w-0 flex-1 disabled:opacity-40`} />
+    </label>
   )
 }

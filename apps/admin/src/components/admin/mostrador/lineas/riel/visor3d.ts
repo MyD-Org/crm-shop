@@ -9,7 +9,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { Pieza } from "./armado"
 import { SUMAR, texturaHalo } from "./ambientes"
 import { armarCuerpo, armarFuente, armarPerfil, type CuerpoArmado } from "./cuerpos"
-import { colorDe, conoDeLuz } from "./escena3d"
+import { colorDe, conoDeLuz } from "./montaje"
 
 export interface CuadroVisor {
   pieza: Pieza

@@ -14,6 +14,10 @@
  *   y, si le queda tiempo, devuelve en `redireccion` adónde volver a ESA intención en vez de abrir otra.
  * - `cancelarPago`: consulta primero; con un pago aprobado NO cancela (lo devuelve pagado).
  * - Nunca devuelve plata: las devoluciones son manuales en el portal de Nave.
+ * - Punto de venta: el formulario de Nave no deja limitar cuotas ni tipo de tarjeta (las cuotas las fija
+ *   la configuración del POS). Débito y crédito en 1 pago van al POS de siempre (configurado en 1 pago);
+ *   crédito en cuotas, al de cuotas (`posParaCobro`). Sin POS de cuotas, el crédito en cuotas no se cobra.
+ *   Consulta, cancelación y webhook no dependen del POS: van por el id de la intención.
  *
  * Inerte sin `configurado()` (credenciales de la cuenta + entorno válido): ninguna llamada sale.
  */
@@ -39,6 +43,7 @@ import {
 } from "./nave-estados";
 import { checkoutDeIntencion, checkoutNavePermitido } from "./nave-hosts";
 import type { DepsNave } from "./nave-token";
+import type { FormaPrecio } from "./opciones-cobro";
 import { ErrorProveedor, type DatosPago, type EstadoPago, type ProveedorPago } from "./tipos";
 
 /** Tope de la duración de la intención (decisión de la usuaria: 1 hora). */
@@ -67,6 +72,27 @@ export function urlNotificacionNave(origen: string | null | undefined): string |
 }
 
 const sinPago = (mensaje: string) => new ErrorProveedor(mensaje, 400);
+
+/** ¿El cobro va al punto de venta de cuotas? Crédito en cuotas; un pedido sin forma, si va en 2 o más cuotas. */
+function vaEnCuotas(forma: FormaPrecio | null | undefined, cuotas: number | undefined): boolean {
+  if (forma) return forma === "credito";
+  return (cuotas ?? 1) >= 2;
+}
+
+/**
+ * Punto de venta de la intención según la forma congelada del pedido (y, sin forma, sus cuotas): el de
+ * cuotas o el de siempre. null = la cuenta no puede cobrarlo (crédito en cuotas sin POS de cuotas; o una
+ * forma de 1 pago pedida en cuotas, que el POS de 1 pago no respetaría). Puro.
+ */
+export function posParaCobro(
+  c: Pick<CredencialesNave, "posId" | "posIdCuotas">,
+  forma: FormaPrecio | null | undefined,
+  cuotas: number | undefined,
+): string | null {
+  if (vaEnCuotas(forma, cuotas)) return c.posIdCuotas;
+  if (forma && (cuotas ?? 1) >= 2) return null;
+  return c.posId;
+}
 
 function errorHttp(cuenta: string, r: RespuestaNave, donde: string): ErrorProveedor {
   console.error(`[nave] cuenta=${cuenta} ${donde} respondió ${r.status}`);
@@ -99,6 +125,9 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
     const vence = datos.venceEnSeg ?? DURACION_MAX_SEG_NAVE;
     if (!Number.isFinite(vence) || vence < 1) throw sinPago("La ventana de pago del pedido ya venció.");
     const duracion = Math.min(DURACION_MAX_SEG_NAVE, Math.floor(vence));
+    const posId = posParaCobro(c, datos.forma, datos.cuotas);
+    // Falla cerrado ANTES de cualquier request: nunca se cobra en cuotas en el POS de 1 pago ni al revés.
+    if (!posId) throw sinPago("La cuenta de Nave no tiene punto de venta para esa forma de pago.");
 
     let aviso: string | undefined;
     if (datos.urlNotificacion) {
@@ -112,7 +141,7 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
     const comprador = datos.comprador;
     return {
       external_payment_id: intentoId,
-      seller: { pos_id: c.posId },
+      seller: { pos_id: posId },
       transactions: [
         {
           amount: { currency: "ARS", value: valor },
@@ -171,6 +200,7 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
     cuenta,
     configurado: () => cuentaConfigurada("nave", cuenta),
     urlNotificacion: (origen) => urlNotificacionNave(origen),
+    admiteForma: (forma, cuotas) => posParaCobro(credencialesNave(cuenta), forma, cuotas) !== null,
 
     async crearPago(datos: DatosPago): Promise<EstadoPago> {
       const c = cred();

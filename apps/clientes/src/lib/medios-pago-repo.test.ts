@@ -420,6 +420,38 @@ describe("listas por forma de pago (migración 0076 del CRM)", () => {
     expect(pw.listasPorForma).toEqual({ debito: L_DEBITO });
   });
 
+  it("Nave: lee credito_1pago y, sin POS de cuotas en ninguna cuenta, marca sinCreditoEnCuotas", async () => {
+    const NV = ["nave", "Nave", "", true, true, true, true, 2, false, false, "publico"];
+    const L_UNO = "00000000-0000-4000-8000-0000000000d5";
+    const g = () =>
+      dbGrabadora((c) =>
+        c.sql.includes('"forma"')
+          ? [["id-nv-1p", "nave", L_UNO, "credito_1pago"]]
+          : c.sql.includes("lista_precio_condiciones")
+            ? condiciones
+            : c.sql.includes("opciones_cobro")
+              ? []
+              : [MP, NV],
+      );
+    const [mp, nave] = await leerMediosPago(g().db as never);
+    expect(nave.listasPorForma).toEqual({ credito_1pago: L_UNO });
+    expect(nave.sinCreditoEnCuotas).toBe(true);
+    expect(mp).not.toHaveProperty("sinCreditoEnCuotas");
+
+    vi.stubEnv("NAVE_ENTORNO", "sandbox");
+    vi.stubEnv("NAVE_CLIENT_ID_MDP", "id-de-prueba");
+    vi.stubEnv("NAVE_CLIENT_SECRET_MDP", "secreto-de-prueba");
+    vi.stubEnv("NAVE_POS_ID_MDP", "pos-de-prueba");
+    vi.stubEnv("NAVE_WEBHOOK_KEY_MDP", "clave-de-prueba");
+    vi.stubEnv("NAVE_POS_ID_CUOTAS_MDP", "pos-cuotas-de-prueba");
+    try {
+      const [, conCuotas] = await leerMediosPago(g().db as never);
+      expect(conCuotas).not.toHaveProperty("sinCreditoEnCuotas");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sin filas por forma, el medio no trae listasPorForma", async () => {
     const g = conFormas(() => []);
     const [mp] = await leerMediosPago(g.db as never);

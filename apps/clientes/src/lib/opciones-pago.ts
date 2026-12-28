@@ -5,8 +5,10 @@
  * dinero en cuenta), cada una con su total; así el comprador elige la forma antes de confirmar y el
  * formulario de pago abre directo en ella. Con el crédito en 1 pago a otra lista (split, change
  * `credito-un-pago`) son cuatro: "Tarjeta de débito", "Crédito en 1 pago", "Crédito en cuotas" y
- * "Dinero en Mercado Pago". Payway sólo aporta las tarjetas que Mercado Pago no ofrece
- * (si los dos están activos, las tarjetas se cobran con Mercado Pago). El resto de los medios
+ * "Dinero en Mercado Pago". Nave se abre siempre así, sin cuenta: "Tarjeta de débito", "Crédito en 1 pago"
+ * y "Crédito en cuotas" (este último sólo con punto de venta de cuotas y condiciones de cuotas,
+ * `creditoEnCuotasDisponible`). Payway y Nave sólo aportan las tarjetas que Mercado Pago no ofrece
+ * (si están activos a la vez, las tarjetas se cobran con Mercado Pago). El resto de los medios
  * (transferencia, efectivo…) es una card cada uno, sin forma.
  *
  * Los textos con trato reciben la `r` de la marca (`lib/registro.ts`): nunca se adivina acá.
@@ -40,13 +42,6 @@ export interface OpcionPago {
   split?: true;
 }
 
-/**
- * Procesadores que no se abren en cards por forma: el comprador elige tarjeta, débito, QR o MODO en el
- * checkout del procesador (redirección). Una sola card, sin forma, con el nombre del medio; si no,
- * saldrían «Tarjeta de débito/crédito» y además Mercado Pago las taparía.
- */
-const SIN_CARDS_POR_FORMA: ReadonlySet<string> = new Set(["nave"]);
-
 /** Orden de las cards de un medio de cobro en línea (con o sin split). */
 const ORDEN_FORMAS: readonly FormaPrecio[] = ["debito", "credito_1pago", "credito", "cuenta_mp"];
 
@@ -54,12 +49,10 @@ export function claveOpcion(slug: string, forma: FormaPrecio | null): string {
   return forma ? `${slug}:${forma}` : slug;
 }
 
-type MedioDeOpciones = Pick<MedioPago, "slug" | "opcionesCobro" | "idListaPrecios" | "listasPorForma">;
-
-/** Formas de precio del medio: Mercado Pago suma el crédito en 1 pago si hay split. */
-function formasDeCards(procesador: string, m: MedioDeOpciones): FormaPrecio[] {
-  return procesador === "mercadopago" ? formasDePrecioDelMedio(m) : opcionesAplicables(procesador, m.opcionesCobro);
-}
+type MedioDeOpciones = Pick<
+  MedioPago,
+  "slug" | "opcionesCobro" | "idListaPrecios" | "listasPorForma" | "condicionesCuotas" | "sinCreditoEnCuotas"
+>;
 
 /** Cards a mostrar, en el orden de los medios (que ya vienen filtrados por modalidad y ordenados). */
 export function opcionesDePago(medios: readonly MedioDeOpciones[]): OpcionPago[] {
@@ -71,12 +64,9 @@ export function opcionesDePago(medios: readonly MedioDeOpciones[]): OpcionPago[]
   return medios.flatMap((m): OpcionPago[] => {
     const procesador = procesadorDeMedio(m.slug);
     if (!procesador) return [{ clave: claveOpcion(m.slug, null), slug: m.slug, forma: null }];
-    if (SIN_CARDS_POR_FORMA.has(procesador)) {
-      // Sin ninguna opción habilitada por el admin, el medio no se ofrece.
-      return opcionesAplicables(procesador, m.opcionesCobro).length > 0 ? [{ clave: claveOpcion(m.slug, null), slug: m.slug, forma: null }] : [];
-    }
-    const formas = formasDeCards(procesador, m);
-    const split = procesador === "mercadopago" && hayCreditoEnUnPago(m);
+    // Formas de precio: con split (Mercado Pago con lista propia, Nave siempre) suma el crédito en 1 pago.
+    const formas = formasDePrecioDelMedio(m);
+    const split = hayCreditoEnUnPago(m);
     return ORDEN_FORMAS.filter((f) => formas.includes(f) && (procesador === "mercadopago" || !cubiertas.has(tipoDeForma(f)))).map(
       (f) => ({
         clave: claveOpcion(m.slug, f),

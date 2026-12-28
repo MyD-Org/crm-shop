@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   medios: [] as { slug: string; condicionesCuotas?: { cuotas: number }[] }[],
   evidencia: [] as string[],
   reservas: [] as unknown[],
+  admite: null as ((forma: unknown, cuotas: number) => boolean) | null,
 }));
 
 let reservasHechas = 0;
@@ -88,6 +89,7 @@ vi.mock("@/lib/pagos", async (orig) => ({
           crearPago: (d: DatosPago) => crearPago(cuenta, d),
           consultarPago: (ref: string) => consultarPago(cuenta, ref),
           cancelarPago: (ref: string) => cancelarPago(cuenta, ref),
+          ...(h.admite ? { admiteForma: h.admite } : {}),
         }
       : null,
 }));
@@ -128,6 +130,7 @@ beforeEach(() => {
   h.duenos = [];
   h.evidencia = [];
   h.reservas = [];
+  h.admite = null;
   h.medios = [{ slug: "nave", condicionesCuotas: [{ cuotas: 3 }, { cuotas: 6 }] }];
   h.pedido = {
     id: "p1", numero: "000123", total: 120000, pagoEstado: "pendiente", pagoMetodo: "nave",
@@ -490,6 +493,58 @@ describe("iniciarCobroConRedireccion — invitado", () => {
   it("sin token: 401 sin leer el pedido", async () => {
     expect((await iniciar({ pedidoId: PA })).status).toBe(401);
     expect(h.duenos).toEqual([]);
+    expect(crearPago).not.toHaveBeenCalled();
+  });
+});
+
+describe("iniciarCobroConRedireccion — forma congelada (Nave por forma)", () => {
+  it("la forma viaja al adaptador, que elige el punto de venta con ella", async () => {
+    h.pedido!.formaCobro = "credito";
+    h.pedido!.cuotas = 3;
+    h.admite = () => true;
+    expect((await iniciar()).status).toBe(200);
+    expect(crearPago.mock.calls[0][1]).toMatchObject({ forma: "credito", cuotas: 3 });
+  });
+
+  it("débito y crédito en 1 pago en 1 cuota: pasan, con su forma", async () => {
+    for (const forma of ["debito", "credito_1pago"] as const) {
+      crearPago.mockClear();
+      h.pedido!.formaCobro = forma;
+      h.pedido!.cuotas = 1;
+      expect((await iniciar()).status).toBe(200);
+      expect(crearPago.mock.calls[0][1]).toMatchObject({ forma, cuotas: 1 });
+    }
+  });
+
+  it("cuotas que no corresponden a la forma: 409 cuotas_distintas, sin reservar ni llamar a Nave", async () => {
+    const casos: [NonNullable<PedidoParaPago["formaCobro"]>, number | null][] = [
+      ["credito_1pago", 3],
+      ["debito", 6],
+      ["credito", 1],
+      ["credito", null],
+    ];
+    for (const [forma, cuotas] of casos) {
+      h.pedido!.formaCobro = forma;
+      h.pedido!.cuotas = cuotas;
+      const r = await iniciar();
+      expect(r.status, `${forma} en ${cuotas}`).toBe(409);
+      expect((await r.json()).motivo).toBe("cuotas_distintas");
+    }
+    expect(reservarIntento).not.toHaveBeenCalled();
+    expect(crearPago).not.toHaveBeenCalled();
+  });
+
+  it("la cuenta del pedido no cobra esa forma (sin POS de cuotas): 409 forma_no_disponible, falla cerrado", async () => {
+    h.pedido!.formaCobro = "credito";
+    h.pedido!.cuotas = 3;
+    h.admite = (forma) => forma !== "credito";
+    const r = await iniciar();
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({
+      motivo: "forma_no_disponible",
+      error: "El medio de pago no está disponible por el momento. Seleccione otro medio de pago o inténtelo nuevamente más tarde.",
+    });
+    expect(reservarIntento).not.toHaveBeenCalled();
     expect(crearPago).not.toHaveBeenCalled();
   });
 });

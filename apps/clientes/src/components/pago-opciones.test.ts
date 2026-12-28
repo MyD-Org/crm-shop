@@ -99,9 +99,9 @@ describe("los formularios y el checkout usan las formas habilitadas", () => {
     expect(checkout).toContain('p.formaCobro === "credito_1pago"');
   });
 
-  it("el checkout pasa la forma congelada del pedido a los dos formularios", () => {
+  it("el checkout pasa la forma congelada del pedido a los tres formularios (Payway, Nave, Mercado Pago)", () => {
     const checkout = leer("./CheckoutClient.tsx");
-    expect(checkout.match(/formaCobroPedido=\{confirmado\.formaCobro \?\? null\}/g)).toHaveLength(2);
+    expect(checkout.match(/formaCobroPedido=\{confirmado\.formaCobro \?\? null\}/g)).toHaveLength(3);
   });
 
   it("el checkout cotiza y crea el pedido con la forma inicial del medio (el total visto = el del pedido)", () => {

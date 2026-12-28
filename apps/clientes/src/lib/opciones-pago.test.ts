@@ -25,22 +25,65 @@ const payway = medio({ slug: "payway", nombre: "Payway", cobroOnline: true });
 const nave = medio({ slug: "nave", nombre: "Tarjeta, QR o MODO - Nave", cobroOnline: true });
 
 describe("opcionesDePago", () => {
-  it("nave: UNA card sin forma con el nombre del medio (el comprador elige en Nave)", () => {
-    const opciones = opcionesDePago([transferencia, nave]);
+  const condicion = { cuotas: 3, idListaPrecios: "L3", montoMinimo: null };
+  const naveConCuotas = medio({ ...nave, condicionesCuotas: [condicion] });
+
+  it("nave con POS de cuotas y condiciones: débito, crédito en 1 pago y crédito en cuotas, con split", () => {
+    const opciones = opcionesDePago([transferencia, naveConCuotas]);
     expect(opciones).toEqual([
       { clave: "transferencia", slug: "transferencia", forma: null },
-      { clave: "nave", slug: "nave", forma: null },
+      { clave: "nave:debito", slug: "nave", forma: "debito", split: true },
+      { clave: "nave:credito_1pago", slug: "nave", forma: "credito_1pago", split: true },
+      { clave: "nave:credito", slug: "nave", forma: "credito", split: true },
     ]);
-    expect(tituloOpcion(opciones[1], nave.nombre)).toBe("Tarjeta, QR o MODO - Nave");
-    expect(textoConfirmar(opciones[1])).toBe("Confirmar pedido");
+    expect(opciones.slice(1).map((o) => tituloOpcion(o, nave.nombre))).toEqual([
+      "Tarjeta de débito",
+      "Crédito en 1 pago",
+      "Crédito en cuotas",
+    ]);
+    expect(textoConfirmar(opciones[1])).toBe("Continuar con débito");
+    expect(textoConfirmar(opciones[3])).toBe("Continuar con crédito");
   });
 
-  it("nave junto a Mercado Pago: las tarjetas de MP no tapan la card de Nave", () => {
-    expect(opcionesDePago([mp, nave]).map((o) => o.clave)).toEqual([
+  it("nave sin POS de cuotas (sinCreditoEnCuotas): sin la card de crédito en cuotas", () => {
+    expect(opcionesDePago([medio({ ...naveConCuotas, sinCreditoEnCuotas: true })]).map((o) => o.clave)).toEqual([
+      "nave:debito",
+      "nave:credito_1pago",
+    ]);
+  });
+
+  it("nave sin condiciones de cuotas: sin la card de crédito en cuotas", () => {
+    expect(opcionesDePago([nave]).map((o) => o.clave)).toEqual(["nave:debito", "nave:credito_1pago"]);
+  });
+
+  it("nave con listas por forma: cada card cotiza con la suya", () => {
+    const conListas = medio({
+      ...naveConCuotas,
+      idListaPrecios: "LM",
+      listasPorForma: { debito: "LD", credito_1pago: "L1", credito: "LC" },
+    });
+    const opciones = opcionesDePago([conListas]);
+    expect(opciones.map((o) => listaDeOpcion([conListas], o))).toEqual(["LD", "L1", "LC"]);
+  });
+
+  it("nave solo con débito habilitado: una card de débito", () => {
+    expect(opcionesDePago([medio({ ...naveConCuotas, opcionesCobro: ["debito"] })]).map((o) => o.clave)).toEqual([
+      "nave:debito",
+    ]);
+  });
+
+  it("nave junto a Mercado Pago: las formas que cubre Mercado Pago no se repiten en Nave", () => {
+    expect(opcionesDePago([mp, naveConCuotas]).map((o) => o.clave)).toEqual([
       "mercadopago:debito",
       "mercadopago:credito",
       "mercadopago:cuenta_mp",
-      "nave",
+    ]);
+    // Mercado Pago solo con la cuenta: las tarjetas van por Nave.
+    expect(opcionesDePago([medio({ ...mp, opcionesCobro: ["cuenta_mp"] }), naveConCuotas]).map((o) => o.clave)).toEqual([
+      "mercadopago:cuenta_mp",
+      "nave:debito",
+      "nave:credito_1pago",
+      "nave:credito",
     ]);
   });
 

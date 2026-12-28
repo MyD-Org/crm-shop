@@ -1713,6 +1713,7 @@ export function CheckoutClient({
               monto={confirmado.total}
               pagoMetodo={confirmado.pagoMetodo ?? SLUG_NAVE}
               cuotasPedido={confirmado.cuotas}
+              formaCobroPedido={confirmado.formaCobro ?? null}
               onEleccionCuotas={setEleccionCuotas}
               onPedidoActualizado={alActualizarPedido}
               onConfirmacionAgotada={alAgotarConfirmacion}

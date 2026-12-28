@@ -10,6 +10,7 @@ import {
   motivoNoCobrable,
   registrarErrorIntento,
   reservarIntento,
+  type IntentoAbierto,
   type PedidoParaPago,
 } from "@/lib/pedidos";
 import { esCredencialRechazada, mensajesRechazo, type DatosPago, type ProveedorPago } from "@/lib/pagos/tipos";
@@ -17,6 +18,7 @@ import { errorDeCatch } from "@/lib/pagos/detalle-proveedor";
 import { proveedorPago, rasgosProcesador } from "@/lib/pagos";
 import { hayCuentaConfigurada } from "@/lib/pagos/credenciales";
 import { candidatasDelPedido, cuentaParaCobrar, proveedorDeIntento } from "@/lib/pagos/cuentas-sucursales";
+import { conciliarIntento } from "@/lib/pagos/conciliar-intento";
 import { resolverIntentoAbierto } from "@/lib/pagos/intento-abierto";
 import { procesadorDeMedio } from "@/lib/medios-pago";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
@@ -92,6 +94,34 @@ function cuotasDelPedido(pedido: PedidoParaPago, condiciones: readonly { cuotas:
   const cuotas = pedido.cuotas ?? 1;
   if (cuotas === 1) return 1;
   return condiciones?.some((c) => c.cuotas === cuotas) ? cuotas : null;
+}
+
+/**
+ * ¿El intento abierto se puede seguir pagando tal cual? Sólo si es del mismo cobro (mismo total y cuotas) y
+ * el procesador dice que su último pago se rechazó y la intención sigue vigente. Registra lo que consultó,
+ * así un pago aprobado después de un rechazo se acredita acá. null = no se puede volver: se resuelve como
+ * cualquier intento abierto (`resolverIntentoAbierto`), también si el procesador no responde.
+ */
+async function volverALaMisma(
+  pedidoId: string,
+  abierto: IntentoAbierto,
+  proveedor: ProveedorPago,
+  intencion: IntencionCobro,
+): Promise<"pagado" | { redireccion: string } | null> {
+  if (!abierto.referencia || abierto.proveedor !== proveedor.id) return null;
+  if (abierto.totalEsperado !== intencion.totalEsperado || abierto.cuotasSolicitadas !== intencion.cuotas) return null;
+  try {
+    const { estado } = await conciliarIntento(proveedor, {
+      orderId: pedidoId,
+      referencia: abierto.referencia,
+      creadoEn: abierto.creadoEn,
+    });
+    if (estado.estado === "pagado") return "pagado";
+    return estado.rechazoReintentable && redireccionSegura(estado.redireccion) ? { redireccion: estado.redireccion } : null;
+  } catch (err) {
+    console.warn(`[pagos] pedido=${pedidoId}: no se pudo consultar el intento abierto ${abierto.referencia}:`, err);
+    return null;
+  }
 }
 
 /**
@@ -211,6 +241,10 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
           sucursal: pedido.sucursal,
           facturaSucursal: pedido.facturaSucursal,
         })) ?? proveedor;
+      // Se rechazó y todavía se puede pagar: se vuelve a ESA intención. Abrir otra dejaría dos pagables.
+      const misma = await volverALaMisma(pedido.id, reserva.abierto, delIntento, intencion);
+      if (misma === "pagado") return json({ estado: "pagado", yaEstaba: true });
+      if (misma) return json({ estado: "pendiente", redireccion: misma.redireccion });
       const r = await resolverIntentoAbierto(pedido.id, reserva.abierto, delIntento);
       if (r === "pagado") return json({ estado: "pagado", yaEstaba: true });
       if (r === "libre") reserva = await reservarIntento(pedido.id, procesadorId, MEDIO_INTENTO, intencion, cuentas);

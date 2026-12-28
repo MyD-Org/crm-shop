@@ -50,6 +50,12 @@ describe("consultarPagoDelPedido", () => {
     ).toEqual({ fase: "rechazado", mensaje: "Su banco rechazó la operación.", cobrable: true });
   });
 
+  it("pendiente con el último intento rechazado (Nave): se avisa el rechazo y se puede reintentar", async () => {
+    expect(
+      await consulta(respuesta(200, { estado: "pendiente", rechazado: true, mensaje: "El pago no se aprobó.", cobrable: true })),
+    ).toEqual({ fase: "rechazado", mensaje: "El pago no se aprobó.", cobrable: true });
+  });
+
   it("rechazado de un pedido que ya no se puede pagar: lo dice", async () => {
     const r = await consulta(respuesta(200, { estado: "fallido", mensaje: "Su banco rechazó.", cobrable: false }));
     expect(r).toMatchObject({ fase: "rechazado", cobrable: false });

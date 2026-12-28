@@ -248,6 +248,41 @@ describe("consultarPago: parte de la intención", () => {
     });
   });
 
+  describe("rechazo con la intención todavía pagable: devuelve adónde volver a pagar ESA intención", () => {
+    const rechazada = (vence: number, extra: object = {}) => ({
+      ...prPendiente,
+      status: { name: "FAILURE_PROCESSED" },
+      expiration_date: new Date(Date.now() + vence).toISOString(),
+      payment_attempts: { payments: [{ payment_id: rechazado.id, status: { name: "REJECTED" } }] },
+      ...extra,
+    });
+    const consultar = (pr: object) =>
+      crearNave("mdp", {
+        fetch: simular({
+          [`GET ${API}/payment_requests/${PR}`]: () => json(200, pr),
+          [`GET ${PAGOS}/payments/${rechazado.id}`]: () => json(200, rechazado),
+        }),
+      }).consultarPago(PR);
+
+    it("sandbox sin checkout_url en la consulta: la arma con el id", async () => {
+      const e = await consultar(rechazada(30 * 60_000));
+      expect(e).toMatchObject({ estado: "pendiente", rechazoReintentable: true });
+      expect(e.redireccion).toBe(`https://sandbox-hosted-checkout.ranty.io/nave/sdk?payment_request_id=${PR}`);
+    });
+
+    it("usa la checkout_url de Nave si viene y es de Nave; una ajena se ignora", async () => {
+      const propia = "https://otro-checkout.ranty.io/pr-1";
+      expect((await consultar(rechazada(30 * 60_000, { checkout_url: propia }))).redireccion).toBe(propia);
+      expect((await consultar(rechazada(30 * 60_000, { checkout_url: "https://atacante.example/x" }))).redireccion).toMatch(
+        /^https:\/\/sandbox-hosted-checkout\.ranty\.io\//,
+      );
+    });
+
+    it("por vencer (menos de 5 minutos): sin redirección", async () => {
+      expect((await consultar(rechazada(2 * 60_000))).redireccion).toBeUndefined();
+    });
+  });
+
   it("404 de la intención ⇒ noEncontrado", async () => {
     const f = simular({ [`GET ${API}/payment_requests/${PR}`]: () => json(404, {}) });
     expect(await crearNave("mdp", { fetch: f }).consultarPago(PR)).toMatchObject({ estado: "pendiente", noEncontrado: true });

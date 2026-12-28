@@ -511,6 +511,22 @@ describe("escrituras del flujo de pago", () => {
     expect(pedido.params).toContain("ref-viejo");
   });
 
+  it("registrarCobro: un rechazo reintentable (Nave) no reabre un intento ya cerrado; una aprobación sí lo registra", async () => {
+    const cerrado = { lock: "fallido", porReferencia: ["i1", "ref-1", "fallido"] };
+    const nave = { ...cobro, proveedor: "nave" };
+    grabadora = dbGrabadora(
+      responder({ ...cerrado, todos: [["i1", "ref-1", "fallido", "nave", "nave:FAILURE_PROCESSED", null, null, null]] }),
+    );
+    await registrarCobro(ID, { ...nave, estado: "pendiente", detalle: "nave:FAILURE_PROCESSED", rechazoReintentable: true });
+    expect(updateDe("pago_intentos").sql).not.toContain('"estado" =');
+
+    grabadora = dbGrabadora(
+      responder({ ...cerrado, todos: [["i1", "ref-1", "pagado", "nave", "nave:APPROVED", null, null, null]] }),
+    );
+    expect(await registrarCobro(ID, { ...nave, detalle: "nave:APPROVED" })).toBe(true);
+    expect(updateDe("orders").params).toContain("pagado");
+  });
+
   it("registrarCobro: el resultado de la ruta completa su propia reserva", async () => {
     grabadora = dbGrabadora(
       responder({

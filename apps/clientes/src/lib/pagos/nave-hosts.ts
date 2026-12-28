@@ -54,6 +54,23 @@ const DOMINIO_CHECKOUT: Readonly<Record<EntornoNave, string>> = {
   produccion: "ranty.io",
 };
 
+/**
+ * Checkout de una intención ya creada, para volver a ella (la consulta de Nave no documenta `checkout_url`).
+ * Capturado del sandbox el 2026-12-27. El de producción se completa al capturarlo; mientras tanto, sin
+ * `checkout_url` en la consulta no se vuelve a la misma intención: se cierra y se abre otra.
+ */
+const CHECKOUT_DE_INTENCION: Readonly<Record<EntornoNave, string | null>> = {
+  sandbox: "https://sandbox-hosted-checkout.ranty.io/nave/sdk",
+  produccion: null,
+};
+
+/** Adónde mandar al comprador para seguir pagando la intención `id`: la URL que informe Nave o la conocida. */
+export function checkoutDeIntencion(id: string, informada: unknown, entorno: EntornoNave): string | undefined {
+  if (checkoutNavePermitido(informada, entorno)) return informada;
+  const base = CHECKOUT_DE_INTENCION[entorno];
+  return base ? `${base}?payment_request_id=${encodeURIComponent(id)}` : undefined;
+}
+
 /** ¿`url` es un checkout de Nave del entorno (https, host de la allowlist, sin credenciales en la URL)? */
 export function checkoutNavePermitido(url: unknown, entorno: EntornoNave): url is string {
   if (typeof url !== "string") return false;

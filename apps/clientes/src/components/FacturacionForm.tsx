@@ -11,6 +11,7 @@ import {
   TIPO_DOC_LABEL,
   TIPOS_DOC_POR_PAIS,
   domicilioEnLinea,
+  domicilioFiscalOpcional,
   formatearDoc,
   formatearDocAlEscribir,
   telefonoValido,
@@ -154,6 +155,7 @@ export function FacturacionForm({
   ocupado = false,
   barraFija = false,
   totalBarraFija,
+  entrega,
 }: {
   perfil: PerfilFacturacionUI | null;
   /** Precarga "Nombre y apellido" cuando todavía no hay perfil guardado. */
@@ -191,6 +193,11 @@ export function FacturacionForm({
   /** Por pasos (checkout): en el celular el botón que sigue va en una barra fija abajo, con el total. */
   barraFija?: boolean;
   totalBarraFija?: number;
+  /**
+   * La entrega elegida en el checkout. Sin ella (Mis datos) el perfil no tiene entrega. Decide si
+   * el domicilio fiscal es opcional (`domicilioFiscalOpcional`): consumidor final que retira.
+   */
+  entrega?: "retiro" | "envio";
 }) {
   const r = useRegistro();
   const [form, setForm] = useState<DatosFacturacion>(desdePerfil(perfil, nombreSugerido));
@@ -274,8 +281,10 @@ export function FacturacionForm({
     setErrores((e) => ({ ...e, pais: "", tipoDoc: "", nroDoc: "", condicionIva: "" }));
   }
 
+  const domicilioOpcional = domicilioFiscalOpcional(form.condicionIva, entrega);
+
   function siguiente() {
-    const errs = validarFacturacion(form, r);
+    const errs = validarFacturacion(form, r, { domicilioOpcional });
     if (paso === 0 && !form.telefono?.trim()) {
       errs.telefono = r("Ingrese un teléfono, con código de área.", "Ingresá un teléfono, con código de área.");
     }
@@ -287,7 +296,7 @@ export function FacturacionForm({
   }
 
   async function guardar() {
-    const errs = validarFacturacion(form, r);
+    const errs = validarFacturacion(form, r, { domicilioOpcional });
     if (pasos && !form.telefono?.trim()) {
       errs.telefono = r("Ingrese un teléfono, con código de área.", "Ingresá un teléfono, con código de área.");
     }
@@ -524,7 +533,7 @@ export function FacturacionForm({
               vacíos, y un CP equivocado en una factura es un problema.
             */}
             <DireccionAutocomplete
-              label="Domicilio fiscal"
+              label={domicilioOpcional ? "Domicilio fiscal (opcional)" : "Domicilio fiscal"}
               value={form.domicilioCalle ?? ""}
               onChange={(v) => {
                 set("domicilioCalle", v);

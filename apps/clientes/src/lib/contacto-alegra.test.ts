@@ -13,7 +13,9 @@ import {
   telefonosDelContacto,
   deducirTipoDoc,
   estadoFacturacionCheckout,
+  facturacionParaEntrega,
   leerContacto,
+  soloFaltaDomicilio,
   mezclarConPerfil,
   validarComplemento as validarComplementoConTrato,
   type ContactoFacturacion,
@@ -551,5 +553,44 @@ describe("teléfonos de Alegra en Mis datos", () => {
   it("ninguno o null ⇒ lista vacía (se muestra el editor de siempre)", () => {
     expect(telefonosParaMostrar({ mobile: null, phonePrimary: " ", phoneSecondary: null })).toEqual([]);
     expect(telefonosParaMostrar(null)).toEqual([]);
+  });
+});
+
+describe("facturacionParaEntrega (domicilio fiscal opcional al consumidor final que retira)", () => {
+  const base = {
+    faltantes: ["domicilioCalle", "domicilioCiudad"] as ("domicilioCalle" | "domicilioCiudad" | "razonSocial")[],
+    completo: false,
+    vinculado: false,
+    datos: { condicionIva: "consumidor_final" },
+  };
+
+  it("consumidor final que retira ⇒ completo sin domicilio", () => {
+    expect(facturacionParaEntrega(base, "retiro")).toMatchObject({ completo: true, faltantes: [] });
+  });
+
+  it("con envío o con factura A ⇒ sin cambios", () => {
+    expect(facturacionParaEntrega(base, "envio")).toBe(base);
+    const a = { ...base, datos: { condicionIva: "responsable_inscripto" } };
+    expect(facturacionParaEntrega(a, "retiro")).toBe(a);
+    const sinCondicion = { ...base, datos: {} };
+    expect(facturacionParaEntrega(sinCondicion, "retiro")).toBe(sinCondicion);
+  });
+
+  it("no vinculado al que le falta algo más ⇒ sólo se saca el domicilio", () => {
+    const d = { ...base, faltantes: [...base.faltantes, "razonSocial" as const] };
+    expect(facturacionParaEntrega(d, "retiro")).toMatchObject({ completo: false, faltantes: ["razonSocial"] });
+  });
+
+  it("vinculado: sólo si el domicilio es lo único que falta (el modal pide todos juntos)", () => {
+    const v = { ...base, vinculado: true };
+    expect(facturacionParaEntrega(v, "retiro")).toMatchObject({ completo: true, faltantes: [] });
+    const conMas = { ...v, faltantes: [...base.faltantes, "razonSocial" as const] };
+    expect(facturacionParaEntrega(conMas, "retiro")).toBe(conMas);
+  });
+
+  it("soloFaltaDomicilio", () => {
+    expect(soloFaltaDomicilio(["domicilioCalle"])).toBe(true);
+    expect(soloFaltaDomicilio(["domicilioCalle", "nroDoc"])).toBe(false);
+    expect(soloFaltaDomicilio([])).toBe(false);
   });
 });

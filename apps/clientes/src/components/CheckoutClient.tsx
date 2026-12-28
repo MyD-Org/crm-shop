@@ -66,7 +66,9 @@ import { CompletarFacturacionDialog } from "@/components/checkout/CompletarFactu
 import { FacturacionForm, type PerfilFacturacionUI } from "@/components/FacturacionForm";
 import {
   estadoFacturacionCheckout,
+  facturacionParaEntrega,
   hayTelefonoParaPedido,
+  soloFaltaDomicilio,
   type CampoFacturacion,
   type Complemento,
 } from "@/lib/contacto-alegra";
@@ -77,6 +79,7 @@ import {
   CONDICION_IVA_LABEL,
   TIPO_DOC_LABEL,
   domicilioEnLinea,
+  domicilioFiscalOpcional,
   formatearDoc,
   type CondicionIva,
   type DatosFacturacion,
@@ -603,9 +606,11 @@ export function CheckoutClient({
   const [complementoFacturacion, setComplementoFacturacion] = useState<Complemento | null>(null);
   // Faltantes que devolvió un 409 del servidor (más frescos que los de la página).
   const [faltantes409, setFaltantes409] = useState<CampoFacturacion[] | null>(null);
+  // Con la entrega elegida: al consumidor final que retira no se le exige el domicilio fiscal (la
+  // misma regla que `POST /api/pedidos`).
   const facturacionVista = faltantes409
     ? { ...facturacion, completo: false, faltantes: faltantes409 }
-    : facturacion;
+    : facturacionParaEntrega(facturacion, entrega);
   const estadoFacturacion = estadoFacturacionCheckout({
     completo: facturacionVista.completo,
     fuente: facturacionVista.fuente,
@@ -1385,9 +1390,11 @@ export function CheckoutClient({
           json.error ?? r("Cargue sus datos de facturación para continuar.", "Cargá tus datos de facturación para continuar."),
         );
         setComplementoFacturacion(null);
-        setFaltantes409(Array.isArray(json.faltantes) ? json.faltantes : facturacion.faltantes);
+        const faltantes: CampoFacturacion[] = Array.isArray(json.faltantes) ? json.faltantes : facturacion.faltantes;
+        setFaltantes409(faltantes);
         if (facturacion.vinculado) setModalFacturacion(true);
-        else irAPaso("datos");
+        // Si sólo falta el domicilio fiscal (p. ej. eligió envío), al paso donde se carga.
+        else irAPaso(soloFaltaDomicilio(faltantes) ? "entrega" : "datos");
         return;
       }
       if (res.status === 422 && json?.motivo === "sucursal_envio") {
@@ -2510,8 +2517,10 @@ export function CheckoutClient({
               </h2>
               <p className="mb-5 mt-1 text-sm text-muted">
                 {pasoActual === "entrega"
-                  ? "El domicilio fiscal va en la factura."
-                  : facturacion.completo
+                  ? domicilioFiscalOpcional(fiscalEnCurso?.condicionIva, entrega)
+                    ? TEXTOS_INVITADO.domicilioIntroOpcional
+                    : "El domicilio fiscal va en la factura."
+                  : facturacionVista.completo
                     ? r("Revise que sus datos estén correctos.", "Revisá que tus datos estén correctos.")
                     : r(
                         "Los necesitamos para emitirle la factura. Se cargan una sola vez.",
@@ -2525,6 +2534,7 @@ export function CheckoutClient({
                 nombreSugerido={nombreSugerido}
                 onPaso={(i) => irAPaso(i === 0 ? "datos" : "entrega")}
                 onCambio={setFiscalEnCurso}
+                entrega={entrega}
                 extraDomicilio={
                   <div className="mt-2 border-t border-border pt-5">
                     <h3 className="mb-3 text-base font-semibold text-text">Entrega</h3>

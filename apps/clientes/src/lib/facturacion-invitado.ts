@@ -17,7 +17,7 @@
  * (`r`, `lib/registro.ts`): lo pasa quien llama (el checkout y `POST /api/pedidos`).
  */
 import type { DatosDelContacto, DatosLeidos } from "./datos-del-contacto";
-import { normalizarDoc, validarFacturacion, type CondicionIva, type TipoDoc } from "./facturacion";
+import { domicilioFiscalOpcional, normalizarDoc, validarFacturacion, type CondicionIva, type TipoDoc } from "./facturacion";
 import { provinciaCanonica } from "./provincias";
 import type { ElegirTexto } from "./registro";
 
@@ -108,7 +108,8 @@ export function resolverFacturacionInvitado(
   };
 
   // Consumidor final que retira: el domicilio (y su CP) es opcional; si lo carga, se valida igual.
-  const domicilioOpcional = !aDomicilio && !esFacturaA;
+  // La misma regla que con cuenta (`domicilioFiscalOpcional`): sin factura A, condición = consumidor final.
+  const domicilioOpcional = domicilioFiscalOpcional(condicionIva, entrega.tipo);
   const errores = validarFacturacion({
     pais: "AR",
     tipoDoc,

@@ -285,7 +285,11 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       console.error(`[/api/pagos/${procesadorId}] pedido=${pedido.id}: no se pudo anotar la referencia del intento:`, err);
       return abandonar("no_se_pudo_anotar_referencia");
     }
-    return json({ estado: "pendiente", redireccion: resultado.redireccion });
+    return json({
+      estado: "pendiente",
+      redireccion: resultado.redireccion,
+      ...(resultado.embebido ? { embebido: resultado.embebido } : {}),
+    });
   }
   return json({ error: (await t()).inconvenienteTecnico, motivo: "cuentas_rechazadas" }, 502);
 }

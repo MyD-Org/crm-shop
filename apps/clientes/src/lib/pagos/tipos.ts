@@ -280,6 +280,11 @@ export interface EstadoPago {
    */
   redireccion?: string;
   /**
+   * Datos para montar el checkout embebido del procesador en el navegador (Nave con llave pública). Sólo
+   * lo devuelve `crearPago`, junto con `redireccion`, que queda como alternativa si el embebido falla.
+   */
+  embebido?: { paymentRequestId: string; publicKey: string; entorno: "sandbox" | "produccion" };
+  /**
    * La intención de pago existe pero el comprador no llegó a intentar pagar (sin intentos de pago en
    * el procesador). Con `fallido` (intención vencida o deshabilitada) no se avisa un rechazo; con
    * `pendiente` el checkout vuelve a ofrecer el pago.

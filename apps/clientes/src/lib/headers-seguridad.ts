@@ -24,7 +24,8 @@
  * Nonces".
  */
 
-import { paywayParaCsp, type Entorno } from "./pagos/credenciales";
+import { naveEmbebidoParaCsp, paywayParaCsp, type Entorno } from "./pagos/credenciales";
+import { BASE_SDK_NAVE } from "./pagos/nave-hosts";
 
 /** Variables que alimentan la CSP. Se inyectan para poder testear. */
 export interface EnvCsp {
@@ -57,6 +58,11 @@ export interface OpcionesCsp {
    * Sólo se usa con `checkout`.
    */
   payway?: { origen: string } | null;
+  /**
+   * ¿Se monta el checkout embebido de Nave? Por defecto lo calcula `naveEmbebidoParaCsp` (alguna cuenta
+   * Nave con llave pública). Sólo se usa con `checkout`.
+   */
+  naveEmbebido?: boolean;
 }
 
 /**
@@ -126,6 +132,25 @@ const GTM = "https://www.googletagmanager.com";
 const GA = ["https://*.google-analytics.com", "https://*.analytics.google.com"];
 const VERCEL_SCRIPTS_DEV = "https://va.vercel-scripts.com";
 
+/**
+ * Checkout embebido de Nave (`@ranty/ranty-sdk`, Web Component `<payfac-sdk>`), sólo en las páginas de
+ * checkout y sólo si alguna cuenta tiene llave pública. Hosts tomados del paquete 4.0.12:
+ *  - el script, de jsDelivr con la versión fija en la ruta (la fuente CSP con ruta no habilita otros paquetes);
+ *  - la API de Nave y su websocket (`*.ranty.io`, con las regiones `api-*-us-east-*`), el token de
+ *    `apinaranja.com`, las imágenes y el tema de `ranty-sdk-js.naranjax.com`;
+ *  - lo que el SDK suma por su cuenta: reCAPTCHA, huella de dispositivo (Fingerprint y Cybersource),
+ *    logs de Datadog, Click to Pay de Mastercard y MODO.
+ * Lo que falte aparece en los reportes de la CSP (aplicada en staging): agregarlo acá.
+ */
+const SDK_NV_SCRIPT = BASE_SDK_NAVE;
+const SDK_NV_API = ["https://*.ranty.io", "wss://*.ranty.io", "https://homoservices.apinaranja.com", "https://services.apinaranja.com"];
+const SDK_NV_RECURSOS = "https://ranty-sdk-js.naranjax.com";
+const SDK_NV_RECAPTCHA = ["https://www.google.com", "https://www.gstatic.com", "https://recaptcha.net"];
+const SDK_NV_HUELLA = ["https://fpjscdn.net", "https://*.fpjs.io", "https://d3uc069fcn7uxw.cloudfront.net", "https://d20xtzwzcl0ceb.cloudfront.net"];
+const SDK_NV_LOGS = "https://*.browser-intake-datadoghq.com";
+const SDK_NV_CLICK_TO_PAY = ["https://src.mastercard.com", "https://sandbox.src.mastercard.com", "https://sonicsdk.mastercard.com"];
+const SDK_NV_MODO = "https://www.modo.com.ar";
+
 /** Telemetría de Clerk (clerk-js la manda desde el navegador). */
 const CLERK_TELEMETRY = "https://clerk-telemetry.com";
 
@@ -160,6 +185,8 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
   const datosPayway = opciones.payway !== undefined ? opciones.payway : paywayParaCsp(env as Entorno);
   const payway = opciones.checkout && datosPayway ? origenHttps(datosPayway.origen) : null;
 
+  const nave = Boolean(opciones.checkout && (opciones.naveEmbebido ?? naveEmbebidoParaCsp(env as Entorno)));
+
   const meta = Boolean(env.META_PIXEL_ID?.trim());
   const ga4 = Boolean(env.GA4_MEASUREMENT_ID?.trim());
 
@@ -174,12 +201,13 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
       CLOUDFLARE_CHALLENGES,
       ...MERCADO_PAGO,
       ...(payway ? [PAYWAY_SDK, CYBERSOURCE_FINGERPRINT] : []),
+      ...(nave ? [SDK_NV_SCRIPT, ...SDK_NV_RECAPTCHA, ...SDK_NV_HUELLA, CYBERSOURCE_FINGERPRINT, ...SDK_NV_CLICK_TO_PAY] : []),
       ...(meta ? [META_SCRIPT] : []),
       ...(ga4 ? [GTM] : []),
       ...(dev ? [VERCEL_SCRIPTS_DEV] : []),
     ],
     // Clerk y el Brick inyectan estilos inline.
-    "style-src": ["'self'", "'unsafe-inline'"],
+    "style-src": ["'self'", "'unsafe-inline'", ...(nave ? [SDK_NV_RECURSOS] : [])],
     "img-src": [
       "'self'",
       "data:",
@@ -190,6 +218,7 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
       ...medios,
       ...MERCADO_PAGO,
       ...(payway ? [CYBERSOURCE_FINGERPRINT] : []),
+      ...(nave ? [SDK_NV_RECURSOS, "https://*.ranty.io", CYBERSOURCE_FINGERPRINT, ...SDK_NV_RECAPTCHA] : []),
       ...(meta ? [META_PIXEL] : []),
       ...(ga4 ? [GTM, ...GA] : []),
     ],
@@ -197,7 +226,7 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
     // medios, igual que las imágenes. Sin esta directiva el `<video>` cae en default-src 'self'.
     "media-src": ["'self'", "blob:", ...medios],
     // next/font sirve las fuentes desde el mismo origen.
-    "font-src": ["'self'", "data:", ...MERCADO_PAGO],
+    "font-src": ["'self'", "data:", ...MERCADO_PAGO, ...(nave ? [SDK_NV_RECURSOS] : [])],
     "connect-src": [
       "'self'",
       ...clerk,
@@ -207,6 +236,9 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
       // Subidas firmadas (comprobantes de pago, imágenes de la home) directo a R2.
       "https://*.r2.cloudflarestorage.com",
       ...(payway ? [payway, CYBERSOURCE_FINGERPRINT] : []),
+      ...(nave
+        ? [...SDK_NV_API, SDK_NV_RECURSOS, ...SDK_NV_RECAPTCHA, ...SDK_NV_HUELLA, CYBERSOURCE_FINGERPRINT, SDK_NV_LOGS, ...SDK_NV_CLICK_TO_PAY]
+        : []),
       ...(meta ? [META_PIXEL, META_SCRIPT] : []),
       ...(ga4 ? [GTM, ...GA] : []),
       ...(dev ? ["ws:", VERCEL_SCRIPTS_DEV] : []),
@@ -223,6 +255,7 @@ export function politicaCsp(env: EnvCsp = process.env as EnvCsp, opciones: Opcio
       // Fichas técnicas: el PDF se muestra en un iframe (FichaTecnicaModal) servido desde los medios.
       ...medios,
       ...(payway ? [CYBERSOURCE_FINGERPRINT] : []),
+      ...(nave ? ["https://*.ranty.io", ...SDK_NV_RECAPTCHA, CYBERSOURCE_FINGERPRINT, ...SDK_NV_CLICK_TO_PAY, SDK_NV_MODO] : []),
     ],
     "worker-src": ["'self'", "blob:"],
     "form-action": ["'self'", ...MERCADO_PAGO],

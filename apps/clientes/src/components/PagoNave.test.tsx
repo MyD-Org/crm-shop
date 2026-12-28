@@ -3,7 +3,16 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { OpcionCuotasPedido } from "@/lib/cuotas-pedido";
-import { PlanesNave, embebidoDeRespuesta, planInicialNave, planesNave, textoPlanNave } from "./PagoNave";
+import {
+  AVISO_SIN_CUOTAS_NAVE,
+  PlanesNave,
+  embebidoDeRespuesta,
+  formaDeUnPagoNave,
+  planInicialNave,
+  planesDeRespaldoNave,
+  planesNave,
+  textoPlanNave,
+} from "./PagoNave";
 
 /**
  * Pago con Nave (rebanada R3 de cobro-nave): el comprador elige «1 pago» o las cuotas sin interés con
@@ -23,6 +32,38 @@ describe("planesNave", () => {
 
   it("sin condiciones de cuotas (o sin alcanzar el mínimo, que filtra el servidor): sólo 1 pago", () => {
     expect(planesNave([unPago]).map((o) => o.clave)).toEqual(["un_pago-1"]);
+  });
+});
+
+describe("planes por la forma del pedido (cada card tiene su lista)", () => {
+  const todas = [seis, conInteres, unPago, tres];
+
+  it("débito y crédito en 1 pago: sólo «1 pago»", () => {
+    expect(planesNave(todas, "debito").map((o) => o.clave)).toEqual(["un_pago-1"]);
+    expect(planesNave(todas, "credito_1pago").map((o) => o.clave)).toEqual(["un_pago-1"]);
+    expect(formaDeUnPagoNave("debito")).toBe(true);
+    expect(formaDeUnPagoNave("credito_1pago")).toBe(true);
+    expect(formaDeUnPagoNave("credito")).toBe(false);
+    expect(formaDeUnPagoNave(null)).toBe(false);
+  });
+
+  it("crédito en cuotas: sólo las cuotas sin interés, nunca 1 pago", () => {
+    expect(planesNave(todas, "credito").map((o) => o.clave)).toEqual(["sin_interes-3", "sin_interes-6"]);
+    expect(planesNave([unPago], "credito")).toEqual([]);
+  });
+
+  it("sin forma (pedido anterior): 1 pago y las sin interés, como antes", () => {
+    expect(planesNave(todas, null).map((o) => o.clave)).toEqual(["un_pago-1", "sin_interes-3", "sin_interes-6"]);
+  });
+
+  it("respaldo: 1 pago por el total con débito/crédito en 1 pago; crédito en cuotas sólo si el pedido ya está en cuotas", () => {
+    expect(planesDeRespaldoNave({ cuotas: 3, total: 90000 }, "debito")).toEqual([
+      { clave: "un_pago-1", cuotas: 1, tipo: "un_pago", montoCuota: 90000, total: 90000, pedidoCuotas: 1 },
+    ]);
+    expect(planesDeRespaldoNave({ cuotas: null, total: 90000 }, "credito_1pago").map((o) => o.cuotas)).toEqual([1]);
+    expect(planesDeRespaldoNave({ cuotas: 1, total: 90000 }, "credito")).toEqual([]);
+    expect(planesDeRespaldoNave({ cuotas: 6, total: 90000 }, "credito").map((o) => o.cuotas)).toEqual([6]);
+    expect(planesDeRespaldoNave({ cuotas: null, total: 90000 }, null).map((o) => o.cuotas)).toEqual([1]);
   });
 });
 
@@ -79,6 +120,19 @@ describe("PlanesNave (presentación)", () => {
     expect(h).toContain("El pago se hace con Nave (tarjeta, QR o MODO).");
   });
 
+  it("crédito en cuotas sin planes: avisa (neutro) que el 1 pago es otra card y no ofrece el botón", () => {
+    const h = html({ planes: [], clave: null });
+    expect(h).toContain(AVISO_SIN_CUOTAS_NAVE);
+    expect(h).not.toContain("Continuar al pago");
+    expect(AVISO_SIN_CUOTAS_NAVE).not.toMatch(/\b(usted|vos|tu|su|elija|elegí|puede|podés)\b/i);
+  });
+
+  it("crédito en cuotas con varios planes: se elige y se usa «Continuar al pago»", () => {
+    const h = html({ planes: [tres, seis], clave: "sin_interes-3" });
+    expect(h).not.toContain(">1 pago<");
+    expect(h).toContain("Continuar al pago");
+  });
+
   it("con error: lo muestra", () => {
     expect(html({ error: "No se pudo iniciar el pago. Inténtelo de nuevo en unos minutos." })).toContain(
       "No se pudo iniciar el pago. Inténtelo de nuevo en unos minutos.",
@@ -121,8 +175,15 @@ describe("PagoNave: fuente", () => {
     expect(fuente).toContain("onCambiarPlan={unSoloPlan ? undefined");
   });
 
-  it("el checkout elige PagoNave por el procesador del pedido", () => {
+  it("el checkout elige PagoNave por el procesador del pedido y le pasa la forma congelada", () => {
     expect(checkout).toMatch(/confirmado\.procesador === "nave"[\s\S]{0,40}<PagoNave/);
+    const i = checkout.indexOf("<PagoNave");
+    expect(checkout.slice(i, i + 600)).toContain("formaCobroPedido={confirmado.formaCobro ?? null}");
+  });
+
+  it("débito y crédito en 1 pago no consultan cuotas; el re-congelado lleva la forma", () => {
+    expect(fuente).toMatch(/&& !formaDeUnPagoNave\(forma\)/);
+    expect(fuente).toMatch(/actual: \{ cuotas: cuotasPedido, total: monto, formaCobro: forma \}/);
   });
 });
 

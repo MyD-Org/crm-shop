@@ -420,6 +420,22 @@ describe("listas por forma de pago (migración 0076 del CRM)", () => {
     expect(pw.listasPorForma).toEqual({ debito: L_DEBITO });
   });
 
+  it("Nave: lee credito_1pago (crédito en 1 pago con lista propia)", async () => {
+    const NV = ["nave", "Nave", "", true, true, true, true, 2, false, false, "publico"];
+    const L_UNO = "00000000-0000-4000-8000-0000000000d5";
+    const g = dbGrabadora((c) =>
+      c.sql.includes('"forma"')
+        ? [["id-nv-1p", "nave", L_UNO, "credito_1pago"]]
+        : c.sql.includes("lista_precio_condiciones")
+          ? condiciones
+          : c.sql.includes("opciones_cobro")
+            ? []
+            : [MP, NV],
+    );
+    const [, nave] = await leerMediosPago(g.db as never);
+    expect(nave.listasPorForma).toEqual({ credito_1pago: L_UNO });
+  });
+
   it("sin filas por forma, el medio no trae listasPorForma", async () => {
     const g = conFormas(() => []);
     const [mp] = await leerMediosPago(g.db as never);

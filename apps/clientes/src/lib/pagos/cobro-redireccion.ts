@@ -28,6 +28,9 @@ import { descripcionPedido } from "@/lib/marca-base";
 import { textosDe, type ElegirTexto } from "@/lib/registro";
 import { textosRevalidacion } from "@/lib/revalidacion-textos";
 import type { IntencionCobro } from "@/lib/pagos/cuotas-validacion";
+import { motivoCuotasDeForma } from "@/lib/pagos/forma-cobro";
+import { tipoDeForma } from "@/lib/pagos/opciones-cobro";
+import { hayCreditoEnUnPago } from "@/lib/lista-medio";
 
 /** Mismo techo que el cobro con tarjeta (`cobrar.ts`): comparten la clave `pago:<principal>`. */
 const MAX_INTENTOS = 10;
@@ -180,10 +183,19 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
 
   // Las cuotas congeladas tienen que seguir siendo una condición del medio (rige lo último del admin).
   const medios = await leerMediosPagoTolerante();
-  const condiciones = medios.find((m) => m.slug === pedido.pagoMetodo)?.condicionesCuotas;
-  const cuotas = cuotasDelPedido(pedido, condiciones);
+  const medioDelPedido = medios.find((m) => m.slug === pedido.pagoMetodo);
+  const cuotas = cuotasDelPedido(pedido, medioDelPedido?.condicionesCuotas);
   if (cuotas === null) {
     return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);
+  }
+  // Y tienen que corresponder a la forma congelada: crédito en 1 pago y débito en 1 cuota; crédito en
+  // cuotas con split en 2 o más.
+  const forma = pedido.formaCobro ?? null;
+  if (forma) {
+    const split = medioDelPedido ? hayCreditoEnUnPago(medioDelPedido) : false;
+    if (motivoCuotasDeForma(forma, split, cuotas) || (tipoDeForma(forma) !== "credito" && cuotas !== 1)) {
+      return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);
+    }
   }
   const intencion: IntencionCobro = { cuotas, totalEsperado: pedido.total, conInteres: false };
 
@@ -229,7 +241,6 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       );
     }
     const cuentas = { cuenta: elegida.cuenta, cuentaPrevista: elegida.prevista };
-
     // Un intento a la vez: el abierto (otra pestaña, volver sin pagar) se cancela en el procesador con
     // SU cuenta; si ya tenía un pago aprobado, el pedido se acredita y no se abre otro.
     let reserva = await reservarIntento(pedido.id, procesadorId, MEDIO_INTENTO, intencion, cuentas);

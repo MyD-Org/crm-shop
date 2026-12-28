@@ -13,7 +13,19 @@ import { mediosParaModalidad, procesadorDeMedio, type MedioPago, type OpcionesMe
 import { FORMAS_PRECIO, opcionesAplicables, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 
 /** Procesadores cuyos medios admiten listas distintas por forma de pago (migración 0076 del CRM). */
-const PROCESADORES_CON_FORMAS: readonly string[] = ["mercadopago", "payway"];
+const PROCESADORES_CON_FORMAS: readonly string[] = ["mercadopago", "payway", "nave"];
+
+/**
+ * Procesadores que separan SIEMPRE el crédito en 1 pago del crédito en cuotas, tengan o no listas
+ * distintas (Nave): son cards distintas del paso Pago y, junto a Mercado Pago, el crédito en cuotas va
+ * por Nave y el 1 pago por Mercado Pago (`opcionesDePago`). Todas cobran en el mismo punto de venta.
+ */
+const PROCESADORES_SIEMPRE_SPLIT: readonly string[] = ["nave"];
+
+type MedioDeFormas = Pick<
+  MedioPago,
+  "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro" | "condicionesCuotas"
+>;
 
 /**
  * Lista del pago único según la forma de pago. Precedencia: la de la forma > la del medio (forma
@@ -38,25 +50,38 @@ export function formasDelMedio(medio: Pick<MedioPago, "slug" | "opcionesCobro">)
 }
 
 /**
- * ¿El medio separa el crédito en 1 pago del crédito en cuotas ("split", change `credito-un-pago`)? Solo
- * Mercado Pago con crédito ofrecido y una lista efectiva de 1 pago distinta de la de crédito. Payway:
- * siempre false (fuera de alcance).
+ * ¿El medio separa el crédito en 1 pago del crédito en cuotas ("split", change `credito-un-pago`)? Mercado
+ * Pago con crédito ofrecido y una lista efectiva de 1 pago distinta de la de crédito; Nave, siempre que
+ * ofrezca crédito (`PROCESADORES_SIEMPRE_SPLIT`). Payway: siempre false (fuera de alcance).
  */
-export function hayCreditoEnUnPago(
-  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
-): boolean {
-  if (procesadorDeMedio(medio.slug) !== "mercadopago") return false;
+export function hayCreditoEnUnPago(medio: MedioDeFormas): boolean {
+  const procesador = procesadorDeMedio(medio.slug);
+  if (procesador !== "mercadopago" && !PROCESADORES_SIEMPRE_SPLIT.includes(procesador ?? "")) return false;
   if (!formasDelMedio(medio).includes("credito")) return false;
+  if (procesador !== "mercadopago") return true;
   return (listaDelPagoUnico(medio, "credito_1pago") ?? "") !== (listaDelPagoUnico(medio, "credito") ?? "");
 }
 
-/** Formas de PRECIO del medio: las de cobro y, con split, `credito_1pago` inmediatamente después de crédito. */
-export function formasDePrecioDelMedio(
-  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
-): FormaPrecio[] {
+/**
+ * ¿El medio puede cobrar crédito en CUOTAS (la forma `credito` con split)? Nave solo con alguna condición
+ * de cuotas sin interés (no ofrece cuotas con interés al elegir). El resto, siempre.
+ */
+export function creditoEnCuotasDisponible(medio: Pick<MedioPago, "slug" | "condicionesCuotas">): boolean {
+  if (!PROCESADORES_SIEMPRE_SPLIT.includes(procesadorDeMedio(medio.slug) ?? "")) return true;
+  return (medio.condicionesCuotas?.length ?? 0) > 0;
+}
+
+/**
+ * Formas de PRECIO del medio: las de cobro y, con split, `credito_1pago` inmediatamente después de crédito.
+ * El crédito en cuotas sale si el medio no puede cobrarlo (`creditoEnCuotasDisponible`).
+ */
+export function formasDePrecioDelMedio(medio: MedioDeFormas): FormaPrecio[] {
   const formas = formasDelMedio(medio);
   if (!hayCreditoEnUnPago(medio)) return formas;
-  return formas.flatMap((f): FormaPrecio[] => (f === "credito" ? ["credito", "credito_1pago"] : [f]));
+  const conCuotas = creditoEnCuotasDisponible(medio);
+  return formas.flatMap((f): FormaPrecio[] =>
+    f === "credito" ? (conCuotas ? ["credito", "credito_1pago"] : ["credito_1pago"]) : [f],
+  );
 }
 
 /**
@@ -64,23 +89,32 @@ export function formasDePrecioDelMedio(
  * es conservador). Su único uso es decidir si `orders.forma_cobro` se guarda no nulo al congelar el
  * pedido; el resto de las validaciones se apoyan en esa columna. Con split siempre es true.
  */
-export function hayPreciosPorForma(
-  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
-): boolean {
+export function hayPreciosPorForma(medio: MedioDeFormas): boolean {
   const formas = formasDePrecioDelMedio(medio);
   if (formas.length < 2) return false;
   return new Set(formas.map((f) => listaDelPagoUnico(medio, f) ?? "")).size > 1;
 }
 
 /**
- * Forma con la que nace el pedido de un medio con precios distintos por forma: la primera que el medio
- * ofrece (crédito, débito, cuenta MP). Es la misma que elige `resolverForma` cuando no llega ninguna,
- * así el total que ve el comprador al cotizar coincide con el del pedido. Sin precios por forma, `null`.
+ * Forma por defecto del medio cuando no llega ninguna: la primera que ofrece (crédito, débito, cuenta MP).
+ * Con split siempre (Nave), crédito en 1 pago en vez de crédito: no depende de que haya cuotas.
  */
-export function formaInicialDelMedio(
-  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
-): OpcionCobro | null {
-  return hayPreciosPorForma(medio) ? (formasDelMedio(medio)[0] ?? null) : null;
+function formaPorDefecto(medio: MedioDeFormas): FormaPrecio | null {
+  const primera = formasDelMedio(medio)[0] ?? null;
+  if (primera === "credito" && PROCESADORES_SIEMPRE_SPLIT.includes(procesadorDeMedio(medio.slug) ?? "")) {
+    return "credito_1pago";
+  }
+  return primera;
+}
+
+/**
+ * Forma con la que nace el pedido de un medio con precios distintos por forma: la primera que el medio
+ * ofrece (crédito, débito, cuenta MP; `formaPorDefecto`). Es la misma que elige `resolverForma` cuando no
+ * llega ninguna, así el total que ve el comprador al cotizar coincide con el del pedido. Sin precios por
+ * forma, `null`.
+ */
+export function formaInicialDelMedio(medio: MedioDeFormas): FormaPrecio | null {
+  return hayPreciosPorForma(medio) ? formaPorDefecto(medio) : null;
 }
 
 /** El medio se cobra con un procesador que distingue formas (Mercado Pago, Payway). */
@@ -98,11 +132,13 @@ export function medioConFormas(slug: string): boolean {
  * Un medio que no es de Mercado Pago ni de Payway ignora la forma. `pedida` es la forma pedida ya validada
  * (aunque no se congele), para rechazar cuotas con una forma que no es crédito.
  *
- * Crédito en 1 pago (change `credito-un-pago`): solo Mercado Pago con crédito ofrecido (si no, se
- * rechaza). Sin split se NORMALIZA a `credito` (misma lista): una UI vieja o cacheada no falla.
+ * Crédito en 1 pago (change `credito-un-pago`): solo Mercado Pago y Nave con crédito ofrecido (si no, se
+ * rechaza). Sin split se NORMALIZA a `credito` (misma lista): una UI vieja o cacheada no falla. Nave tiene
+ * split siempre; su crédito en cuotas (`credito`) se rechaza sin condiciones de cuotas
+ * (`creditoEnCuotasDisponible`).
  */
 export function resolverForma(
-  medio: Pick<MedioPago, "slug" | "idListaPrecios" | "listasPorForma" | "opcionesCobro">,
+  medio: MedioDeFormas,
   pedida: unknown,
 ): { ok: true; forma: FormaPrecio | null; pedida: FormaPrecio | null } | { ok: false } {
   const procesador = procesadorDeMedio(medio.slug);
@@ -113,15 +149,17 @@ export function resolverForma(
   if (hayPedida) {
     if (typeof pedida !== "string" || !(FORMAS_PRECIO as readonly string[]).includes(pedida)) return { ok: false };
     if (pedida === "credito_1pago") {
-      if (procesador !== "mercadopago" || !formas.includes("credito")) return { ok: false };
+      const conUnPago = procesador === "mercadopago" || PROCESADORES_SIEMPRE_SPLIT.includes(procesador);
+      if (!conUnPago || !formas.includes("credito")) return { ok: false };
       forma = hayCreditoEnUnPago(medio) ? "credito_1pago" : "credito";
     } else {
       if (!formas.includes(pedida as OpcionCobro)) return { ok: false };
+      if (pedida === "credito" && hayCreditoEnUnPago(medio) && !creditoEnCuotasDisponible(medio)) return { ok: false };
       forma = pedida as OpcionCobro;
     }
   }
   if (!hayPreciosPorForma(medio)) return { ok: true, forma, pedida: forma };
-  return { ok: true, forma: forma ?? formas[0] ?? null, pedida: forma };
+  return { ok: true, forma: forma ?? formaPorDefecto(medio), pedida: forma };
 }
 
 export function idListaDelMedio(

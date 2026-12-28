@@ -146,6 +146,40 @@ describe("cotizarConMedio con forma en Payway", () => {
  * pedido a confirmar (`a_coordinar`, sin lista privada ni cuenta corriente) se cotiza con la lista que
  * muestran las cards (`idListaAConfirmar`), sin cuotas ni forma.
  */
+describe("cotizarConMedio con Mercado Pago y Nave a la vez (convivencia de opcionesDePago)", () => {
+  const MP_SPLIT = medio({ listasPorForma: { credito_1pago: "U" } });
+  const NAVE = medio({
+    slug: "nave",
+    nombre: "Nave",
+    orden: 2,
+    condicionesCuotas: [{ cuotas: 3, idListaPrecios: "C3", montoMinimo: null, marcas: null }],
+  });
+  const ambos = (m: MedioPago, formaPedida: string, extra: Partial<Parameters<typeof cotizarConMedio>[0]> = {}) =>
+    llamar(m, { mediosCrm: [MP_SPLIT, NAVE], formaPedida, ...extra });
+
+  it("Mercado Pago: débito y crédito en 1 pago sí; crédito en cuotas no (va por Nave)", async () => {
+    expect(await ambos(MP_SPLIT, "debito")).toMatchObject({ ok: true, formaCobro: "debito" });
+    expect(await ambos(MP_SPLIT, "credito_1pago")).toMatchObject({ ok: true, formaCobro: "credito_1pago" });
+    expect(await ambos(MP_SPLIT, "credito")).toEqual({ ok: false, motivo: "forma_no_disponible" });
+  });
+
+  it("Nave: crédito en cuotas sí; débito y crédito en 1 pago no (van por Mercado Pago)", async () => {
+    expect(await ambos(NAVE, "credito", { cuotasPedidas: 3 })).toMatchObject({ ok: true, formaCobro: "credito" });
+    expect(await ambos(NAVE, "debito")).toEqual({ ok: false, motivo: "forma_no_disponible" });
+    expect(await ambos(NAVE, "credito_1pago")).toEqual({ ok: false, motivo: "forma_no_disponible" });
+  });
+
+  it("Nave sola: todas sus formas", async () => {
+    expect(await llamar(NAVE, { formaPedida: "debito" })).toMatchObject({ ok: true, formaCobro: "debito" });
+    expect(await llamar(NAVE, { formaPedida: "credito_1pago" })).toMatchObject({ ok: true, formaCobro: "credito_1pago" });
+  });
+
+  it("Mercado Pago no disponible para el comprador (procesador sin cuenta): Nave cobra todo", async () => {
+    const opcionesMedios = { procesadorDisponible: (p: string) => p !== "mercadopago" };
+    expect(await ambos(NAVE, "debito", { opcionesMedios })).toMatchObject({ ok: true, formaCobro: "debito" });
+  });
+});
+
 describe("cotizarConMedio con venta sin stock", () => {
   const A_PEDIDO = new Set(["1"]);
   const conFlujo = (flujo: "normal" | "a_confirmar") =>

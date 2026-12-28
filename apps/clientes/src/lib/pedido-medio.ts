@@ -8,7 +8,8 @@ import { cuotasElegidas } from "./cuotas-sin-interes";
 import { cuotasHabilitadas } from "./cuotas-flag";
 import { idListaDelMedio, resolverForma } from "./lista-medio";
 import type { FormaPrecio } from "./pagos/opciones-cobro";
-import { SLUG_A_COORDINAR, mediosParaModalidad, type MedioPago, type OpcionesMedios } from "./medios-pago";
+import { SLUG_A_COORDINAR, mediosParaModalidad, procesadorDeMedio, type MedioPago, type OpcionesMedios } from "./medios-pago";
+import { formaOfrecida } from "./opciones-pago";
 import type { EntregaTipo } from "./envio";
 import type { ContextoDisponibilidad } from "./disponibilidad-contexto";
 import type { FlujoPedido } from "./venta-sin-stock";
@@ -122,6 +123,16 @@ export async function cotizarConMedio(a: {
   if (conMedio && medioDelPedido?.cobroOnline) {
     const f = resolverForma(medioDelPedido, a.formaPedida);
     if (!f.ok) return { ok: false, motivo: "forma_no_disponible" };
+    // Convivencia de Mercado Pago y Nave (`opcionesDePago`): una card que el checkout oculta tampoco se
+    // acepta (p. ej. el crédito en cuotas de Mercado Pago con Nave, o el débito de Nave con Mercado Pago).
+    const conConvivencia = ["mercadopago", "nave"].includes(procesadorDeMedio(pagoMetodo) ?? "");
+    if (
+      conConvivencia &&
+      f.forma &&
+      !formaOfrecida(mediosParaModalidad(mediosCrm, entregaTipo, a.opcionesMedios), pagoMetodo, f.forma)
+    ) {
+      return { ok: false, motivo: "forma_no_disponible" };
+    }
     formaCobro = f.forma;
     formaPedida = f.pedida;
     // Las cuotas sin interés son de crédito: con otra forma pedida no hay cuotas.

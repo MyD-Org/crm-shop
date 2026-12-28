@@ -493,3 +493,41 @@ describe("iniciarCobroConRedireccion — invitado", () => {
     expect(crearPago).not.toHaveBeenCalled();
   });
 });
+
+describe("iniciarCobroConRedireccion — forma congelada (Nave por forma)", () => {
+  it("crédito en cuotas en 3 cuotas: pasa", async () => {
+    h.pedido!.formaCobro = "credito";
+    h.pedido!.cuotas = 3;
+    expect((await iniciar()).status).toBe(200);
+    expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 3 });
+  });
+
+  it("débito y crédito en 1 pago en 1 cuota: pasan", async () => {
+    for (const forma of ["debito", "credito_1pago"] as const) {
+      crearPago.mockClear();
+      h.pedido!.formaCobro = forma;
+      h.pedido!.cuotas = 1;
+      expect((await iniciar()).status).toBe(200);
+      expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 1 });
+    }
+  });
+
+  it("cuotas que no corresponden a la forma: 409 cuotas_distintas, sin reservar ni llamar a Nave", async () => {
+    const casos: [NonNullable<PedidoParaPago["formaCobro"]>, number | null][] = [
+      ["credito_1pago", 3],
+      ["debito", 6],
+      ["credito", 1],
+      ["credito", null],
+    ];
+    for (const [forma, cuotas] of casos) {
+      h.pedido!.formaCobro = forma;
+      h.pedido!.cuotas = cuotas;
+      const r = await iniciar();
+      expect(r.status, `${forma} en ${cuotas}`).toBe(409);
+      expect((await r.json()).motivo).toBe("cuotas_distintas");
+    }
+    expect(reservarIntento).not.toHaveBeenCalled();
+    expect(crearPago).not.toHaveBeenCalled();
+  });
+
+});

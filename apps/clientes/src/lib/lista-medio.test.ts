@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MedioPago } from "./medios-pago";
 import {
+  creditoEnCuotasDisponible,
   formaInicialDelMedio,
   formasDePrecioDelMedio,
   hayCreditoEnUnPago,
@@ -346,5 +347,53 @@ describe("crédito en 1 pago (change credito-un-pago)", () => {
       pagoMetodo: "mercadopago",
       formaKey: "credito_1pago",
     });
+  });
+});
+
+describe("Nave por forma (débito, crédito en 1 pago y crédito en cuotas)", () => {
+  const nave = (o: Partial<MedioPago> = {}) =>
+    medio({
+      slug: "nave",
+      cobroOnline: true,
+      idListaPrecios: "A",
+      condicionesCuotas: [{ cuotas: 3, idListaPrecios: "C3", montoMinimo: null }],
+      ...o,
+    });
+
+  it("hayCreditoEnUnPago: siempre que ofrezca crédito, aunque las listas sean iguales", () => {
+    expect(hayCreditoEnUnPago(nave())).toBe(true);
+    expect(hayCreditoEnUnPago(nave({ opcionesCobro: ["debito"] }))).toBe(false);
+  });
+
+  it("formasDePrecioDelMedio: crédito en cuotas solo con condiciones de cuotas", () => {
+    expect(formasDePrecioDelMedio(nave())).toEqual(["credito", "credito_1pago", "debito"]);
+    expect(formasDePrecioDelMedio(nave({ condicionesCuotas: [] }))).toEqual(["credito_1pago", "debito"]);
+    expect(creditoEnCuotasDisponible(nave())).toBe(true);
+    expect(creditoEnCuotasDisponible(nave({ condicionesCuotas: [] }))).toBe(false);
+    // El resto de los procesadores no depende de esto.
+    expect(creditoEnCuotasDisponible(mp({ condicionesCuotas: [] }))).toBe(true);
+  });
+
+  it("resolverForma: congela la card elegida aunque las listas sean iguales", () => {
+    expect(resolverForma(nave(), "debito")).toEqual({ ok: true, forma: "debito", pedida: "debito" });
+    expect(resolverForma(nave(), "credito_1pago")).toEqual({ ok: true, forma: "credito_1pago", pedida: "credito_1pago" });
+    expect(resolverForma(nave(), "credito")).toEqual({ ok: true, forma: "credito", pedida: "credito" });
+    expect(resolverForma(nave(), "cuenta_mp")).toEqual({ ok: false });
+  });
+
+  it("resolverForma: crédito en cuotas sin condiciones de cuotas se rechaza; el 1 pago sigue", () => {
+    expect(resolverForma(nave({ condicionesCuotas: [] }), "credito")).toEqual({ ok: false });
+    expect(resolverForma(nave({ condicionesCuotas: [] }), "credito_1pago")).toMatchObject({ ok: true, forma: "credito_1pago" });
+  });
+
+  it("con listas por forma: sin forma pedida nace en crédito en 1 pago (no en cuotas)", () => {
+    const conListas = nave({ listasPorForma: { debito: "D", credito_1pago: "U", credito: "C" } });
+    expect(hayPreciosPorForma(conListas)).toBe(true);
+    expect(formaInicialDelMedio(conListas)).toBe("credito_1pago");
+    expect(resolverForma(conListas, undefined)).toEqual({ ok: true, forma: "credito_1pago", pedida: null });
+    expect(listaDelPagoUnico(conListas, "credito_1pago")).toBe("U");
+    expect(listaDelPagoUnico(conListas, "debito")).toBe("D");
+    // Sin precios por forma, sin forma pedida no se congela nada (como antes).
+    expect(resolverForma(nave(), undefined)).toEqual({ ok: true, forma: null, pedida: null });
   });
 });

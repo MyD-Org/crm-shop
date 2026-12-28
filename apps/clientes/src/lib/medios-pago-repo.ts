@@ -21,6 +21,9 @@ import { leerBannerMedio, leerChipsMedio } from "./medios-pago-chips";
 import { FORMAS_PRECIO, leerOpcionesCobro, type FormaPrecio, type OpcionCobro } from "./pagos/opciones-cobro";
 import { leerMarcas } from "./pagos/marcas";
 
+/** Procesadores cuyos medios leen la fila `credito_1pago` (ver `hayCreditoEnUnPago`). */
+const PROCESADORES_CREDITO_1PAGO: readonly string[] = ["mercadopago", "nave"];
+
 /** Lo mínimo que hace falta de una conexión o transacción de drizzle. */
 type Ejecutor = Pick<ReturnType<typeof getDb>, "select">;
 
@@ -179,9 +182,9 @@ async function condicionesDeLosMedios(db: Ejecutor): Promise<Map<string, Condici
     for (const c of conForma) {
       const forma = FORMAS_PRECIO.find((o) => o === c.forma);
       if (!forma) continue; // forma desconocida: se ignora
-      // Crédito en 1 pago (change `credito-un-pago`, migración 0118 del CRM): solo Mercado Pago. Una fila
+      // Crédito en 1 pago (change `credito-un-pago`, migración 0118 del CRM): Mercado Pago y Nave. Una fila
       // de otro procesador (Payway) se ignora: fuera de alcance, sin regresión.
-      if (forma === "credito_1pago" && procesadorDeMedio(c.medioSlug) !== "mercadopago") continue;
+      if (forma === "credito_1pago" && !PROCESADORES_CREDITO_1PAGO.includes(procesadorDeMedio(c.medioSlug) ?? "")) continue;
       const m = porMedio.get(c.medioSlug) ?? vacio();
       m.listasPorForma[forma] = c.listaId;
       porMedio.set(c.medioSlug, m);

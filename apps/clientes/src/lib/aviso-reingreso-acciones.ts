@@ -29,6 +29,7 @@ import { leerCamposAviso, llenadoValido, validarCamposAviso, type EstadoAviso } 
 import { getMarca } from "./marca";
 import { permitirAsync } from "./rate-limit";
 import { textosDe } from "./registro";
+import { sitioOrigenDeEntorno } from "./sitio-origen";
 import { sucursalesCacheadas } from "./sucursales-datos";
 import { modalidadesActivas } from "./venta-sin-stock-repo";
 
@@ -109,6 +110,7 @@ export async function solicitarAvisoReingreso(_prev: EstadoAviso, fd: FormData):
       quiereEncargar: campos.quiereEncargar,
       consentimientoContacto: campos.consentimientoContacto,
       clerkUserId: cuenta?.userId ?? null,
+      sitioOrigen: sitioOrigenDeEntorno(),
     });
     return { estado: "ok", encargar: campos.quiereEncargar };
   } catch (err) {

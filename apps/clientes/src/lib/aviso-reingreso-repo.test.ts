@@ -19,6 +19,9 @@ import {
  * tenant) está en test/integration/aviso-reingreso.integration.test.ts.
  */
 
+const TIENDA_A = { sitio: "https://tienda-a.example", cuentaPrecios: "principal" };
+const TIENDA_B = { sitio: "https://tienda-b.example", cuentaPrecios: "mdp" };
+
 describe("generarTokenBaja", () => {
   it("32 bytes en base64url, distinto cada vez", () => {
     const a = generarTokenBaja();
@@ -53,14 +56,15 @@ describe("insertarAviso", () => {
       quiereEncargar: false,
       consentimientoContacto: false,
       clerkUserId: null,
+      sitioOrigen: "https://tienda-b.example",
     });
     expect(r.creado).toBeDefined();
     const [c] = g.consultas;
     expect(c.sql).toContain('insert into "shop"."avisos_reingreso"');
     expect(c.sql).toContain('on conflict ("tenant_id", "alegra_id", lower("email")) where "avisado_at" is null and "unsubscribed_at" is null');
     expect(c.sql).not.toMatch(/\bip\b|user_agent/i);
-    expect(c.params).toEqual(expect.arrayContaining(["tenant-a", "P1", "ana@cliente.example", 2]));
-    // Último parámetro del VALUES: el token de baja.
+    expect(c.params).toEqual(expect.arrayContaining(["tenant-a", "P1", "ana@cliente.example", 2, "https://tienda-b.example"]));
+    // El token de baja.
     expect(c.params.some((p) => typeof p === "string" && /^[A-Za-z0-9_-]{43}$/.test(p))).toBe(true);
   });
 });
@@ -68,7 +72,7 @@ describe("insertarAviso", () => {
 describe("consultas del cron (S2)", () => {
   it("pendientesAgrupados: distintos alegra_id del tenant, solo pendientes, con intentos y sin reclamo vigente", async () => {
     const g = dbGrabadora(() => [["P1"]]);
-    expect(await pendientesAgrupados(g.db, "tenant-a")).toEqual(["P1"]);
+    expect(await pendientesAgrupados(g.db, "tenant-a", TIENDA_A)).toEqual(["P1"]);
     const [c] = g.consultas;
     expect(c.sql).toContain("select distinct");
     expect(c.sql).toContain('"avisos_reingreso"."tenant_id" = $');
@@ -81,13 +85,31 @@ describe("consultas del cron (S2)", () => {
 
   it("listarPendientesDe: por tenant y productos, más viejos primero, con límite; vacío no consulta", async () => {
     const g = dbGrabadora(() => []);
-    await listarPendientesDe(g.db, "tenant-a", ["P1", "P2"], 200);
+    await listarPendientesDe(g.db, "tenant-a", TIENDA_A, ["P1", "P2"], 200);
     const [c] = g.consultas;
     expect(c.sql).toContain('"alegra_id" in ($');
     expect(c.sql).toContain('order by "shop"."avisos_reingreso"."created_at" asc');
     expect(c.sql).toContain("limit $");
-    await listarPendientesDe(g.db, "tenant-a", [], 200);
+    await listarPendientesDe(g.db, "tenant-a", TIENDA_A, [], 200);
     expect(g.consultas).toHaveLength(1);
+  });
+
+  it("cada tienda ve sólo los avisos de su sitio; los que no tienen sitio, sólo la principal", async () => {
+    const g = dbGrabadora(() => []);
+    await pendientesAgrupados(g.db, "tenant-a", TIENDA_A);
+    await listarPendientesDe(g.db, "tenant-a", TIENDA_A, ["P1"], 200);
+    await pendientesAgrupados(g.db, "tenant-a", TIENDA_B);
+    await listarPendientesDe(g.db, "tenant-a", TIENDA_B, ["P1"], 200);
+    const [a1, a2, b1, b2] = g.consultas;
+    for (const c of [a1, a2]) {
+      expect(c.params).toContain("https://tienda-a.example");
+      expect(c.sql).toContain('"sitio_origen" is null');
+    }
+    for (const c of [b1, b2]) {
+      expect(c.sql).toContain('"sitio_origen" = $');
+      expect(c.params).toContain("https://tienda-b.example");
+      expect(c.sql).not.toContain('"sitio_origen" is null');
+    }
   });
 
   it("reclamarAviso: un UPDATE condicionado al tenant, al id y al estado pendiente", async () => {

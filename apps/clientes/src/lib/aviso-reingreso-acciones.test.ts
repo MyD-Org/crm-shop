@@ -83,6 +83,16 @@ describe("solicitarAvisoReingreso", () => {
     });
   });
 
+  it("guarda la tienda donde se pidió, la del entorno del despliegue", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://Tienda-B.example/");
+    try {
+      await solicitarAvisoReingreso(INICIAL, form());
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(insertarAviso.mock.calls[0][1]).toMatchObject({ sitioOrigen: "https://tienda-b.example" });
+  });
+
   it("con sesión usa el email de la cuenta, aunque el form no lo mande", async () => {
     sesion = { userId: "user_1", email: "Cuenta@Cliente.example" };
     const f = form();

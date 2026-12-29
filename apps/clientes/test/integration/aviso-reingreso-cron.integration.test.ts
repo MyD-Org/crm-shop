@@ -27,6 +27,8 @@ import { assertLocalTestDb } from "./db-url";
 const TENANT = process.env.SHOP_TENANT_ID!;
 const OTRO = "otro-tenant";
 const db = getDb();
+const TIENDA = { sitio: "https://tienda.example", cuentaPrecios: "principal" };
+const TIENDA_B = { sitio: "https://tienda-b.example", cuentaPrecios: "mdp" };
 
 const fila = (o: Partial<FilaAviso> = {}): FilaAviso => ({
   tenantId: TENANT,
@@ -37,6 +39,7 @@ const fila = (o: Partial<FilaAviso> = {}): FilaAviso => ({
   quiereEncargar: false,
   consentimientoContacto: false,
   clerkUserId: null,
+  sitioOrigen: TIENDA.sitio,
   ...o,
 });
 
@@ -127,7 +130,7 @@ describe("reclamar, marcar y reintentar", () => {
       await marcarError(db, TENANT, id, "falló");
     }
     expect(await reclamarAviso(db, TENANT, id)).toBe(false);
-    expect(await pendientesAgrupados(db, TENANT)).toEqual([]);
+    expect(await pendientesAgrupados(db, TENANT, TIENDA)).toEqual([]);
   });
 
   it("aislamiento por tenant: no se reclama ni se marca un aviso de otro tenant", async () => {
@@ -150,7 +153,7 @@ describe("pendientes", () => {
     await bajaPorToken(db, TENANT, await tokenDe(d.id));
     await reclamarAviso(db, TENANT, e.id);
     void a;
-    expect(await pendientesAgrupados(db, TENANT)).toEqual(["P1"]);
+    expect(await pendientesAgrupados(db, TENANT, TIENDA)).toEqual(["P1"]);
   });
 
   it("listarPendientesDe respeta el límite y va por antigüedad", async () => {
@@ -158,11 +161,11 @@ describe("pendientes", () => {
     await db.execute(sql`update shop.avisos_reingreso set created_at = now() - interval '2 days' where id = ${primero.id}`);
     await insertarAviso(db, fila({ email: "b@cliente.example" }));
     await insertarAviso(db, fila({ email: "c@cliente.example" }));
-    const dos = await listarPendientesDe(db, TENANT, ["P1"], 2);
+    const dos = await listarPendientesDe(db, TENANT, TIENDA, ["P1"], 2);
     expect(dos).toHaveLength(2);
     expect(dos[0].id).toBe(primero.id);
-    expect(await listarPendientesDe(db, TENANT, [], 5)).toEqual([]);
-    expect(await listarPendientesDe(db, TENANT, ["P1"], 0)).toEqual([]);
+    expect(await listarPendientesDe(db, TENANT, TIENDA, [], 5)).toEqual([]);
+    expect(await listarPendientesDe(db, TENANT, TIENDA, ["P1"], 0)).toEqual([]);
   });
 });
 
@@ -175,7 +178,7 @@ describe("bajaPorToken", () => {
     expect(primera).not.toBeNull();
     expect(await bajaPorToken(db, TENANT, token)).toBe(true);
     expect((await estado(id)).unsubscribed_at).toEqual(primera);
-    expect(await pendientesAgrupados(db, TENANT)).toEqual([]);
+    expect(await pendientesAgrupados(db, TENANT, TIENDA)).toEqual([]);
   });
 
   it("token inexistente, vacío o de otro tenant: false", async () => {
@@ -269,6 +272,7 @@ describe("procesarAvisos (barrido completo, envío simulado)", () => {
     return {
       db,
       tenantId: TENANT,
+      tienda: TIENDA,
       activo: async () => true,
       sucursales: async () => [],
       sitio: () => "https://tienda.example",
@@ -388,6 +392,40 @@ describe("procesarAvisos (barrido completo, envío simulado)", () => {
     expect(d.enviar).not.toHaveBeenCalled();
   });
 
+  it("dos tiendas del mismo tenant: cada una manda sólo sus avisos, con su marca, en cualquier orden", async () => {
+    await producto("P1", 2);
+    const deA = await insertarAviso(db, fila({ email: "a@cliente.example" }));
+    const deB = await insertarAviso(db, fila({ email: "b@cliente.example", sitioOrigen: TIENDA_B.sitio }));
+
+    const a = deps();
+    expect(await procesarAvisos(a)).toMatchObject({ revisados: 1, enviados: 1 });
+    expect(a.enviar.mock.calls.map(([o]) => (o as { to: string }).to)).toEqual(["a@cliente.example"]);
+    expect((await estado(deA.id)).avisado_at).not.toBeNull();
+    expect(await estado(deB.id)).toMatchObject({ avisado_at: null, intentos: 0 });
+
+    const b = deps({
+      tienda: TIENDA_B,
+      sitio: () => TIENDA_B.sitio,
+      marca: async () => ({ nombre: "Tienda B", logoUrl: null, registro: "vos" }),
+    });
+    expect(await procesarAvisos(b)).toMatchObject({ revisados: 1, enviados: 1 });
+    const mail = b.enviar.mock.calls[0][0] as { to: string; text: string };
+    expect(mail.to).toBe("b@cliente.example");
+    expect(mail.text).toContain("https://tienda-b.example/producto/P1");
+    expect(mail.text).toContain("Tienda B");
+    expect(mail.text).not.toContain("https://tienda.example");
+  });
+
+  it("aviso sin tienda (anterior a 0055): lo manda la principal, nunca la otra", async () => {
+    await producto("P1", 2);
+    const { id } = await insertarAviso(db, fila({ sitioOrigen: null }));
+    const b = deps({ tienda: TIENDA_B });
+    expect(await procesarAvisos(b)).toMatchObject({ revisados: 0, enviados: 0 });
+    expect(b.enviar).not.toHaveBeenCalled();
+    expect(await procesarAvisos(deps())).toMatchObject({ enviados: 1 });
+    expect((await estado(id)).avisado_at).not.toBeNull();
+  });
+
   it("respeta el tope de 200 avisos por corrida", async () => {
     await producto("P1", 9);
     const valores = Array.from({ length: 205 }, (_, i) => sql`(${TENANT}, 'P1', ${`u${i}@cliente.example`}, ${`tok-${i}`})`);
@@ -395,7 +433,7 @@ describe("procesarAvisos (barrido completo, envío simulado)", () => {
     const d = deps();
     const r = await procesarAvisos(d);
     expect(r.enviados).toBe(200);
-    expect(await pendientesAgrupados(db, TENANT)).toEqual(["P1"]);
+    expect(await pendientesAgrupados(db, TENANT, TIENDA)).toEqual(["P1"]);
   });
 
   it("la purga corre aunque el flag esté apagado", async () => {

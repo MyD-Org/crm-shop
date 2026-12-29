@@ -1322,6 +1322,8 @@ export const solicitudesArrepentimiento = shop.table(
  * - `avisando_en` es el claim del cron (anti doble envío); `intentos` y `email_error` llevan los reintentos.
  * - `whatsapp` solo con `consentimiento_contacto` (CHECK `avisos_whatsapp_consentimiento`).
  * - `token_baja` aleatorio y único: baja sin sesión desde el mail. Sin IP ni user agent.
+ * - `sitio_origen` (0055): tienda donde se pidió, normalizada como `orders.sitio_origen`. Cada tienda avisa
+ *   sólo lo suyo; NULL = pedido anterior a 0055, lo avisa la tienda de la cuenta `principal`.
  * - `tenant_id` obligatorio y sin default, como en `orders`.
  */
 export const avisosReingreso = shop.table(
@@ -1343,6 +1345,7 @@ export const avisosReingreso = shop.table(
     avisadoAt: timestamp("avisado_at", { withTimezone: true }),
     unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
     emailError: text("email_error"),
+    sitioOrigen: text("sitio_origen"),
   },
   (t) => [
     uniqueIndex("avisos_token_baja_uq").on(t.tokenBaja),
@@ -1361,6 +1364,7 @@ export const avisosReingreso = shop.table(
       sql`char_length(${t.email}) <= 254 and char_length(coalesce(${t.whatsapp}, '')) <= 40 and char_length(${t.alegraId}) <= 64`,
     ),
     check("avisos_whatsapp_consentimiento", sql`${t.whatsapp} is null or ${t.consentimientoContacto}`),
+    check("avisos_sitio_origen", sql`${t.sitioOrigen} is null or ${t.sitioOrigen} ~ '^https?://[^/[:space:]]+$'`),
   ],
 );
 

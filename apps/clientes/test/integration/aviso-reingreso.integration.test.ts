@@ -25,6 +25,7 @@ const fila = (o: Partial<FilaAviso> = {}): FilaAviso => ({
   quiereEncargar: false,
   consentimientoContacto: false,
   clerkUserId: null,
+  sitioOrigen: "https://tienda.example",
   ...o,
 });
 
@@ -70,6 +71,21 @@ describe("insertarAviso", () => {
     await insertarAviso(db, fila({ quiereEncargar: true, consentimientoContacto: true, whatsapp: "1155550000" }));
     await insertarAviso(db, fila({ quiereEncargar: true }));
     expect((await filasDe())[0].whatsapp).toBe("1155550000");
+  });
+
+  it("repetido desde otra tienda: una sola fila, con la última tienda; sin tienda no borra la que estaba", async () => {
+    const db = getDb();
+    const sitio = async () =>
+      ((await db.execute(sql`select sitio_origen from shop.avisos_reingreso`)) as unknown as { sitio_origen: string | null }[]).map((f) => f.sitio_origen);
+    await insertarAviso(db, fila());
+    await insertarAviso(db, fila({ sitioOrigen: "https://tienda-b.example" }));
+    expect(await sitio()).toEqual(["https://tienda-b.example"]);
+    await insertarAviso(db, fila({ sitioOrigen: null }));
+    expect(await sitio()).toEqual(["https://tienda-b.example"]);
+  });
+
+  it("un sitio que no es un origen viola el CHECK de la tabla", async () => {
+    await expect(insertarAviso(getDb(), fila({ sitioOrigen: "https://tienda.example/ruta" }))).rejects.toThrow();
   });
 
   it("tras avisar o dar de baja se crea una fila nueva", async () => {

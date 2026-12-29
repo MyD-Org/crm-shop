@@ -275,16 +275,29 @@ export interface EstadoPago {
    */
   noEncontrado?: boolean;
   /**
-   * URL a la que se lleva al comprador para pagar (procesadores con redirección, como Nave). Sólo la
-   * devuelve `crearPago`; quien la usa valida antes que el host sea del procesador.
+   * URL a la que se lleva al comprador para pagar (procesadores con redirección, como Nave). La devuelven
+   * `crearPago` y, con `rechazoReintentable`, `consultarPago`; el adaptador valida que el host sea del
+   * procesador.
    */
   redireccion?: string;
+  /**
+   * Datos para montar el checkout embebido del procesador en el navegador (Nave con llave pública). Sólo
+   * lo devuelve `crearPago`, junto con `redireccion`, que queda como alternativa si el embebido falla.
+   */
+  embebido?: { paymentRequestId: string; publicKey: string; entorno: "sandbox" | "produccion" };
   /**
    * La intención de pago existe pero el comprador no llegó a intentar pagar (sin intentos de pago en
    * el procesador). Con `fallido` (intención vencida o deshabilitada) no se avisa un rechazo; con
    * `pendiente` el checkout vuelve a ofrecer el pago.
    */
   sinIntentoDelComprador?: boolean;
+  /**
+   * El último intento del comprador se rechazó pero la MISMA intención se puede seguir pagando en el sitio
+   * del procesador (Nave: «Probar otro medio de pago»). Va con `pendiente`: darla por fallida haría que
+   * nadie vuelva a consultarla y que un pago aprobado después quede sin registrar y se cobre de nuevo. El
+   * checkout avisa el rechazo y vuelve a ofrecer el pago sobre esa misma intención.
+   */
+  rechazoReintentable?: boolean;
 }
 
 /**

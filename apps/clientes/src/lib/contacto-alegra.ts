@@ -18,10 +18,12 @@
  */
 
 import {
+  CAMPOS_DOMICILIO_OPCIONAL,
   CONDICION_IVA_LABEL,
   cuitValido,
   dniValido,
   domicilioEnLinea,
+  domicilioFiscalOpcional,
   exigeCuit,
   normalizarDoc,
   soloDigitos,
@@ -758,6 +760,37 @@ export function congelarFacturacion(datos: {
 }
 
 export type FuenteFacturacion = "espejo" | "vivo" | "mixto" | "perfil" | "ninguna" | "no_disponible";
+
+/**
+ * La facturación del comprador con cuenta para ESTA entrega. `datosDelContacto` cuenta como faltante
+ * el domicilio fiscal (calle y ciudad) siempre; al consumidor final que retira en el local no se le
+ * exige (`domicilioFiscalOpcional`, la misma regla que al invitado). El checkout y
+ * `POST /api/pedidos` deciden con esto, con la misma entrega.
+ *
+ * Vinculado: sólo cuando el domicilio es lo ÚNICO que falta. Si falta algo más, el modal de
+ * completar pide todos los faltantes juntos (`validarComplemento` los exige) y queda como estaba.
+ */
+export function facturacionParaEntrega<
+  T extends {
+    faltantes: CampoFacturacion[];
+    completo: boolean;
+    vinculado: boolean;
+    datos: { condicionIva?: string };
+  },
+>(dc: T, entrega: "retiro" | "envio"): T {
+  if (dc.completo || !domicilioFiscalOpcional(dc.datos.condicionIva, entrega)) return dc;
+  const opcionales: readonly CampoFacturacion[] = CAMPOS_DOMICILIO_OPCIONAL;
+  const resto = dc.faltantes.filter((c) => !opcionales.includes(c));
+  if (resto.length === dc.faltantes.length) return dc;
+  if (dc.vinculado && resto.length > 0) return dc;
+  return { ...dc, faltantes: resto, completo: resto.length === 0 };
+}
+
+/** ¿Lo único que falta es el domicilio fiscal (calle o ciudad)? */
+export function soloFaltaDomicilio(faltantes: readonly CampoFacturacion[]): boolean {
+  const domicilio: readonly CampoFacturacion[] = CAMPOS_DOMICILIO_OPCIONAL;
+  return faltantes.length > 0 && faltantes.every((c) => domicilio.includes(c));
+}
 
 /**
  * ¿Puede confirmar el checkout y qué aviso ve? Con un complemento guardado

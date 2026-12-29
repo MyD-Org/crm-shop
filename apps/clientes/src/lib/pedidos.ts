@@ -15,7 +15,7 @@ import { cuponParaResumen } from "./cupones/ui";
 import type { CuponPedido, PromocionCupon } from "./cupones/tipos";
 import { validarUnidadesEnTx } from "./campanias/unidades";
 import { cache } from "react";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { cuponCanjes, orderItems, orders, pagoIntentos } from "@/db/schema";
 import {
@@ -48,7 +48,7 @@ import { REGLA_SIN_INTERES_NAVE } from "./pagos/nave-estados";
 import type { MotivoRevisionPedido } from "./motivo-revision";
 import type { InfoPago, PagoInfoOrden } from "./pagos/tipos";
 import { leerFormaPrecio, type FormaPrecio } from "./pagos/opciones-cobro";
-import { motivoFormaDistinta } from "./pagos/forma-cobro";
+import { creditoSinPlan, motivoFormaDistinta } from "./pagos/forma-cobro";
 import { hayCreditoEnUnPago } from "./lista-medio";
 import { leerMediosPagoTolerante } from "./medios-pago-repo";
 import {
@@ -58,7 +58,7 @@ import {
   type PagoMetodo,
 } from "./envio";
 import { avisarCobro } from "./pedido-avisos";
-import { esPagoEnLinea, slugsPagoEnLinea } from "./medios-pago";
+import { esPagoEnLinea, procesadorDeMedio, slugsPagoEnLinea } from "./medios-pago";
 import { shopTenantId } from "./tenant";
 import { shopCuentaAlegra } from "./cuenta-alegra";
 import { sitioOrigenDeEntorno } from "./sitio-origen";
@@ -721,12 +721,30 @@ export async function getPedidoInvitadoPorClave(
  * Pedidos de invitado de este email que siguen sin pagar y sin cancelar, creados en la ventana (por
  * defecto 24 h): el tope de pendientes por email. Usa el índice parcial `orders_invitado_email_idx`
  * (mismo predicado: invitado, sin cuenta y sin cliente).
+ *
+ * Cuentan los medios manuales (transferencia, efectivo…: esperan el pago días y avisan al local al
+ * crearse) y, de los medios en línea (`slugsPagoEnLinea`), sólo los que tienen un cobro EN CURSO (un
+ * intento `pendiente`). Un pedido en línea cuyo cobro falló (el intento se cerró) o que nunca abrió
+ * uno no cuenta: no avisa al local hasta cobrarse y su reserva vence sola a las 24 h, y contarlo
+ * dejaba al comprador bloqueado por pagos que el procesador rechazó.
  */
 export async function contarPendientesInvitado(
   emailNormalizado: string,
   desde: Date = new Date(Date.now() - 24 * 60 * 60_000),
+  slugsPagoLinea: readonly string[] = slugsPagoEnLinea(),
 ): Promise<number> {
-  const [r] = await getDb()
+  const db = getDb();
+  const cobroEnCurso = exists(
+    db
+      .select({ uno: sql`1` })
+      .from(pagoIntentos)
+      .where(
+        and(eq(pagoIntentos.orderId, orders.id), eq(pagoIntentos.estado, "pendiente"), intentoDeEsteTenant()),
+      ),
+  );
+  const cuentaParaElTope =
+    slugsPagoLinea.length === 0 ? undefined : or(notInArray(orders.pagoMetodo, [...slugsPagoLinea]), cobroEnCurso);
+  const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
     .where(
@@ -739,6 +757,7 @@ export async function contarPendientesInvitado(
         eq(orders.pagoEstado, "pendiente"),
         sql`lower(${orders.clienteEmail}) = ${emailNormalizado}`,
         gt(orders.createdAt, desde),
+        cuentaParaElTope,
       ),
     );
   return Number(r?.n ?? 0);
@@ -1204,14 +1223,15 @@ export async function getPedidoParaPago(
 }
 
 /** Qué muestra `/pagar/[token]` de un pedido (change `compra-como-invitado`, S3). */
-export type PedidoParaLink = "disponible" | "pagado" | "no_disponible";
+export type PedidoParaLink = "disponible" | "pagado" | "cancelado" | "no_disponible";
 
 /**
  * Estado de un pedido para el link «Pagar su pedido». SIN dueño: la autorización es la firma del link
  * (ya verificada por quien llama). Sólo pedidos de INVITADO sin cuenta, de este tenant: uno con cuenta
  * (o ya reclamado) responde igual que uno inexistente. `disponible` = pendiente, con cobro en línea y
- * todavía cobrable (`motivoNoCobrable`); `pagado` = ya cobrado (sin detalle); lo demás (cancelado,
- * vencido, en revisión, en curso, otro medio, inexistente) es `no_disponible`, siempre la misma respuesta.
+ * todavía cobrable (`motivoNoCobrable`); `pagado` = ya cobrado (sin detalle); `cancelado` = cancelado
+ * (p. ej. por el propio invitado desde el link: así lo ve al volver a abrirlo); lo demás (vencido, en
+ * revisión, en curso, otro medio, inexistente) es `no_disponible`, siempre la misma respuesta.
  */
 export async function getPedidoParaLink(orderId: string, ahora = Date.now()): Promise<PedidoParaLink> {
   const [fila] = await getDb()
@@ -1236,6 +1256,7 @@ export async function getPedidoParaLink(orderId: string, ahora = Date.now()): Pr
   if (!fila) return "no_disponible";
   if (fila.pagoEstado === "pagado") return "pagado";
   if (!esPagoEnLinea(fila.pagoMetodo)) return "no_disponible";
+  if (fila.estado === "cancelado") return "cancelado";
   if (motivoNoCobrable({ estado: fila.estado as OrderEstado, creadoEn: fila.createdAt, pagoRevision: fila.pagoRevision ?? null }, ahora)) {
     return "no_disponible";
   }
@@ -1330,6 +1351,11 @@ export interface ResultadoCobro {
   moneda?: string;
   /** Medio con el que se cobró (marca, tipo, últimos 4…), si el proveedor lo informó. */
   info?: InfoPago;
+  /**
+   * Pendiente porque el comprador puede reintentar un rechazo (ver `EstadoPago.rechazoReintentable`). NO
+   * reabre un intento ya cerrado: el comprador pasó a otro medio y trabaría su pago.
+   */
+  rechazoReintentable?: boolean;
   /**
    * Cuenta de cobro (slug de la sucursal) con la que se cobró y la que le correspondía al pedido. Sólo se
    * usan al CREAR la fila del intento (un pago que el webhook recupera sin reserva: la cuenta es la que
@@ -1675,7 +1701,9 @@ async function registrarCobroTx(
     const intento = await intentoDelCobro(tx, pedidoId, cobro, intentoId);
     // Las reglas de transición (eventos desordenados, reversiones) se aplican
     // por intento: cada pago tiene su propia historia en el proveedor.
-    const cambiaIntento = transicionPermitida(intento.estado, cobro.estado, cobro.reversion);
+    const cambiaIntento =
+      transicionPermitida(intento.estado, cobro.estado, cobro.reversion) &&
+      !(cobro.rechazoReintentable && intento.estado === "fallido");
     const cuotas = camposCuotasCobro(cobro);
 
     // El detalle se guarda SIEMPRE, aunque el estado no cambie: es lo que
@@ -1756,7 +1784,11 @@ async function registrarCobroTx(
       const medio = (await leerMediosPagoTolerante()).find((m) => m.slug === fila.pagoMetodo);
       creditoEnCuotas = medio ? hayCreditoEnUnPago(medio) : false;
     }
+    // Nave no se revisa después del cobro: su formulario no deja limitar cuotas ni tipo de tarjeta
+    // (decisión de la usuaria).
+    const sinControlDeForma = procesadorDeMedio(fila.pagoMetodo ?? "") === "nave";
     const formaMal = (i: (typeof intentos)[number]) =>
+      !sinControlDeForma &&
       i.estado === "pagado" &&
       motivoFormaDistinta(fila.formaCobro, (i.info as InfoPago | null | undefined)?.tipo, {
         cuotas: i.cuotas,
@@ -1812,6 +1844,9 @@ async function registrarCobroTx(
     // marcan. MP y Payway no reciben regla: su control no cambia.
     const infoDecisivo = (decisivo?.info as InfoPago | null | undefined) ?? undefined;
     const reglaCuotas = decisivo?.proveedor === "nave" ? REGLA_SIN_INTERES_NAVE : undefined;
+    // Crédito en cuotas de Nave: se cobró el total sin plan de la tienda y el comprador eligió las cuotas
+    // en Nave. No se acusan cuotas, interés ni emisor; sólo un pago menor que el total.
+    const cuotasLibres = decisivo ? creditoSinPlan(decisivo.proveedor, fila.formaCobro, decisivo.cuotasSolicitadas) : false;
     const revisionCuotas =
       nuevo === "pagado" && decisivo
         ? revisionDeCuotas(
@@ -1824,6 +1859,7 @@ async function registrarCobroTx(
             },
             intencionDelIntento(decisivo),
             reglaCuotas,
+            cuotasLibres,
           )
         : null;
     if (revisionCuotas) {
@@ -1950,6 +1986,9 @@ export interface IntentoAbierto {
   facturaSucursal?: string | null;
   /** Cuenta congelada en el intento (migración 0035). null = intento anterior: se deriva del pedido. */
   cuenta?: string | null;
+  /** Con qué se abrió (sólo `reservarIntento`): para volver a la misma intención si no cambió nada. */
+  totalEsperado?: number | null;
+  cuotasSolicitadas?: number | null;
 }
 
 /** Cuenta con la que se reserva un intento y la que le correspondía al pedido (null = ninguna prevista). */
@@ -2005,6 +2044,8 @@ export async function reservarIntento(
         referencia: pagoIntentos.referencia,
         creadoEn: pagoIntentos.createdAt,
         cuenta: pagoIntentos.cuenta,
+        totalEsperado: pagoIntentos.totalEsperado,
+        cuotasSolicitadas: pagoIntentos.cuotasSolicitadas,
       })
       .from(pagoIntentos)
       .where(
@@ -2016,7 +2057,10 @@ export async function reservarIntento(
       )
       .orderBy(asc(pagoIntentos.createdAt))
       .limit(1);
-    if (abierto) return { abierto };
+    if (abierto) {
+      const { totalEsperado, ...resto } = abierto;
+      return { abierto: { ...resto, totalEsperado: totalEsperado != null ? Number(totalEsperado) : null } };
+    }
 
     // Pedido que dejó de reservar (pago en línea abandonado): antes de abrir el cobro se revalidan, con
     // lock, el stock, las unidades de campaña y el cupón. Si reserva, no hay nada que revalidar.
@@ -2486,7 +2530,25 @@ const MOTIVO_CANCELADO_POR_CLIENTE = "Cancelado por el cliente.";
 export async function cancelarPedidoPendiente(
   id: string,
   dueno: DuenoPedidos,
-): Promise<"cancelado" | "pago_en_curso" | "pago_informado" | null> {
+): Promise<ResultadoCancelarPendiente> {
+  // Desde la cuenta: la llave del invitado se descarta (un token de compra no cancela).
+  return cancelarPendienteDe(id, soloCuenta(dueno));
+}
+
+export type ResultadoCancelarPendiente = "cancelado" | "pago_en_curso" | "pago_informado" | null;
+
+/**
+ * Lo mismo que `cancelarPedidoPendiente`, para el invitado desde el link «Pagar su pedido» del mail
+ * (`POST /api/pagar/cancelar`). La autorización es la firma del link, ya verificada por quien llama:
+ * acá sólo se acepta un pedido de INVITADO sin dueño de este tenant (`esDeSuDueno` con
+ * `invitadoOrderId`). Mismas reglas: pendiente, sin pagar, sin factura, sin cobro abierto ni
+ * comprobante informado.
+ */
+export async function cancelarPedidoInvitadoPendiente(orderId: string): Promise<ResultadoCancelarPendiente> {
+  return cancelarPendienteDe(orderId, { clerkUserId: null, invitadoOrderId: orderId });
+}
+
+async function cancelarPendienteDe(id: string, dueno: DuenoPedidos): Promise<ResultadoCancelarPendiente> {
   return getDb().transaction(async (tx) => {
     // Mismo lock que `reservarIntento`: un intento de cobro y la cancelación
     // del mismo pedido no pueden correr a la vez.
@@ -2496,8 +2558,9 @@ export async function cancelarPedidoPendiente(
       .where(
         and(
           eq(orders.id, id),
-          // Cancelar es de cuenta: el invitado no cancela en v1 (contacta al local), ni con token.
-          esDeSuDueno(soloCuenta(dueno)),
+          // Cuenta, o el invitado por el link del mail (`cancelarPedidoInvitadoPendiente`). El token de
+          // compra de las rutas del pedido no llega acá: `cancelarPedidoPendiente` lo descarta.
+          esDeSuDueno(dueno),
           eq(orders.estado, "pendiente"),
           // `fallido` también: un cobro rechazado no vuelve al pedido incancelable
           // (el intento abierto, si lo hay, se sigue chequeando abajo).
@@ -3011,6 +3074,8 @@ export async function intentosPendientesDeReconciliar(opciones: {
    * no los conocía, pero si los aprueba tarde quedaban cobrados sin registrar (Payway).
    */
   noLlegoDesde?: Date;
+  /** También los `fallido` creados después de esto: su intención puede seguir pagable (Nave). */
+  rechazadosDesde?: Date;
 }): Promise<
   {
     orderId: string;
@@ -3040,16 +3105,19 @@ export async function intentosPendientesDeReconciliar(opciones: {
         // La base es compartida con el CRM y acá no hay comprador que acote la
         // consulta: sin esto, el cron de un Shop reconciliaría pedidos de otro.
         intentoDeEsteTenant(),
-        opciones.noLlegoDesde
-          ? or(
-              eq(pagoIntentos.estado, "pendiente"),
-              and(
+        or(
+          eq(pagoIntentos.estado, "pendiente"),
+          opciones.noLlegoDesde
+            ? and(
                 eq(pagoIntentos.estado, "fallido"),
                 eq(pagoIntentos.detalle, "no_llego"),
                 gte(pagoIntentos.createdAt, opciones.noLlegoDesde),
-              ),
-            )
-          : eq(pagoIntentos.estado, "pendiente"),
+              )
+            : undefined,
+          opciones.rechazadosDesde
+            ? and(eq(pagoIntentos.estado, "fallido"), gte(pagoIntentos.createdAt, opciones.rechazadosDesde))
+            : undefined,
+        ),
         eq(pagoIntentos.proveedor, opciones.proveedor),
         sql`${pagoIntentos.referencia} is not null`,
         lt(pagoIntentos.updatedAt, opciones.quietosDesde),

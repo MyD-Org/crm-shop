@@ -75,6 +75,13 @@ describe("resolverIntentoAbierto", () => {
     expect(registrarCobro).not.toHaveBeenCalled();
   });
 
+  it("rechazo que el proveedor no deja cancelar (Nave): se cierra sin avisar y se libera, no traba al comprador", async () => {
+    cancelarPago.mockRejectedValue(new Error("409"));
+    consultarPago.mockResolvedValue({ ...estado("pendiente"), rechazoReintentable: true });
+    expect(await resolverIntentoAbierto("p1", conReferencia, proveedor, AHORA)).toBe("libre");
+    expect(registrarCobro).toHaveBeenCalledWith("p1", expect.objectContaining({ referencia: "r1", estado: "fallido" }), { avisar: false });
+  });
+
   describe("proveedor que no conoce el pago (consulta sin resultado)", () => {
     const noEncontrado: EstadoPago = { estado: "pendiente", referencia: "r1", detalle: "no_encontrado", noEncontrado: true };
 

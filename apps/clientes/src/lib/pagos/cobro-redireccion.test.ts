@@ -74,6 +74,7 @@ vi.mock("@/db", () => ({
 }));
 
 const crearPago = vi.fn<(cuenta: string, d: DatosPago) => Promise<EstadoPago>>();
+const consultarPago = vi.fn<(cuenta: string, ref: string) => Promise<EstadoPago>>();
 const cancelarPago = vi.fn<(cuenta: string, ref: string) => Promise<EstadoPago>>();
 vi.mock("@/lib/pagos", async (orig) => ({
   ...(await orig<typeof import("@/lib/pagos")>()),
@@ -85,9 +86,7 @@ vi.mock("@/lib/pagos", async (orig) => ({
           configurado: () => true,
           urlNotificacion: (origen: string) => `${origen}/api/pagos/nave/webhook`,
           crearPago: (d: DatosPago) => crearPago(cuenta, d),
-          consultarPago: async () => {
-            throw new Error("no se usa");
-          },
+          consultarPago: (ref: string) => consultarPago(cuenta, ref),
           cancelarPago: (ref: string) => cancelarPago(cuenta, ref),
         }
       : null,
@@ -142,6 +141,7 @@ beforeEach(() => {
   cerrarIntentoSinPago.mockClear();
   registrarCobro.mockClear();
   crearPago.mockReset().mockResolvedValue({ estado: "pendiente", referencia: "pr-1", detalle: "nave:CREADA", redireccion: CHECKOUT });
+  consultarPago.mockReset().mockResolvedValue({ estado: "pendiente", referencia: "pr-viejo", detalle: "nave:PENDING", sinIntentoDelComprador: true });
   cancelarPago.mockReset().mockResolvedValue({ estado: "fallido", referencia: "pr-viejo", detalle: "nave:DISABLED" });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -336,6 +336,61 @@ describe("iniciarCobroConRedireccion — intento abierto (doble clic, dos pesta�
     expect(crearPago).not.toHaveBeenCalled();
   });
 
+  describe("la anterior tuvo un rechazo y todavía se puede pagar", () => {
+    const conTerminos = { ...abierto, totalEsperado: 120000, cuotasSolicitadas: 1 };
+    const MISMA = "https://checkout-sandbox.ranty.io/pr-viejo";
+    const rechazada: EstadoPago = {
+      estado: "pendiente", referencia: "pr-viejo", detalle: "nave:FAILURE_PROCESSED", rechazoReintentable: true, redireccion: MISMA,
+    };
+
+    it("vuelve a ESA intención: no cancela ni abre otra (evita cobrar dos veces)", async () => {
+      h.reservas = [{ abierto: conTerminos }];
+      consultarPago.mockResolvedValue(rechazada);
+      const r = await iniciar();
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ estado: "pendiente", redireccion: MISMA });
+      expect(consultarPago).toHaveBeenCalledWith("mdp", "pr-viejo");
+      expect(cancelarPago).not.toHaveBeenCalled();
+      expect(crearPago).not.toHaveBeenCalled();
+    });
+
+    it("se aprobó después del rechazo: acredita y no abre otra", async () => {
+      h.reservas = [{ abierto: conTerminos }];
+      consultarPago.mockResolvedValue({ estado: "pagado", referencia: "pr-viejo", detalle: "nave:APPROVED" });
+      const r = await iniciar();
+      expect(await r.json()).toEqual({ estado: "pagado", yaEstaba: true });
+      expect(registrarCobro).toHaveBeenCalledWith("p1", expect.objectContaining({ referencia: "pr-viejo", estado: "pagado" }));
+      expect(crearPago).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["el total", { totalEsperado: 119000 }],
+      ["las cuotas", { cuotasSolicitadas: 3 }],
+    ])("si cambió %s, cierra la anterior y abre otra", async (_n, cambio) => {
+      h.reservas = [{ abierto: { ...conTerminos, ...cambio } }, { intentoId: "i2" }];
+      consultarPago.mockResolvedValue(rechazada);
+      expect(await (await iniciar()).json()).toEqual({ estado: "pendiente", redireccion: CHECKOUT });
+      expect(cancelarPago).toHaveBeenCalledWith("mdp", "pr-viejo");
+    });
+
+    it("sin adónde volver (por vencer): cierra la anterior y abre otra", async () => {
+      h.reservas = [{ abierto: conTerminos }, { intentoId: "i2" }];
+      consultarPago.mockResolvedValue({ ...rechazada, redireccion: undefined });
+      expect(await (await iniciar()).json()).toEqual({ estado: "pendiente", redireccion: CHECKOUT });
+      expect(cancelarPago).toHaveBeenCalledWith("mdp", "pr-viejo");
+    });
+
+    it("Nave no responde la consulta: 409, sin abrir otra", async () => {
+      h.reservas = [{ abierto: conTerminos }];
+      consultarPago.mockRejectedValue(new Error("timeout"));
+      cancelarPago.mockRejectedValue(new Error("timeout"));
+      const r = await iniciar();
+      expect(r.status).toBe(409);
+      expect((await r.json()).motivo).toBe("pago_en_curso");
+      expect(crearPago).not.toHaveBeenCalled();
+    });
+  });
+
   it("una reserva recién abierta sin referencia (otro clic en curso): 409 pago_en_curso", async () => {
     h.reservas = [{ abierto: { ...abierto, referencia: null, creadoEn: new Date() } }];
     const r = await iniciar();
@@ -437,4 +492,53 @@ describe("iniciarCobroConRedireccion — invitado", () => {
     expect(h.duenos).toEqual([]);
     expect(crearPago).not.toHaveBeenCalled();
   });
+});
+
+describe("iniciarCobroConRedireccion — forma congelada (Nave por forma)", () => {
+  it("crédito en cuotas en 3 cuotas: pasa", async () => {
+    h.pedido!.formaCobro = "credito";
+    h.pedido!.cuotas = 3;
+    expect((await iniciar()).status).toBe(200);
+    expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 3 });
+  });
+
+  it("crédito en cuotas sin plan (cuotas 1 o null): pasa por el total, en 1; las cuotas se eligen en Nave", async () => {
+    for (const cuotas of [1, null]) {
+      crearPago.mockClear();
+      reservarIntento.mockClear();
+      h.pedido!.formaCobro = "credito";
+      h.pedido!.cuotas = cuotas;
+      const r = await iniciar();
+      expect(r.status, `credito en ${cuotas}`).toBe(200);
+      expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 1 });
+      expect(reservarIntento.mock.calls[0][3]).toMatchObject({ cuotas: 1, conInteres: false });
+    }
+  });
+
+  it("débito y crédito en 1 pago en 1 cuota: pasan", async () => {
+    for (const forma of ["debito", "credito_1pago"] as const) {
+      crearPago.mockClear();
+      h.pedido!.formaCobro = forma;
+      h.pedido!.cuotas = 1;
+      expect((await iniciar()).status).toBe(200);
+      expect(crearPago.mock.calls[0][1]).toMatchObject({ cuotas: 1 });
+    }
+  });
+
+  it("cuotas que no corresponden a la forma: 409 cuotas_distintas, sin reservar ni llamar a Nave", async () => {
+    const casos: [NonNullable<PedidoParaPago["formaCobro"]>, number | null][] = [
+      ["credito_1pago", 3],
+      ["debito", 6],
+    ];
+    for (const [forma, cuotas] of casos) {
+      h.pedido!.formaCobro = forma;
+      h.pedido!.cuotas = cuotas;
+      const r = await iniciar();
+      expect(r.status, `${forma} en ${cuotas}`).toBe(409);
+      expect((await r.json()).motivo).toBe("cuotas_distintas");
+    }
+    expect(reservarIntento).not.toHaveBeenCalled();
+    expect(crearPago).not.toHaveBeenCalled();
+  });
+
 });

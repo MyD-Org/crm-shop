@@ -96,6 +96,15 @@ describe("urlNotificacionNave", () => {
 });
 
 describe("crearPago", () => {
+  it("con llave pública devuelve también los datos del checkout embebido", async () => {
+    vi.stubEnv("NAVE_PUBLIC_KEY_MDP", "llave-publica-de-prueba");
+    const f = simular({ [`POST ${API}/payment_requests/ecommerce`]: () => json(201, creada) });
+    const e = await crearNave("mdp", { fetch: f }).crearPago(datos());
+    expect(e.redireccion).toBe(creada.checkout_url);
+    expect(e.embebido).toEqual({ paymentRequestId: PR, publicKey: "llave-publica-de-prueba", entorno: "sandbox" });
+    vi.stubEnv("NAVE_PUBLIC_KEY_MDP", "");
+  });
+
   it("arma el cuerpo: un producto por el total, external_payment_id = intento, duración, callback y aviso firmado", async () => {
     let cuerpo: Record<string, unknown> = {};
     let headers: Record<string, string> = {};
@@ -236,6 +245,41 @@ describe("consultarPago: parte de la intención", () => {
     expect(await crearNave("mdp", { fetch: f }).consultarPago(PR)).toMatchObject({
       estado: "pendiente",
       sinIntentoDelComprador: true,
+    });
+  });
+
+  describe("rechazo con la intención todavía pagable: devuelve adónde volver a pagar ESA intención", () => {
+    const rechazada = (vence: number, extra: object = {}) => ({
+      ...prPendiente,
+      status: { name: "FAILURE_PROCESSED" },
+      expiration_date: new Date(Date.now() + vence).toISOString(),
+      payment_attempts: { payments: [{ payment_id: rechazado.id, status: { name: "REJECTED" } }] },
+      ...extra,
+    });
+    const consultar = (pr: object) =>
+      crearNave("mdp", {
+        fetch: simular({
+          [`GET ${API}/payment_requests/${PR}`]: () => json(200, pr),
+          [`GET ${PAGOS}/payments/${rechazado.id}`]: () => json(200, rechazado),
+        }),
+      }).consultarPago(PR);
+
+    it("sandbox sin checkout_url en la consulta: la arma con el id", async () => {
+      const e = await consultar(rechazada(30 * 60_000));
+      expect(e).toMatchObject({ estado: "pendiente", rechazoReintentable: true });
+      expect(e.redireccion).toBe(`https://sandbox-hosted-checkout.ranty.io/nave/sdk?payment_request_id=${PR}`);
+    });
+
+    it("usa la checkout_url de Nave si viene y es de Nave; una ajena se ignora", async () => {
+      const propia = "https://otro-checkout.ranty.io/pr-1";
+      expect((await consultar(rechazada(30 * 60_000, { checkout_url: propia }))).redireccion).toBe(propia);
+      expect((await consultar(rechazada(30 * 60_000, { checkout_url: "https://atacante.example/x" }))).redireccion).toMatch(
+        /^https:\/\/sandbox-hosted-checkout\.ranty\.io\//,
+      );
+    });
+
+    it("por vencer (menos de 5 minutos): sin redirección", async () => {
+      expect((await consultar(rechazada(2 * 60_000))).redireccion).toBeUndefined();
     });
   });
 

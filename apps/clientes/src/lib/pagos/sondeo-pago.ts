@@ -45,6 +45,8 @@ interface RespuestaEstado {
   mensaje?: string;
   cobrable?: boolean;
   sinCobro?: boolean;
+  /** Pendiente con el último intento rechazado: se puede volver a pagar. */
+  rechazado?: boolean;
 }
 
 const MENSAJE_NO_COBRABLE =
@@ -69,7 +71,7 @@ export async function consultarPagoDelPedido(
 
   const json = (await res.json().catch(() => ({}))) as RespuestaEstado;
   if (json.estado === "pagado") return { fase: "pagado" };
-  if (json.estado === "fallido") {
+  if (json.estado === "fallido" || json.rechazado) {
     const cobrable = json.cobrable !== false;
     const mensaje = json.mensaje ?? "No pudimos procesar el pago. Se puede reintentar o pagar con otro medio.";
     return { fase: "rechazado", mensaje: cobrable ? mensaje : `${mensaje} ${MENSAJE_NO_COBRABLE}`, cobrable };

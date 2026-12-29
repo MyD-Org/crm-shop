@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formaDelTipoInfo, motivoCuotasDeForma, motivoFormaDistinta } from "./forma-cobro";
+import { creditoSinPlan, formaDelTipoInfo, motivoCuotasDeForma, motivoFormaDistinta } from "./forma-cobro";
 
 describe("formaDelTipoInfo", () => {
   it("mapea los tipos conocidos", () => {
@@ -70,5 +70,21 @@ describe("crédito en 1 pago (change credito-un-pago)", () => {
     expect(motivoCuotasDeForma("credito", false, 1)).toBeNull();
     expect(motivoCuotasDeForma("debito", true, 1)).toBeNull();
     expect(motivoCuotasDeForma(null, true, 1)).toBeNull();
+  });
+});
+
+describe("creditoSinPlan (crédito en cuotas de Nave: por el total, las cuotas se eligen en Nave)", () => {
+  it("Nave con crédito en cuotas y el pedido en 1 pago o sin cuotas", () => {
+    expect(creditoSinPlan("nave", "credito", 1)).toBe(true);
+    expect(creditoSinPlan("nave", "credito", null)).toBe(true);
+    expect(creditoSinPlan("nave", "credito", undefined)).toBe(true);
+  });
+  it("no: otra forma, un plan de cuotas congelado u otro procesador", () => {
+    expect(creditoSinPlan("nave", "credito_1pago", 1)).toBe(false);
+    expect(creditoSinPlan("nave", "debito", 1)).toBe(false);
+    expect(creditoSinPlan("nave", null, 1)).toBe(false);
+    expect(creditoSinPlan("nave", "credito", 3)).toBe(false);
+    expect(creditoSinPlan("mercadopago", "credito", 1)).toBe(false);
+    expect(creditoSinPlan("payway", "credito", 1)).toBe(false);
   });
 });

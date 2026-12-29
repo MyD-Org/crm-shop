@@ -13,6 +13,7 @@ import {
   PAIS_LABEL,
   TIPO_DOC_LABEL,
   TIPOS_DOC_POR_PAIS,
+  domicilioFiscalOpcional,
   telefonoValido,
   validarFacturacion,
   type CondicionIva,
@@ -126,7 +127,13 @@ export async function PUT(req: Request) {
   // Se revalida en el servidor con la MISMA función que usa el formulario: si
   // solo validara el cliente, un POST directo metería un CUIT inválido en una
   // factura real.
-  const errores = validarFacturacion(datos, textosDe((await getMarca()).registro));
+  //
+  // El perfil no tiene entrega: al consumidor final el domicilio fiscal le queda opcional (si viene,
+  // se valida igual). Si después elige envío, el checkout y `POST /api/pedidos` se lo piden
+  // (`facturacionParaEntrega`); con factura A se exige siempre.
+  const errores = validarFacturacion(datos, textosDe((await getMarca()).registro), {
+    domicilioOpcional: domicilioFiscalOpcional(datos.condicionIva),
+  });
   if (Object.keys(errores).length > 0) {
     return NextResponse.json({ error: (await mensajes()).revisarDatos, errores }, { status: 400 });
   }

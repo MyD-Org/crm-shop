@@ -13,7 +13,7 @@ export type OpcionCobro = (typeof OPCIONES_COBRO)[number];
 
 /**
  * Forma de PRECIO (change `credito-un-pago`): la opción de cobro más `credito_1pago`, el crédito en 1 pago
- * con lista propia (solo Mercado Pago). `credito` pasa a ser "crédito en cuotas" y sigue siendo la base
+ * con lista propia (Mercado Pago y Nave). `credito` pasa a ser "crédito en cuotas" y sigue siendo la base
  * del medio. Lo que resuelve listas y lo que se congela en `orders.forma_cobro` usa `FormaPrecio`; lo que
  * compara el TIPO de tarjeta (cobro, cupones, red post-cobro) usa `tipoDeForma`.
  */
@@ -34,7 +34,8 @@ export function leerFormaPrecio(v: unknown): FormaPrecio | null {
 const OPCIONES_DEL_PROCESADOR: Readonly<Record<string, readonly OpcionCobro[]>> = {
   mercadopago: ["credito", "debito", "cuenta_mp"],
   payway: ["credito", "debito"],
-  // El comprador elige tarjeta (o QR/MODO) en el checkout de Nave: el medio no se abre en cards por forma.
+  // Cards por forma como Mercado Pago (débito, crédito en 1 pago y en cuotas); cada una cobra en el punto
+  // de venta de Nave que corresponde (`nave.ts`). QR y MODO se pagan desde cualquiera.
   nave: ["credito", "debito"],
 };
 

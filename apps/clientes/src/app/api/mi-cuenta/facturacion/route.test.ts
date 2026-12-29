@@ -190,6 +190,17 @@ describe("PUT — no vinculado (perfil, como siempre)", () => {
     expect(json.errores.tipoDoc).toMatch(/exige CUIT/);
   });
 
+  it("consumidor final sin domicilio fiscal ⇒ se guarda (el perfil no tiene entrega); factura A sin domicilio ⇒ 400", async () => {
+    identidad = { clerkUserId: "user_1", cliente: null };
+    const cf = { pais: "AR", tipoDoc: "DNI", nroDoc: "12345678", razonSocial: "Ana Pérez", condicionIva: "consumidor_final" };
+    expect((await put(cf)).status).toBe(200);
+    expect(guardarPerfilFacturacion.mock.calls.at(-1)?.[1]).toMatchObject({ domicilioCalle: "", domicilioCiudad: "" });
+
+    const r = await put({ ...cf, tipoDoc: "CUIT", nroDoc: "20-12345678-6", condicionIva: "monotributo" });
+    expect(r.status).toBe(400);
+    expect(Object.keys((await r.json()).errores)).toEqual(["domicilioCalle", "domicilioCiudad"]);
+  });
+
   it("sin Clerk ni vínculo ⇒ 401", async () => {
     identidad = { clerkUserId: null, cliente: null };
     expect((await put({})).status).toBe(401);

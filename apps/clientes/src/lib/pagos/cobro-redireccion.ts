@@ -10,6 +10,7 @@ import {
   motivoNoCobrable,
   registrarErrorIntento,
   reservarIntento,
+  type IntentoAbierto,
   type PedidoParaPago,
 } from "@/lib/pedidos";
 import { esCredencialRechazada, mensajesRechazo, type DatosPago, type ProveedorPago } from "@/lib/pagos/tipos";
@@ -17,6 +18,7 @@ import { errorDeCatch } from "@/lib/pagos/detalle-proveedor";
 import { proveedorPago, rasgosProcesador } from "@/lib/pagos";
 import { hayCuentaConfigurada } from "@/lib/pagos/credenciales";
 import { candidatasDelPedido, cuentaParaCobrar, proveedorDeIntento } from "@/lib/pagos/cuentas-sucursales";
+import { conciliarIntento } from "@/lib/pagos/conciliar-intento";
 import { resolverIntentoAbierto } from "@/lib/pagos/intento-abierto";
 import { procesadorDeMedio } from "@/lib/medios-pago";
 import { leerMediosPagoTolerante } from "@/lib/medios-pago-repo";
@@ -26,6 +28,9 @@ import { descripcionPedido } from "@/lib/marca-base";
 import { textosDe, type ElegirTexto } from "@/lib/registro";
 import { textosRevalidacion } from "@/lib/revalidacion-textos";
 import type { IntencionCobro } from "@/lib/pagos/cuotas-validacion";
+import { creditoSinPlan, motivoCuotasDeForma } from "@/lib/pagos/forma-cobro";
+import { tipoDeForma } from "@/lib/pagos/opciones-cobro";
+import { hayCreditoEnUnPago } from "@/lib/lista-medio";
 
 /** Mismo techo que el cobro con tarjeta (`cobrar.ts`): comparten la clave `pago:<principal>`. */
 const MAX_INTENTOS = 10;
@@ -95,6 +100,34 @@ function cuotasDelPedido(pedido: PedidoParaPago, condiciones: readonly { cuotas:
 }
 
 /**
+ * ¿El intento abierto se puede seguir pagando tal cual? Sólo si es del mismo cobro (mismo total y cuotas) y
+ * el procesador dice que su último pago se rechazó y la intención sigue vigente. Registra lo que consultó,
+ * así un pago aprobado después de un rechazo se acredita acá. null = no se puede volver: se resuelve como
+ * cualquier intento abierto (`resolverIntentoAbierto`), también si el procesador no responde.
+ */
+async function volverALaMisma(
+  pedidoId: string,
+  abierto: IntentoAbierto,
+  proveedor: ProveedorPago,
+  intencion: IntencionCobro,
+): Promise<"pagado" | { redireccion: string } | null> {
+  if (!abierto.referencia || abierto.proveedor !== proveedor.id) return null;
+  if (abierto.totalEsperado !== intencion.totalEsperado || abierto.cuotasSolicitadas !== intencion.cuotas) return null;
+  try {
+    const { estado } = await conciliarIntento(proveedor, {
+      orderId: pedidoId,
+      referencia: abierto.referencia,
+      creadoEn: abierto.creadoEn,
+    });
+    if (estado.estado === "pagado") return "pagado";
+    return estado.rechazoReintentable && redireccionSegura(estado.redireccion) ? { redireccion: estado.redireccion } : null;
+  } catch (err) {
+    console.warn(`[pagos] pedido=${pedidoId}: no se pudo consultar el intento abierto ${abierto.referencia}:`, err);
+    return null;
+  }
+}
+
+/**
  * Cobro de un procesador con redirección (Nave): el comprador no carga la tarjeta en la tienda. Reserva
  * el intento con la intención congelada (cuotas del pedido, total, sin interés), crea la intención de
  * pago en el procesador, fija su referencia en el intento y devuelve la URL a la que el navegador lleva
@@ -150,10 +183,20 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
 
   // Las cuotas congeladas tienen que seguir siendo una condición del medio (rige lo último del admin).
   const medios = await leerMediosPagoTolerante();
-  const condiciones = medios.find((m) => m.slug === pedido.pagoMetodo)?.condicionesCuotas;
-  const cuotas = cuotasDelPedido(pedido, condiciones);
+  const medioDelPedido = medios.find((m) => m.slug === pedido.pagoMetodo);
+  const cuotas = cuotasDelPedido(pedido, medioDelPedido?.condicionesCuotas);
   if (cuotas === null) {
     return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);
+  }
+  // Y tienen que corresponder a la forma congelada: crédito en 1 pago y débito en 1 cuota; crédito en
+  // cuotas con split en 2 o más. Salvo el crédito en cuotas de Nave, que va por el total sin plan
+  // congelado (cuotas null o 1): Nave no acepta cuotas al crear el cobro y el comprador las elige allá.
+  const forma = pedido.formaCobro ?? null;
+  if (forma && !creditoSinPlan(procesadorId, forma, cuotas)) {
+    const split = medioDelPedido ? hayCreditoEnUnPago(medioDelPedido) : false;
+    if (motivoCuotasDeForma(forma, split, cuotas) || (tipoDeForma(forma) !== "credito" && cuotas !== 1)) {
+      return json({ error: (await t()).cuotasDistintas, motivo: "cuotas_distintas" }, 409);
+    }
   }
   const intencion: IntencionCobro = { cuotas, totalEsperado: pedido.total, conInteres: false };
 
@@ -199,7 +242,6 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       );
     }
     const cuentas = { cuenta: elegida.cuenta, cuentaPrevista: elegida.prevista };
-
     // Un intento a la vez: el abierto (otra pestaña, volver sin pagar) se cancela en el procesador con
     // SU cuenta; si ya tenía un pago aprobado, el pedido se acredita y no se abre otro.
     let reserva = await reservarIntento(pedido.id, procesadorId, MEDIO_INTENTO, intencion, cuentas);
@@ -211,6 +253,10 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
           sucursal: pedido.sucursal,
           facturaSucursal: pedido.facturaSucursal,
         })) ?? proveedor;
+      // Se rechazó y todavía se puede pagar: se vuelve a ESA intención. Abrir otra dejaría dos pagables.
+      const misma = await volverALaMisma(pedido.id, reserva.abierto, delIntento, intencion);
+      if (misma === "pagado") return json({ estado: "pagado", yaEstaba: true });
+      if (misma) return json({ estado: "pendiente", redireccion: misma.redireccion });
       const r = await resolverIntentoAbierto(pedido.id, reserva.abierto, delIntento);
       if (r === "pagado") return json({ estado: "pagado", yaEstaba: true });
       if (r === "libre") reserva = await reservarIntento(pedido.id, procesadorId, MEDIO_INTENTO, intencion, cuentas);
@@ -285,7 +331,11 @@ export async function iniciarCobroConRedireccion(procesadorId: string, req: Requ
       console.error(`[/api/pagos/${procesadorId}] pedido=${pedido.id}: no se pudo anotar la referencia del intento:`, err);
       return abandonar("no_se_pudo_anotar_referencia");
     }
-    return json({ estado: "pendiente", redireccion: resultado.redireccion });
+    return json({
+      estado: "pendiente",
+      redireccion: resultado.redireccion,
+      ...(resultado.embebido ? { embebido: resultado.embebido } : {}),
+    });
   }
   return json({ error: (await t()).inconvenienteTecnico, motivo: "cuentas_rechazadas" }, 502);
 }

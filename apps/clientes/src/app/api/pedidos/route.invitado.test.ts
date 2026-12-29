@@ -240,7 +240,7 @@ describe("guardas anti-abuso (antes de tocar la base)", () => {
     contarPendientesInvitado.mockResolvedValue(3);
     const r = await post();
     expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({ motivo: "pendientes_tope", error: expect.stringContaining("Pagar su pedido") });
+    expect(await r.json()).toMatchObject({ motivo: "pendientes_tope", error: expect.stringContaining("Complete el pago") });
     expect(contarPendientesInvitado.mock.calls[0][0]).toBe("ana@cliente.example");
     expect(crearPedido).not.toHaveBeenCalled();
   });

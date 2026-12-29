@@ -127,6 +127,17 @@ describe("estadoPagoDelPedido", () => {
     expect(JSON.stringify(r)).not.toContain("SECRETO");
   });
 
+  it("rechazo todavía reintentable (Nave): pendiente, con el mensaje de rechazo y se puede volver a pagar", async () => {
+    getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
+    conciliarIntento.mockResolvedValue({
+      estado: { estado: "pendiente", rechazoReintentable: true, detalle: "nave:FAILURE_PROCESSED" },
+      cambio: false,
+    });
+    const r = await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO);
+    expect(r).toMatchObject({ estado: "pendiente", rechazado: true, cobrable: true, mensaje: MENSAJE_RECHAZO.no_aprobado });
+    expect(r?.sinCobro).toBeUndefined();
+  });
+
   it("sigue pendiente en el procesador: pendiente", async () => {
     getPedidoParaPago.mockResolvedValue(pedido("pendiente"));
     expect(await estadoPagoDelPedido("p1", dueno, MENSAJE_RECHAZO)).toMatchObject({ estado: "pendiente" });

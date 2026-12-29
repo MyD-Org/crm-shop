@@ -1,6 +1,5 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Button } from "@myd-org/ui";
 import { ipDelRequest } from "@/lib/ip-cliente";
 import { acuñarTokenCompra, verificarToken } from "@/lib/pedido-token";
@@ -9,20 +8,22 @@ import { permitirAsync } from "@/lib/rate-limit";
 import { getMarca } from "@/lib/marca";
 import { textosDe } from "@/lib/registro";
 import { TEXTOS_PAGAR, textosPagar } from "@/lib/pagar-textos";
+import { PedidoPendienteInvitado } from "@/components/pagar/PedidoPendienteInvitado";
 
 /**
  * «Pagar su pedido»: el link firmado de los mails al invitado (change `compra-como-invitado`, S3).
  *
  * El link (token de propósito `pago`, ver `pedido-link-pago.ts`) NO se acepta en la API: esta página lo
- * verifica y, si el pedido sigue pendiente de pago en línea, lo canjea por un token de `compra` (vida
- * corta) y lleva al comprador a `/checkout?pedido=<id>&t=<token>`, que retoma el cobro de ESE pedido
- * (el checkout saca `t` de la barra de direcciones y no lo mide). Permite ver y pagar el pedido o
- * reintentar el pago; nunca listar pedidos ni cancelar. FUNCIONA CON EL FLAG `compra-invitado`
- * APAGADO: el flag gobierna crear pedidos nuevos, no pagar uno que ya existe.
+ * verifica y, si el pedido sigue pendiente de pago en línea, ofrece dos cosas: pagarlo (canjea el link
+ * por un token de `compra` de vida corta y enlaza a `/checkout?pedido=<id>&t=<token>`, que retoma el
+ * cobro de ESE pedido; el checkout saca `t` de la barra de direcciones y no lo mide) o cancelarlo
+ * (`POST /api/pagar/cancelar` con el mismo token del link, con confirmación). Nunca lista pedidos.
+ * FUNCIONA CON EL FLAG `compra-invitado` APAGADO: el flag gobierna crear pedidos nuevos, no pagar ni
+ * cancelar uno que ya existe.
  *
  * Una sola respuesta para todo lo que no se puede pagar (firma alterada, vencido, pedido inexistente,
- * ajeno, con cuenta, cancelado, en otro medio): no revela si el pedido existe. «Ya pagado» sólo
- * aparece con un link firmado válido y no muestra el pedido. Sin DNI, CUIT, teléfono ni domicilio.
+ * ajeno, con cuenta, en otro medio): no revela si el pedido existe. «Ya pagado» y «Cancelado» sólo
+ * aparecen con un link firmado válido y no muestran el pedido. Sin DNI, CUIT, teléfono ni domicilio.
  * Headers (sin referrer, sin caché, noindex) y exclusión del tracking: `headers-seguridad.ts` y
  * `tracking/url.ts`.
  */
@@ -69,7 +70,12 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
     return <Aviso titulo={T.noDisponibleTitulo} texto={T.noDisponible} />;
   }
   if (estado === "pagado") return <Aviso titulo={TEXTOS_PAGAR.pagadoTitulo} texto={TEXTOS_PAGAR.pagado} />;
+  if (estado === "cancelado") {
+    const T = await textos();
+    return <Aviso titulo={T.canceladoTitulo} texto={T.cancelado} />;
+  }
 
   const { token: tokenCompra } = acuñarTokenCompra(link.orderId);
-  redirect(`/checkout?pedido=${encodeURIComponent(link.orderId)}&t=${encodeURIComponent(tokenCompra)}`);
+  const pagarHref = `/checkout?pedido=${encodeURIComponent(link.orderId)}&t=${encodeURIComponent(tokenCompra)}`;
+  return <PedidoPendienteInvitado token={token} pagarHref={pagarHref} />;
 }

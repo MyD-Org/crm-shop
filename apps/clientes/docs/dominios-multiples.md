@@ -305,9 +305,11 @@ Hacerlo con U15 ya aplicado y U14 verde.
 - Los clientes son **distintos por dominio** (una app de Clerk por dominio): el mismo email tiene que
   registrarse en cada uno y los carritos y favoritos no se comparten entre dominios.
 - El barrido de **avisos de reingreso** se dispara con el ping de catálogo, y el ping ahora llega a
-  cada proyecto: corre una vez por proyecto, y los enlaces de esos mails salen con el sitio del
-  entorno que los envía, no con el del cliente. Revisar que dos barridos seguidos no dupliquen mails
-  antes de abrir B al público.
+  cada proyecto: corre una vez por proyecto y cada uno manda sólo los avisos pedidos en su sitio
+  (`shop.avisos_reingreso.sitio_origen`, migración 0055), con su marca y sus enlaces. Los avisos sin
+  sitio (anteriores a 0055) los manda el despliegue de la cuenta `principal`. Si cambia el
+  `NEXT_PUBLIC_SITE_URL` de un proyecto, actualizar `sitio_origen` de sus avisos pendientes: con el
+  valor viejo no los manda nadie.
 - El cron de conciliación apunta a un solo proyecto (U6).
 - El plan gratuito de Clerk limita a un dominio por app; si el plan cambia, se podría unificar y
   retirar este esquema.

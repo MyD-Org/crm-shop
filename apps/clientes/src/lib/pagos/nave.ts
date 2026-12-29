@@ -10,6 +10,8 @@
  * - Aviso: `notification_url` = el webhook genérico con `i` (id del intento) y `f` (HMAC del id con la
  *   clave de webhook de la cuenta). No se manda el bloque `platform` del plugin de WooCommerce.
  * - Duración de la intención: la que pide la ruta (lo que le queda al pedido), nunca más de 1 hora.
+ * - Tras un rechazo la intención se puede seguir pagando: `consultarPago` lo informa (`rechazoReintentable`)
+ *   y, si le queda tiempo, devuelve en `redireccion` adónde volver a ESA intención en vez de abrir otra.
  * - `cancelarPago`: consulta primero; con un pago aprobado NO cancela (lo devuelve pagado).
  * - Nunca devuelve plata: las devoluciones son manuales en el portal de Nave.
  *
@@ -31,10 +33,11 @@ import {
   idNaveValido,
   idsDePagosDeIntencion,
   montoNave,
+  venceIntencion,
   type IntencionNave,
   type PagoNave,
 } from "./nave-estados";
-import { checkoutNavePermitido } from "./nave-hosts";
+import { checkoutDeIntencion, checkoutNavePermitido } from "./nave-hosts";
 import type { DepsNave } from "./nave-token";
 import { ErrorProveedor, type DatosPago, type EstadoPago, type ProveedorPago } from "./tipos";
 
@@ -42,6 +45,8 @@ import { ErrorProveedor, type DatosPago, type EstadoPago, type ProveedorPago } f
 export const DURACION_MAX_SEG_NAVE = 3600;
 /** Intentos de pago que se leen por intención (los últimos). */
 const MAX_PAGOS_POR_INTENCION = 10;
+/** Con menos que esto de vida, no se manda al comprador de vuelta a la misma intención. */
+const MARGEN_PARA_VOLVER_MS = 5 * 60_000;
 
 /**
  * URL del webhook genérico para el dominio por el que entró el comprador. Sólo https y dominio
@@ -152,7 +157,13 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
       if (p.status !== 200 || !p.cuerpo || typeof p.cuerpo !== "object") throw errorHttp(cuenta, p, "consulta de pago");
       pagos.push(p.cuerpo as PagoNave);
     }
-    return estadoDeIntencionNave(intencion, pagos, referencia);
+    const estado = estadoDeIntencionNave(intencion, pagos, referencia);
+    if (!estado.rechazoReintentable) return estado;
+    // Sólo se vuelve a una intención con tiempo de sobra para pagarla.
+    const vence = venceIntencion(intencion);
+    if (vence === null || vence - Date.now() < MARGEN_PARA_VOLVER_MS) return estado;
+    const redireccion = checkoutDeIntencion(referencia, intencion.checkout_url, c.entorno!);
+    return redireccion ? { ...estado, redireccion } : estado;
   }
 
   return {
@@ -178,7 +189,13 @@ export function crearNave(cuenta: string, deps: DepsNave = {}): ProveedorPago {
         await cancelarIntencionNave(c, resp.id, deps).catch(() => undefined);
         throw new ErrorProveedor("checkout_url de Nave no permitida", 502, "checkout_url_no_permitida");
       }
-      return { estado: "pendiente", referencia: resp.id, detalle: "nave:CREADA", redireccion: resp.checkout_url };
+      return {
+        estado: "pendiente",
+        referencia: resp.id,
+        detalle: "nave:CREADA",
+        redireccion: resp.checkout_url,
+        ...(c.publicKey ? { embebido: { paymentRequestId: resp.id, publicKey: c.publicKey, entorno: c.entorno! } } : {}),
+      };
     },
 
     async consultarPago(referencia: string): Promise<EstadoPago> {

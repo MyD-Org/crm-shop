@@ -174,6 +174,7 @@ describe("estadoDeIntencionNave: tabla «Intención»", () => {
     const e = estadoDeIntencionNave(pr, [rechazado as PagoNave], REF);
     expect(e.estado).toBe("pendiente");
     expect(e.sinIntentoDelComprador).toBeUndefined();
+    expect(e.rechazoReintentable).toBe(true);
   });
 
   it("PROCESSED con REJECTED y APPROVED ⇒ pagado con los datos del aprobado", () => {
@@ -187,10 +188,45 @@ describe("estadoDeIntencionNave: tabla «Intención»", () => {
     expect(estadoDeIntencionNave(pr, [], REF).estado).toBe("pendiente");
   });
 
-  it("FAILURE_PROCESSED ⇒ fallido con el motivo del pago o no_aprobado", () => {
-    const pr = { ...(prPendiente as IntencionNave), status: { name: "FAILURE_PROCESSED" } };
-    expect(estadoDeIntencionNave(pr, [rechazado as PagoNave], REF)).toMatchObject({ estado: "fallido", motivo: "no_aprobado" });
-    expect(estadoDeIntencionNave(pr, [], REF)).toMatchObject({ estado: "fallido", motivo: "no_aprobado" });
+  describe("FAILURE_PROCESSED: el comprador todavía puede pagar la MISMA intención («Probar otro medio de pago»)", () => {
+    const AHORA = Date.parse("2026-12-27T17:15:00.000Z");
+    const rechazada = (vence?: string): IntencionNave => ({
+      ...(prPendiente as IntencionNave),
+      status: { name: "FAILURE_PROCESSED" },
+      ...(vence ? { expiration_date: vence } : {}),
+    });
+
+    it.each([
+      ["con el pago rechazado", [rechazado as PagoNave]],
+      ["sin pagos legibles", []],
+    ])("vigente, %s ⇒ pendiente + rechazoReintentable", (_n, pagos) => {
+      const e = estadoDeIntencionNave(rechazada("2026-12-27T18:00:00.000Z"), pagos, REF, AHORA);
+      expect(e).toMatchObject({ estado: "pendiente", rechazoReintentable: true, referencia: REF });
+      expect(e.sinIntentoDelComprador).toBeUndefined();
+      expect(e.motivo).toBeUndefined();
+    });
+
+    it("sin fecha de vencimiento ⇒ tampoco se cierra (la antigüedad la mira quien concilia)", () => {
+      expect(estadoDeIntencionNave(rechazada(), [rechazado as PagoNave], REF, AHORA)).toMatchObject({ estado: "pendiente", rechazoReintentable: true });
+    });
+
+    it("ya vencida ⇒ fallido no_aprobado", () => {
+      const e = estadoDeIntencionNave(rechazada("2026-12-27T17:14:59.000Z"), [rechazado as PagoNave], REF, AHORA);
+      expect(e).toMatchObject({ estado: "fallido", motivo: "no_aprobado" });
+      expect(e.rechazoReintentable).toBeUndefined();
+    });
+
+    it("con un APPROVED después del rechazo ⇒ pagado", () => {
+      const e = estadoDeIntencionNave(rechazada("2026-12-27T18:00:00.000Z"), [rechazado as PagoNave, aprobado1Pago as PagoNave], REF, AHORA);
+      expect(e.estado).toBe("pagado");
+    });
+
+    it("con otro pago en curso ⇒ pendiente, sin ofrecer reintentar", () => {
+      const enCurso = { ...(rechazado as PagoNave), id: "pago-2", status: { name: "PENDING" } };
+      const e = estadoDeIntencionNave(rechazada("2026-12-27T18:00:00.000Z"), [rechazado as PagoNave, enCurso], REF, AHORA);
+      expect(e.estado).toBe("pendiente");
+      expect(e.rechazoReintentable).toBeUndefined();
+    });
   });
 
   it("EXPIRED sin attempts ⇒ fallido `desconocido` + sinIntentoDelComprador", () => {

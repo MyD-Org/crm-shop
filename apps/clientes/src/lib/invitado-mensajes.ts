@@ -19,10 +19,13 @@ export function mensajesInvitado(r: ElegirTexto) {
     emailInvalido: r("Ingrese un correo electrónico válido.", "Ingresá un correo electrónico válido."),
     emailsDistintos: "Los correos electrónicos no coinciden.",
     telefonoInvalido: r("Ingrese un teléfono válido, con código de área.", "Ingresá un teléfono válido, con código de área."),
-    /** Tope de pedidos pendientes de pago por email. «Pagar su pedido» es el rótulo literal del mail. */
+    /**
+     * Tope de pedidos pendientes de pago por email. Cuentan los medios manuales (transferencia,
+     * efectivo…) y los de pago en línea con un cobro en curso (`contarPendientesInvitado`).
+     */
     pendientesTope: r(
-      "Ya tiene pedidos pendientes de pago. Páguelos con el enlace «Pagar su pedido» que le enviamos por correo o comuníquese con el local.",
-      "Ya tenés pedidos pendientes de pago. Pagalos con el enlace «Pagar su pedido» que te mandamos por correo o escribile al local.",
+      "Ya tiene pedidos pendientes de pago. Complete el pago de esos pedidos o comuníquese con el local.",
+      "Ya tenés pedidos pendientes de pago. Completá el pago de esos pedidos o escribile al local.",
     ),
     /** Falta configuración del servidor (Turnstile o el secreto del pedido): la compra sin cuenta no se ofrece. */
     noDisponible: r(

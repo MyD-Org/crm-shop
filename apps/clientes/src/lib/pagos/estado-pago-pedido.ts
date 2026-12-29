@@ -31,7 +31,7 @@ export interface EstadoPagoPedido {
   estado: PagoEstado;
   /** El pedido se cobra en línea (con otro medio el estado es el del pedido, sin consultar a nadie). */
   enLinea: boolean;
-  /** Sólo con `estado: "fallido"`: qué pasó y qué hacer, ya traducido. */
+  /** Con `estado: "fallido"` o `rechazado`: qué pasó y qué hacer, ya traducido. */
   mensaje?: string;
   /** Todavía se puede volver a pagar este mismo pedido (no está cancelado, tomado ni vencido). */
   cobrable: boolean;
@@ -40,6 +40,11 @@ export interface EstadoPagoPedido {
    * conexión antes de reservar el intento). No hay nada que esperar: el comprador puede reintentar.
    */
   sinCobro?: boolean;
+  /**
+   * Con `estado: "pendiente"`: el último intento se rechazó y no hay otro en curso (con `mensaje`), pero la
+   * intención sigue abierta en el procesador. El comprador puede volver a pagar.
+   */
+  rechazado?: boolean;
 }
 
 export async function estadoPagoDelPedido(
@@ -60,6 +65,7 @@ export async function estadoPagoDelPedido(
   const enLinea = esPagoEnLinea(pedido.pagoMetodo);
   let mensaje: string | undefined;
   let sinCobro = false;
+  let rechazado = false;
 
   if (enLinea && pedido.pagoEstado !== "pagado" && opciones.pagoMercadoPagoId) {
     /**
@@ -131,6 +137,7 @@ export async function estadoPagoDelPedido(
           creadoEn: abierto.creadoEn,
         });
         if (estado.estado === "fallido" && estado.motivo) mensaje = mensajesRechazo[estado.motivo];
+        rechazado = estado.estado === "pendiente" && estado.rechazoReintentable === true;
         // Redirección que el comprador todavía no usó (Nave, intención sin ningún intento de pago): no hay
         // nada que esperar, puede volver a ir a pagar. Al reintentar, `resolverIntentoAbierto` la cancela.
         if (estado.estado === "pendiente" && estado.sinIntentoDelComprador) sinCobro = true;
@@ -149,5 +156,6 @@ export async function estadoPagoDelPedido(
     ...(pedido.pagoEstado === "fallido" ? { mensaje: mensaje ?? mensajesRechazo.desconocido } : {}),
     cobrable: motivoNoCobrable(pedido) === null,
     ...(sinCobro && pedido.pagoEstado === "pendiente" ? { sinCobro: true } : {}),
+    ...(rechazado && pedido.pagoEstado === "pendiente" ? { rechazado: true, mensaje: mensajesRechazo.no_aprobado } : {}),
   };
 }

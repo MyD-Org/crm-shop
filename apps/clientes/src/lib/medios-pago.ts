@@ -174,7 +174,7 @@ function medioOfrecible(m: Pick<MedioPago, "slug" | "opcionesCobro">, opts: Opci
 export const PIE_MERCADOPAGO = "Al confirmar el pedido, pasará a pagar con Mercado Pago.";
 /** Pie del medio con cobro en línea, por procesador; sin entrada propia, el genérico. */
 /** Pie de Nave: neutro (sirve igual a una tienda de vos o de usted). */
-export const PIE_NAVE = "Al confirmar el pedido, se pasa a pagar en Nave.";
+export const PIE_NAVE = "Al confirmar el pedido, se paga con Nave.";
 const PIE_EN_LINEA: Readonly<Record<string, string>> = {
   mercadopago: PIE_MERCADOPAGO,
   nave: PIE_NAVE,

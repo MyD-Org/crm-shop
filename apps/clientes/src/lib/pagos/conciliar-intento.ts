@@ -34,6 +34,7 @@ export async function conciliarIntento(
     totalPagado: estado.totalPagado,
     moneda: estado.moneda,
     ...(estado.info ? { info: estado.info } : {}),
+    ...(estado.rechazoReintentable ? { rechazoReintentable: true } : {}),
   };
   const cambio = sinAviso
     ? await registrarCobro(intento.orderId, cobro, { avisar: false })

@@ -60,3 +60,17 @@ export function motivoCuotasDeForma(
   if (formaCobro === "credito" && split && cuotas < 2) return "cuotas_distintas";
   return null;
 }
+
+/**
+ * Crédito en cuotas de Nave: el cobro va por el TOTAL, sin plan de cuotas de la tienda (el pedido queda en
+ * 1 pago o sin cuotas, `cuotas` = 1). Nave no acepta cuotas al crear el cobro: su punto de venta las define
+ * y el comprador las elige en el formulario de Nave. Lo usan el pre-cobro (no es `cuotas_distintas`) y la
+ * reconciliación (las cuotas reales no se comparan; sólo que no se haya pagado menos que el total).
+ */
+export function creditoSinPlan(
+  procesadorId: string | null | undefined,
+  forma: FormaPrecio | string | null | undefined,
+  cuotas: number | null | undefined,
+): boolean {
+  return procesadorId === "nave" && forma === "credito" && (cuotas ?? 1) === 1;
+}

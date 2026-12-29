@@ -10,7 +10,9 @@
  * - Payway: `PAYWAY_API_PRIVATE_KEY_<S>` y `PAYWAY_API_PUBLIC_KEY_<S>`; la base de la API,
  *   `PAYWAY_BASE_URL`, es la única variable compartida.
  * - Nave: `NAVE_CLIENT_ID_<S>`, `NAVE_CLIENT_SECRET_<S>`, `NAVE_POS_ID_<S>` y `NAVE_WEBHOOK_KEY_<S>` (clave
- *   propia, aleatoria, con la que firmamos la URL de aviso de cada intento). El entorno, `NAVE_ENTORNO`
+ *   propia, aleatoria, con la que firmamos la URL de aviso de cada intento). Opcional, `NAVE_PUBLIC_KEY_<S>`:
+ *   la llave pública del checkout embebido (SDK de Nave en el navegador, sale del servidor por pedido); sin
+ *   ella el cobro sigue por redirección. El entorno, `NAVE_ENTORNO`
  *   (`sandbox` | `produccion`), es compartido: ausente o con otro valor, NINGUNA cuenta está configurada
  *   (falla cerrado: nunca se cae a un host por defecto). Los hosts viven en código (`nave-api.ts`).
  *
@@ -57,6 +59,7 @@ const NV_ID = "NAVE_CLIENT_ID_";
 const NV_SECRETO = "NAVE_CLIENT_SECRET_";
 const NV_POS = "NAVE_POS_ID_";
 const NV_CLAVE_WEBHOOK = "NAVE_WEBHOOK_KEY_";
+const NV_LLAVE_PUBLICA = "NAVE_PUBLIC_KEY_";
 const NV_ENTORNO = "NAVE_ENTORNO";
 
 /** Entornos de Nave. Los hosts de cada uno están en `nave-api.ts`, nunca en variables. */
@@ -72,6 +75,8 @@ export interface CredencialesNave {
   posId: string | null;
   /** Clave propia con la que se firma la URL de aviso de cada intento (no la da Nave). */
   webhookKey: string | null;
+  /** Llave pública del checkout embebido (va al navegador). Opcional: sin ella, cobro por redirección. */
+  publicKey: string | null;
   entorno: EntornoNave | null;
 }
 
@@ -134,6 +139,7 @@ export function credencialesNave(cuenta: string, env: Entorno = process.env): Cr
     clientSecret: leer(env[NV_SECRETO + s]),
     posId: leer(env[NV_POS + s]),
     webhookKey: leer(env[NV_CLAVE_WEBHOOK + s]),
+    publicKey: leer(env[NV_LLAVE_PUBLICA + s]),
     entorno: naveEntorno(env),
   };
 }
@@ -215,6 +221,17 @@ export function cuentasConSecreto(
  * Lo que la CSP del checkout necesita de Payway: el ORIGEN de la base compartida, sólo si hay alguna
  * cuenta Payway completa. La key pública nunca estuvo en la política.
  */
+/**
+ * ¿La CSP del checkout tiene que dejar correr el checkout embebido de Nave? Sí si alguna cuenta Nave
+ * completa tiene llave pública. Los hosts viven en `headers-seguridad.ts`.
+ */
+export function naveEmbebidoParaCsp(env: Entorno = process.env): boolean {
+  return sufijosCon(NV_LLAVE_PUBLICA, env).some((s) => {
+    const c = credencialesNave(s, env);
+    return naveCompleta(c) && c.publicKey !== null;
+  });
+}
+
 export function paywayParaCsp(env: Entorno = process.env): { origen: string } | null {
   if (!hayCuentaConfigurada("payway", env)) return null;
   const base = paywayBaseUrl(env);

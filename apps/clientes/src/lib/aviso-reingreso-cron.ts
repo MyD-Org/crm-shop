@@ -8,6 +8,9 @@
  * tienen disponible > 0 → por cada aviso, hasta `LOTE_MAX`: reclamar, enviar con `idempotencyKey` por
  * aviso, y recién con el envío confirmado marcar `avisado_at`. Un fallo en un aviso no corta los demás.
  * Sin datos personales en el log.
+ *
+ * El ping del CRM llega a todas las tiendas del tenant: cada una avisa sólo lo que se pidió en su sitio
+ * (`avisos_reingreso.sitio_origen`), con su marca y sus enlaces.
  */
 import { getDb } from "@/db";
 import { shopTenantId } from "@/lib/tenant";
@@ -22,10 +25,13 @@ import {
   pendientesAgrupados,
   purgar,
   reclamarAviso,
+  type TiendaDelAviso,
 } from "./aviso-reingreso-repo";
 import { LOTE_MAX } from "./aviso-reingreso-textos";
 import { getMarca } from "./marca";
+import { shopCuentaPrecios } from "./cuenta-alegra";
 import type { Registro } from "./registro";
+import { sitioOrigenDeEntorno } from "./sitio-origen";
 import { urlSitioMail } from "./mail-layout";
 import { leerSucursalesYZonas } from "./sucursales-repo";
 import { urlLogoMarca } from "./vinculacion-mail";
@@ -45,6 +51,8 @@ export interface ResultadoAvisos {
 export interface DependenciasAvisos {
   db: ReturnType<typeof getDb>;
   tenantId: string;
+  /** Esta tienda: el barrido corre en todas las del tenant y cada una manda sólo sus avisos. */
+  tienda: TiendaDelAviso;
   activo: () => Promise<boolean>;
   sucursales: () => Promise<Parameters<typeof hayDisponible>[1]["sucursales"]>;
   enviar: (o: OpcionesEmail) => Promise<EmailEnviado>;
@@ -56,6 +64,7 @@ async function dependenciasPorDefecto(): Promise<DependenciasAvisos> {
   return {
     db: getDb(),
     tenantId: shopTenantId(),
+    tienda: { sitio: sitioOrigenDeEntorno(), cuentaPrecios: shopCuentaPrecios() },
     activo: avisoReingresoActivo,
     // Sin caché: las sucursales activas deciden qué es "disponible" y esto corre con cada cambio de stock.
     sucursales: async () => (await leerSucursalesYZonas()).sucursales,
@@ -80,7 +89,7 @@ export async function procesarAvisos(deps?: DependenciasAvisos): Promise<Resulta
 
   if (!(await d.activo())) return { ...r, omitido: true };
 
-  const ids = await pendientesAgrupados(d.db, d.tenantId);
+  const ids = await pendientesAgrupados(d.db, d.tenantId, d.tienda);
   if (ids.length === 0) return r;
 
   const disponibles = await hayDisponible(ids, { sucursales: await d.sucursales() }, d.db);
@@ -88,7 +97,7 @@ export async function procesarAvisos(deps?: DependenciasAvisos): Promise<Resulta
 
   const productos = await productosAvisables([...disponibles], d.db);
   const avisables = [...productos.keys()];
-  const avisos = await listarPendientesDe(d.db, d.tenantId, avisables, LOTE_MAX);
+  const avisos = await listarPendientesDe(d.db, d.tenantId, d.tienda, avisables, LOTE_MAX);
   if (avisos.length === 0) return r;
 
   // Sin la URL del sitio no hay enlace posible (ni a la ficha ni a la baja): no se envía nada.

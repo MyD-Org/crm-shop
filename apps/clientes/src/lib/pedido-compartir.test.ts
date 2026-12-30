@@ -23,17 +23,17 @@ describe("pedidoCompartible", () => {
     expect(href).not.toMatch(/4521|999|2997/);
   });
 
-  it("75 líneas: el link trae 60 y avisa", () => {
-    const items = Array.from({ length: 75 }, (_, n) => linea(n));
+  it("más líneas que el tope: el link trae las primeras y avisa", () => {
+    const items = Array.from({ length: MAX_LINEAS + 15 }, (_, n) => linea(n));
     const r = pedidoCompartible(items);
     expect(r.recortado).toBe(true);
     expect(r.lineas).toBe(MAX_LINEAS);
     expect(parsearCompartido(new URL(r.href, "https://x.example").searchParams.get("i"))).toHaveLength(MAX_LINEAS);
-    expect(AVISO_PEDIDO_RECORTADO).toContain("60");
+    expect(AVISO_PEDIDO_RECORTADO).toContain(String(MAX_LINEAS));
   });
 
-  it("exactamente 60 no avisa", () => {
-    const r = pedidoCompartible(Array.from({ length: 60 }, (_, n) => linea(n)));
+  it("exactamente el tope no avisa", () => {
+    const r = pedidoCompartible(Array.from({ length: MAX_LINEAS }, (_, n) => linea(n)));
     expect(r.recortado).toBe(false);
   });
 

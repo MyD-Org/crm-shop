@@ -24,7 +24,7 @@ export const DESCRIPCION_MAX = 200;
 /** Resultados por búsqueda del agente: mira los primeros, no pagina. */
 export const LIMITE_BUSQUEDA_DEFAULT = 8;
 export const LIMITE_BUSQUEDA_MAX = 10;
-/** Ids por pedido de `resolveProducts`: una card de carrito tiene hasta 60 líneas. */
+/** Ids por pedido de `resolveProducts`: una card de carrito tiene hasta 60 líneas (contrato `sales-cards/v1`, no el tope del carrito). */
 export const MAX_IDS_RESOLVER = 60;
 
 export interface ProductoAgente {

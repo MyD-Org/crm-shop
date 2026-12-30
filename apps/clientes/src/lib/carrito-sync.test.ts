@@ -269,7 +269,7 @@ describe("al cargar la sesión", () => {
       ["3", 3],
     ]);
     expect(avisos.map((a) => a.titulo)).toEqual([
-      "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 60 productos.",
+      "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 200 productos.",
     ]);
   });
 

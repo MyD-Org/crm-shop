@@ -45,8 +45,14 @@ const cache = (owner: string | null, items: CartItem[], version: number | null =
 describe("constantes", () => {
   it("topes del carrito", () => {
     expect(QTY_MAX).toBe(9_999);
-    expect(MAX_LINEAS).toBe(60);
+    expect(MAX_LINEAS).toBe(200);
     expect(MAX_ENTRADAS_BODY).toBe(200);
+  });
+
+  it("un carrito lleno entra entero en la API y el aviso nombra el tope real", () => {
+    const llenos = ids(MAX_LINEAS).map((id) => l(id, 1));
+    expect(validarItemsBody({ items: llenos })).toHaveLength(MAX_LINEAS);
+    expect(mensajeAviso("lineas")).toContain(String(MAX_LINEAS));
   });
 });
 
@@ -63,10 +69,10 @@ describe("normalizarCarrito", () => {
     expect(r.avisos).toEqual([]);
   });
 
-  it("con 61 productos deja 60 y avisa el recorte", () => {
-    const r = normalizarCarrito(ids(61).map((id) => l(id, 1)));
-    expect(r.items).toHaveLength(60);
-    expect(r.items.at(-1)?.id).toBe("60");
+  it("con un producto más que el tope recorta y avisa", () => {
+    const r = normalizarCarrito(ids(MAX_LINEAS + 1).map((id) => l(id, 1)));
+    expect(r.items).toHaveLength(MAX_LINEAS);
+    expect(r.items.at(-1)?.id).toBe(String(MAX_LINEAS));
     expect(r.avisos).toEqual(["lineas"]);
   });
 
@@ -101,11 +107,11 @@ describe("mergeMax", () => {
     expect(mergeMax([l("1", 4)], [l("1", 3), l("1", 3)]).items).toEqual([l("1", 6)]);
   });
 
-  it("más de 60 líneas: quedan todas las del servidor y se avisa", () => {
-    const servidor = ids(40).map((id) => l(id, 1));
-    const invitado = ids(30, 100).map((id) => l(id, 1));
+  it("más líneas que el tope: quedan todas las del servidor y se avisa", () => {
+    const servidor = ids(MAX_LINEAS - 20).map((id) => l(id, 1));
+    const invitado = ids(30, MAX_LINEAS + 100).map((id) => l(id, 1));
     const r = mergeMax(servidor, invitado);
-    expect(r.items).toHaveLength(60);
+    expect(r.items).toHaveLength(MAX_LINEAS);
     for (const s of servidor) expect(r.items).toContainEqual(s);
     expect(r.avisos).toEqual(["lineas"]);
     // Idempotente también con recorte.
@@ -156,8 +162,8 @@ describe("agregar / agregarVarios / actualizarQty", () => {
     expect(r.avisos).toEqual(["cantidad"]);
   });
 
-  it("no agrega una línea nueva si ya hay 60", () => {
-    const lleno = ids(60).map((id) => item(id, 1));
+  it("no agrega una línea nueva si se llegó al tope", () => {
+    const lleno = ids(MAX_LINEAS).map((id) => item(id, 1));
     const r = agregar(lleno, prod("999"), 1);
     expect(r.items).toBe(lleno);
     expect(r.avisos).toEqual(["lineas"]);
@@ -174,13 +180,13 @@ describe("agregar / agregarVarios / actualizarQty", () => {
   });
 
   it("agregarVarios respeta topes y no repite avisos", () => {
-    const lleno = ids(59).map((id) => item(id, 1));
+    const lleno = ids(MAX_LINEAS - 1).map((id) => item(id, 1));
     const r = agregarVarios(lleno, [
       { item: prod("500"), qty: 20_000 },
       { item: prod("501"), qty: 1 },
       { item: prod("502"), qty: 1 },
     ]);
-    expect(r.items).toHaveLength(60);
+    expect(r.items).toHaveLength(MAX_LINEAS);
     expect(r.items.at(-1)).toEqual(item("500", 9_999));
     expect(r.avisos).toEqual(["cantidad", "lineas"]);
   });
@@ -332,7 +338,7 @@ describe("mensajes", () => {
 
   it("avisos", () => {
     expect(mensajeAviso("lineas")).toBe(
-      "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 60 productos.",
+      "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 200 productos.",
     );
     expect(mensajeAviso("cantidad")).toBe("Se ajustó la cantidad al máximo permitido.");
   });

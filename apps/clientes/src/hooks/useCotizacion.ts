@@ -85,7 +85,7 @@ export type EstadoCotizacion = "vacio" | "cargando" | "ok" | "error" | "no_auth"
  *
  * El `QuantityStepper` avisa en cada clic de + y −, así que subir una cantidad
  * de 1 a 20 son 20 cambios en pocos segundos. Sin esta espera, cada uno abre un
- * request que a su vez se abre en hasta 60 llamadas a Alegra, y el usuario
+ * request que cotiza el carrito entero, y el usuario
  * termina chocando contra el rate limit de la ruta en pleno uso normal.
  *
  * 350 ms es más corto que la pausa entre dos clics deliberados, así que quien

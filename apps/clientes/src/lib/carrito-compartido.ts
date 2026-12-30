@@ -27,7 +27,7 @@ export function codificarCompartido(items: readonly LineaCarrito[]): string {
 
 /**
  * `:` y `,` son válidos sin escapar en el query, así que el link queda legible
- * y corto (con MAX_LINEAS e ids de Alegra, del orden de 500 caracteres).
+ * y corto (con MAX_LINEAS e ids de Alegra, menos de 2.000 caracteres).
  */
 export function hrefCompartido(items: readonly LineaCarrito[]): string {
   return `${RUTA_COMPARTIDO}?i=${codificarCompartido(items)}`;

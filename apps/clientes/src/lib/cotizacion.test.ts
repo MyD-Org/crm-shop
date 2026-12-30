@@ -77,7 +77,7 @@ describe("normalizarLineas", () => {
     expect(normalizarLineas(muchas)).toHaveLength(MAX_LINEAS);
   });
 
-  it("acota el fan-out contra Alegra incluso con miles de líneas basura", () => {
+  it("acota las líneas a cotizar incluso con miles de líneas basura", () => {
     const ruido = Array.from({ length: 5_000 }, (_, i) => ({ id: `${i}`, qty: 1 }));
     expect(normalizarLineas(ruido).length).toBeLessThanOrEqual(MAX_LINEAS);
   });

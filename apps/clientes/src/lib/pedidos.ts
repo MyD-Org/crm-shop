@@ -642,8 +642,7 @@ function aTraerDe(asignacion: Asignacion | null, id: string): string | null {
  * Busca un pedido ya creado con esta clave de intento.
  *
  * Es un atajo, no la garantía: sirve para cortar el reintento ANTES de volver a
- * cotizar contra Alegra (que son hasta 60 llamadas para descubrir algo que ya
- * sabíamos). Quien garantiza que no haya duplicados es el índice único de
+ * cotizar el carrito entero (para descubrir algo que ya sabíamos). Quien garantiza que no haya duplicados es el índice único de
  * `crearPedido`, porque dos requests simultáneos pasarían los dos por acá.
  *
  * Se filtra por dueño: la clave la elige el cliente, así que sin este filtro

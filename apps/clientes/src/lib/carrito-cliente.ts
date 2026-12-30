@@ -79,8 +79,12 @@ export type AccionAlCargar = "esperar" | "descartar" | "merge" | "refrescar" | "
 
 /** Tope duro de unidades por línea. */
 export const QTY_MAX = 9_999;
-/** Techo de líneas (productos distintos) por carrito y por pedido. */
-export const MAX_LINEAS = 60;
+/**
+ * Techo de líneas (productos distintos) por carrito y por pedido. Es una protección contra carritos
+ * basura, no una regla de venta: un mayorista que arma su primer pedido pasa de 60. No puede superar
+ * `MAX_ENTRADAS_BODY`: la API rechazaría el carrito entero en vez de recortarlo.
+ */
+export const MAX_LINEAS = 200;
 /** Tope de entradas en el body de la API: más que esto es basura, no un carrito. */
 export const MAX_ENTRADAS_BODY = 200;
 /** Largo máximo de un id de Alegra aceptado del browser. */
@@ -100,7 +104,7 @@ export const COPY_CARRITO = {
   noAutorizado: "Para guardar el carrito hay que iniciar sesión.",
   invalido: "El carrito enviado no es válido.",
   demasiadas: "Demasiadas solicitudes: en unos segundos se puede volver a intentar.",
-  lineas: "Algunos productos no se agregaron porque el carrito alcanzó el máximo de 60 productos.",
+  lineas: `Algunos productos no se agregaron porque el carrito alcanzó el máximo de ${MAX_LINEAS} productos.`,
   cantidad: "Se ajustó la cantidad al máximo permitido.",
   errorGuardar: "No pudimos guardar el carrito. Se puede volver a intentar en un momento.",
   otroDispositivo: "El carrito se actualizó desde otro dispositivo.",

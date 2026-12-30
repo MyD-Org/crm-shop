@@ -289,8 +289,8 @@ export async function POST(req: Request) {
 
   /**
    * Atajo del reintento: si esta clave ya creó un pedido, se devuelve ese y se
-   * corta acá. Sin esto, un reintento vuelve a cotizar contra Alegra —hasta 60
-   * llamadas— para terminar descubriendo lo mismo.
+   * corta acá. Sin esto, un reintento vuelve a cotizar el carrito
+   * entero para terminar descubriendo lo mismo.
    *
    * No es la garantía contra duplicados: eso lo hace el índice único dentro de
    * `crearPedido`. Dos requests simultáneos pasarían los dos por este chequeo.
